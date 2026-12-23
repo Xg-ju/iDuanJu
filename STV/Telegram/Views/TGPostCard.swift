@@ -123,11 +123,11 @@ struct TGPostCard: View {
     private var folded: some View {
         Button { withAnimation(DS.panel) { unfolded = true } } label: {
             HStack(spacing: 8) {
-                Image(systemName: "eye.slash").font(.caption)
-                Text("已屏蔽 · \(channel?.displayName ?? "@" + post.channel)").font(.caption.weight(.semibold))
-                Text(verdict.reason).font(.caption).lineLimit(1)
+                Image(systemName: "eye.slash").font(.stv(12))
+                Text("已屏蔽 · \(channel?.displayName ?? "@" + post.channel)").font(.stv(12, weight: .semibold))
+                Text(verdict.reason).font(.stv(12)).lineLimit(1)
                 Spacer()
-                Text("展开").font(.caption)
+                Text("展开").font(.stv(12))
             }
             .foregroundStyle(STVTheme.secondary)
             .padding(.horizontal, 14).frame(minHeight: 44)
@@ -143,13 +143,13 @@ struct TGPostCard: View {
             avatar
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    Text(channel?.displayName ?? "@" + post.channel).font(.subheadline.weight(.semibold)).foregroundStyle(STVTheme.accent).lineLimit(1)
+                    Text(channel?.displayName ?? "@" + post.channel).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent).lineLimit(1)
                     if channel?.isAdult == true { DSStatus(text: "18+", tone: .warn) }
                     Spacer(minLength: 0)
-                    if verdict.blocked { Label("已屏蔽", systemImage: "eye.slash").font(.caption2).foregroundStyle(STVTheme.secondary) }
+                    if verdict.blocked { Label("已屏蔽", systemImage: "eye.slash").font(.stv(11)).foregroundStyle(STVTheme.secondary) }
                 }
                 if !post.forwardedFrom.isEmpty {
-                    Text("转发自 \(post.forwardedFrom)").font(.caption).foregroundStyle(STVTheme.secondary)
+                    Text("转发自 \(post.forwardedFrom)").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 if !post.text.isEmpty { textBlock }
                 if !post.media.isEmpty { TGMediaGrid(post: post, actions: actions) }
@@ -170,7 +170,7 @@ struct TGPostCard: View {
             if let a = channel?.avatar, !a.isEmpty { CoverView(url: a, corner: 20, maxPixelSize: CoverPixels.thumb) }
             else {
                 Circle().fill(STVTheme.elevated)
-                    .overlay(Text(String((channel?.displayName ?? post.channel).prefix(1))).font(.headline).foregroundStyle(STVTheme.text))
+                    .overlay(Text(String((channel?.displayName ?? post.channel).prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
             }
         }
         .frame(width: 40, height: 40).clipShape(Circle())
@@ -180,11 +180,11 @@ struct TGPostCard: View {
         VStack(alignment: .leading, spacing: 4) {
             // No `.textSelection` here: it copies the whole text only (the long-press menu already does) and puts a text
             // interaction on every card of the feed.
-            Text(TGText.attributed(post)).font(.body).foregroundStyle(STVTheme.text).lineLimit(expanded ? nil : 8)
+            Text(TGText.attributed(post)).font(.stv(17)).foregroundStyle(STVTheme.text).lineLimit(expanded ? nil : 8)
                 .tint(STVTheme.accent)
                 .environment(\.openURL, OpenURLAction { u in actions.openURL(u) ? .handled : .systemAction })
             if !expanded && (post.text.utf16.count > 260 || post.text.lazy.filter { $0 == "\n" }.prefix(8).count > 7) {
-                Button { withAnimation(DS.panel) { expanded = true } } label: { Text("全文").font(.subheadline.weight(.medium)).foregroundStyle(STVTheme.accent).contentShape(Rectangle().inset(by: -8)) }
+                Button { withAnimation(DS.panel) { expanded = true } } label: { Text("全文").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.accent).contentShape(Rectangle().inset(by: -8)) }
                     .buttonStyle(.plain)
             }
         }
@@ -197,9 +197,9 @@ struct TGPostCard: View {
             HStack(alignment: .top, spacing: 8) {
                 Rectangle().fill(STVTheme.accent).frame(width: 3)
                 VStack(alignment: .leading, spacing: 2) {
-                    if !p.site.isEmpty { Text(p.site).font(.caption.weight(.semibold)).foregroundStyle(STVTheme.accent) }
-                    if !p.title.isEmpty { Text(p.title).font(.subheadline.weight(.semibold)).foregroundStyle(STVTheme.text).lineLimit(2) }
-                    if !p.desc.isEmpty { Text(p.desc).font(.caption).foregroundStyle(STVTheme.secondary).lineLimit(3) }
+                    if !p.site.isEmpty { Text(p.site).font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                    if !p.title.isEmpty { Text(p.title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(2) }
+                    if !p.desc.isEmpty { Text(p.desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(3) }
                 }
                 Spacer(minLength: 0)
                 if !p.image.isEmpty { CoverView(url: p.image, corner: 8, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 54) }
@@ -218,7 +218,7 @@ struct TGPostCard: View {
                     if let bot = TGBotLink(url: b.url) { actions.bot(bot) }
                     else if let u = URL(string: b.url) { openURL(u) }
                 } label: {
-                    Text(b.text).font(.subheadline).foregroundStyle(STVTheme.text).lineLimit(1).frame(maxWidth: .infinity, minHeight: 40)
+                    Text(b.text).font(.stv(15)).foregroundStyle(STVTheme.text).lineLimit(1).frame(maxWidth: .infinity, minHeight: 40)
                         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .contentShape(Rectangle())
                 }.buttonStyle(PressScale(scale: 0.98))
@@ -229,11 +229,11 @@ struct TGPostCard: View {
     private var footer: some View {
         let tdReady = TDLibService.shared.state.isReady
         return HStack(spacing: 14) {
-            Text(TGFmt.date(post.date)).font(.caption).foregroundStyle(STVTheme.secondary)
-            if !post.views.isEmpty { Label(post.views, systemImage: "eye").font(.caption).foregroundStyle(STVTheme.secondary) }
+            Text(TGFmt.date(post.date)).font(.stv(12)).foregroundStyle(STVTheme.secondary)
+            if !post.views.isEmpty { Label(post.views, systemImage: "eye").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
             Spacer()
             ForEach(post.botLinks, id: \.self) { b in
-                Button { actions.bot(b) } label: { Label("@\(b.bot)", systemImage: "cpu").font(.caption) }
+                Button { actions.bot(b) } label: { Label("@\(b.bot)", systemImage: "cpu").font(.stv(12)) }
                     .foregroundStyle(STVTheme.accent).buttonStyle(.plain)
             }
             if post.media.contains(where: { $0.video != nil || $0.kind == .photo || ($0.kind == .video && tdReady) }) {
@@ -294,7 +294,7 @@ struct TGMediaGrid: View {
                 if it.kind != .photo {
                     let needsExternal = it.video == nil && !TDLibService.shared.state.isReady
                     Image(systemName: needsExternal ? "paperplane.fill" : "play.fill")
-                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                        .font(.stv(17, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 44, height: 44).background(.black.opacity(0.42), in: Circle())
                     if it.duration > 0 {
                         Text(Fmt.clock(it.duration)).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white)

@@ -205,7 +205,7 @@ struct ContentFilterSettingsView: View {
                 HStack(spacing: 12) {
                     Button { save() } label: {
                         Text(dirty ? "保存并立即生效" : "已是最新")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.stv(15, weight: .bold))
                             .foregroundStyle(dirty ? (scheme == .dark ? .black : .white) : STVTheme.tertiary)
                             .frame(maxWidth: .infinity).frame(height: 46)
                             .background(Capsule().fill(dirty ? STVTheme.accent : STVTheme.glass))

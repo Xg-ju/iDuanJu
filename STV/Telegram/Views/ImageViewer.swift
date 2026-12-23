@@ -87,7 +87,7 @@ struct ZoomableImage: View {
                 .accessibilityIdentifier("viewer.image")
                 .accessibilityValue(isZoomed ? "zoomed" : "fit")
             } else if failed {
-                Image(systemName: "photo").font(.largeTitle).foregroundStyle(.white.opacity(0.4))
+                Image(systemName: "photo").font(.stv(34)).foregroundStyle(.white.opacity(0.4))
             } else {
                 DSSpinner(size: 28, tint: .white.opacity(0.85))
             }

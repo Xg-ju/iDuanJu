@@ -176,27 +176,27 @@ struct NextDramaOverlayCard: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(pick.reason)
-                        .font(.caption.weight(.bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(STVTheme.accent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(STVTheme.accentSoft, in: Capsule())
 
                     Text(pick.series.title)
-                        .font(.headline.weight(.bold))
+                        .font(.stv(17, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
 
                     if !pick.meta.isEmpty {
                         Text(pick.meta)
-                            .font(.caption)
+                            .font(.stv(12))
                             .foregroundStyle(.white.opacity(0.72))
                             .lineLimit(1)
                     }
 
                     if !pick.series.tags.isEmpty {
                         Text(pick.series.tags.prefix(3).joined(separator: " · "))
-                            .font(.caption2)
+                            .font(.stv(11))
                             .foregroundStyle(.white.opacity(0.6))
                             .lineLimit(1)
                     }
@@ -217,7 +217,7 @@ struct NextDramaOverlayCard: View {
                             Image(systemName: "play.fill")
                             Text("立即播放 (\(max(1, Int(ceil(remaining))))s)")
                         }
-                        .font(.subheadline.weight(.bold))
+                        .font(.stv(15, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                     }
@@ -227,7 +227,7 @@ struct NextDramaOverlayCard: View {
 
                 Button(action: onShuffle) {
                     Label("换一部", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.caption.weight(.semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .frame(height: 42)
@@ -237,7 +237,7 @@ struct NextDramaOverlayCard: View {
 
                 Button(action: onCancel) {
                     Text("取消")
-                        .font(.caption.weight(.semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.8))
                         .padding(.horizontal, 12)
                         .frame(height: 42)

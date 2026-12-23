@@ -564,7 +564,7 @@ struct CoverView: View {
             if showPlaceholder {
                 // A still fill: one repeating shimmer animation per cell kept the render loop busy during every scroll.
                 STVTheme.elevated.opacity(0.7)
-                if phase == .failed { Image(systemName: "film").font(.title2).foregroundStyle(STVTheme.tertiary) }
+                if phase == .failed { Image(systemName: "film").font(.stv(22)).foregroundStyle(STVTheme.tertiary) }
             }
         }
     }

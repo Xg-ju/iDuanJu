@@ -1191,6 +1191,50 @@ final class PluginAccountManager: ObservableObject {
             && PluginRuntime.supportsCapability(pluginID, "authQrPoll")
     }
 
+    /// 插件把设置项声明成 group == "account" 时，宿主把它们当账号密码登录表单
+    func accountFields(_ pluginID: String) -> [PluginManifest.Setting] {
+        guard let rec = PluginStore.snapshot(pluginID), rec.manifest.allowsLogin else { return [] }
+        return (rec.manifest.settings ?? []).filter { ($0.group ?? "") == "account" }
+    }
+
+    func supportsFieldLogin(_ pluginID: String) -> Bool { !accountFields(pluginID).isEmpty }
+
+    /// 用账号密码登录：先把表单值写进插件设置，再让插件自己换会话。返回 nil 表示成功，否则是给用户看的原因。
+    func signInWithFields(_ pluginID: String, values: [String: String]) async -> String? {
+        let fields = accountFields(pluginID)
+        guard !fields.isEmpty else { return "这个插件没有账号表单" }
+        for f in fields {
+            if let v = values[f.key], !v.isEmpty { PluginStore.shared.setSetting(pluginID, f.key, v) }
+        }
+        guard PluginRuntime.supportsCapability(pluginID, "accountProfile") || PluginRuntime.supportsCapability(pluginID, "account") else {
+            return "插件没有实现 accountProfile，无法确认登录结果"
+        }
+        syncing.insert(pluginID)
+        defer { syncing.remove(pluginID) }
+        do {
+            let o = try await PluginRuntime.call(pluginID, "accountProfile", [:], timeout: 25, countWatchdog: false) as? [String: Any] ?? [:]
+            let loggedIn = (o["loggedIn"] as? Bool) ?? false
+            let nick = PluginOut.s(o["nickname"] ?? o["name"], max: 80)
+            if loggedIn, !nick.isEmpty {
+                let rawAvatar = PluginOut.url(o["avatar"] ?? o["avatarUrl"])
+                let avatar = rawAvatar.isEmpty ? "" : PluginMedia.ref(plugin: pluginID, url: rawAvatar)
+                profiles[pluginID] = PluginAccountProfile(
+                    id: PluginOut.s(o["id"], max: 120),
+                    nickname: nick,
+                    avatarUrl: avatar,
+                    subtitle: PluginOut.s(o["subtitle"], max: 120)
+                )
+                persistProfiles()
+                Task { await self.syncAccount(pluginID, force: true) }
+                return nil
+            }
+            let msg = PluginOut.s(o["message"], max: 200)
+            return msg.isEmpty ? "登录没有成功，检查账号和密码" : msg
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     func loginURL(for pluginID: String) -> URL? {
         guard let rec = PluginStore.snapshot(pluginID), rec.manifest.allowsLogin else { return nil }
         if let raw = rec.manifest.loginUrl?.trimmingCharacters(in: .whitespacesAndNewlines),

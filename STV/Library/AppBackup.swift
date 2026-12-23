@@ -270,6 +270,17 @@ enum AppBackup {
             var musicFreePlugins: [MusicFreePluginItem]? = nil
             var musicFreeSubscriptions: [MusicFreeSubItem]? = nil
         }
+        /// 外观与字号：强调色、字号倍率、按角色的局部字体覆盖。
+        struct AppearanceData: Codable {
+            var accent: String? = nil
+            var accentCustom: String? = nil
+            /// 自定义色板（十六进制）。旧备份没有这个字段，解码时保持 nil。
+            var accentColors: [String]? = nil
+            var textScale: Double? = nil
+            var fontRoles: String? = nil
+            /// 「外观与主题 → 返回顶部按钮」开关（1.0.48 起）。
+            var showScrollTopButton: Bool? = nil
+        }
         struct ContentFilterData: Codable {
             var cjk: [String]
             var latin: [String]
@@ -299,12 +310,44 @@ enum AppBackup {
         var music: MusicData? = nil
         var hongguoAccount: HongguoWebAccount.PortableAuth? = nil
         var contentFilter: ContentFilterData? = nil
+        var appearance: AppearanceData? = nil
         var pluginAccounts: [String: PluginAccountItem]? = nil
         var homePrefs: HomePrefs? = nil
         var adultUnlocked: Bool? = nil
         var adStripEnabled: Bool? = nil
         /// 配置类集合的删除记录（集合名 → 条目 id → 删除时间毫秒），见 `shared/sync/README.md`。
         var configTombstones: [String: [String: Int64]]? = nil
+        /// 成就徽章：解锁记录、连续天数、佩戴选择与行为标记。
+        var achievements: AchievementArchive? = nil
+        /// 本机账号的展示信息：昵称、个性签名、头像形状与头像框，
+        /// 以及头像源图 + 归一化裁剪参数（还原后可继续无损改形状，不必重选图）。
+        struct ProfileData: Codable {
+            var nickname: String? = nil
+            var signature: String? = nil
+            var avatarShape: String? = nil
+            var avatarFrame: String? = nil
+            /// 压缩后的头像源图（JPEG，Codable 以 base64 落盘）。
+            var avatarSourceJPEG: Data? = nil
+            /// 归一化裁剪参数：框边长 / 图片短边、框中心 / 图片宽高。
+            var avatarCropScale: Double? = nil
+            var avatarCropX: Double? = nil
+            var avatarCropY: Double? = nil
+            /// 生日（yyyy-MM-dd）与 MBTI：都进备份，换机不丢。
+            var birthday: String? = nil
+            var mbti: String? = nil
+            /// 「我的」页显示开关：nil = 旧备份没有该字段，保持本机现值。
+            var showDays: Bool? = nil
+            var showStreak: Bool? = nil
+            var showBirthdayDate: Bool? = nil
+            var showZodiac: Bool? = nil
+            var showMBTI: Bool? = nil
+            var showBadgeRow: Bool? = nil
+            /// 1.0.47 及更早的合并开关：只在还原旧备份时用来铺三个独立开关。
+            var showTraits: Bool? = nil
+            /// 已移除的「观看历史分组」开关：只为能解出旧备份而保留，不还原。
+            var showHistoryGroup: Bool? = nil
+        }
+        var profile: ProfileData? = nil
     }
 
     struct RestoreSummary: Equatable {
@@ -1190,6 +1233,16 @@ enum AppBackup {
             ? PortableData.ContentFilterData(cjk: cf.cjk, latin: cf.latin, nonConsent: cf.nonConsent, updatedAtMs: cf.updatedAtMs)
             : nil
 
+        // 外观与字号（强调色 / 全局字号 / 局部角色覆盖）
+        let appearanceData = PortableData.AppearanceData(
+            accent: AppAccentStore.shared.selectedID,
+            accentCustom: AppAccentStore.shared.customHex,
+            accentColors: AppAccentStore.shared.customColors,
+            textScale: Double(AppTextStore.shared.scaleValue),
+            fontRoles: AppFontRoleStore.shared.exportJSONString(),
+            showScrollTopButton: AppThemeStore.shared.showScrollTopButton
+        )
+
         // Generic plugin login account profiles
         let rawAcct = PluginAccountManager.shared.profiles
         let acctMap: [String: PortableData.PluginAccountItem]? = rawAcct.isEmpty ? nil : Dictionary(uniqueKeysWithValues: rawAcct.map { k, v in
@@ -1242,17 +1295,87 @@ enum AppBackup {
             music: musicData,
             hongguoAccount: hongguoAccount,
             contentFilter: cfData,
+            appearance: appearanceData,
             pluginAccounts: acctMap,
             homePrefs: homePrefs,
             // 导出持久化的黄果开关（与 Android「显示成人片源」对应），不混入本次会话的面容解锁状态。
             adultUnlocked: gate.huangguo,
-            adStripEnabled: HLSAdFilter.enabled
+            adStripEnabled: HLSAdFilter.enabled,
+            achievements: AchievementCenter.shared.exportArchive(),
+            profile: PortableData.ProfileData(
+                nickname: LocalProfileStore.shared.nickname,
+                signature: LocalProfileStore.shared.signature,
+                avatarShape: LocalProfileStore.shared.avatarShape.rawValue,
+                avatarFrame: LocalProfileStore.shared.avatarFrame.rawValue,
+                avatarSourceJPEG: LocalProfileStore.shared.avatarSourceBackupData,
+                avatarCropScale: Double(LocalProfileStore.shared.avatarCrop.scale),
+                avatarCropX: Double(LocalProfileStore.shared.avatarCrop.centerX),
+                avatarCropY: Double(LocalProfileStore.shared.avatarCrop.centerY),
+                birthday: LocalProfileStore.shared.birthdayText,
+                mbti: LocalProfileStore.shared.mbti,
+                showDays: LocalProfileStore.shared.showDays,
+                showStreak: LocalProfileStore.shared.showStreak,
+                showBirthdayDate: LocalProfileStore.shared.showBirthdayDate,
+                showZodiac: LocalProfileStore.shared.showZodiac,
+                showMBTI: LocalProfileStore.shared.showMBTI,
+                showBadgeRow: LocalProfileStore.shared.showBadgeRow
+            )
         )
     }
 
     @MainActor
     private static func applyPortable(_ portable: PortableData) {
         let d = UserDefaults.standard
+
+        // 0. 成就徽章：并入还原，避免换机丢徽章
+        if let archive = portable.achievements {
+            AchievementCenter.shared.importArchive(archive)
+        }
+        // 0b. 本机账号展示信息（昵称 / 个性签名 / 头像形状 / 头像框 / 头像源图与裁剪参数）
+        if let profile = portable.profile {
+            if let name = profile.nickname, !name.isEmpty { LocalProfileStore.shared.rename(name) }
+            if let sig = profile.signature { LocalProfileStore.shared.setSignature(sig) }
+            if let shape = profile.avatarShape.flatMap(AvatarShape.init(rawValue:)) {
+                LocalProfileStore.shared.avatarShape = shape
+            }
+            if let frame = profile.avatarFrame.flatMap(AvatarFrame.init(rawValue:)) {
+                LocalProfileStore.shared.avatarFrame = frame
+            }
+            // 生日 / MBTI / 显示开关：旧备份没有这些字段时保持本机现值。
+            if let birthday = profile.birthday {
+                LocalProfileStore.shared.birthdayText = LocalProfileStore.dayFormatter.date(from: birthday) == nil ? nil : birthday
+            }
+            if let mbti = profile.mbti {
+                LocalProfileStore.shared.mbti = LocalProfileStore.mbtiTypes.contains(mbti) ? mbti : nil
+            }
+            if let value = profile.showDays { LocalProfileStore.shared.showDays = value }
+            if let value = profile.showStreak { LocalProfileStore.shared.showStreak = value }
+            // 旧备份只有合并的「生日 / 星座 / MBTI」开关：按它铺到三个独立开关上。
+            if let legacy = profile.showTraits {
+                LocalProfileStore.shared.showBirthdayDate = profile.showBirthdayDate ?? legacy
+                LocalProfileStore.shared.showZodiac = profile.showZodiac ?? legacy
+                LocalProfileStore.shared.showMBTI = profile.showMBTI ?? legacy
+            } else {
+                if let value = profile.showBirthdayDate { LocalProfileStore.shared.showBirthdayDate = value }
+                if let value = profile.showZodiac { LocalProfileStore.shared.showZodiac = value }
+                if let value = profile.showMBTI { LocalProfileStore.shared.showMBTI = value }
+            }
+            if let value = profile.showBadgeRow { LocalProfileStore.shared.showBadgeRow = value }
+            // 源图 + 归一化参数重新渲染：还原后打开弹窗仍可改形状、调裁剪，而不是只剩一张裁好的小图。
+            if let data = profile.avatarSourceJPEG, !data.isEmpty {
+                let crop = AvatarCropParams(
+                    scale: CGFloat(profile.avatarCropScale ?? Double(AvatarCropParams.defaultScale)),
+                    centerX: CGFloat(profile.avatarCropX ?? 0.5),
+                    centerY: CGFloat(profile.avatarCropY ?? 0.5)
+                )
+                LocalProfileStore.shared.restoreAvatar(
+                    sourceData: data,
+                    crop: crop,
+                    shape: LocalProfileStore.shared.avatarShape,
+                    frame: LocalProfileStore.shared.avatarFrame
+                )
+            }
+        }
 
         // 1. Watch progress + LWW deletion tombstones
         let incProgs = portable.progress ?? []
@@ -1561,6 +1684,41 @@ enum AppBackup {
         // 10. Content filter word lists (LWW)
         if let cf = portable.contentFilter {
             ContentFilterStore.shared.mergeFromSync(cjk: cf.cjk, latin: cf.latin, nonConsent: cf.nonConsent, updatedAtMs: cf.updatedAtMs)
+        }
+
+        // 10.5 外观与字号
+        if let ap = portable.appearance {
+            let d = UserDefaults.standard
+            if let accent = ap.accent {
+                writeFoundationDefaultIfChanged(accent,
+                                                current: d.string(forKey: AppAccentStore.selectedKey) ?? "",
+                                                key: AppAccentStore.selectedKey, into: d)
+            }
+            if let custom = ap.accentCustom {
+                writeFoundationDefaultIfChanged(custom,
+                                                current: d.string(forKey: AppAccentStore.customKey) ?? "",
+                                                key: AppAccentStore.customKey, into: d)
+            }
+            if let colors = ap.accentColors {
+                let current = d.stringArray(forKey: AppAccentStore.colorsKey) ?? []
+                if current != colors { d.set(colors, forKey: AppAccentStore.colorsKey) }
+            }
+            if let scale = ap.textScale, (d.object(forKey: AppTextStore.scaleKey) as? Double) != scale {
+                d.set(scale, forKey: AppTextStore.scaleKey)
+            }
+            if let json = ap.fontRoles, let data = json.data(using: .utf8),
+               let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) {
+                AppFontRoleStore.persistFromBackup(map)
+            }
+            // 返回顶部按钮开关：旧备份没有这个字段就保持本机现值。
+            if let value = ap.showScrollTopButton,
+               d.object(forKey: AppThemeStore.scrollTopKey) as? Bool != value {
+                d.set(value, forKey: AppThemeStore.scrollTopKey)
+                AppThemeStore.shared.reloadFromDefaults()
+            }
+            AppAccentStore.shared.reloadFromDefaults()
+            AppTextStore.shared.reloadFromDefaults()
+            AppFontRoleStore.shared.reloadFromDefaults()
         }
 
         // 11. Plugin bundles (merge cleanly — NEVER wipe existing settings/extraDomains/exported/publicKey/learnedUA!)

@@ -6,6 +6,8 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     let rawValue: String
     init?(rawValue: String) {
         guard rawValue == "legado" || Self.builtins.contains(where: { $0.rawValue == rawValue })
+                || Self.platformSources.contains(where: { $0.rawValue == rawValue })
+                || Self.retiredPlatformSources.contains(where: { $0.rawValue == rawValue })
                 || (rawValue.hasPrefix("p.") && rawValue.count > 2)
                 // Keep decoding legacy history/favorite entries cleanly without crashing.
                 || (rawValue.hasPrefix("cms.") && rawValue.count > 4)
@@ -31,6 +33,20 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     static let legado = DramaSource("legado")
     static let telegram = DramaSource("telegram")
     static let builtins: [DramaSource] = [.hongguo, .huangguo, .jable, .missav, .hanime1, .supjav, .eporner, .xvideos, .xnxx, .pornhub, .youporn, .redtube, .hqporner, .telegram]
+    /// 「发现」里接入的平台（抖音 / 人人视频）。它们不进 `builtins`，因此不会出现在
+    /// 找剧页和片源管理里，只在「发现」页出现。
+    static let douyin = DramaSource("douyin")
+    static let renren = DramaSource("renren")
+    static let bili = DramaSource("bili")
+    static let youtube = DramaSource("youtube")
+    static let tiktok = DramaSource("tiktok")
+    static let fanqie = DramaSource("fanqie")
+    static let dongpian = DramaSource("dongpian")
+    static let xhs = DramaSource("xhs")
+    static let weread = DramaSource("weread")
+    /// 「发现」页里的平台集合。youtube / tiktok 已下线，但仍保留 rawValue 以便解析旧历史。
+    static let retiredPlatformSources: [DramaSource] = [.youtube, .tiktok]
+    static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .hongguo, .fanqie, .dongpian, .xhs, .weread]
 
     static func plugin(_ id: String) -> DramaSource { DramaSource("p." + id) }
     /// JS plugin id when this is a plugin source.
@@ -55,6 +71,15 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .hqporner: "HQPorner"
         case .legado: "视频书"
         case .telegram: "Telegram"
+        case .douyin: "抖音"
+        case .renren: "人人视频"
+        case .bili: "哔哩哔哩"
+        case .youtube: "YouTube"
+        case .tiktok: "TikTok"
+        case .fanqie: "番茄小说"
+        case .dongpian: "懂片帝"
+        case .xhs: "小红书"
+        case .weread: "微信读书"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.name ?? "插件（已移除）" }
             else { "已移除来源" }
