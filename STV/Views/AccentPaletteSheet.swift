@@ -1,10 +1,14 @@
 import SwiftUI
 
-/// 「自定义高亮」调色板弹窗：竖向列表（推荐预设 8 个 + 我的自定义最多 4 个 + 彩虹圈取色 + 恢复默认）。
+/// 「自定义高亮」调色板弹窗：顶部实时预览 + 5 列色点网格 + 底部「自定义取色」一行入口。
 ///
-/// - 进入时记一份颜色快照，点「取消」原样回滚，点「完成」才保留（选色是实时预览的）；
-/// - 预设不可删，自定义色长按可编辑颜色 / 重命名 / 删除；删除正在用的自定义色自动回退荧光绿；
-/// - 彩虹圈是唯一的自定义添加入口（不再有单独的「＋」按钮，也没有「无色 / 系统色」）。
+/// - 进入时记一份颜色快照，点「取消」原样回滚，点「完成」才保留（选色是实时预览的，
+///   预览区的主按钮 / 描边 chip / 开关 / tab 下划线随选中色即时变）；
+/// - 网格顺序：推荐预设 8 个 → 智能（跟随背景主色）→ 我的自定义（最多 4 个），
+///   选中色点双圈描边；预设不可删，自定义色长按可编辑颜色 / 重命名 / 删除，
+///   删除正在用的自定义色自动回退荧光绿；
+/// - 底部一行是唯一的自定义添加入口，进现有取色页（色轮 / 系统取色器 / Hex），
+///   取色逻辑与即时生效 / 取消语义不变（没有「无色 / 系统色」）。
 struct AccentPaletteSheet: View {
     @ObservedObject private var accent = AppAccentStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +19,8 @@ struct AccentPaletteSheet: View {
     @State private var renamingHex: String?
     @State private var renameText = ""
     @State private var toast: String?
+    /// 预览区开关的本地状态（纯演示，不落任何偏好）。
+    @State private var previewSwitchOn = true
 
     var body: some View {
         AppModalContainer(
@@ -28,9 +34,12 @@ struct AccentPaletteSheet: View {
             onConfirm: { dismiss() }
         ) {
             VStack(alignment: .leading, spacing: 18) {
-                presetsGroup
-                customGroup
-                bottomActions
+                previewCard
+                VStack(alignment: .leading, spacing: 10) {
+                    dotGrid
+                    gridCaption
+                }
+                pickerRow
                 Text("选中的颜色会立即应用到全站高亮；点「取消」会恢复进入前的那一个。配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
@@ -60,227 +69,351 @@ struct AccentPaletteSheet: View {
         .dsToast($toast, icon: "info.circle.fill", bottom: 12)
     }
 
-    // MARK: 推荐预设
+    // MARK: 顶部实时预览
 
-    private var presetsGroup: some View {
-        group("推荐预设") {
-            ForEach(AppAccentStore.presets) { preset in
-                row(fill: AppAccentStore.fill(for: preset),
-                    title: preset.title,
-                    selected: accent.selectedID == preset.id,
-                    detail: preset.id == "default" ? "默认" : nil,
-                    action: {
-                        DS.tick()
-                        withAnimation(DS.select) { accent.select(preset.id) }
-                    },
-                    onEdit: nil, onRename: nil, onDelete: nil)
-            }
-            // 智能色点：跟着自定义背景图取主色（不属于 8 个固定预设，单独一行放在组尾）。
-            row(fill: AppAccentStore.smartFill,
-                title: "智能",
-                selected: accent.isSmartSelected,
-                detail: "跟随背景主色",
-                symbol: "wand.and.stars",
-                action: {
-                    DS.tick()
-                    withAnimation(DS.select) { accent.selectSmart() }
-                },
-                onEdit: nil, onRename: nil, onDelete: nil)
-        }
+    /// 预览动画的触发键：选中 id 或自定义 hex 一变，预览区颜色平滑过渡到新色。
+    private var previewKey: String { "\(accent.selectedID)|\(accent.customHex ?? "")" }
+
+    /// 预览标题右侧的补充说明（默认 / 跟随背景主色 / 自定义 hex）。
+    private var currentDetail: String? {
+        if accent.isSmartSelected { return "跟随背景主色" }
+        if accent.selectedID == "custom" { return accent.customHex?.uppercased() }
+        if accent.selectedID == "default" { return "默认" }
+        return nil
     }
 
-    // MARK: 我的自定义
-
-    private var customGroup: some View {
-        group("我的自定义") {
-            if accent.customColors.isEmpty {
-                Text("还没有自定义颜色，点下面的彩虹圈取一个（最多 \(AppAccentStore.maxCustomColors) 个）")
-                    .font(.stv(12))
-                    .foregroundStyle(STVTheme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 2)
-            } else {
-                ForEach(accent.customColors, id: \.self) { hex in
-                    row(fill: AppAccentStore.fill(forHex: hex),
-                        title: accent.name(forHex: hex),
-                        selected: accent.isSelected(hex: hex),
-                        detail: hex.uppercased(),
-                        action: {
-                            DS.tick()
-                            withAnimation(DS.select) { accent.selectCustom(hex) }
-                        },
-                        onEdit: {
-                            DS.tick()
-                            editingHex = hex
-                            showPicker = true
-                        },
-                        onRename: {
-                            DS.tick()
-                            renamingHex = hex
-                            renameText = accent.customNames[hex.uppercased()] ?? accent.name(forHex: hex)
-                        },
-                        onDelete: {
-                            DS.tick()
-                            withAnimation(DS.select) { accent.deleteCustom(hex) }
-                        })
+    /// 主按钮 / 描边 chip / 开关 / tab 下划线四件套，全部用当前选中色渲染：
+    /// 选色走 store 即时生效，这里只读 `STVTheme` 的 accent 语义色，不另存一份颜色。
+    private var previewCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("当前高亮")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                    Text(accent.title)
+                        .font(.stv(16, weight: .semibold))
+                        .foregroundStyle(STVTheme.textPrimary)
+                        .lineLimit(1)
                 }
-            }
-        }
-    }
-
-    // MARK: 底部：彩虹圈取色 + 恢复默认
-
-    private var bottomActions: some View {
-        HStack(spacing: 10) {
-            Button {
-                DS.tick()
-                guard accent.canAddCustom else {
-                    toast = "最多添加 \(AppAccentStore.maxCustomColors) 个自定义颜色，长按色点可删除"
-                    return
-                }
-                editingHex = nil
-                showPicker = true
-            } label: {
-                HStack(spacing: 8) {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(
-                                AngularGradient(
-                                    colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
-                                             .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
-                                    center: .center
-                                ),
-                                lineWidth: 2.4
-                            )
-                            .frame(width: 22, height: 22)
-                        Circle()
-                            .fill(accent.displayColor)
-                            .frame(width: 11, height: 11)
-                    }
-                    .frame(width: 26, height: 26)
-                    Text("自定义取色")
-                        .font(.stv(14, weight: .medium))
-                        .foregroundStyle(STVTheme.text)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background(STVTheme.glassBackground, in: Capsule())
-                .overlay(Capsule().stroke(STVTheme.cardBorder, lineWidth: 0.7))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("accent.palette.picker")
-
-            Button {
-                DS.tick()
-                withAnimation(DS.select) { accent.reset() }
-            } label: {
-                Text("恢复默认")
-                    .font(.stv(14, weight: .medium))
-                    .foregroundStyle(accent.isDefault ? STVTheme.textTertiary : STVTheme.text)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(STVTheme.glassBackground, in: Capsule())
-                    .overlay(Capsule().stroke(STVTheme.cardBorder, lineWidth: 0.7))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(accent.isDefault)
-            .accessibilityIdentifier("accent.palette.reset")
-        }
-    }
-
-    // MARK: 组件
-
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.stv(12, weight: .semibold))
-                .foregroundStyle(STVTheme.textSecondary)
-                .padding(.horizontal, 4)
-            VStack(alignment: .leading, spacing: 2) {
-                content()
-            }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 8)
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
-        }
-    }
-
-    private func row(fill: Color,
-                     title: String,
-                     selected: Bool,
-                     detail: String? = nil,
-                     symbol: String? = nil,
-                     action: @escaping () -> Void,
-                     onEdit: (() -> Void)?,
-                     onRename: (() -> Void)?,
-                     onDelete: (() -> Void)?) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(fill)
-                        .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
-                        .frame(width: 24, height: 24)
-                    if let symbol, !selected {
-                        Image(systemName: symbol)
-                            .font(.stv(9, weight: .bold))
-                            .foregroundStyle(onColor(for: fill).opacity(0.85))
-                    }
-                }
-                Text(title)
-                    .font(.stv(15))
-                    .foregroundStyle(STVTheme.textPrimary)
-                    .lineLimit(1)
-                if let detail {
-                    Text(detail)
+                Spacer(minLength: 8)
+                if let currentDetail {
+                    Text(currentDetail)
                         .font(.stv(11))
                         .monospacedDigit()
                         .foregroundStyle(STVTheme.textTertiary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.stv(14, weight: .semibold))
-                        .foregroundStyle(STVTheme.accentPrimary)
-                        .accessibilityHidden(true)
-                }
             }
-            .padding(.horizontal, 8)
-            .frame(minHeight: 46)
-            .background(selected ? STVTheme.accentSoftBackground : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            HStack(spacing: 10) {
+                // 主按钮（实底 + onAccent 前景）。
+                HStack(spacing: 6) {
+                    Image(systemName: "play.fill")
+                        .font(.stv(11, weight: .bold))
+                    Text("立即播放")
+                        .font(.stv(14, weight: .semibold))
+                }
+                .foregroundStyle(STVTheme.accentOnPrimary)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .background(STVTheme.accentPrimary, in: Capsule())
+                .accessibilityHidden(true)
+                // 描边 chip（软底 + accent 描边与文字）。
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark")
+                        .font(.stv(10, weight: .bold))
+                    Text("已关注")
+                        .font(.stv(13, weight: .medium))
+                }
+                .foregroundStyle(STVTheme.accentPrimary)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(STVTheme.accentSoftBackground, in: Capsule())
+                .overlay(Capsule().strokeBorder(STVTheme.accentBorder, lineWidth: 1))
+                .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                // 真开关组件（本地状态演示，轨道色即当前高亮）。
+                DSSwitchControl(isOn: $previewSwitchOn, label: "预览开关")
+            }
+            previewTabs
+        }
+        .padding(16)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+        .animation(DS.select, value: previewKey)
+    }
+
+    /// tab 下划线预览：选中 tab 文字与下划线用当前高亮，其余走三级文字。
+    private var previewTabs: some View {
+        HStack(alignment: .bottom, spacing: 22) {
+            previewTab("推荐", selected: true)
+            previewTab("热门", selected: false)
+            previewTab("最新", selected: false)
+            Spacer(minLength: 0)
+        }
+        .background(alignment: .bottom) {
+            Rectangle()
+                .fill(STVTheme.divider)
+                .frame(height: 0.7)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func previewTab(_ title: String, selected: Bool) -> some View {
+        VStack(spacing: 7) {
+            Text(title)
+                .font(.stv(14, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? STVTheme.accentPrimary : STVTheme.textTertiary)
+            Capsule()
+                .fill(selected ? STVTheme.accentPrimary : Color.clear)
+                .frame(width: 26, height: 3)
+        }
+    }
+
+    // MARK: 色点网格（预设 + 智能 + 我的自定义，5 列）
+
+    /// 网格里一个色点的展示数据。`customHex` 非 nil 表示我的自定义色（带长按菜单）。
+    private struct DotItem: Identifiable {
+        let id: String
+        let fill: Color
+        let title: String
+        let a11yLabel: String
+        let selected: Bool
+        var symbol: String? = nil
+        var customHex: String? = nil
+        let action: @MainActor () -> Void
+    }
+
+    private var dots: [DotItem] {
+        var items: [DotItem] = AppAccentStore.presets.map { preset in
+            DotItem(id: preset.id,
+                    fill: AppAccentStore.fill(for: preset),
+                    title: preset.title,
+                    a11yLabel: preset.id == "default" ? "\(preset.title)，默认" : preset.title,
+                    selected: accent.selectedID == preset.id,
+                    action: {
+                        DS.tick()
+                        withAnimation(DS.select) { accent.select(preset.id) }
+                    })
+        }
+        // 智能色点：跟着自定义背景图取主色，和预设同排进网格（排在预设之后）。
+        items.append(DotItem(id: AppAccentStore.smartID,
+                             fill: AppAccentStore.smartFill,
+                             title: "智能",
+                             a11yLabel: "智能，跟随背景主色",
+                             selected: accent.isSmartSelected,
+                             symbol: "wand.and.stars",
+                             action: {
+                                 DS.tick()
+                                 withAnimation(DS.select) { accent.selectSmart() }
+                             }))
+        // 我的自定义：接在智能之后，长按可编辑 / 重命名 / 删除。
+        items += accent.customColors.map { hex in
+            DotItem(id: "custom-\(hex.uppercased())",
+                    fill: AppAccentStore.fill(forHex: hex),
+                    title: accent.name(forHex: hex),
+                    a11yLabel: "\(accent.name(forHex: hex))，\(hex.uppercased())",
+                    selected: accent.isSelected(hex: hex),
+                    customHex: hex,
+                    action: {
+                        DS.tick()
+                        withAnimation(DS.select) { accent.selectCustom(hex) }
+                    })
+        }
+        return items
+    }
+
+    private var dotGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
+                  spacing: 14) {
+            ForEach(dots) { dot in
+                dotCell(dot)
+            }
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 10)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+    }
+
+    @ViewBuilder
+    private func dotCell(_ dot: DotItem) -> some View {
+        if let hex = dot.customHex {
+            dotButton(dot)
+                .contextMenu { customMenu(hex) }
+        } else {
+            dotButton(dot)
+        }
+    }
+
+    private func dotButton(_ dot: DotItem) -> some View {
+        Button(action: dot.action) {
+            VStack(spacing: 7) {
+                dotMark(dot)
+                Text(dot.title)
+                    .font(.stv(11, weight: dot.selected ? .semibold : .regular))
+                    .foregroundStyle(dot.selected ? STVTheme.textPrimary : STVTheme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            if let onEdit {
-                Button { onEdit() } label: { Label("编辑颜色", systemImage: "pencil") }
+        .accessibilityLabel(dot.a11yLabel)
+        .accessibilityHint(dot.customHex != nil ? "长按可编辑、重命名或删除" : "")
+        .accessibilityAddTraits(dot.selected ? .isSelected : [])
+    }
+
+    /// 大圆点本体：选中时双圈描边（内圈实色、外圈同色淡圈）+ 对勾；
+    /// 占位尺寸固定，选中圈出现 / 消失不挤动网格。智能未选中时点内是魔杖图标。
+    private func dotMark(_ dot: DotItem) -> some View {
+        ZStack {
+            if dot.selected {
+                Circle()
+                    .strokeBorder(dot.fill.opacity(0.35), lineWidth: 1.5)
+                    .frame(width: 59, height: 59)
+                    .transition(.opacity)
+                Circle()
+                    .strokeBorder(dot.fill, lineWidth: 2.5)
+                    .frame(width: 53, height: 53)
+                    .transition(.opacity)
             }
-            if let onRename {
-                Button { onRename() } label: { Label("重命名", systemImage: "character.cursor.ibeam") }
-            }
-            if let onDelete {
-                Button(role: .destructive) { onDelete() } label: { Label("删除这个颜色", systemImage: "trash") }
-            }
-            if let onEdit {
-                Divider()
-                Button {
-                    DS.tick()
-                    withAnimation(DS.select) { accent.reset() }
-                } label: {
-                    Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
-                }
-                .disabled(accent.isDefault)
+            Circle()
+                .fill(dot.fill)
+                .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
+                .frame(width: 46, height: 46)
+            if dot.selected {
+                Image(systemName: "checkmark")
+                    .font(.stv(15, weight: .heavy))
+                    .foregroundStyle(onColor(for: dot.fill))
+                    .transition(.opacity)
+            } else if let symbol = dot.symbol {
+                Image(systemName: symbol)
+                    .font(.stv(14, weight: .semibold))
+                    .foregroundStyle(onColor(for: dot.fill).opacity(0.9))
             }
         }
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .frame(width: 54, height: 60)
+    }
+
+    /// 自定义色的长按菜单（与旧列表行一致：编辑 / 重命名 / 删除 + 恢复默认）。
+    @ViewBuilder
+    private func customMenu(_ hex: String) -> some View {
+        Button {
+            DS.tick()
+            editingHex = hex
+            showPicker = true
+        } label: {
+            Label("编辑颜色", systemImage: "pencil")
+        }
+        Button {
+            DS.tick()
+            renamingHex = hex
+            renameText = accent.customNames[hex.uppercased()] ?? accent.name(forHex: hex)
+        } label: {
+            Label("重命名", systemImage: "character.cursor.ibeam")
+        }
+        Button(role: .destructive) {
+            DS.tick()
+            withAnimation(DS.select) { accent.deleteCustom(hex) }
+        } label: {
+            Label("删除这个颜色", systemImage: "trash")
+        }
+        Divider()
+        Button {
+            DS.tick()
+            withAnimation(DS.select) { accent.reset() }
+        } label: {
+            Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
+        }
+        .disabled(accent.isDefault)
+    }
+
+    /// 网格下说明 + 恢复默认（默认色点本身也能选回，这里保留显式入口与旧标识）。
+    private var gridCaption: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(accent.customColors.isEmpty
+                 ? "智能跟随背景主色。点下方「自定义取色」添加自己的颜色，最多 \(AppAccentStore.maxCustomColors) 个。"
+                 : "智能跟随背景主色。长按自定义色可编辑、重命名或删除，最多 \(AppAccentStore.maxCustomColors) 个。")
+                .font(.stv(11))
+                .foregroundStyle(STVTheme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                DS.tick()
+                withAnimation(DS.select) { accent.reset() }
+            } label: {
+                Text("恢复默认")
+                    .font(.stv(12, weight: .medium))
+                    .foregroundStyle(accent.isDefault ? STVTheme.textTertiary : STVTheme.accentPrimary)
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(accent.isDefault)
+            .accessibilityIdentifier("accent.palette.reset")
+        }
+        .padding(.horizontal, 2)
+    }
+
+    // MARK: 底部：自定义取色一行入口
+
+    /// 唯一的自定义添加入口：进现有取色页（色轮 / 系统取色器 / Hex），
+    /// 新增 / 编辑 / 即时生效语义与旧彩虹圈按钮完全一致。
+    private var pickerRow: some View {
+        Button {
+            DS.tick()
+            guard accent.canAddCustom else {
+                toast = "最多添加 \(AppAccentStore.maxCustomColors) 个自定义颜色，长按色点可删除"
+                return
+            }
+            editingHex = nil
+            showPicker = true
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .strokeBorder(
+                            AngularGradient(
+                                colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
+                                         .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
+                                center: .center
+                            ),
+                            lineWidth: 3
+                        )
+                        .frame(width: 30, height: 30)
+                    Circle()
+                        .fill(accent.displayColor)
+                        .frame(width: 14, height: 14)
+                }
+                .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("自定义取色")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(STVTheme.textPrimary)
+                    Text("色轮 · 系统取色器 · Hex")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(STVTheme.textTertiary)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 58)
+            .background(STVTheme.glassBackground,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("accent.palette.picker")
+        .accessibilityHint("打开取色页添加自定义颜色")
     }
 
     /// 色点上的图标 / 对勾颜色：按底色亮度选黑或白。

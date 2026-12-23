@@ -129,11 +129,11 @@ struct CategoryView: View {
                                 }
                             } label: {
                                 HStack(spacing: 4) {
-                                    Text(currentPlugin.manifest.name).dsFont(12, .semibold, relativeTo: .caption).lineLimit(1)
+                                    Text(currentPlugin.manifest.name).dsFont(13.5, .semibold, relativeTo: .subheadline).lineLimit(1)
                                     Image(systemName: "chevron.down").font(.stv(9, weight: .bold))
                                 }
                                 .foregroundStyle(STVTheme.secondary)
-                                .padding(.horizontal, 10).frame(height: 30)
+                                .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight)
                                 .liquidGlass(Capsule(), interactive: true)
                             }
                         }
@@ -167,7 +167,7 @@ struct CategoryView: View {
             }
         }
         .coordinateSpace(name: "category")
-        .dsAmbient(visible: !scrolled)
+        .dsAmbient()
         .toolbar(.hidden, for: .navigationBar)
         .task(id: pluginStore.revision) {
             await ensureInitialized()

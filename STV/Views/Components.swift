@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: Tabs
 
 /// Source strip: tone chips that keep the selected one centred.
+/// Thin alias over `ChipRow` — the one horizontal chip-row implementation.
 struct TextTabStrip<T: Hashable>: View {
     let items: [T]
     @Binding var selection: T
@@ -10,26 +11,11 @@ struct TextTabStrip<T: Hashable>: View {
     var floating = false
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LiquidGlassGroup(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(items, id: \.self) { item in
-                            Button { DS.tick(); withAnimation(DS.select) { selection = item } } label: { Text(label(item)) }
-                                .buttonStyle(ToneChipStyle(on: selection == item, floating: floating))
-                                .accessibilityAddTraits(selection == item ? .isSelected : [])
-                                .id(item)
-                        }
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 4)
-                }
-            }
-            .compatScrollBounceBasedOnSize(axes: .horizontal)
-            .compatOnChange(of: selection) { item in withAnimation(DS.select) { proxy.scrollTo(item, anchor: .center) } }
-        }
+        ChipRow(items: items, selection: $selection, label: label, floating: floating)
     }
 }
 
+/// Action chips (tap = run, optional badge / ✕ remove), not a selection row — hence not ChipRow.
 struct ChipFlow: View {
     let items: [String]
     var accent: (String) -> String? = { _ in nil }
@@ -38,12 +24,12 @@ struct ChipFlow: View {
     let tap: (String) -> Void
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.sm) {
                 ForEach(items, id: \.self) { t in
                     Button { tap(t) } label: {
                         HStack(spacing: 4) {
                             Text(t).foregroundStyle(STVTheme.text)
-                            if let a = accent(t) { Text(a).font(.stv(11, weight: .bold)).foregroundStyle(STVTheme.accentWarm) }
+                            if let a = accent(t) { Text(a).font(.stv(DS.FontSize.caption, weight: .bold)).foregroundStyle(STVTheme.accentWarm) }
                             if onRemove != nil {
                                 Image(systemName: "xmark").font(.stv(9, weight: .bold)).foregroundStyle(STVTheme.tertiary)
                             }
@@ -51,7 +37,7 @@ struct ChipFlow: View {
                     }
                     .buttonStyle(ToneChipStyle(on: false))
                 }
-            }.padding(.horizontal, 16)
+            }.padding(.horizontal, DS.Space.page)
         }
         .compatScrollBounceBasedOnSize(axes: .horizontal)
     }
@@ -109,25 +95,25 @@ struct NumberedPosterCell: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         if series.isNew {
-                            Text("新剧").font(.stv(11, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2)
+                            Text("新剧").font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4)).padding(5)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
                         let m = Fmt.meta(series)
                         if !m.isEmpty {
-                            Text(m).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                            Text(m).font(.stv(DS.FontSize.caption)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                                 .padding(.horizontal, 6).padding(.vertical, 4)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(series.id, ns)
-                Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
+                Text(series.title).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
                     .multilineTextAlignment(.leading)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale(scale: 0.97))
+        .buttonStyle(PressScale(scale: DS.Press.regular))
     }
 }
 
@@ -143,7 +129,7 @@ struct NumberedGrid: View {
     var body: some View {
         // Three rows early, so the next page is usually there before the end of the list is.
         let trigger = items.dropLast(max(0, min(items.count - 1, cols.count * 3))).last?.id
-        LazyVGrid(columns: cols, spacing: 16) {
+        LazyVGrid(columns: cols, spacing: DS.Space.lg) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, s in
                 NumberedPosterCell(series: s, rank: numbered ? i + 1 : nil)
                     .onAppear { if hasMore, !loading, s.id == trigger || i == items.count - 1 { loadMore() } }
@@ -157,9 +143,9 @@ struct NumberedGrid: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         if !hasMore && !loading && !items.isEmpty {
-            Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
+            Text("没有更多了").font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
         }
     }
 }
@@ -182,16 +168,16 @@ struct TopRankCard: View {
                 }
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 2) {
-                        Text("TOP\(rank)").font(.stv(24, weight: .black, design: .rounded))
-                        Text(series.title).font(.stv(15, weight: .semibold)).lineLimit(1)
-                        Text(Fmt.meta(series)).font(.stv(11)).opacity(0.8).lineLimit(1)
+                        Text("TOP\(rank)").font(.stv(DS.FontSize.display, weight: .black, design: .rounded))
+                        Text(series.title).font(.stv(DS.FontSize.body, weight: .semibold)).lineLimit(1)
+                        Text(Fmt.meta(series)).font(.stv(DS.FontSize.caption)).opacity(0.8).lineLimit(1)
                     }
                     .foregroundStyle(.white).padding(.horizontal, 6).padding(.bottom, 10)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                 .zoomSource(series.id, ns)
         }
-        .buttonStyle(PressScale(scale: 0.97))
+        .buttonStyle(PressScale(scale: DS.Press.regular))
     }
 }
 
@@ -206,22 +192,22 @@ struct CompactRankRow: View {
                     .frame(width: 46, height: 62)
                     .zoomSource(series.id, ns)
                     .overlay(alignment: .topTrailing) {
-                        Text("\(rank)").font(.stv(11, weight: .heavy)).foregroundStyle(.white)
+                        Text("\(rank)").font(.stv(DS.FontSize.caption, weight: .heavy)).foregroundStyle(.white)
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(rank <= 3 ? RankStyle.color(rank) : Color(red: 0.8, green: 0.15, blue: 0.25), in: RoundedRectangle(cornerRadius: 4))
                     }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(series.title).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                     HStack(spacing: 6) {
                         if series.playCount > 0 { Text(Fmt.count(series.playCount)).foregroundStyle(STVTheme.accentWarm) }
                         Text(series.episodeCount > 0 ? "\(series.episodeCount)集" : "短剧").foregroundStyle(STVTheme.secondary)
-                    }.font(.stv(12))
+                    }.font(.stv(DS.FontSize.footnote))
                 }
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale(scale: 0.98))
+        .buttonStyle(PressScale(scale: DS.Press.regular))
     }
 }
 
@@ -249,7 +235,7 @@ struct ContinueRow: View {
                 NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: DS.Space.md) {
                     ForEach(items.prefix(10)) { p in
                         NavigationLink(value: Route.series(p.series)) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -260,21 +246,21 @@ struct ContinueRow: View {
                                     }
                                     .overlay(alignment: .bottom) {
                                         VStack(spacing: 5) {
-                                            Text(p.resumeLabel).font(.stv(11, weight: .semibold)).foregroundStyle(.white)
+                                            Text(p.resumeLabel).font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(.white)
                                             DSProgressBar(value: p.fraction, track: .white.opacity(0.25))
                                         }
-                                        .padding(.horizontal, 8).padding(.bottom, 8)
+                                        .padding(.horizontal, DS.Space.sm).padding(.bottom, DS.Space.sm)
                                     }
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                     .zoomSource(p.series.id, ns)
-                                Text(p.series.title).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 112, alignment: .leading)
+                                Text(p.series.title).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 112, alignment: .leading)
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressScale(scale: 0.97))
+                        .buttonStyle(PressScale(scale: DS.Press.regular))
                         .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
                     }
-                }.padding(.horizontal, 16)
+                }.padding(.horizontal, DS.Space.page)
             }
             // Content narrower than the screen → don't grab horizontal drags (首页横滑翻来源页).
             .compatScrollBounceBasedOnSize(axes: .horizontal)

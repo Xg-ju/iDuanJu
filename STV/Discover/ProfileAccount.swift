@@ -241,9 +241,6 @@ final class LocalProfileStore: ObservableObject {
         [showDays, showStreak, showBirthdayDate, showZodiac, showMBTI, showBadgeRow].filter { $0 }.count
     }
 
-    /// 资料区第三行是否还有内容可显示（六项里与「第三行」相关的四个）。
-    var traitsVisible: Bool { showBirthdayDate || showZodiac || showMBTI }
-
     /// 星座：按每月起始日扫描，12/22 之后落回摩羯。
     static func zodiacName(for date: Date) -> String {
         let cal = Calendar(identifier: .gregorian)
@@ -444,12 +441,17 @@ final class LocalProfileStore: ObservableObject {
     }
 }
 
-/// 「我的」顶部账号卡：头像（可裁剪 + 换形状）→ 昵称 → 个性标签 → 使用天数。
+/// 「我的」顶部账号卡（审计第一批重设计）：头像 + 昵称 + 签名 + 标签行，
+/// 下接数据统计行与佩戴徽章区；卡片高度完全由内容决定，不留大片空白。
+/// 签名 / 生日 / 星座 / MBTI / 徽章行只读，编辑入口仍是右上角箭头进展示设置。
 struct ProfileAccountSection: View {
     /// true = 嵌在别的容器里（如「个人资料与展示设置」弹窗的实时预览）：不再自带外部水平边距。
     var embedded = false
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var center = AchievementCenter.shared
+    @ObservedObject private var library = LibraryStore.shared
+    /// 读 environment 才能随卡片透明度滑杆失效重绘（静态 token 不会让本视图 body 重算）。
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @State private var editingName = false
     @State private var draftName = ""
     @State private var showAvatar = false
@@ -457,12 +459,14 @@ struct ProfileAccountSection: View {
     @State private var toast: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             identity
-            // 主页唯一的徽章展示：单行横滑；没佩戴徽章或关掉开关时整行隐藏，不留空行。
-            if store.showBadgeRow {
+            Divider().overlay(STVTheme.divider)
+            statsRow
+            // 主页唯一的徽章展示：说明行 + 单行横滑；没佩戴或关掉开关时整区隐藏，不留空行。
+            if store.showBadgeRow, !center.wornBadges.isEmpty {
+                Divider().overlay(STVTheme.divider)
                 PinnedBadgesRow()
-                    .padding(.top, 2)
             }
         }
         .padding(16)
@@ -520,39 +524,28 @@ struct ProfileAccountSection: View {
     private var identity: some View {
         HStack(alignment: .top, spacing: 14) {
             avatar
-            // 昵称 / 签名 / 生日三行：统一 6pt 行距，整体与头像顶部对齐。
+            // 昵称 / 签名 / 标签行：统一 6pt 行距，整体与头像顶部对齐。
             VStack(alignment: .leading, spacing: 6) {
                 nameRow
                 signatureLine
-                if store.traitsVisible {
-                    traitsRow
-                }
+                tagRow
             }
             .padding(.top, 1)
             // 右上角箭头占位，昵称再长也不会被箭头压住。
             .padding(.trailing, 18)
-            Spacer(minLength: 0)
+            // 占满头像右侧剩余宽，标签行才有确定的折行宽度。
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     /// 与全站卡片同一档透明度（STVTheme.card / 卡片透明度滑杆），不再单独写死 0.90/0.92。
-    private var accountGround: Color { STVTheme.bgCard }
+    private var accountGround: Color { STVTheme.card(opacity: cardOpacity) }
 
-    /// 第一行：昵称放大加粗 + 铅笔；天数做成轻胶囊紧贴昵称，窄屏自动折行。
+    /// 第一行：昵称放大加粗 + 铅笔。天数 / 连续打卡已移入标签行与统计行，不再挤昵称旁。
     private var nameRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 7) {
-                nicknameText
-                nameEditButton
-                statChips
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
-                    nicknameText
-                    nameEditButton
-                }
-                statChips
-            }
+        HStack(spacing: 7) {
+            nicknameText
+            nameEditButton
         }
     }
 
@@ -583,32 +576,6 @@ struct ProfileAccountSection: View {
         .accessibilityLabel("修改昵称")
     }
 
-    /// 使用天数 / 连续天数：系统字体 + 等宽数字，小号轻胶囊，不抢昵称。
-    private var statChips: some View {
-        HStack(spacing: 5) {
-            if store.showDays {
-                statChip(icon: "calendar", text: "已使用", number: "\(store.daysUsed)", unit: "天")
-            }
-            if store.showStreak, center.streakDays > 1 {
-                statChip(icon: "flame.fill", text: "连续", number: "\(center.streakDays)", unit: "天")
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func statChip(icon: String, text: String, number: String, unit: String) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: icon).font(.stv(8.5, weight: .semibold))
-            Text(text).font(.stv(10))
-            Text(number).font(.stv(10.5, weight: .semibold)).monospacedDigit()
-            Text(unit).font(.stv(10))
-        }
-        .foregroundStyle(STVTheme.accentPrimary)
-        .padding(.horizontal, 6).padding(.vertical, 2.5)
-        .background(STVTheme.accentSoftBackground, in: Capsule())
-        .lineLimit(1)
-    }
-
     /// 第二行：个性签名只读展示（禁止编辑），最多两行；为空时整行不渲染。
     @ViewBuilder private var signatureLine: some View {
         if !store.signature.isEmpty {
@@ -623,45 +590,109 @@ struct ProfileAccountSection: View {
         }
     }
 
-    /// 第三行：`🎂 2004-01-02 摩羯座 INTP`（空格分隔，无「·」）。
-    /// 三项各有独立开关：关掉日期只留星座就是「仅显示星座」；全关时整行不渲染、不留空白。
-    private var traitsRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) { traitItems; Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 4) { traitItems }
-        }
-    }
+    // MARK: 标签行（已使用天数 / 生日星座 / MBTI / 个性标签，只读）
 
     /// 生日部分要展示的内容：日期（受开关控制）+ 星座（受开关控制）。
-    private var birthLineVisible: Bool {
+    private var birthChipVisible: Bool {
         (store.showBirthdayDate && store.birthdayText != nil) || (store.showZodiac && store.zodiac != nil)
     }
 
-    /// 生日 / 星座 / MBTI 只读展示（禁止编辑）：没设置就不显示，不再有「+ 添加」入口。
-    @ViewBuilder private var traitItems: some View {
-        if birthLineVisible {
-            HStack(spacing: 5) {
-                Text("🎂").font(.stv(11))
-                if store.showBirthdayDate, let day = store.birthdayText {
-                    Text(day).font(.stv(11.5, weight: .medium)).monospacedDigit()
+    private var tagRowVisible: Bool {
+        store.showDays || birthChipVisible || (store.showMBTI && store.mbti != nil) || !store.tags.isEmpty
+    }
+
+    /// 标签行：胶囊同规格、自动折行；每一项仍受各自显示开关控制，全关且无个性标签时整行不渲染。
+    @ViewBuilder private var tagRow: some View {
+        if tagRowVisible {
+            ProfileTagFlow(spacing: 6) {
+                if store.showDays {
+                    tagChip {
+                        HStack(spacing: 3) {
+                            Image(systemName: "calendar").font(.stv(9, weight: .semibold))
+                            Text("已使用").font(.stv(11))
+                            Text("\(store.daysUsed)").font(.stv(11, weight: .semibold)).monospacedDigit()
+                            Text("天").font(.stv(11))
+                        }
+                    }
+                    .accessibilityIdentifier("profile.days")
                 }
-                if store.showZodiac, let zodiac = store.zodiac {
-                    Text(zodiac).font(.stv(11.5))
+                if birthChipVisible {
+                    tagChip {
+                        HStack(spacing: 4) {
+                            Text("🎂").font(.stv(10))
+                            if store.showBirthdayDate, let day = store.birthdayText {
+                                Text(day).font(.stv(11, weight: .medium)).monospacedDigit()
+                            }
+                            if store.showZodiac, let zodiac = store.zodiac {
+                                Text(zodiac).font(.stv(11))
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("profile.birthday")
+                }
+                if store.showMBTI, let mbti = store.mbti {
+                    tagChip {
+                        Text(mbti).font(.stv(11, weight: .medium)).monospacedDigit()
+                    }
+                    .accessibilityIdentifier("profile.mbti")
+                }
+                ForEach(store.tags, id: \.self) { tag in
+                    tagChip {
+                        Text(tag).font(.stv(11))
+                    }
                 }
             }
+            .padding(.top, 2)
+            .accessibilityIdentifier("profile.tagRow")
+        }
+    }
+
+    private func tagChip<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
             .foregroundStyle(STVTheme.textSecondary)
             .lineLimit(1)
-            .accessibilityIdentifier("profile.birthday")
-        }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(STVTheme.glassBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(STVTheme.borderSubtle, lineWidth: 0.6))
+    }
 
-        if store.showMBTI, let mbti = store.mbti {
-            Text(mbti)
-                .font(.stv(11.5, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(STVTheme.textSecondary)
-                .lineLimit(1)
-                .accessibilityIdentifier("profile.mbti")
+    // MARK: 数据统计行（全部取现有 store 的真实数据）
+
+    /// 看过集数：本机没有逐集观看计数器，按观看历史里每部剧「看到第 N 集」的集号求和
+    /// （跳集会高估、删历史会减少，是现有数据下最接近的口径）。
+    private var episodesWatched: Int {
+        library.continueWatching.reduce(0) { $0 + max($1.episodeNumber, 0) }
+    }
+
+    private var statsRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            statItem(value: library.favorites.count, label: "收藏数")
+            statItem(value: episodesWatched, label: "看过集数")
+            statItem(value: center.unlockedCount, label: "成就数")
+            if store.showStreak {
+                statItem(value: center.streakDays, label: "连续打卡")
+            }
         }
+        .accessibilityIdentifier("profile.stats")
+    }
+
+    private func statItem(value: Int, label: String) -> some View {
+        VStack(spacing: 2) {
+            Text("\(value)")
+                .font(.stv(18, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(STVTheme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.stv(11))
+                .foregroundStyle(STVTheme.textTertiary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label) \(value)")
     }
 
     // MARK: Avatar
@@ -677,6 +708,49 @@ struct ProfileAccountSection: View {
         .buttonStyle(.plain)
         .accessibilityLabel("编辑头像")
         .accessibilityIdentifier("profile.avatar")
+    }
+}
+
+/// 标签行折行布局：胶囊按自然宽从左到右排，放不下换行；高度由行数决定。
+private struct ProfileTagFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                widest = max(widest, x - spacing)
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        widest = max(widest, x > 0 ? x - spacing : 0)
+        return CGSize(width: min(widest, maxWidth), height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 

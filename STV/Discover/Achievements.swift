@@ -1,7 +1,7 @@
 import SwiftUI
 import Foundation
 
-// MARK: - 稀有度 & 形状
+// MARK: - 稀有度
 
 enum BadgeRarity: String, CaseIterable, Comparable {
     case bronze, silver, gold, platinum, diamond, legend
@@ -41,74 +41,6 @@ enum BadgeRarity: String, CaseIterable, Comparable {
         }
     }
 
-    var gradient: [Color] {
-        switch self {
-        case .legend:
-            return [STVTheme.accentPrimary, STVTheme.gold, STVTheme.diamond]
-        default:
-            return [tint.opacity(0.95), tint.opacity(0.55)]
-        }
-    }
-}
-
-enum BadgeShapeKind {
-    case coin, hexagon, shield, star
-}
-
-struct BadgeShape: Shape {
-    var kind: BadgeShapeKind
-
-    func path(in rect: CGRect) -> Path {
-        switch kind {
-        case .coin:
-            return Path(ellipseIn: rect)
-
-        case .hexagon:
-            var p = Path()
-            let w = rect.width, h = rect.height
-            let pts = [
-                CGPoint(x: rect.midX, y: rect.minY),
-                CGPoint(x: rect.maxX, y: rect.midY - h * 0.25),
-                CGPoint(x: rect.maxX, y: rect.midY + h * 0.25),
-                CGPoint(x: rect.midX, y: rect.maxY),
-                CGPoint(x: rect.minX, y: rect.midY + h * 0.25),
-                CGPoint(x: rect.minX, y: rect.midY - h * 0.25)
-            ]
-            _ = w
-            p.move(to: pts[0])
-            for pt in pts.dropFirst() { p.addLine(to: pt) }
-            p.closeSubpath()
-            return p
-
-        case .shield:
-            var p = Path()
-            let w = rect.width, h = rect.height
-            p.move(to: CGPoint(x: rect.midX, y: rect.minY))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.22))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.55))
-            p.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.maxY),
-                           control: CGPoint(x: rect.maxX - w * 0.06, y: rect.maxY - h * 0.12))
-            p.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.55),
-                           control: CGPoint(x: rect.minX + w * 0.06, y: rect.maxY - h * 0.12))
-            p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.22))
-            p.closeSubpath()
-            return p
-
-        case .star:
-            var p = Path()
-            let cx = rect.midX, cy = rect.midY
-            let outer = min(rect.width, rect.height) / 2
-            let inner = outer * 0.46
-            for i in 0..<10 {
-                let angle = -CGFloat.pi / 2 + CGFloat(i) * .pi / 5
-                let r = i % 2 == 0 ? outer : inner
-                let pt = CGPoint(x: cx + cos(angle) * r, y: cy + sin(angle) * r)
-                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-            }
-            p.closeSubpath()
-            return p
-        }
-    }
 }
 
 // MARK: - 徽章定义
@@ -132,7 +64,6 @@ struct BadgeSpec: Identifiable, Hashable {
     let icon: String
     let rarity: BadgeRarity
     let category: BadgeCategory
-    let shape: BadgeShapeKind
     let hidden: Bool
     var days: Int? = nil
 }
@@ -140,45 +71,45 @@ struct BadgeSpec: Identifiable, Hashable {
 extension BadgeSpec {
     static let all: [BadgeSpec] = [
         // 时间里程碑
-        .init(id: "d1", name: "初来乍到", detail: "第一次打开 i短剧，故事从这里开始。", icon: "sparkles", rarity: .bronze, category: .time, shape: .coin, hidden: false, days: 1),
-        .init(id: "d3", name: "小试牛刀", detail: "连续三天回来，已经有点上头了。", icon: "flame", rarity: .bronze, category: .time, shape: .coin, hidden: false, days: 3),
-        .init(id: "d7", name: "一周相伴", detail: "整整一周，i短剧成了日常。", icon: "calendar", rarity: .bronze, category: .time, shape: .shield, hidden: false, days: 7),
-        .init(id: "d15", name: "半月同行", detail: "半个月的陪伴，习惯正在长出来。", icon: "moon.stars", rarity: .silver, category: .time, shape: .shield, hidden: false, days: 15),
-        .init(id: "d30", name: "满月纪念", detail: "满一个月，你已经是常驻观众。", icon: "moon.circle", rarity: .silver, category: .time, shape: .coin, hidden: false, days: 30),
-        .init(id: "d60", name: "双月常客", detail: "两个月不短，谢谢你把时间给了这里。", icon: "calendar.badge.clock", rarity: .silver, category: .time, shape: .hexagon, hidden: false, days: 60),
-        .init(id: "d100", name: "百日老友", detail: "一百天，够把一部剧从开头追到结尾。", icon: "rosette", rarity: .gold, category: .time, shape: .star, hidden: false, days: 100),
-        .init(id: "d180", name: "半年忠实", detail: "半年了，i短剧已经在你手机里扎根。", icon: "shield.lefthalf.filled", rarity: .gold, category: .time, shape: .shield, hidden: false, days: 180),
-        .init(id: "d365", name: "一周年纪念", detail: "整整一年，感谢一路同行。", icon: "party.popper", rarity: .gold, category: .time, shape: .star, hidden: false, days: 365),
-        .init(id: "d500", name: "五百之约", detail: "五百天，这不是巧合，是选择。", icon: "infinity", rarity: .platinum, category: .time, shape: .hexagon, hidden: false, days: 500),
-        .init(id: "d730", name: "两载时光", detail: "两年，足够让一个习惯变成默契。", icon: "hourglass", rarity: .platinum, category: .time, shape: .coin, hidden: false, days: 730),
-        .init(id: "d1000", name: "千日之约", detail: "一千天，你比很多人的恋爱都长情。", icon: "crown.fill", rarity: .diamond, category: .time, shape: .star, hidden: false, days: 1000),
-        .init(id: "d1095", name: "三载同行", detail: "三年了，这里一直给你留着位置。", icon: "sparkles.rectangle.stack", rarity: .diamond, category: .time, shape: .hexagon, hidden: false, days: 1095),
-        .init(id: "d1825", name: "五年之约", detail: "五年，换来一枚只属于老朋友的勋章。", icon: "medal", rarity: .diamond, category: .time, shape: .shield, hidden: false, days: 1825),
-        .init(id: "d3650", name: "十年老友", detail: "十年之后，这里仍有你的位置。", icon: "trophy", rarity: .legend, category: .time, shape: .star, hidden: false, days: 3650),
-        .init(id: "d5000", name: "岁月留声", detail: "有些陪伴不需要被看见，但一直被记得。", icon: "moonphase.last.quarter", rarity: .legend, category: .time, shape: .coin, hidden: true, days: 5000),
+        .init(id: "d1", name: "初来乍到", detail: "第一次打开 i短剧，故事从这里开始。", icon: "sparkles", rarity: .bronze, category: .time, hidden: false, days: 1),
+        .init(id: "d3", name: "小试牛刀", detail: "连续三天回来，已经有点上头了。", icon: "flame", rarity: .bronze, category: .time, hidden: false, days: 3),
+        .init(id: "d7", name: "一周相伴", detail: "整整一周，i短剧成了日常。", icon: "calendar", rarity: .bronze, category: .time, hidden: false, days: 7),
+        .init(id: "d15", name: "半月同行", detail: "半个月的陪伴，习惯正在长出来。", icon: "moon.stars", rarity: .silver, category: .time, hidden: false, days: 15),
+        .init(id: "d30", name: "满月纪念", detail: "满一个月，你已经是常驻观众。", icon: "moon.circle", rarity: .silver, category: .time, hidden: false, days: 30),
+        .init(id: "d60", name: "双月常客", detail: "两个月不短，谢谢你把时间给了这里。", icon: "calendar.badge.clock", rarity: .silver, category: .time, hidden: false, days: 60),
+        .init(id: "d100", name: "百日老友", detail: "一百天，够把一部剧从开头追到结尾。", icon: "rosette", rarity: .gold, category: .time, hidden: false, days: 100),
+        .init(id: "d180", name: "半年忠实", detail: "半年了，i短剧已经在你手机里扎根。", icon: "shield.lefthalf.filled", rarity: .gold, category: .time, hidden: false, days: 180),
+        .init(id: "d365", name: "一周年纪念", detail: "整整一年，感谢一路同行。", icon: "party.popper", rarity: .gold, category: .time, hidden: false, days: 365),
+        .init(id: "d500", name: "五百之约", detail: "五百天，这不是巧合，是选择。", icon: "infinity", rarity: .platinum, category: .time, hidden: false, days: 500),
+        .init(id: "d730", name: "两载时光", detail: "两年，足够让一个习惯变成默契。", icon: "hourglass", rarity: .platinum, category: .time, hidden: false, days: 730),
+        .init(id: "d1000", name: "千日之约", detail: "一千天，你比很多人的恋爱都长情。", icon: "crown.fill", rarity: .diamond, category: .time, hidden: false, days: 1000),
+        .init(id: "d1095", name: "三载同行", detail: "三年了，这里一直给你留着位置。", icon: "sparkles.rectangle.stack", rarity: .diamond, category: .time, hidden: false, days: 1095),
+        .init(id: "d1825", name: "五年之约", detail: "五年，换来一枚只属于老朋友的勋章。", icon: "medal", rarity: .diamond, category: .time, hidden: false, days: 1825),
+        .init(id: "d3650", name: "十年老友", detail: "十年之后，这里仍有你的位置。", icon: "trophy", rarity: .legend, category: .time, hidden: false, days: 3650),
+        .init(id: "d5000", name: "岁月留声", detail: "有些陪伴不需要被看见，但一直被记得。", icon: "moonphase.last.quarter", rarity: .legend, category: .time, hidden: true, days: 5000),
 
         // 趣味 / 行为
-        .init(id: "streak7", name: "全勤一周", detail: "连续 7 天打开 i短剧，一天都没落下。", icon: "flame.fill", rarity: .silver, category: .fun, shape: .hexagon, hidden: false),
-        .init(id: "streak30", name: "月度全勤", detail: "连续 30 天，把追剧变成了打卡。", icon: "calendar.badge.checkmark", rarity: .gold, category: .fun, shape: .shield, hidden: false),
-        .init(id: "fav10", name: "片单收藏家", detail: "收藏 / 追剧满 10 部，片单开始有规模。", icon: "bookmark.fill", rarity: .silver, category: .fun, shape: .coin, hidden: false),
-        .init(id: "bg", name: "个性派", detail: "开启过自定义背景，让界面像自己的房间。", icon: "photo.on.rectangle.angled", rarity: .bronze, category: .fun, shape: .coin, hidden: false),
-        .init(id: "identity", name: "我的名片", detail: "设置过头像或个性标签。", icon: "person.crop.circle.badge.checkmark", rarity: .bronze, category: .fun, shape: .shield, hidden: false),
-        .init(id: "nightowl", name: "夜猫子观影", detail: "在 23:00–04:59 打开过 i短剧。", icon: "moon.zzz.fill", rarity: .silver, category: .fun, shape: .star, hidden: false),
+        .init(id: "streak7", name: "全勤一周", detail: "连续 7 天打开 i短剧，一天都没落下。", icon: "flame.fill", rarity: .silver, category: .fun, hidden: false),
+        .init(id: "streak30", name: "月度全勤", detail: "连续 30 天，把追剧变成了打卡。", icon: "calendar.badge.checkmark", rarity: .gold, category: .fun, hidden: false),
+        .init(id: "fav10", name: "片单收藏家", detail: "收藏 / 追剧满 10 部，片单开始有规模。", icon: "bookmark.fill", rarity: .silver, category: .fun, hidden: false),
+        .init(id: "bg", name: "个性派", detail: "开启过自定义背景，让界面像自己的房间。", icon: "photo.on.rectangle.angled", rarity: .bronze, category: .fun, hidden: false),
+        .init(id: "identity", name: "我的名片", detail: "设置过头像或个性标签。", icon: "person.crop.circle.badge.checkmark", rarity: .bronze, category: .fun, hidden: false),
+        .init(id: "nightowl", name: "夜猫子观影", detail: "在 23:00–04:59 打开过 i短剧。", icon: "moon.zzz.fill", rarity: .silver, category: .fun, hidden: false),
 
         // 隐藏成就
-        .init(id: "h_midnight", name: "午夜放映员", detail: "在 00:00–04:59 打开 App。", icon: "film", rarity: .gold, category: .hidden, shape: .shield, hidden: true),
-        .init(id: "h_dawn", name: "破晓追剧人", detail: "在 05:00–06:59 打开 App。", icon: "sunrise", rarity: .silver, category: .hidden, shape: .star, hidden: true),
-        .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 找剧 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, shape: .hexagon, hidden: true),
-        .init(id: "h_platform", name: "平台巡游", detail: "切换使用过人人视频、懂片帝、红果短剧、抖音。", icon: "airplane.departure", rarity: .gold, category: .hidden, shape: .shield, hidden: true),
-        .init(id: "h_decor", name: "装修大师", detail: "开过自定义背景、换过头像形状、加过标签、切过浅/深色。", icon: "paintbrush.pointed.fill", rarity: .platinum, category: .hidden, shape: .star, hidden: true),
-        .init(id: "h_egg", name: "彩蛋猎人", detail: "连续点击关于 / 版本号 7 次。", icon: "wand.and.stars", rarity: .silver, category: .hidden, shape: .hexagon, hidden: true),
-        .init(id: "h_ark", name: "数据方舟", detail: "完成过一次备份或还原 .idjbackup。", icon: "shippingbox.fill", rarity: .gold, category: .hidden, shape: .shield, hidden: true),
-        .init(id: "h_plugin", name: "插件开拓者", detail: "导入过插件。", icon: "puzzlepiece.extension.fill", rarity: .silver, category: .hidden, shape: .hexagon, hidden: true),
-        .init(id: "h_pins", name: "满编展示", detail: "佩戴数量达到当前上限，且上限不少于 3 枚。", icon: "3.circle.fill", rarity: .bronze, category: .hidden, shape: .coin, hidden: true),
-        .init(id: "h_number", name: "数字强迫症", detail: "在第 520 / 666 / 888 / 999 天打开过。", icon: "number.circle.fill", rarity: .diamond, category: .hidden, shape: .star, hidden: true),
-        .init(id: "h_traveler", name: "时间旅人", detail: "检测到系统时间回退或异常跳变。", icon: "clock.arrow.circlepath", rarity: .legend, category: .hidden, shape: .coin, hidden: true),
-        .init(id: "h_silent", name: "静默追剧人", detail: "连续使用 7 天，却没点过一次收藏。", icon: "eye.slash.fill", rarity: .silver, category: .hidden, shape: .shield, hidden: true),
-        .init(id: "h_audiobook", name: "深夜听书人", detail: "夜间使用过音乐或小说模块。", icon: "headphones", rarity: .silver, category: .hidden, shape: .hexagon, hidden: true)
+        .init(id: "h_midnight", name: "午夜放映员", detail: "在 00:00–04:59 打开 App。", icon: "film", rarity: .gold, category: .hidden, hidden: true),
+        .init(id: "h_dawn", name: "破晓追剧人", detail: "在 05:00–06:59 打开 App。", icon: "sunrise", rarity: .silver, category: .hidden, hidden: true),
+        .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 找剧 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, hidden: true),
+        .init(id: "h_platform", name: "平台巡游", detail: "切换使用过人人视频、懂片帝、红果短剧、抖音。", icon: "airplane.departure", rarity: .gold, category: .hidden, hidden: true),
+        .init(id: "h_decor", name: "装修大师", detail: "开过自定义背景、换过头像形状、加过标签、切过浅/深色。", icon: "paintbrush.pointed.fill", rarity: .platinum, category: .hidden, hidden: true),
+        .init(id: "h_egg", name: "彩蛋猎人", detail: "连续点击关于 / 版本号 7 次。", icon: "wand.and.stars", rarity: .silver, category: .hidden, hidden: true),
+        .init(id: "h_ark", name: "数据方舟", detail: "完成过一次备份或还原 .idjbackup。", icon: "shippingbox.fill", rarity: .gold, category: .hidden, hidden: true),
+        .init(id: "h_plugin", name: "插件开拓者", detail: "导入过插件。", icon: "puzzlepiece.extension.fill", rarity: .silver, category: .hidden, hidden: true),
+        .init(id: "h_pins", name: "满编展示", detail: "佩戴数量达到当前上限，且上限不少于 3 枚。", icon: "3.circle.fill", rarity: .bronze, category: .hidden, hidden: true),
+        .init(id: "h_number", name: "数字强迫症", detail: "在第 520 / 666 / 888 / 999 天打开过。", icon: "number.circle.fill", rarity: .diamond, category: .hidden, hidden: true),
+        .init(id: "h_traveler", name: "时间旅人", detail: "检测到系统时间回退或异常跳变。", icon: "clock.arrow.circlepath", rarity: .legend, category: .hidden, hidden: true),
+        .init(id: "h_silent", name: "静默追剧人", detail: "连续使用 7 天，却没点过一次收藏。", icon: "eye.slash.fill", rarity: .silver, category: .hidden, hidden: true),
+        .init(id: "h_audiobook", name: "深夜听书人", detail: "夜间使用过音乐或小说模块。", icon: "headphones", rarity: .silver, category: .hidden, hidden: true)
     ]
 
     static func spec(_ id: String) -> BadgeSpec? { all.first { $0.id == id } }
@@ -234,7 +165,7 @@ final class AchievementCenter: ObservableObject {
 
     var unlockedCount: Int { unlocked.count }
 
-    /// 全部徽章数量（当前 36 枚），佩戴上限的右端点。
+    /// 全部徽章数量，佩戴上限的右端点。
     static var totalBadges: Int { BadgeSpec.all.count }
 
     var progressText: String { "已点亮 \(unlockedCount)/\(BadgeSpec.all.count)" }
@@ -517,17 +448,9 @@ final class AchievementCenter: ObservableObject {
 
 // MARK: - 奖章视图
 
-extension BadgeSpec {
-    /// 造型规则：时间里程碑统一圆形奖章，趣味成就六边形，隐藏成就星形。
-    var displayShape: BadgeShapeKind {
-        // 时间里程碑统一圆形奖章；趣味/隐藏保留各自声明的造型，保证「六边形战士」这类名字和图标对得上。
-        switch category {
-        case .time: return .coin
-        case .fun, .hidden: return shape
-        }
-    }
-}
-
+/// 徽章统一规格（审计第一批定稿）：所有徽章同为圆角方块、同尺寸比例、描边，
+/// 只换图标与稀有度颜色，不再有圆 / 六边形 / 盾 / 星四种造型。
+/// 点亮 = 稀有度色淡底 + 同色描边 + 同色图标；未点亮 = 中性底 + 中性描边 + 锁 / 问号。
 struct BadgeMedal: View {
     let spec: BadgeSpec
     var size: CGFloat = 64
@@ -535,120 +458,29 @@ struct BadgeMedal: View {
     var showsLock: Bool = true
 
     private var tint: Color { spec.rarity.tint }
-    private var shape: BadgeShapeKind { spec.displayShape }
+    /// 圆角随尺寸等比（约 30%），小徽章和大徽章看起来是同一套规格。
+    private var corner: CGFloat { size * 0.30 }
 
     var body: some View {
         ZStack {
-            BadgeShape(kind: spec.displayShape)
-                .fill(fillStyle)
-            BadgeShape(kind: spec.displayShape)
-                .stroke(lit ? tint.opacity(0.9) : STVTheme.borderSubtle,
-                        lineWidth: lit ? max(size * 0.022, 1) : 1)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(lit ? tint.opacity(0.14) : STVTheme.glassBackground)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .strokeBorder(lit ? tint.opacity(0.55) : STVTheme.borderSubtle,
+                              lineWidth: lit ? max(size * 0.03, 1) : 1)
 
             if lit {
                 Image(systemName: spec.icon)
-                    .font(.stv(size * 0.34, weight: .semibold))
-                    .foregroundStyle(STVTheme.accentOnPrimary.opacity(0.92))
+                    .font(.stv(size * 0.42, weight: .semibold))
+                    .foregroundStyle(tint)
             } else if showsLock {
                 Image(systemName: spec.hidden ? "questionmark" : "lock.fill")
-                    .font(.stv(size * 0.28, weight: .bold))
+                    .font(.stv(size * 0.34, weight: .bold))
                     .foregroundStyle(STVTheme.textTertiary)
             }
         }
         .frame(width: size, height: size)
-        .overlay {
-            if lit && spec.rarity == .legend {
-                BadgeShape(kind: spec.displayShape)
-                    .stroke(STVTheme.accentPrimary.opacity(0.5), lineWidth: 1)
-                    .blur(radius: 3)
-            }
-        }
-        .shadow(color: lit ? tint.opacity(0.35) : .clear, radius: lit ? size * 0.12 : 0, y: 2)
         .accessibilityLabel(lit ? "\(spec.name)（\(spec.rarity.title)）" : "未解锁徽章")
-    }
-
-    private var fillStyle: LinearGradient {
-        if lit {
-            return LinearGradient(colors: spec.rarity.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-        return LinearGradient(colors: [STVTheme.bgElevated, STVTheme.bgSecondary],
-                              startPoint: .top, endPoint: .bottom)
-    }
-}
-
-// MARK: - 账号卡片里的精简徽章行
-
-struct AchievementCardRow: View {
-    @ObservedObject private var center = AchievementCenter.shared
-    @State private var showAll = false
-    @State private var detail: BadgeSpec?
-
-    var body: some View {
-        Button {
-            DS.tick()
-            showAll = true
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    if let top = center.topBadge {
-                        BadgeMedal(spec: top, size: 30, lit: true, showsLock: false)
-                    } else {
-                        BadgeMedal(spec: BadgeSpec.all[0], size: 30, lit: false, showsLock: false)
-                    }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(center.topBadge?.name ?? "还没有徽章")
-                            .font(.stv(12, weight: .semibold))
-                            .foregroundStyle(STVTheme.textPrimary)
-                        HStack(spacing: 0) {
-                            Text("已点亮 ").font(.stv(10))
-                            Text("\(center.unlockedCount)/\(AchievementCenter.totalBadges)")
-                                .font(.stv(10.5, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(STVTheme.textTertiary)
-                    }
-                    Spacer(minLength: 0)
-                    HStack(spacing: 2) {
-                        Text("全部徽章")
-                        Image(systemName: "chevron.right").font(.stv(9, weight: .bold))
-                    }
-                    .font(.stv(10, weight: .medium))
-                    .foregroundStyle(STVTheme.textTertiary)
-                }
-
-                if let next = center.nextTimeBadge {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 0) {
-                            Text("下一枚：\(next.spec.name) · 还差 ").font(.stv(10))
-                            Text("\(next.remaining)")
-                                .font(.stv(10.5, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                            Text(" 天").font(.stv(10))
-                        }
-                        .foregroundStyle(STVTheme.textSecondary)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(STVTheme.glassBackground)
-                                Capsule()
-                                    .fill(LinearGradient(colors: [STVTheme.accentPrimary.opacity(0.85), STVTheme.accentPrimary],
-                                                         startPoint: .leading, endPoint: .trailing))
-                                    .frame(width: max(geo.size.width * next.progress, 4))
-                            }
-                        }
-                        .frame(height: 4)
-                    }
-                }
-            }
-            .padding(10)
-            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(STVTheme.borderSubtle, lineWidth: 0.6))
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showAll) {
-            AchievementsView()
-        }
-        .accessibilityIdentifier("profile.badges")
     }
 }
 
@@ -975,31 +807,36 @@ struct BadgeDetailSheet: View {
 
 // MARK: - 佩戴徽章（账号卡内，数量由 wornLimit 决定）
 
-/// 昵称/签名下方的一行佩戴徽章：只读展示（禁止点按编辑），固定单行横向滚动；
-/// 没佩戴徽章时整行不渲染。佩戴调整在「个人资料与展示设置」的徽章组里。
+/// 账号卡底部的佩戴徽章区：只读展示（禁止点按编辑），说明行 + 单行横向滚动；
+/// 没佩戴徽章时整区不渲染、不留空白。佩戴调整在「个人资料与展示设置」的徽章组里。
 struct PinnedBadgesRow: View {
     @ObservedObject private var center = AchievementCenter.shared
 
     var body: some View {
-        if !center.pinned.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(center.wornBadges) { spec in
-                        BadgeMedal(spec: spec, size: 26, lit: true, showsLock: false)
-                            .accessibilityLabel(spec.name)
+        if !center.wornBadges.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("佩戴徽章 · 共 \(center.wornBadges.count) 枚")
+                    .font(.stv(11.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.textTertiary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(center.wornBadges) { spec in
+                            BadgeMedal(spec: spec, size: 34, lit: true, showsLock: false)
+                                .accessibilityLabel(spec.name)
+                        }
                     }
+                    .padding(.horizontal, 1)
+                    .padding(.vertical, 1)
                 }
-                .padding(.horizontal, 1)
-                .padding(.vertical, 2)
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.92),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)
+                )
             }
-            .frame(height: 32)
-            .mask(
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.9),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .leading, endPoint: .trailing)
-            )
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("profile.pinnedBadges")
         }

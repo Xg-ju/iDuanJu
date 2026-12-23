@@ -33,7 +33,7 @@ struct DSSheet<Trailing: View, Content: View, Footer: View>: View {
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).dsFont(20, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
+                Text(title).dsFont(DS.FontSize.title, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("sheet.title")
                 if let subtitle { Text(subtitle).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).lineLimit(2) }
             }
@@ -42,7 +42,7 @@ struct DSSheet<Trailing: View, Content: View, Footer: View>: View {
             RoundIconButton(systemName: "xmark", size: 36) { if let onClose { onClose() } else { dismiss() } }
                 .accessibilityLabel("关闭").accessibilityIdentifier(closeID ?? "sheet.close")
         }
-        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 12)
+        .padding(.horizontal, DS.Space.xl).padding(.top, 22).padding(.bottom, DS.Space.md)
     }
 }
 
@@ -86,7 +86,7 @@ struct DSSheetFooter<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         HStack(spacing: 10) { content }
-            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
+            .padding(.horizontal, DS.Space.xl).padding(.top, 10).padding(.bottom, DS.Space.md)
     }
 }
 
@@ -138,23 +138,23 @@ struct DSOptionList<T: Hashable>: View {
                     ForEach(options, id: \.self) { o in
                         let on = o == selected
                         Button { DS.tick(); pick(o) } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: DS.Space.md) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(label(o)).dsFont(16, on ? .semibold : .regular).foregroundStyle(on ? STVTheme.accent : STVTheme.text).multilineTextAlignment(.leading)
-                                    if let n = note(o), !n.isEmpty { Text(n).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1) }
+                                    if let n = note(o), !n.isEmpty { Text(n).dsFont(DS.FontSize.footnote, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1) }
                                 }
                                 Spacer(minLength: 0)
-                                if on { Image(systemName: "checkmark").font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                                if on { Image(systemName: "checkmark").font(.stv(DS.FontSize.body, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                             }
-                            .padding(.horizontal, 20).frame(minHeight: 54).contentShape(Rectangle())
+                            .padding(.horizontal, DS.Space.xl).frame(minHeight: 54).contentShape(Rectangle())
                         }
                         .buttonStyle(DSRowPress())
                         .accessibilityAddTraits(on ? .isSelected : [])
                         .id(o)
-                        if o != options.last { Hairline().padding(.leading, 20) }
+                        if o != options.last { Hairline().padding(.leading, DS.Space.xl) }
                     }
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, DS.Space.xxl)
             }
             .onAppear { if let selected { proxy.scrollTo(selected, anchor: .center) } }
         }
@@ -211,8 +211,8 @@ private struct DSDialogCard<Extra: View>: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title).dsFont(17, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text)
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                Text(title).dsFont(DS.FontSize.headline, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if let message, !message.isEmpty {
                     ScrollView {
@@ -238,9 +238,9 @@ private struct DSDialogCard<Extra: View>: View {
         // Cancel goes last when stacked, first (leading) when side by side.
         let cancel = actions.filter { $0.role == .cancel }, rest = actions.filter { $0.role != .cancel }
         if stacked {
-            VStack(spacing: 8) { ForEach(rest + cancel) { button($0) } }
+            VStack(spacing: DS.Space.sm) { ForEach(rest + cancel) { button($0) } }
         } else {
-            HStack(spacing: 8) { ForEach(cancel + rest) { button($0) } }
+            HStack(spacing: DS.Space.sm) { ForEach(cancel + rest) { button($0) } }
         }
     }
 
@@ -253,7 +253,7 @@ private struct DSDialogCard<Extra: View>: View {
                 .background(a.role == .primary ? STVTheme.accent : a.role == .destructive ? DSTone.dangerSoft : STVTheme.glass, in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressScale(scale: 0.97))
+        .buttonStyle(PressScale(scale: DS.Press.regular))
         .disabled(disabled).opacity(disabled ? 0.4 : 1)
     }
 
@@ -338,13 +338,13 @@ private struct DSToastModifier: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let message {
-                    HStack(spacing: 8) {
+                    HStack(spacing: DS.Space.sm) {
                         if let icon { Image(systemName: icon).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                         Text(message).dsFont(14, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text).multilineTextAlignment(.leading).lineLimit(4)
                     }
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .liquidGlass(corner: 24)
-                    .padding(.horizontal, 24).padding(.bottom, bottom)
+                    .padding(.horizontal, 18).padding(.vertical, DS.Space.md)
+                    .liquidGlass(corner: DS.Radius.xxl)
+                    .padding(.horizontal, DS.Space.xxl).padding(.bottom, bottom)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .onTapGesture { self.message = nil }
                     .accessibilityIdentifier("toast")
@@ -448,13 +448,14 @@ struct DSLoading: View {
     var label: String? = nil
     var tint: Color = STVTheme.secondary
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DS.Space.md) {
             DSSpinner(size: 26, tint: tint)
             if let label { Text(label).dsFont(13, relativeTo: .footnote).foregroundStyle(tint) }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
+        .padding(.vertical, DS.Space.xxl)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(label ?? DS.StateCopy.loading)
     }
 }
 
@@ -462,12 +463,12 @@ struct DSLoading: View {
 struct DSBusyOverlay: View {
     let label: String
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.md) {
             DSSpinner(size: 20, tint: STVTheme.accent)
-            Text(label).dsFont(15, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
+            Text(label).dsFont(DS.FontSize.body, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
         }
         .padding(.horizontal, 22).padding(.vertical, 16)
-        .liquidGlass(corner: 26)
+        .liquidGlass(corner: DS.Radius.xxl)
         .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
 }
@@ -482,11 +483,27 @@ struct DSEmptyState: View {
     var action: (() -> Void)? = nil
 
     init(_ title: String, systemImage: String, message: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
-        self.title = title
+        // 文案定式入口归一：「还没有X」→「暂无X」（搜索无果「没有找到X」保留）。
+        self.title = DS.StateCopy.normalizedEmptyTitle(title)
         self.systemImage = systemImage
         self.message = message
         self.actionTitle = actionTitle
         self.action = action
+    }
+
+    /// Canonical empty state: 「暂无X」.
+    static func empty(subject: String, systemImage: String, message: String? = nil,
+                      actionTitle: String? = nil, action: (() -> Void)? = nil) -> DSEmptyState {
+        DSEmptyState(DS.StateCopy.empty(subject), systemImage: systemImage,
+                     message: message, actionTitle: actionTitle, action: action)
+    }
+
+    /// Canonical error state: 「X加载失败」+「重试」.
+    static func error(subject: String, systemImage: String = "exclamationmark.triangle",
+                      message: String? = nil, retry: (() -> Void)? = nil) -> DSEmptyState {
+        DSEmptyState(DS.StateCopy.loadFailed(subject), systemImage: systemImage,
+                     message: message, actionTitle: retry == nil ? nil : DS.StateCopy.retry,
+                     action: retry)
     }
 
     var body: some View {
@@ -502,7 +519,7 @@ struct DSEmptyState: View {
             .frame(width: 66, height: 66)
             .padding(.bottom, 4)
             .accessibilityHidden(true)
-            Text(title).dsFont(17, .bold, relativeTo: .headline).foregroundStyle(STVTheme.text).multilineTextAlignment(.center)
+            Text(title).dsFont(DS.FontSize.headline, .bold, relativeTo: .headline).foregroundStyle(STVTheme.text).multilineTextAlignment(.center)
             YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.50), lineWidth: 1.8, speed: 1.8, active: false)
                 .frame(width: 54, height: 8)
             if let message {
@@ -513,6 +530,6 @@ struct DSEmptyState: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 32).padding(.vertical, 36)
+        .padding(.horizontal, DS.Space.xxxl).padding(.vertical, 36)
     }
 }

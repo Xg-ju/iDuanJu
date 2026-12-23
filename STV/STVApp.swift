@@ -5,6 +5,9 @@ struct STVApp: App {
     @UIApplicationDelegateAdaptor(OrientationGate.self) private var orientation
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var statusBar = StatusBarGate.shared
+    /// 卡片透明度经 environment 下发：读它的卡片修饰器随滑杆精确失效重绘
+    /// （静态 token 本身不会让 SwiftUI 重算未变输入的子视图 body）。
+    @ObservedObject private var background = AppBackgroundStore.shared
     init() {
         CFSolver.install()
         // Load plugin indexes & theme before anything reads `Sites.all`, `SourceGate`, or `STVTheme`.
@@ -50,6 +53,7 @@ struct STVApp: App {
                 }
                 .tint(STVTheme.accent)
                 .environment(\.appVisualTheme, theme.visualTheme)
+                .environment(\.stvCardOpacity, background.cardOpacity)
                 .task {
                     await CFCookies.restoreFromWebKit()
                     try? await Task.sleep(nanoseconds: 1_500_000_000)

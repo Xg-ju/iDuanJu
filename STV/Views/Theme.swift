@@ -83,7 +83,6 @@ final class AppThemeStore: ObservableObject {
         }
     }
 
-
     // MARK: 主页显示开关（继续观看 / 观看历史 / 我的收藏）
     static let showContinueKey = "stv.home.showContinue"
     static let showHistoryKey = "stv.home.showHistory"
@@ -134,6 +133,20 @@ extension EnvironmentValues {
     }
 }
 
+/// 卡片不透明度（自定义背景滑杆）的环境注入。
+/// `STVTheme.card` 是静态计算属性、直接读单例：视图 body 不重算就永远读不到新值，
+/// 而 SwiftUI 会跳过输入未变的子视图 body——根视图观察 store 并不保证卡片修饰器重算，
+/// 这正是滑杆拖动后各页卡片纹丝不动的根因。把数值放进 environment 后，
+/// 读它的卡片修饰器（DSCardGround / YMCardModifier 等）会被精确失效重绘，
+/// 且只在透明度变化时失效，不跟模糊/压暗拖动陪跑。注入点：STVApp 根 + AppModalContainer。
+private struct STVCardOpacityKey: EnvironmentKey { static let defaultValue: Double = 0.72 }
+extension EnvironmentValues {
+    var stvCardOpacity: Double {
+        get { self[STVCardOpacityKey.self] }
+        set { self[STVCardOpacityKey.self] = newValue }
+    }
+}
+
 /// Unified app palette (Obsidian / Warm Paper + Acid Lime / Olive + Heart Pink), shared across both
 /// Obsidian Doodle and Liquid Glass surface modes so switching glass never strips the Doodle brand identity.
 /// Screens that must stay dark (player, image viewer, manga reader) scope `.stvLocalColorScheme(.dark)` to their
@@ -163,21 +176,25 @@ enum STVTheme {
     /// 页面里的常态面（列表行、弹出面）。启用自定义背景时改半透明，避免整片纯白把图盖死。
     /// 卡片不透明度统一档位（用户在自定义背景里调）；surface/elevated 由它派生，不再各写各的 alpha。
     static var cardOpacity: Double { AppBackgroundStore.shared.cardOpacity }
-    static var surface: Color {
+    /// 参数化版本：调用方从 `@Environment(\.stvCardOpacity)` 读值传入，
+    /// environment 变化才会失效重绘；无参版本只适合本身已观察背景店的视图。
+    static func surface(opacity: Double) -> Color {
         guard backgroundActive else {
             return adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
         }
-        let a = max(cardOpacity - 0.08, 0.15)
+        let a = max(opacity - 0.08, 0.15)
         return rgba(light: (255, 255, 255, a), dark: (14, 14, 16, a))
     }
+    static var surface: Color { surface(opacity: cardOpacity) }
     /// 次级面（卡片内的分区底）。同上：有背景时浅/深给出一致的透出比例。
-    static var elevated: Color {
+    static func elevated(opacity: Double) -> Color {
         guard backgroundActive else {
             return adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
         }
-        let a = max(cardOpacity - 0.16, 0.12)
+        let a = max(opacity - 0.16, 0.12)
         return rgba(light: (255, 255, 255, a), dark: (24, 24, 28, a))
     }
+    static var elevated: Color { elevated(opacity: cardOpacity) }
     private static let textBase = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
     private static let secondaryBase = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
     /// 自定义字体颜色（浅/深各一份）按当前模式取色；某模式没设就用该模式的主题默认色，
@@ -246,12 +263,13 @@ enum STVTheme {
     /// Cards: crisp obsidian translucency in dark, warm white + subtle rim in light.
     /// 卡片底色：没有自定义背景时保持原主题（浅色纯白、深色微透白）；
     /// 启用背景后两套模式统一改成半透明，浅色不会再糊一层不透明白。
-    static var card: Color {
+    static func card(opacity: Double) -> Color {
         guard backgroundActive else {
             return rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
         }
-        return rgba(light: (255, 255, 255, cardOpacity), dark: (12, 12, 14, cardOpacity))
+        return rgba(light: (255, 255, 255, opacity), dark: (12, 12, 14, opacity))
     }
+    static var card: Color { card(opacity: cardOpacity) }
     static let cardBorder = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
     /// Selected thumb of the segmented control and neutral ("全部") chips.
     static let thumb = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))
@@ -327,7 +345,7 @@ enum STVTheme {
 }
 
 struct GlassBackground: ViewModifier {
-    var radius: CGFloat = 20
+    var radius: CGFloat = DS.Radius.xl
     func body(content: Content) -> some View {
         content.liquidGlass(corner: radius)
     }
@@ -465,18 +483,3 @@ struct GlassChip: View {
     }
 }
 
-struct GlassChipBar<T: Hashable>: View {
-    let items: [T]
-    @Binding var selection: T
-    let label: (T) -> String
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(items, id: \.self) { it in
-                    GlassChip(title: label(it), selected: selection == it) { selection = it }
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-    }
-}

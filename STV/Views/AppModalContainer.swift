@@ -34,6 +34,9 @@ struct AppModalContainer<Content: View>: View {
     /// 观察强调色：弹窗内切色（如自定义高亮）时标题栏「完成」等 accent 元素立即跟随，
     /// 不依赖呈现页是否重算。
     @ObservedObject private var accent = AppAccentStore.shared
+    /// 弹窗是独立呈现层级，根视图的 environment 更新不保证实时穿透；
+    /// 这里直接观察背景店并向下再注入，滑杆就在弹窗里拖，弹窗内卡片必须当场跟随。
+    @ObservedObject private var background = AppBackgroundStore.shared
     @Environment(\.colorScheme) private var systemScheme
 
     var body: some View {
@@ -50,6 +53,7 @@ struct AppModalContainer<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.stvCardOpacity, background.cardOpacity)
         .background(surface)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
@@ -135,10 +139,11 @@ struct AppModalSectionTitle: View {
 
 /// 弹窗里的白色分组卡：把若干行框在一起，和设置页保持同一套圆角/描边，但底色不透明。
 struct AppModalGroup<Content: View>: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ViewBuilder var content: () -> Content
     var body: some View {
         VStack(spacing: 0) { content() }
-            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7)

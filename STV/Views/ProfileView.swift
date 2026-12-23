@@ -16,18 +16,9 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 7) {
-                        Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
-                            .accessibilityAddTraits(.isHeader)
-                        YMDoodleSparkle()
-                            .fill(STVTheme.accent)
-                            .frame(width: 15, height: 15)
-                            .rotationEffect(.degrees(12))
-                    }
-                    YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
-                        .frame(width: 62, height: 8)
-                }
+                // 标题纯粗体，不带波浪线 / 星星装饰（审计第一批定稿）。
+                Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
+                    .accessibilityAddTraits(.isHeader)
                 // 标题和卡片用同一套水平边距：卡片左缘正好贴住「我的」标题左缘。
                 .padding(.horizontal, layout.pagePadding)
 
@@ -36,6 +27,7 @@ struct ProfileView: View {
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
+                            // 预留：观影报告卡将插在账号卡与继续观看之间（本批不做功能、不放占位）。
                             ProfileLibrary()
                             // 账号管理：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下方、「外观与主题」上方。
                             AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
@@ -57,6 +49,7 @@ struct ProfileView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
                         ProfileAccountSection()
+                        // 预留：观影报告卡将插在账号卡与继续观看之间（本批不做功能、不放占位）。
                         ProfileLibrary()
                         AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                         ProfileAppearanceSection()

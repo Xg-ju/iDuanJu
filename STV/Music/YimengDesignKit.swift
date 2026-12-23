@@ -333,6 +333,7 @@ struct YMControlSurface<S: InsettableShape>: View {
     var floating: Bool = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.stvCardOpacity) private var cardOpacity
 
     private var isDark: Bool { onMedia || scheme == .dark }
     private var isCircle: Bool { S.self == Circle.self }
@@ -356,7 +357,7 @@ struct YMControlSurface<S: InsettableShape>: View {
                         : Color(red: 0.996, green: 0.993, blue: 0.986).opacity(reduceTransparency ? 0.96 : 0.86)
                 )
             } else {
-                shape.fill(STVTheme.card)
+                shape.fill(STVTheme.card(opacity: cardOpacity))
             }
             let rimColor = onMedia
                 ? Color.white.opacity(0.22)
@@ -458,12 +459,19 @@ struct YMTicketShape: Shape {
 
 struct YMCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    /// 同 DSCardGround：读 environment 才能随卡片透明度滑杆失效重绘。
+    @Environment(\.stvCardOpacity) private var cardOpacity
     var radius: CGFloat = 20
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background(
-                shape.fill(scheme == .light ? Color.white.opacity(0.92) : YMTheme.fill(scheme))
+                // 自定义背景开启时与全站卡片同一档（STVTheme.card）；
+                // 此前写死浅 0.92 / 深 0.08，滑杆对音乐卡完全不起作用。
+                // 未开背景保持音乐页原观感。
+                shape.fill(STVTheme.backgroundActive
+                    ? STVTheme.card(opacity: cardOpacity)
+                    : (scheme == .light ? Color.white.opacity(0.92) : YMTheme.fill(scheme)))
             )
             .overlay(
                 shape.strokeBorder(YMTheme.dashBorder(scheme), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
@@ -511,58 +519,6 @@ struct YMToggleStyle: ToggleStyle {
                 .frame(width: 50, height: 28)
             }
             .buttonStyle(.plain)
-        }
-    }
-}
-
-/// Signature Yimeng `DoodleTabs` with animated stroke-by-stroke `ScribbleCircle` + `#C8F542` highlighter `ScribbleUnderline`.
-struct YMDoodleTabs<T: Hashable>: View {
-    let items: [T]
-    @Binding var selection: T
-    let title: (T) -> String
-    @Environment(\.colorScheme) private var scheme
-    @State private var drawn: CGFloat = 1
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(items, id: \.self) { item in
-                    let active = item == selection
-                    Button {
-                        guard !active else { return }
-                        selection = item
-                    } label: {
-                        VStack(spacing: 2) {
-                            ZStack {
-                                if active {
-                                    YMScribbleCircle(seed: UInt64(abs(title(item).hashValue) + 17))
-                                        .trim(from: 0, to: drawn)
-                                        .stroke(YMTheme.fg(scheme).opacity(0.55), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
-                                        .frame(width: max(46, CGFloat(title(item).count * 16 + 18)), height: 28)
-                                }
-                                Text(title(item))
-                                    .font(.stv(14.5, weight: active ? .bold : .medium))
-                                    .foregroundStyle(active ? YMTheme.fg(scheme) : YMTheme.secondary(scheme))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                            }
-                            if active {
-                                YMScribbleUnderline()
-                                    .trim(from: 0, to: drawn)
-                                    .stroke(YMTheme.accent(scheme).opacity(0.90), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
-                                    .frame(width: max(26, CGFloat(title(item).count * 13)), height: 6)
-                            } else {
-                                Color.clear.frame(height: 6)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .compatOnChange(of: selection) { _ in
-            drawn = 0
-            withAnimation(.easeOut(duration: 0.48)) { drawn = 1 }
         }
     }
 }

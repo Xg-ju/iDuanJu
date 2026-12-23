@@ -612,7 +612,7 @@ struct AppBackgroundSettingsView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
         }
-        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(STVTheme.card(opacity: store.cardOpacity), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         .onChange(of: pickerItem) { item in
             guard let item else { return }
@@ -652,7 +652,7 @@ struct AppBackgroundSettingsView: View {
     private var preview: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(STVTheme.surface)
+                .fill(STVTheme.surface(opacity: store.cardOpacity))
             if let image = store.resolvedImage(for: editScheme), store.hasImage {
                 // 完整显示整张图（scaledToFit 不裁切），预览的是正在编辑的那一套。
                 Image(uiImage: image)
@@ -673,6 +673,26 @@ struct AppBackgroundSettingsView: View {
                                 .background(Color.black.opacity(0.45), in: Capsule())
                                 .padding(8)
                         }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        // 卡片样本压在预览图上实时跟随滑杆：设置卡本身坐在不透明弹窗表面上，
+                        // 透明度变化几乎看不出来，用户会以为滑杆不起作用；样本让效果当场可见。
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("卡片预览")
+                                .font(.stv(12, weight: .semibold))
+                                .foregroundStyle(STVTheme.text)
+                            Text("透明度 \(Int((store.cardOpacity * 100).rounded()))%")
+                                .font(.stv(11))
+                                .foregroundStyle(STVTheme.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(STVTheme.card(opacity: store.cardOpacity),
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+                        .padding(8)
+                        .allowsHitTesting(false)
                     }
                     .overlay(alignment: .bottomTrailing) {
                         Label("调整裁剪", systemImage: "crop")

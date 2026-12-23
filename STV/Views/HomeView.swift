@@ -201,7 +201,7 @@ struct HomeView: View {
             }
         }
         .background { SpanReader(span: $safeSpan).ignoresSafeArea(.keyboard) }
-        .dsAmbient(visible: !pinned)
+        .dsAmbient()
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showChannels, onDismiss: { reorderingSources = false; draggingSourceRow = false }) { channelPanel }
         .sheet(item: $editingFolder) { f in
@@ -350,7 +350,7 @@ struct HomeView: View {
         VStack(spacing: 0) {
             if layout.useRail {
                 HStack(spacing: 12) {
-                    topChannelBar
+                    topChannelBar()
                     Button { showChannels = true } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "line.3.horizontal.decrease").font(.stv(12.5, weight: .semibold))
@@ -358,7 +358,7 @@ struct HomeView: View {
                             Text(channelButtonLabel).font(.stv(13.5, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, 14).frame(height: 38).contentShape(Capsule())
+                        .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
                         .ymControlSurface(Capsule(style: .continuous), floating: true)
                     }
                     .buttonStyle(GlassPress()).accessibilityLabel("筛选与全部频道").accessibilityIdentifier("home.filter")
@@ -370,29 +370,12 @@ struct HomeView: View {
                         .padding(.top, 6)
                 }
             } else {
-                HStack(spacing: 10) {
-                    if source == .novel {
-                        Button { novelSearching = true } label: {
-                            DSSearchBarLabel(placeholder: "搜索书名或作者")
-                                .padding(.horizontal, 14).frame(height: 42).contentShape(Capsule())
-                                .ymControlSurface(Capsule(style: .continuous), floating: true)
-                        }
-                        .buttonStyle(GlassPress()).accessibilityLabel("搜书").accessibilityIdentifier("home.search")
-                    } else if let activeFolderEntry {
-                        NavigationLink(value: Route.searchInFolder(activeFolderEntry.folder.id)) {
-                            DSSearchBarLabel(placeholder: "在「\(activeFolderEntry.folder.name)」\(activeFolderEntry.members.count) 个片源中搜索")
-                                .padding(.horizontal, 14).frame(height: 42).contentShape(Capsule())
-                                .ymControlSurface(Capsule(style: .continuous), floating: true)
-                        }
-                        .buttonStyle(GlassPress()).accessibilityLabel("搜索当前文件夹").accessibilityIdentifier("home.search")
-                    } else {
-                        NavigationLink(value: Route.searchFromSource(activeSearchSource)) {
-                            DSSearchBarLabel()
-                                .padding(.horizontal, 14).frame(height: 42).contentShape(Capsule())
-                                .ymControlSurface(Capsule(style: .continuous), floating: true)
-                        }
-                        .buttonStyle(GlassPress()).accessibilityLabel("搜索").accessibilityIdentifier("home.search")
-                    }
+                // 顶部层级压缩：原「整行搜索框 + 频道 tab」两行并为一行——频道 tab 占满剩余宽，
+                // 片源内搜索收为图标入口（全局搜索在底栏已有独立按钮，避免双搜索同屏），频道按钮同高 40。
+                HStack(alignment: .center, spacing: 10) {
+                    topChannelBar(horizontalPadding: 0)
+                        .frame(maxWidth: .infinity)
+                    searchIconButton
                     Button { showChannels = true } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "line.3.horizontal.decrease").font(.stv(13, weight: .semibold))
@@ -400,7 +383,7 @@ struct HomeView: View {
                             Text(channelButtonLabel).font(.stv(13.5, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, 14).frame(height: 42).contentShape(Capsule())
+                        .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
                         .ymControlSurface(Capsule(style: .continuous), floating: true)
                     }
                     .buttonStyle(GlassPress()).accessibilityLabel("筛选与全部频道").accessibilityIdentifier("home.filter")
@@ -419,8 +402,6 @@ struct HomeView: View {
                     }
                 }
                 .padding(.horizontal, layout.pagePadding)
-                topChannelBar
-                    .padding(.top, 10)
                 if let activeFolderEntry {
                     folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
                         .padding(.top, 6)
@@ -429,14 +410,35 @@ struct HomeView: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .background { LiquidEdgeFade(visible: pinned, alwaysSolid: true) }
+        .background { LiquidEdgeFade(visible: pinned) }
     }
 
-    private var topChannelBar: some View {
+    /// 片源内搜索图标入口：小说搜书 / 文件夹内搜 / 当前片源搜，路由与原整行搜索框一致。
+    @ViewBuilder
+    private var searchIconButton: some View {
+        let icon = Image(systemName: "magnifyingglass")
+            .font(.stv(15, weight: .semibold))
+            .foregroundStyle(STVTheme.text)
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+            .ymControlSurface(Circle(), floating: true)
+        if source == .novel {
+            Button { novelSearching = true } label: { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("搜索书名或作者").accessibilityIdentifier("home.search")
+        } else if let activeFolderEntry {
+            NavigationLink(value: Route.searchInFolder(activeFolderEntry.folder.id)) { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("在「\(activeFolderEntry.folder.name)」\(activeFolderEntry.members.count) 个片源中搜索").accessibilityIdentifier("home.search")
+        } else {
+            NavigationLink(value: Route.searchFromSource(activeSearchSource)) { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("搜索").accessibilityIdentifier("home.search")
+        }
+    }
+
+    private func topChannelBar(horizontalPadding: CGFloat? = nil) -> some View {
         HomeTopChannelBar(
             entries: topEntries,
             activeSource: source,
-            horizontalPadding: layout.pagePadding,
+            horizontalPadding: horizontalPadding ?? layout.pagePadding,
             isUnlocked: { gate.isFolderUnlocked($0) },
             onSelectSource: { s in
                 if !visited.contains(s) { visited.insert(s) }
@@ -502,20 +504,8 @@ struct HomeView: View {
                             }
                         } label: {
                             Text(m.label)
-                                .font(.stv(12.5, weight: on ? .bold : .medium))
-                                .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-                                .padding(.horizontal, 12).frame(height: 29)
-                                .background {
-                                    if on {
-                                        Capsule().fill(STVTheme.accentSoft)
-                                            .overlay(Capsule().strokeBorder(STVTheme.accentLine, lineWidth: 1))
-                                    } else {
-                                        Capsule().fill(STVTheme.glass)
-                                            .overlay(Capsule().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
-                                    }
-                                }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(ToneChipStyle(on: on, small: true))
                         .id(m.key)
                         .contextMenu { sourceContextMenu(m, inFolder: folder) }
                     }
@@ -528,7 +518,7 @@ struct HomeView: View {
                             Text("管理").font(.stv(12, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.secondary)
-                        .padding(.horizontal, 10).frame(height: 29)
+                        .padding(.horizontal, 10).frame(height: DS.Metric.chipSmallHeight)
                         .ymControlSurface(Capsule(style: .continuous), floating: false)
                     }
                     .buttonStyle(PressScale())

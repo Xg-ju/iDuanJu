@@ -7,6 +7,92 @@ import UIKit
 // scrolling content stay plain. Form controls and overlays live in DSControls.swift / DSOverlays.swift.
 
 enum DS {
+    /// Shared control metrics (tab/chip unification): one height per control class, app-wide.
+    enum Metric {
+        /// Level-3 filter chip (ToneChip / AdaptiveChip).
+        static let chipHeight: CGFloat = 32
+        /// Dense chip (detail episode grids, folder member strip).
+        static let chipSmallHeight: CGFloat = 28
+        /// Menu capsule (platform switcher, channel button, DSPicker.menu) and Level-2 segmented track.
+        static let menuHeight: CGFloat = 40
+        static let segmentedHeight: CGFloat = 40
+        /// Level-1 underline channel tabs.
+        static let tabHeight: CGFloat = 40
+        static let tabSmallHeight: CGFloat = 34
+        /// Header backdrop dissolve band below the bar (see LiquidEdgeFade).
+        static let headerFade: CGFloat = 28
+        /// Sub-page navigation bar row.
+        static let navBarHeight: CGFloat = 44
+        /// Round icon button visual size (hit area is `touchTarget`).
+        static let iconButtonSize: CGFloat = 40
+        static let touchTarget: CGFloat = 44
+        /// Primary pill button / its small variant.
+        static let pillButtonHeight: CGFloat = 48
+        static let pillButtonSmallHeight: CGFloat = 32
+    }
+
+    /// Spacing ladder. `page` is the page horizontal inset; component-internal
+    /// optical gaps (5/6/10) stay literal where they are tuned to a glyph.
+    enum Space {
+        static let xxs: CGFloat = 2
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+        static let xl: CGFloat = 20
+        static let xxl: CGFloat = 24
+        static let xxxl: CGFloat = 32
+        static let page: CGFloat = 16
+    }
+
+    /// Corner-radius ladder (audit: 8/12/16/20, plus tag/sheet ends).
+    enum Radius {
+        static let xs: CGFloat = 6
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+        static let xl: CGFloat = 20
+        static let xxl: CGFloat = 24
+    }
+
+    /// Type ladder for generic components. Legacy 12/13/14/16/19 literals in
+    /// page code converge here in later batches (snapping them needs device checks).
+    enum FontSize {
+        static let caption: CGFloat = 11
+        static let footnote: CGFloat = 12
+        static let chipSmall: CGFloat = 12.5
+        static let chip: CGFloat = 13.5
+        static let body: CGFloat = 15
+        static let headline: CGFloat = 17
+        static let title: CGFloat = 20
+        static let display: CGFloat = 24
+    }
+
+    /// Press feedback: two tiers only (audit P1-4). `PressScale` snaps any
+    /// legacy scale value to the nearest tier, so call sites converge centrally.
+    enum Press {
+        static let regular: CGFloat = 0.97
+        static let icon: CGFloat = 0.92
+    }
+
+    /// 空 / 加载 / 错误文案定式（audit P1-6）：空态「暂无X」、搜索无果
+    /// 「没有找到X」、错误「X加载失败」+「重试」、加载「加载中…」。
+    /// `DSEmptyState` 在入口把旧式「还没有X」归一到「暂无X」，存量调用点
+    /// 无需逐个改文案；新代码用下面的构造或 `DSEmptyState.empty/error`。
+    enum StateCopy {
+        static let loading = "加载中…"
+        static let retry = "重试"
+        static func empty(_ subject: String) -> String { "暂无\(subject)" }
+        static func noResults(_ subject: String) -> String { "没有找到\(subject)" }
+        static func loadFailed(_ subject: String) -> String { "\(subject)加载失败" }
+        static func normalizedEmptyTitle(_ title: String) -> String {
+            for prefix in ["还没有", "还没", "没有任何"] where title.hasPrefix(prefix) {
+                return "暂无" + title.dropFirst(prefix.count)
+            }
+            return title
+        }
+    }
+
     /// One spring for selection changes (tabs, segments, chips) and one for panels / bars.
     static let select = Animation.spring(response: 0.32, dampingFraction: 0.86)
     static let panel = Animation.spring(response: 0.42, dampingFraction: 0.88)
@@ -117,18 +203,23 @@ private struct DSCardGround: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.onGlass) private var onGlass
     @Environment(\.appVisualTheme) private var visualTheme
+    /// 读 environment 而非静态单例：滑杆拖动时本修饰器被失效重绘，
+    /// 否则输入未变、body 被 SwiftUI 跳过，卡片透明度永远停在旧值。
+    @Environment(\.stvCardOpacity) private var cardOpacity
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let ground = STVTheme.card(opacity: cardOpacity)
         content.background {
             // The shadow is part of the static ground shape. A `.shadow` on the live content made every card an
             // offscreen pass per frame while scrolling, in dark mode too (where it is fully transparent).
-            if onGlass {
+            if onGlass && !STVTheme.backgroundActive {
                 // Inside a glass sheet a card is only a quiet fill, so the sheet stays one piece of glass.
+                // 自定义背景开启时改走卡片 token：否则弹窗内分组卡恒定 ~0.06 alpha，滑杆对它不起作用。
                 shape.fill(STVTheme.glass)
             } else if scheme == .light {
-                shape.fill(STVTheme.card.shadow(.drop(color: STVTheme.shadowSoft, radius: 14, y: 10)))
+                shape.fill(ground.shadow(.drop(color: STVTheme.shadowSoft, radius: 14, y: 10)))
             } else {
-                shape.fill(STVTheme.card)
+                shape.fill(ground)
             }
             if !onGlass || contrast == .increased {
                 if visualTheme == .liquidGlass {
@@ -159,7 +250,7 @@ private struct DSBarGround: ViewModifier {
     }
 }
 
-/// Root pages without a header: content dissolves under the status bar once it scrolls.
+/// Root pages without a header: transparent at rest (ambient glow shows), frosted fade under the status bar once it scrolls.
 private struct StatusFade: ViewModifier {
     @State private var scrolled = false
     func body(content: Content) -> some View {
@@ -176,30 +267,30 @@ private struct StatusFade: ViewModifier {
 extension View {
     /// On a root page's ScrollView (its content carries `compatScrollContent()`).
     func dsStatusFade() -> some View { modifier(StatusFade()) }
-    func dsCard(_ radius: CGFloat = 20) -> some View { modifier(DSCardGround(radius: radius)) }
+    func dsCard(_ radius: CGFloat = DS.Radius.xl) -> some View { modifier(DSCardGround(radius: radius)) }
     /// Floating glass bar (tab bar, sticky filter strip, play bar).
     func dsBar(_ radius: CGFloat) -> some View { modifier(DSBarGround(radius: radius)) }
-    /// Pinned header: content dissolves into the page colour under it (no hairline, no slab).
+    /// Pinned header: frosted backdrop dissolving below the bar (no hairline, no slab).
     func dsPinned(_ on: Bool) -> some View { background { LiquidEdgeFade(visible: on) } }
-    /// Page ground with the spec's top glow (`.phone.amb` / `.amb-cool`), bleeding seamlessly behind the Expanded rail.
-    func dsAmbient(cool: Bool = false, visible: Bool = true) -> some View {
-        modifier(DSAmbient(cool: cool, visible: visible))
+    /// Page ground: ONE ambient glow layer at the page root (`.phone.amb` / `.amb-cool`),
+    /// bleeding seamlessly behind the Expanded rail. Headers float transparently on this
+    /// glow — they never paint their own solid band over it (see LiquidEdgeFade). The glow
+    /// is always present (it no longer fades out on scroll or hides in the Liquid Glass
+    /// theme), except over a custom background image, where the image is the ground and
+    /// the glow would only re-tint it.
+    func dsAmbient(cool: Bool = false) -> some View {
+        modifier(DSAmbient(cool: cool))
     }
 }
 
 private struct DSAmbient: ViewModifier {
     let cool: Bool
-    let visible: Bool
     @Environment(\.railLeadingInset) private var railInset
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.appVisualTheme) private var visualTheme
     func body(content: Content) -> some View {
         content
             .background(alignment: .top) {
-                if visualTheme != .liquidGlass {
+                if !STVTheme.backgroundActive {
                     AmbientGlow(cool: cool)
-                        .opacity(visible ? 1 : 0)
-                        .animation(DS.motion(.easeOut(duration: 0.25), reduce: reduceMotion), value: visible)
                         .padding(.leading, -railInset)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
@@ -256,7 +347,7 @@ struct UnderlineTabs<T: Hashable>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .frame(height: small ? 34 : 40, alignment: small ? .center : .bottom)
+        .frame(height: small ? DS.Metric.tabSmallHeight : DS.Metric.tabHeight, alignment: small ? .center : .bottom)
     }
 }
 
@@ -270,7 +361,7 @@ struct UnderlineTabLabel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn: CGFloat = 1
     var body: some View {
-        let activeSize: CGFloat = small ? 18 : 24
+        let activeSize: CGFloat = small ? 18 : DS.FontSize.display
         let idleSize: CGFloat = small ? 16 : 17
         let activeWeight: Font.Weight = small ? .bold : .heavy
         let anchor: UnitPoint = small ? .bottom : .bottomLeading
@@ -366,7 +457,7 @@ struct SegmentedTabs<T: Hashable>: View {
                     triggerCapsuleStretch()
                 } label: {
                     Text(label(it))
-                        .font(.stv(13.5, weight: on ? .bold : .medium))
+                        .font(.stv(DS.FontSize.chip, weight: on ? .bold : .medium))
                         .foregroundStyle(on ? STVTheme.text : STVTheme.secondary)
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 6)
@@ -380,7 +471,7 @@ struct SegmentedTabs<T: Hashable>: View {
         }
         .background { thumb }
         .padding(3.5)
-        .frame(height: 40)
+        .frame(height: DS.Metric.segmentedHeight)
         .background(STVTheme.glass, in: Capsule())
         .overlay {
             let rim = contrast == .increased ? STVTheme.secondary.opacity(0.5) : STVTheme.glassBorder
@@ -469,14 +560,14 @@ private struct ToneChipBody<L: View>: View {
 
     var body: some View {
         label
-            .dsFont(small ? 12.5 : 13.5, on ? .bold : .medium, relativeTo: .subheadline)
+            .dsFont(small ? DS.FontSize.chipSmall : DS.FontSize.chip, on ? .bold : .medium, relativeTo: .subheadline)
             .foregroundStyle(fg)
             .lineLimit(1)
-            .padding(.horizontal, small ? 12 : 14)
-            .frame(minHeight: small ? 28 : 32)
+            .padding(.horizontal, small ? DS.Space.md : 14)
+            .frame(minHeight: small ? DS.Metric.chipSmallHeight : DS.Metric.chipHeight)
             .modifier(Ground(glass: floating && !onGlass && (!on || visualTheme == .liquidGlass), on: on, neutral: neutral, doodle: visualTheme == .doodle, fill: fill, rim: rim))
             .contentShape(Capsule())
-            .scaleEffect((pressed && !reduceMotion) ? 0.96 : 1)
+            .scaleEffect((pressed && !reduceMotion) ? DS.Press.regular : 1)
             .opacity(enabled ? 1 : 0.38)
             .animation(DS.motion(DS.press, reduce: reduceMotion), value: pressed)
     }
@@ -508,7 +599,7 @@ struct CountLabel: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(title)
-            Text("\(count)").font(.stv(12, weight: .medium)).opacity(0.72)
+            Text("\(count)").font(.stv(DS.FontSize.footnote, weight: .medium)).opacity(0.72)
         }
     }
 }
@@ -522,23 +613,25 @@ struct ChipRow<T: Hashable>: View {
     var neutral: (T) -> Bool = { _ in false }
     var fade = true
     var small = false
-    var leading: CGFloat = 16
+    /// Floating-header chips (Liquid Glass capsules) vs in-content plain fills.
+    var floating = false
+    var leading: CGFloat = DS.Space.page
     var idPrefix = "chip"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 // Lazy: a dimension can carry 40+ options and several rows sit in one panel.
-                LazyHStack(spacing: 8) {
+                LazyHStack(spacing: DS.Space.sm) {
                     ForEach(items, id: \.self) { it in
                         Button { DS.tick(); withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { selection = it } } label: { Text(label(it)) }
-                            .buttonStyle(ToneChipStyle(on: it == selection, neutral: neutral(it), small: small))
+                            .buttonStyle(ToneChipStyle(on: it == selection, neutral: neutral(it), small: small, floating: floating))
                             .id(it)
                             .accessibilityIdentifier("\(idPrefix).\(label(it))")
                             .accessibilityAddTraits(it == selection ? .isSelected : [])
                     }
                 }
-                .padding(.leading, leading).padding(.trailing, 24)
+                .padding(.leading, leading).padding(.trailing, DS.Space.xxl)
                 // The scroll view and the fade mask clip to the row; this margin keeps the selected neutral chip's
                 // shadow (`.chip.all.on`) inside them, and the negative padding below gives the space back.
                 .padding(.vertical, 6)
@@ -566,7 +659,7 @@ struct RoundIconButton: View {
     enum Tone { case glass, accent, overlay }
     let systemName: String
     var tone: Tone = .glass
-    var size: CGFloat = 40
+    var size: CGFloat = DS.Metric.iconButtonSize
     var action: () -> Void
     @Environment(\.onGlass) private var onGlass
     var body: some View {
@@ -582,7 +675,7 @@ struct RoundIconButton: View {
     }
 }
 
-/// `.capbtn`: 36 pt glass capsule with an optional leading / trailing icon.
+/// `.capbtn`: menu capsule (`DS.Metric.menuHeight`, 40 pt) with an optional leading / trailing icon.
 struct CapsuleLabel: View {
     let title: String
     var icon: String? = nil
@@ -593,9 +686,9 @@ struct CapsuleLabel: View {
         let label = HStack(spacing: 6) {
             if let icon { Image(systemName: icon).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
             Text(title).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
-            if let trailingIcon { Image(systemName: trailingIcon).font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
+            if let trailingIcon { Image(systemName: trailingIcon).font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
         }
-        .padding(.horizontal, 14).frame(height: 40)
+        .padding(.horizontal, 14).frame(minHeight: DS.Metric.menuHeight)
         .contentShape(Capsule())
         if onGlass {
             label
@@ -621,7 +714,7 @@ struct PillButtonLabel: View {
     @Environment(\.onGlass) private var onGlass
     private var fill: Color { tone == .accent ? STVTheme.accent : tone == .ink ? STVTheme.text : Color.white }
     var body: some View {
-        let h = height ?? (small ? 32 : 48)
+        let h = height ?? (small ? DS.Metric.pillButtonSmallHeight : DS.Metric.pillButtonHeight)
         let label = HStack(spacing: 6) {
             if let icon { Image(systemName: icon).font(.stv(small ? 10.5 : 12.5, weight: .bold)) }
             Text(title).font(.stv(small ? 13 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -639,7 +732,7 @@ struct PillButtonLabel: View {
 struct PillButtonPlain: View {
     let title: String
     var icon: String? = nil
-    var height: CGFloat = 48
+    var height: CGFloat = DS.Metric.pillButtonHeight
     var expand = true
     var body: some View {
         HStack(spacing: 6) {
@@ -655,13 +748,17 @@ struct PillButtonPlain: View {
     }
 }
 
-/// Scales to 0.97 while pressed (spec "按下").
+/// Press feedback, two tiers only: `DS.Press.regular` (0.97, cards/rows/buttons)
+/// and `DS.Press.icon` (0.92, small icon buttons). Legacy call sites passing
+/// 0.88–0.99 snap to the nearest tier here, so ~380 call sites converge
+/// centrally without touching every page (audit P1-4).
 struct PressScale: ButtonStyle {
-    var scale: CGFloat = 0.96
+    var scale: CGFloat = DS.Press.regular
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var tier: CGFloat { scale <= 0.94 ? DS.Press.icon : DS.Press.regular }
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect((configuration.isPressed && !reduceMotion) ? scale : 1)
+            .scaleEffect((configuration.isPressed && !reduceMotion) ? tier : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(DS.motion(DS.press, reduce: reduceMotion), value: configuration.isPressed)
     }
@@ -674,11 +771,11 @@ struct GlassPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         if #available(iOS 26.0, *) {
             configuration.label
-                .scaleEffect((configuration.isPressed && !reduceMotion) ? 0.98 : 1)
+                .scaleEffect((configuration.isPressed && !reduceMotion) ? DS.Press.regular : 1)
                 .animation(DS.motion(DS.press, reduce: reduceMotion), value: configuration.isPressed)
         } else {
             configuration.label
-                .scaleEffect((configuration.isPressed && !reduceMotion) ? 0.95 : 1)
+                .scaleEffect((configuration.isPressed && !reduceMotion) ? DS.Press.regular : 1)
                 .opacity(configuration.isPressed ? 0.85 : 1)
                 .animation(DS.motion(DS.press, reduce: reduceMotion), value: configuration.isPressed)
         }
@@ -693,15 +790,15 @@ struct DSNavBar<Leading: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         DSNavBarLayout {
-            Text(title).dsFont(17, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text).lineLimit(1)
+            Text(title).dsFont(DS.FontSize.headline, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text).lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("nav.title")
-            HStack(spacing: 8) { leading }
-            LiquidGlassGroup(spacing: 8) { HStack(spacing: 8) { trailing } }
+            HStack(spacing: DS.Space.sm) { leading }
+            LiquidGlassGroup(spacing: DS.Space.sm) { HStack(spacing: DS.Space.sm) { trailing } }
         }
-        .frame(height: 44)
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
+        .frame(height: DS.Metric.navBarHeight)
+        .padding(.horizontal, DS.Space.page).padding(.top, 2).padding(.bottom, DS.Space.sm)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
@@ -757,7 +854,7 @@ struct DSBackButton: View {
     var tone: RoundIconButton.Tone = .glass
     var action: () -> Void
     var body: some View {
-        RoundIconButton(systemName: "chevron.left", tone: tone, size: 40, action: action).accessibilityLabel("返回").accessibilityIdentifier("nav.back")
+        RoundIconButton(systemName: "chevron.left", tone: tone, size: DS.Metric.iconButtonSize, action: action).accessibilityLabel("返回").accessibilityIdentifier("nav.back")
     }
 }
 
@@ -788,7 +885,7 @@ struct DSBarLabel: View {
         }
         .foregroundStyle(tint ?? STVTheme.text)
         .padding(.horizontal, systemName == nil ? 14 : 0)
-        .frame(minWidth: 40, minHeight: 40)
+        .frame(minWidth: DS.Metric.iconButtonSize, minHeight: DS.Metric.iconButtonSize)
         .contentShape(Capsule())
         if onGlass {
             label
@@ -840,8 +937,8 @@ struct DSSearchBarLabel: View {
     var placeholder = "搜索你想看的作品"
     var ink: Color? = nil
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.stv(15, weight: .semibold))
+        HStack(spacing: DS.Space.sm) {
+            Image(systemName: "magnifyingglass").font(.stv(DS.FontSize.body, weight: .semibold))
             Text(placeholder).font(.stv(14.5, weight: .regular)).lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -857,7 +954,7 @@ struct DSSectionHeader<Trailing: View>: View {
     var inset: CGFloat = 16
     @ViewBuilder var trailing: Trailing
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: DS.Space.sm) {
             HStack(spacing: 5) {
                 YMDoodleSparkle()
                     .fill(STVTheme.accent)
@@ -889,7 +986,7 @@ struct MoreLabel: View {
     var icon: String? = nil
     var body: some View {
         HStack(spacing: 1) {
-            if let icon { Image(systemName: icon).font(.stv(12, weight: .medium)).padding(.trailing, 3) }
+            if let icon { Image(systemName: icon).font(.stv(DS.FontSize.footnote, weight: .medium)).padding(.trailing, 3) }
             Text(title)
             if icon == nil { Image(systemName: "chevron.right").font(.stv(10, weight: .semibold)) }
         }
@@ -904,9 +1001,9 @@ struct MoreLabel: View {
 struct DSTag: View {
     let text: String
     var body: some View {
-        Text(text).font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+        Text(text).font(.stv(DS.FontSize.caption)).foregroundStyle(STVTheme.secondary).lineLimit(1)
             .padding(.horizontal, 7).frame(height: 20)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
     }
 }
 
@@ -922,9 +1019,9 @@ struct DSStatus: View {
         case .muted: (STVTheme.tertiary, STVTheme.glass)
         case .accent: (STVTheme.accent, STVTheme.accentSoft)
         }
-        Text(text).font(.stv(11, weight: .semibold)).foregroundStyle(fg).lineLimit(1)
+        Text(text).font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(fg).lineLimit(1)
             .padding(.horizontal, 7).frame(height: 20)
-            .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(bg, in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
     }
 }
 
@@ -971,7 +1068,7 @@ struct MiniButtonLabel: View {
     var ground: Color = STVTheme.accentSoft
     var body: some View {
         Text(title).font(.stv(13, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
-            .padding(.horizontal, 12).frame(height: 30)
+            .padding(.horizontal, DS.Space.md).frame(height: 30)
             .background(Capsule().fill(ground))
             .contentShape(Capsule().inset(by: -7))
     }
@@ -1042,7 +1139,7 @@ struct PosterRankNumeral: View {
 struct PosterArt: View {
     let series: HGSeries
     var rank: Int? = nil
-    var corner: CGFloat = 12
+    var corner: CGFloat = DS.Radius.md
     var showEpisodes = true
     var body: some View {
         Color.clear
@@ -1062,10 +1159,10 @@ struct PosterArt: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if showEpisodes, let e = DS.episodes(series) {
-                    Text(e).font(.stv(11, weight: .medium)).foregroundStyle(.white.opacity(0.94))
+                    Text(e).font(.stv(DS.FontSize.caption, weight: .medium)).foregroundStyle(.white.opacity(0.94))
                         .shadow(color: .black.opacity(0.60), radius: 2, y: 1)
                         .lineLimit(1)
-                        .padding(.trailing, 8).padding(.bottom, 7)
+                        .padding(.trailing, DS.Space.sm).padding(.bottom, 7)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
@@ -1086,13 +1183,13 @@ struct PosterCellView: View {
                     .padding(.top, 7)
                 let sub = subtitle ?? DS.heat(series)
                 if !sub.isEmpty {
-                    Text(sub).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
+                    Text(sub).font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale(scale: 0.97))
+        .buttonStyle(PressScale(scale: DS.Press.regular))
     }
 }
 
@@ -1103,8 +1200,8 @@ struct RankListRow: View {
     @Environment(\.zoomNS) private var ns
     var body: some View {
         NavigationLink(value: Route.series(series)) {
-            HStack(spacing: 12) {
-                Text("\(rank)").font(.stv(20, weight: .heavy)).italic()
+            HStack(spacing: DS.Space.md) {
+                Text("\(rank)").font(.stv(DS.FontSize.title, weight: .heavy)).italic()
                     .foregroundStyle(STVTheme.rankColor(rank)).frame(width: 26)
                     .minimumScaleFactor(0.6).lineLimit(1)
                 CoverView(url: series.cover, corner: 9, maxPixelSize: CoverPixels.thumb).frame(width: 62, height: 84).continuityZoomSource(series.id, in: ns)
@@ -1118,20 +1215,20 @@ struct RankListRow: View {
                         if let e = DS.episodes(series) { Text(e) }
                         if series.playCount > 0 {
                             HStack(spacing: 2) {
-                                Image(systemName: "flame").font(.stv(11, weight: .semibold))
+                                Image(systemName: "flame").font(.stv(DS.FontSize.caption, weight: .semibold))
                                 Text(DS.count(series.playCount))
                             }
                             .fontWeight(.semibold).foregroundStyle(STVTheme.accentWarm)
                         }
                     }
-                    .font(.stv(12)).foregroundStyle(STVTheme.secondary).padding(.top, 7)
+                    .font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.secondary).padding(.top, 7)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale(scale: 0.98))
+        .buttonStyle(PressScale(scale: DS.Press.regular))
     }
 }
 

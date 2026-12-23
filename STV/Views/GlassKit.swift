@@ -107,8 +107,9 @@ extension View {
     /// fills instead of their own glass, so glass never stacks on glass.
     func onGlassSurface(_ on: Bool = true) -> some View { environment(\.onGlass, on) }
 
-    /// Top header bar for scrolling pages: crisp solid background (no foggy blur gradient edge)
-    /// that smoothly slides upward on scroll-down and slides back on scroll-up when `collapsible` is true.
+    /// Top header bar for scrolling pages: transparent over the page-root ambient glow, with a
+    /// `LiquidEdgeFade` backdrop dissolving below it once content scrolls underneath; slides
+    /// upward on scroll-down and back on scroll-up when `collapsible` is true.
     func liquidTopBar<Bar: View>(collapsible: Bool = true, @ViewBuilder _ bar: () -> Bar) -> some View {
         modifier(CollapsibleTopBarModifier(collapsible: collapsible, bar: bar()))
     }
@@ -197,26 +198,58 @@ private struct LiquidGlassFallback<S: Shape>: ViewModifier {
     }
 }
 
-/// Clean solid bar backing with a crisp hairline edge (no foggy blur overhang).
-/// Set `alwaysSolid: true` for fixed top bars so fast scrolling never flashes transparent behind the bar;
-/// keep `alwaysSolid: false` for immersive hero headers (e.g. detail pages) where the cover bleeds to the top edge.
+/// Header backdrop,治本版: no solid slab and no hairline. The bar itself stays transparent
+/// over the page-root `AmbientGlow` (or the custom background image); when `visible` (content
+/// has scrolled underneath) a frosted backdrop fades in behind the bar and dissolves over
+/// `DS.Metric.headerFade` pt past its edge, so there is never a visible boundary line.
+/// The frost (material + a whisper of page colour) is what keeps scrolled text from
+/// colliding with header text — over a custom background the tint drops so the image
+/// shows through with only the blur, still with no hard edge. Immersive hero headers
+/// keep `visible: false` until pinned so artwork bleeds to the top edge.
 struct LiquidEdgeFade: View {
     var edge: VerticalEdge = .top
     var visible = true
-    var alwaysSolid = false
-    var overhang: CGFloat = 0
+    /// How far past the bar's edge the backdrop takes to dissolve (24–32 pt band).
+    var fade: CGFloat = DS.Metric.headerFade
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        STVTheme.bg
-            .overlay(alignment: edge == .top ? .bottom : .top) {
-                Hairline()
-                    .opacity(visible ? 1 : 0)
-                    .animation(.easeOut(duration: 0.18), value: visible)
+        GeometryReader { g in
+            let total = g.size.height + fade
+            let solid = total > 0 ? g.size.height / total : 1
+            backdrop
+                .frame(width: g.size.width, height: total)
+                .mask { fadeMask(solid: solid) }
+                // Taller than the bar: pinned to the bar's outer edge, overflow is the fade strip.
+                .frame(width: g.size.width, height: g.size.height,
+                       alignment: edge == .top ? .top : .bottom)
+        }
+        .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
+        .opacity(visible ? 1 : 0)
+        .animation(.easeOut(duration: 0.18), value: visible)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var backdrop: some View {
+        if reduceTransparency {
+            Rectangle().fill(STVTheme.bgSolid)
+        } else {
+            ZStack {
+                Rectangle().fill(Material.ultraThinMaterial)
+                Rectangle().fill(STVTheme.bgSolid.opacity(STVTheme.backgroundActive ? 0.16 : 0.30))
             }
-            .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
-            .opacity((alwaysSolid || visible) ? 1 : 0)
-            .animation(.easeOut(duration: 0.18), value: visible)
-            .allowsHitTesting(false)
+        }
+    }
+
+    private func fadeMask(solid: CGFloat) -> LinearGradient {
+        let stops: [Gradient.Stop] = edge == .top
+            ? [.init(color: .black, location: 0),
+               .init(color: .black.opacity(0.96), location: solid),
+               .init(color: .clear, location: 1)]
+            : [.init(color: .clear, location: 0),
+               .init(color: .black.opacity(0.96), location: 1 - solid),
+               .init(color: .black, location: 1)]
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -648,7 +681,7 @@ private struct CollapsibleTopBarOverlay<Bar: View>: View {
                     )
                 }
             }
-            .background { LiquidEdgeFade(edge: .top, visible: clamped < 0.98, alwaysSolid: true) }
+            .background { LiquidEdgeFade(edge: .top, visible: clamped < 0.98) }
             .offset(y: -travel * clamped)
             .opacity(clamped >= 0.99 ? 0 : 1)
             .allowsHitTesting(clamped < 0.85)
@@ -766,7 +799,7 @@ struct LiquidGlassButtonStyle: ButtonStyle {
                     label.liquidGlassCapsule(tone: tone, interactive: true, onMedia: onMedia)
                 }
             }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? DS.Press.regular : 1)
             .opacity(enabled ? 1 : 0.4)
             .animation(DS.press, value: configuration.isPressed)
         }
@@ -828,7 +861,7 @@ struct LiquidCircleGround: ViewModifier {
 struct LiquidGlassIconButton: View {
     let systemName: String
     var label: String
-    var size: CGFloat = 40
+    var size: CGFloat = DS.Metric.iconButtonSize
     var tint: Color? = nil
     var selected = false
     var onMedia = false
@@ -842,7 +875,7 @@ struct LiquidGlassIconButton: View {
                 .foregroundStyle(tint ?? (selected ? STVTheme.accent : (onMedia ? Color.white : STVTheme.text)))
                 .frame(width: size, height: size)
                 .modifier(LiquidCircleGround(onGlass: onGlass, onMedia: onMedia))
-                .frame(width: max(44, size), height: max(44, size))
+                .frame(width: max(DS.Metric.touchTarget, size), height: max(DS.Metric.touchTarget, size))
                 .contentShape(Circle())
         }
         .buttonStyle(GlassPress())

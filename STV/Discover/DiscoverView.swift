@@ -90,7 +90,7 @@ struct PlatformDiscoverView: View {
             }
         } label: {
             // 平台名 + 平台图标，高度随字号自适应（不再写死 40pt，放大字号不裁字）。
-            AdaptiveChip(leadingSymbol: platform.symbol, symbolSize: 15, horizontalPadding: 16) {
+            AdaptiveChip(leadingSymbol: platform.symbol, symbolSize: 15, horizontalPadding: 16, height: DS.Metric.menuHeight) {
                 Text(platform.name)
                     .dsFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(STVTheme.text)

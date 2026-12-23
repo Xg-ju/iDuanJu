@@ -361,12 +361,12 @@ struct ProfileShowcaseSheet: View {
 
     private var showGroup: some View {
         group("显示") {
-            toggleRow("显示已使用天数", subtitle: "昵称旁边的「已使用 N 天」", isOn: $store.showDays)
-            toggleRow("显示连续天数", subtitle: "昵称旁边的「连续 N 天」", isOn: $store.showStreak)
-            toggleRow("显示生日日期", subtitle: "资料区第三行里的 YYYY-MM-DD", isOn: $store.showBirthdayDate)
-            toggleRow("显示星座", subtitle: "关掉日期后只留星座就是「仅显示星座」", isOn: $store.showZodiac)
-            toggleRow("显示 MBTI", subtitle: "资料区第三行里的 16 型", isOn: $store.showMBTI)
-            toggleRow("显示已佩戴徽章行", subtitle: "账号卡底部那一行徽章", isOn: $store.showBadgeRow)
+            toggleRow("显示已使用天数", subtitle: "账号卡标签行里的「已使用 N 天」", isOn: $store.showDays)
+            toggleRow("显示连续天数", subtitle: "账号卡数据统计行里的「连续打卡」", isOn: $store.showStreak)
+            toggleRow("显示生日日期", subtitle: "账号卡标签行里的 YYYY-MM-DD", isOn: $store.showBirthdayDate)
+            toggleRow("显示星座", subtitle: "账号卡标签行；关掉日期后只留星座就是「仅显示星座」", isOn: $store.showZodiac)
+            toggleRow("显示 MBTI", subtitle: "账号卡标签行里的 16 型", isOn: $store.showMBTI)
+            toggleRow("显示已佩戴徽章行", subtitle: "账号卡底部的佩戴徽章区", isOn: $store.showBadgeRow)
         }
     }
 

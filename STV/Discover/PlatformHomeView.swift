@@ -143,7 +143,7 @@ struct PlatformHomeView: View {
                         AdaptiveChip(active: active) {
                             Text(category.title)
                                 .font(.stv(14, weight: active ? .semibold : .regular))
-                                .foregroundStyle(active ? STVTheme.onAccent : STVTheme.text)
+                                .foregroundStyle(active ? STVTheme.accent : STVTheme.text)
                         }
                     }
                     .buttonStyle(.plain)

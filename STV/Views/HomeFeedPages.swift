@@ -663,7 +663,7 @@ private struct HomeBoardSection: View {
                     // 其余榜单加载完为空时给一行紧凑空状态 + 重试，区分于加载骨架与错误态。
                     if skip == 0, items.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            DSSectionHeader(title: board.title, inset: layout.pagePadding)
+                            HomeSectionHeader(title: board.title, inset: layout.pagePadding)
                             HStack(spacing: 10) {
                                 Text(feed.isLoading ? "正在刷新…" : "暂无内容").dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
                                 Spacer(minLength: 0)
@@ -680,7 +680,7 @@ private struct HomeBoardSection: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    DSSectionHeader(title: board.title, inset: layout.pagePadding)
+                    HomeSectionHeader(title: board.title, inset: layout.pagePadding)
                     HomeCardsSkeleton(landscape: landscape).padding(.horizontal, layout.pagePadding)
                 }
             }
@@ -1009,7 +1009,7 @@ private struct DynamicSiteFeed: View {
                         }
                         if !gridItems.isEmpty {
                             NumberedGrid(items: gridItems, numbered: false, hasMore: pager.hasMore, loading: pager.isLoading) { pager.loadMore() }
-                                .padding(.top, showHero ? 8 : 0)
+                                .padding(.top, showHero ? 20 : 0)
                         }
                     }
                 }
@@ -1098,7 +1098,7 @@ private struct DynamicSiteFeed: View {
                             .accessibilityIdentifier("home.module.\(c.title)")
                             .accessibilityAddTraits(on ? .isSelected : [])
                     }
-                }.padding(.horizontal, 16)
+                }.padding(.horizontal, layout.pagePadding)
             }
             .frame(height: 34)
             .compatScrollBounceBasedOnSize(axes: .horizontal)

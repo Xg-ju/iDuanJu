@@ -13,7 +13,7 @@ struct DSSwitch: ToggleStyle {
             DS.tick()
             withAnimation(DS.select) { configuration.isOn.toggle() }
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: DS.Space.md) {
                 configuration.label.frame(maxWidth: .infinity, alignment: .leading)
                 DSSwitchGlyph(isOn: configuration.isOn)
             }
@@ -165,9 +165,9 @@ struct DSTextField: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let icon { Image(systemName: icon).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
+            if let icon { Image(systemName: icon).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
             field
-                .font(mono ? .stv(15, design: .monospaced) : .stv(17))
+                .font(mono ? .stv(DS.FontSize.body, design: .monospaced) : .stv(DS.FontSize.headline))
                 .foregroundStyle(STVTheme.text).tint(STVTheme.accent)
                 .focused($focused)
                 .modifier(OptionalID(id: id))
@@ -179,16 +179,16 @@ struct DSTextField: View {
                 .buttonStyle(.plain).accessibilityLabel(reveal ? "隐藏" : "显示")
             } else if clearable && focused && !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.stv(15)).foregroundStyle(STVTheme.tertiary)
+                    Image(systemName: "xmark.circle.fill").font(.stv(DS.FontSize.body)).foregroundStyle(STVTheme.tertiary)
                         .frame(width: 30, height: 30).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("清除")
             }
         }
-        .padding(.leading, 14).padding(.trailing, 8)
+        .padding(.leading, 14).padding(.trailing, DS.Space.sm)
         .frame(minHeight: 46)
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
+        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .animation(.easeOut(duration: 0.15), value: focused)
@@ -223,19 +223,19 @@ struct DSSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.sm) {
             if let title {
                 Text(title).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
-                    .padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, DS.Space.xl).accessibilityAddTraits(.isHeader)
             }
             _VariadicView.Tree(DSRowStack(inset: separatorInset)) { content }
                 // Press highlights follow the card's corners.
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .dsCard(18)
-                .padding(.horizontal, 16)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+                .dsCard(DS.Radius.xl)
+                .padding(.horizontal, DS.Space.page)
             if let footer {
-                Text(footer).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3)
-                    .padding(.horizontal, 20)
+                Text(footer).dsFont(DS.FontSize.footnote, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3)
+                    .padding(.horizontal, DS.Space.xl)
             }
         }
     }
@@ -265,19 +265,19 @@ struct DSRowLabel: View {
     var iconGround: Color = STVTheme.accentSoft
     var chevron = false
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.md) {
             if let icon { IconWell(systemName: icon, size: 32, corner: 10, tint: iconTint, ground: iconGround) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).dsFont(16, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).dsFont(12, relativeTo: .caption, role: .body).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.leading).lineSpacing(2)
+                    Text(subtitle).dsFont(DS.FontSize.footnote, relativeTo: .caption, role: .body).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.leading).lineSpacing(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let value, !value.isEmpty {
                 Text(value).dsFont(14, relativeTo: .subheadline, role: .body).foregroundStyle(STVTheme.secondary).lineLimit(1)
             }
-            if chevron { Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
+            if chevron { Image(systemName: "chevron.right").font(.stv(DS.FontSize.footnote, weight: .semibold)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
         }
     }
 }
@@ -461,8 +461,8 @@ struct SearchField: View {
     @Environment(\.onGlass) private var onGlass
     var body: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.secondary).accessibilityHidden(true)
+            HStack(spacing: DS.Space.sm) {
+                Image(systemName: "magnifyingglass").font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.secondary).accessibilityHidden(true)
                 TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(STVTheme.tertiary))
                     .focused($focused).submitLabel(.search).onSubmit(onSubmit)
                     .font(.stv(16)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
@@ -480,10 +480,10 @@ struct SearchField: View {
             .modifier(SearchGround(glass: floating && !onGlass))
             .animation(DS.press, value: text.isEmpty)
             if let onCancel {
-                Button(action: onCancel) { Text("取消").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).frame(minHeight: 44).contentShape(Rectangle()) }
+                Button(action: onCancel) { Text("取消").font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.text).frame(minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(PressScale())
             } else {
-                Button(action: onSubmit) { Text("搜索").font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
+                Button(action: onSubmit) { Text("搜索").font(.stv(DS.FontSize.body, weight: .semibold)).foregroundStyle(STVTheme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(PressScale())
             }
         }
@@ -521,12 +521,12 @@ struct DSTextEditor: View {
             .font(mono ? .system(.footnote, design: .monospaced) : .body)
             .foregroundStyle(STVTheme.text).tint(STVTheme.accent)
             .focused($focused)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, 10).padding(.vertical, DS.Space.sm)
             .overlay(alignment: .topLeading) {
                 if text.isEmpty { Text(placeholder).font(.stv(13)).foregroundStyle(STVTheme.tertiary).padding(.horizontal, 15).padding(.vertical, 16).allowsHitTesting(false) }
             }
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
     }
 }
 
@@ -537,7 +537,7 @@ struct DSOrderToggle: View {
     var body: some View {
         Button { DS.tick(); withAnimation(DS.select) { ascending.toggle() } } label: {
             HStack(spacing: 4) {
-                Image(systemName: ascending ? "arrow.up" : "arrow.down").font(.stv(11, weight: .bold)).compatSymbolReplace()
+                Image(systemName: ascending ? "arrow.up" : "arrow.down").font(.stv(DS.FontSize.caption, weight: .bold)).compatSymbolReplace()
                 Text(ascending ? "正序" : "倒序").font(.stv(13, weight: .medium))
             }
             .foregroundStyle(STVTheme.secondary)

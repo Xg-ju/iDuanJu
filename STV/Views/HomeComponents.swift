@@ -15,6 +15,82 @@ enum HomeFmt {
         if s.source.isLongVideo { return s.duration > 0 ? Fmt.clock(s.duration) : nil }
         return s.episodeCount > 0 ? "全\(s.episodeCount)集" : nil
     }
+    /// 卡片标题下副标题：集数/时长只在封面角标出现一次，这里只给类型与热度；
+    /// 无类型无热度时回退片源名，保证每张卡都有副标题行、规格等高。
+    static func cardMeta(_ s: HGSeries) -> String {
+        let genres = s.tags.prefix(2).joined(separator: " · ")
+        let heat = s.playCount > 0 ? DS.count(s.playCount) + (s.source.isLongVideo ? "观看" : "热度") : nil
+        let parts = [genres.isEmpty ? nil : genres, heat].compactMap { $0 }
+        return parts.isEmpty ? s.source.label : parts.joined(separator: " · ")
+    }
+}
+
+/// 首页分区标题：纯粗体，无星星/波浪线装饰（不改 DesignKit 的 DSSectionHeader，其他页仍走它）。
+struct HomeSectionHeader<Trailing: View>: View {
+    let title: String
+    var note: String? = nil
+    var inset: CGFloat = 16
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(title).font(.stv(19, weight: .bold)).foregroundStyle(STVTheme.text)
+                .accessibilityAddTraits(.isHeader)
+            if let note { Text(note).font(.stv(13)).foregroundStyle(STVTheme.secondary) }
+            Spacer(minLength: 0)
+            trailing
+        }
+        .padding(.horizontal, inset)
+    }
+}
+
+extension HomeSectionHeader where Trailing == EmptyView {
+    init(title: String, note: String? = nil, inset: CGFloat = 16) {
+        self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView()
+    }
+}
+
+/// 首页频道 tab：选中 20pt 粗体 + 干净强调色短下划线（无手绘圈/波浪线），未选中 16.5pt 次要色。
+/// 本地实现，不改 DesignKit 的 UnderlineTabLabel（找剧/小说等页仍走它）。
+struct HomeChannelLabel: View {
+    let title: String
+    let on: Bool
+    var ink: Color = STVTheme.text
+    var inkOff: Color = STVTheme.secondary
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        // Hidden sizer + scaled overlays, same morph trick as UnderlineTabLabel so CJK never clips mid-spring.
+        Text(title)
+            .font(.stv(on ? 20 : 16.5, weight: on ? .bold : .regular))
+            .lineLimit(1)
+            .fixedSize()
+            .hidden()
+            .overlay(alignment: .bottomLeading) {
+                Text(title)
+                    .font(.stv(20, weight: .bold))
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .scaleEffect((on || reduceMotion) ? 1 : 16.5 / 20, anchor: .bottomLeading)
+                    .opacity(on ? 1 : 0)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(title)
+                    .font(.stv(16.5, weight: .regular))
+                    .foregroundStyle(inkOff)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .scaleEffect((on && !reduceMotion) ? 20 / 16.5 : 1, anchor: .bottomLeading)
+                    .opacity(on ? 0 : 1)
+            }
+            .accessibilityLabel(title)
+            .padding(.bottom, 7)
+            .overlay(alignment: .bottomLeading) {
+                if on {
+                    Capsule().fill(STVTheme.accent).frame(width: 28, height: 3)
+                }
+            }
+            .contentShape(Rectangle())
+    }
 }
 
 /// 分类条：未选中 17pt 次要色，选中 20pt 粗体 + 品牌色短条（随选中项滑动）；点击或翻页时选中项自动滚到居中。
@@ -35,7 +111,7 @@ struct HomeChannelBar<T: Hashable>: View {
                         // Do NOT wrap `selection = it` in `withAnimation`: `TabView(.page)` (`UIPageViewController`)
                         // otherwise sweeps & synchronously instantiates every intermediate page on the main thread.
                         Button { if !on { DS.tick(); selection = it } } label: {
-                            UnderlineTabLabel(title: label(it), on: on, ink: ink, inkOff: STVTheme.secondary, ns: ns)
+                            HomeChannelLabel(title: label(it), on: on, ink: ink, inkOff: STVTheme.secondary)
                                 .frame(minHeight: 40, alignment: .bottom)
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain).id(it).accessibilityIdentifier("home.channel.\(label(it))")
@@ -119,7 +195,7 @@ struct HomeTopChannelBar<SourceMenu: View, FolderMenu: View>: View {
     @ViewBuilder
     private func sourceTabButton(_ s: HomeSource, token: String, on: Bool) -> some View {
         let base = Button { onSelectSource(s) } label: {
-            UnderlineTabLabel(title: s.label, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary, ns: ns)
+            HomeChannelLabel(title: s.label, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
                 .frame(minHeight: 40, alignment: .bottom)
                 .contentShape(Rectangle())
         }
@@ -144,7 +220,7 @@ struct HomeTopChannelBar<SourceMenu: View, FolderMenu: View>: View {
                 Image(systemName: HomeTopEntry.sfSymbol(for: f.icon, locked: lockedNow))
                     .font(.stv(on ? 14 : 12.5, weight: .semibold))
                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-                UnderlineTabLabel(title: f.name, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary, ns: ns)
+                HomeChannelLabel(title: f.name, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
                 Text(lockedNow ? "锁" : "\(members.count)")
                     .font(.stv(10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
@@ -389,7 +465,7 @@ struct PosterHero: View {
                     if isTablet {
                         tabletPage(s, rank: i + 1)
                     } else {
-                        NavigationLink(value: Route.series(s)) { page(s, rank: i + 1) }.buttonStyle(.plain)
+                        page(s, rank: i + 1)
                     }
                 }
                 .tag(i)
@@ -404,7 +480,7 @@ struct PosterHero: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.22), style: StrokeStyle(lineWidth: 1.15, lineCap: .round, dash: [7, 5]))
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
         )
         // Shadow of a plain shape behind the card: radius stays inside horizontal pagePadding so the pager never clips it.
         .background { RoundedRectangle(cornerRadius: corner, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(isTablet ? 0.20 : 0.22), radius: isTablet ? 14 : 15, y: isTablet ? 8 : 14))).padding(1) }
@@ -461,88 +537,114 @@ struct PosterHero: View {
 
     private func kicker(_ rank: Int) -> String { board.isEmpty ? "TOP \(rank)" : "\(board) · TOP \(rank)" }
 
-    /// Ambient Glass Stage cinema hero for Medium / Expanded / Ultra tablets.
-    private func tabletPage(_ s: HGSeries, rank: Int) -> some View {
+    /// 简介行：HGSeries 无 desc 字段，用主演（无则作者/标签）填实 hero 信息区。
+    private func introLine(_ s: HGSeries) -> String? {
+        if !s.actors.isEmpty { return "主演 " + s.actors.prefix(4).joined(separator: " / ") }
+        if let a = s.author, !a.isEmpty { return a }
+        return DS.genres(s, 3)
+    }
+
+    private func playTitle(_ s: HGSeries) -> String {
+        if let p = library.progress(for: s) { return "继续看第 \(p.episodeNumber) 集" }
+        return "立即播放"
+    }
+
+    /// 播放按钮：强调色实心 + 续播集数文案，底部带观看进度条。
+    private func playButton(_ s: HGSeries, height: CGFloat = 38) -> some View {
         let prog = library.progress(for: s)
+        let title = playTitle(s)
+        return NavigationLink(value: Route.play(s, prog?.episodeIndex ?? 0)) {
+            HStack(spacing: 6) {
+                Image(systemName: "play.fill").font(.stv(12, weight: .bold))
+                Text(title).font(.stv(14, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(STVTheme.onAccent)
+            .padding(.horizontal, 16)
+            .frame(height: height)
+            .background(STVTheme.accent, in: Capsule())
+            .overlay(alignment: .bottomLeading) {
+                if let p = prog, p.fraction > 0.01 {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Color.white.opacity(0.25)
+                            Color.white.frame(width: g.size.width * CGFloat(min(max(p.fraction, 0.06), 1)))
+                        }
+                    }
+                    .frame(height: 3)
+                    .clipShape(Capsule())
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 3)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale(scale: 0.97))
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("home.hero.play")
+    }
+
+    private func detailButton(_ s: HGSeries, height: CGFloat = 38) -> some View {
+        NavigationLink(value: Route.series(s)) {
+            Text("查看详情")
+                .font(.stv(13.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: height)
+                .ymControlSurface(Capsule(style: .continuous), onMedia: true, floating: true)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale(scale: 0.96))
+    }
+
+    /// 平板 hero：封面贴左，右侧榜单名/片名/meta/简介 + 播放/详情/收藏，不再中间留空。
+    private func tabletPage(_ s: HGSeries, rank: Int) -> some View {
         let fav = library.isFavorite(s)
         let expanded = layout.tier == .expanded
         let posterW: CGFloat = landscape ? (expanded ? 320 : 230) : (expanded ? 168 : 132)
         let posterH: CGFloat = landscape ? posterW * 9 / 16 : posterW * 4 / 3
-        let playTitle: String = {
-            if let p = prog { return "继续第 \(p.episodeNumber) 集" }
-            return "立即播放"
-        }()
 
         return HStack(alignment: .center, spacing: expanded ? 28 : 20) {
+            NavigationLink(value: Route.series(s)) {
+                CoverView(url: s.cover, corner: 16, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
+                    .frame(width: posterW, height: posterH)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let e = DS.episodes(s) { HomeBadge(text: e).padding(6) }
+                    }
+                    .shadow(color: .black.opacity(0.42), radius: 18, y: 10)
+                    .continuityZoomSource(s.id, in: ns)
+                    .accessibilityIdentifier("home.hero.cover")
+            }
+            .buttonStyle(PressScale(scale: 0.98))
+
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 5) {
-                    YMDoodleSparkle().fill(YMTheme.lime).frame(width: 10, height: 10)
-                    Text(kicker(rank))
-                        .font(.stv(12, weight: .heavy)).tracking(0.6)
-                        .foregroundStyle(YMTheme.lime)
-                        .lineLimit(1)
-                }
+                Text(kicker(rank))
+                    .font(.stv(12, weight: .heavy)).tracking(0.6)
+                    .foregroundStyle(STVTheme.accent)
+                    .lineLimit(1)
                 Text(s.title)
                     .font(.stv(expanded ? 28 : 23, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
-                let heatText = s.playCount > 0 ? DS.count(s.playCount) + (s.playCount < 10_000 ? " 热度" : "热度") : nil
-                let meta = [DS.genres(s), DS.episodes(s), heatText]
-                    .compactMap { $0 }.joined(separator: " · ")
-                if !meta.isEmpty {
-                    Text(meta)
-                        .font(.stv(13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.78))
-                        .lineLimit(1)
-                        .padding(.top, 8)
-                }
-                if !s.actors.isEmpty {
-                    Text("主演 " + s.actors.prefix(4).joined(separator: " / "))
+                // 集数只在封面角标出现一次，meta 只留类型与热度。
+                let meta = HomeFmt.cardMeta(s)
+                Text(meta)
+                    .font(.stv(13.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+                    .padding(.top, 8)
+                if let intro = introLine(s) {
+                    Text(intro)
                         .font(.stv(12.5))
                         .foregroundStyle(.white.opacity(0.62))
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .padding(.top, 4)
                 }
                 Spacer(minLength: 14)
                 HStack(spacing: 10) {
-                    NavigationLink(value: Route.play(s, prog?.episodeIndex ?? 0)) {
-                        HStack(spacing: 7) {
-                            Image(systemName: "play.fill").font(.stv(13, weight: .bold))
-                            Text(playTitle).font(.stv(14.5, weight: .semibold))
-                        }
-                        .foregroundStyle(Color(red: 0.067, green: 0.075, blue: 0.090))
-                        .padding(.horizontal, 22)
-                        .frame(height: 44)
-                        .background(Color.white.opacity(0.97))
-                        .overlay(alignment: .bottomLeading) {
-                            if let p = prog, p.fraction > 0.01 {
-                                GeometryReader { g in
-                                    ZStack(alignment: .leading) {
-                                        YMTheme.lime.opacity(0.22)
-                                        YMTheme.lime
-                                            .frame(width: g.size.width * CGFloat(min(max(p.fraction, 0.06), 1)))
-                                    }
-                                }
-                                .frame(height: 4)
-                            }
-                        }
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(PressScale(scale: 0.97))
-                    .accessibilityLabel(playTitle)
-
-                    NavigationLink(value: Route.series(s)) {
-                        Text("详情")
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 18)
-                            .frame(height: 44)
-                            .ymControlSurface(Capsule(style: .continuous), onMedia: true, floating: true)
-                    }
-                    .buttonStyle(PressScale(scale: 0.96))
-
+                    playButton(s, height: 44)
+                    detailButton(s, height: 44)
                     Button { DS.tick(); library.toggleFavorite(s) } label: {
                         Image(systemName: fav ? "heart.fill" : "heart")
                             .font(.stv(16, weight: .semibold))
@@ -554,19 +656,8 @@ struct PosterHero: View {
                     .accessibilityLabel(fav ? "取消收藏" : "收藏")
                 }
             }
-            .frame(maxWidth: 540, maxHeight: .infinity, alignment: .leading)
-
-            Spacer(minLength: 8)
-
-            NavigationLink(value: Route.series(s)) {
-                CoverView(url: s.cover, corner: 16, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
-                    .frame(width: posterW, height: posterH)
-                    .overlay(YMWobblyFrame(seed: UInt64(abs(s.id.hashValue) % 97 + 11), inset: -2).stroke(Color.white.opacity(0.45), lineWidth: 1.35))
-                    .shadow(color: .black.opacity(0.42), radius: 18, y: 10)
-                    .continuityZoomSource(s.id, in: ns)
-                    .accessibilityIdentifier("home.hero.cover")
-            }
-            .buttonStyle(PressScale(scale: 0.98))
+            .frame(maxWidth: 640, maxHeight: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, expanded ? 30 : 22)
         .padding(.vertical, expanded ? 24 : 18)
@@ -577,42 +668,54 @@ struct PosterHero: View {
         if landscape {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 14) {
-                    CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.wide)
-                        .frame(width: 176, height: 99)
-                        .continuityZoomSource(s.id, in: ns)
-                        .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
-                        .accessibilityIdentifier("home.hero.cover")
+                    NavigationLink(value: Route.series(s)) {
+                        CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.wide)
+                            .frame(width: 176, height: 99)
+                            .continuityZoomSource(s.id, in: ns)
+                            .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
+                            .accessibilityIdentifier("home.hero.cover")
+                    }
+                    .buttonStyle(PressScale(scale: 0.98))
                     VStack(alignment: .leading, spacing: 6) {
                         Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
-                            .foregroundStyle(Color(red: 0.949, green: 0.710, blue: 0.361)).lineLimit(1)
-                        Text(s.title).font(.stv(16, weight: .bold)).foregroundStyle(.white).lineLimit(3)
+                            .foregroundStyle(STVTheme.accent).lineLimit(1)
+                        Text(s.title).font(.stv(16, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let intro = introLine(s) {
+                            Text(intro).font(.stv(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                let line = Fmt.meta(s)
-                if !line.isEmpty { Text(line).font(.stv(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1).padding(.top, 9) }
+                // 时长/集数只在封面角标，meta 不再重复。
+                Text(HomeFmt.cardMeta(s)).font(.stv(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1).padding(.top, 9)
                 Spacer(minLength: 0)
-                detailButton
+                HStack(spacing: 8) {
+                    playButton(s)
+                    detailButton(s)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(14)
         } else {
             HStack(alignment: .top, spacing: 14) {
-                CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.poster)
-                    .frame(width: 112, height: 112 * 4 / 3)
-                    .overlay {
-                        LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black.opacity(0.62), location: 1)],
-                                       startPoint: .top, endPoint: .bottom)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .overlay(YMWobblyFrame(seed: UInt64(abs(s.id.hashValue) % 97 + 5), inset: -1.5).stroke(Color.white.opacity(0.42), lineWidth: 1.25))
-                    .overlay(alignment: .bottomTrailing) {
-                        if let e = DS.episodes(s) {
-                            Text(e).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).padding(.trailing, 8).padding(.bottom, 7)
+                NavigationLink(value: Route.series(s)) {
+                    CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.poster)
+                        .frame(width: 112, height: 112 * 4 / 3)
+                        .overlay {
+                            LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black.opacity(0.62), location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                    }
-                    .continuityZoomSource(s.id, in: ns)
+                        .overlay(alignment: .bottomTrailing) {
+                            if let e = DS.episodes(s) {
+                                Text(e).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).padding(.trailing, 8).padding(.bottom, 7)
+                            }
+                        }
+                        .continuityZoomSource(s.id, in: ns)
+                        .accessibilityIdentifier("home.hero.cover")
+                }
+                .buttonStyle(PressScale(scale: 0.98))
                 info(s, rank: rank)
             }
             .padding(14)
@@ -622,38 +725,32 @@ struct PosterHero: View {
 
     private func info(_ s: HGSeries, rank: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4) {
-                YMDoodleSparkle().fill(YMTheme.lime).frame(width: 9, height: 9)
-                Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
-                    .foregroundStyle(YMTheme.lime).lineLimit(1)
-            }
+            Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
+                .foregroundStyle(STVTheme.accent).lineLimit(1)
             Text(s.title).font(.stv(20, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
-            let line1 = [DS.genres(s), s.episodeCount > 0 ? "\(s.episodeCount) 集" : nil].compactMap { $0 }.joined(separator: " · ")
-            let line2 = s.playCount > 0 ? DS.count(s.playCount) + "热度" : (s.actors.isEmpty ? "" : "主演 " + s.actors.prefix(3).joined(separator: " / "))
-            VStack(alignment: .leading, spacing: 0) {
-                if !line1.isEmpty { Text(line1).lineLimit(1) }
-                if !line2.isEmpty { Text(line2).lineLimit(1) }
+            // 集数只在封面角标；meta 给类型/热度，简介行给主演。
+            Text(HomeFmt.cardMeta(s)).font(.stv(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1)
+                .padding(.top, 7)
+            if let intro = introLine(s) {
+                Text(intro).font(.stv(12)).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+                    .padding(.top, 3)
             }
-            .font(.stv(12)).foregroundStyle(.white.opacity(0.74))
-            .lineSpacing(3)
-            .padding(.top, 7)
             Spacer(minLength: 0)
-            detailButton
+            HStack(spacing: 8) {
+                playButton(s)
+                detailButton(s)
+            }
         }
         .padding(.top, 3).padding(.bottom, 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private var detailButton: some View {
-        PillButtonLabel(title: "查看详情", icon: "play.fill", tone: .white, small: true)
-    }
-
     private var dots: some View {
         HStack(spacing: 4) {
             ForEach(picks.indices, id: \.self) { i in
-                Capsule().fill(i == index ? YMTheme.lime : Color.white.opacity(0.38)).frame(width: i == index ? 16 : 5, height: 5)
+                Capsule().fill(i == index ? STVTheme.accent : Color.white.opacity(0.38)).frame(width: i == index ? 16 : 5, height: 5)
             }
         }
         .animation(DS.motion(DS.select, reduce: reduceMotion), value: index)
@@ -674,7 +771,7 @@ struct HomeContinueRow: View {
     let items: [WatchProgress]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DSSectionHeader(title: "继续观看", inset: layout.pagePadding) {
+            HomeSectionHeader(title: "继续观看", inset: layout.pagePadding) {
                 NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain).accessibilityIdentifier("home.more.继续观看")
             }
             if layout.continueGridCols > 0 {
@@ -687,7 +784,7 @@ struct HomeContinueRow: View {
                 .padding(.horizontal, layout.pagePadding)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 10) {
+                    LazyHStack(spacing: 12) {
                         ForEach(items) { p in
                             ZStack(alignment: .trailing) {
                                 NavigationLink(value: Route.series(p.series)) { card(p) }
@@ -699,7 +796,7 @@ struct HomeContinueRow: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 2)
+                    .padding(.horizontal, layout.pagePadding).padding(.vertical, 2)
                 }
                 .frame(height: 94)
                 .compatScrollBounceBasedOnSize(axes: .horizontal)
@@ -822,7 +919,7 @@ struct HomeShelf: View {
     var gridOnTablet: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DSSectionHeader(title: title, note: note, inset: layout.pagePadding) {
+            HomeSectionHeader(title: title, note: note, inset: layout.pagePadding) {
                 if let more {
                     NavigationLink(value: Route.board(more)) { MoreLabel() }.buttonStyle(.plain).accessibilityIdentifier("home.more.\(title)")
                 }
@@ -830,18 +927,18 @@ struct HomeShelf: View {
             if !items.isEmpty {
                 let landscape = items.first?.isLandscapeCover ?? false
                 if gridOnTablet && layout.tier != .compact && !landscape {
-                    LazyVGrid(columns: layout.posterGridItems(spacing: 14), spacing: 18) {
+                    LazyVGrid(columns: layout.posterGridItems(spacing: 12), spacing: 16) {
                         ForEach(items) { s in
-                            PosterCellView(series: s, subtitle: DS.shelfMeta(s))
+                            PosterCellView(series: s, subtitle: HomeFmt.cardMeta(s))
                                 .accessibilityIdentifier("home.card")
                         }
                     }
                     .padding(.horizontal, layout.pagePadding)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: layout.tier == .compact ? 10 : 14) {
+                        LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(items) { s in
-                                PosterCellView(series: s, subtitle: DS.shelfMeta(s))
+                                PosterCellView(series: s, subtitle: HomeFmt.cardMeta(s))
                                     .frame(width: landscape ? (layout.tier == .compact ? 200 : 240) : layout.shelfCardWidth)
                                     .accessibilityIdentifier("home.card")
                             }

@@ -342,11 +342,3 @@ struct CompatUnevenRoundedRectangle: Shape {
     }
 }
 
-/// Kept for older call sites: the app's own empty state on every system.
-struct CompatEmptyStateView: View {
-    let title: String
-    let systemImage: String
-    var description: String? = nil
-
-    var body: some View { DSEmptyState(title, systemImage: systemImage, message: description) }
-}

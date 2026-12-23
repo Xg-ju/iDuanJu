@@ -415,6 +415,22 @@ struct AvatarView: View {
         return store.avatar
     }
     private var name: String { nickname.isEmpty ? store.nickname : nickname }
+
+    /// 默认头像渐变色板：同一昵称恒定同一组（按 Unicode 标量和取模，不用随机哈希，
+    /// 避免每次启动换色）；改昵称会换一组，属于预期行为。
+    static func defaultGradient(for name: String) -> [Color] {
+        let palettes: [(Color, Color)] = [
+            (Color(red: 0.98, green: 0.45, blue: 0.42), Color(red: 0.96, green: 0.62, blue: 0.30)), // 珊瑚 → 杏橙
+            (Color(red: 0.55, green: 0.42, blue: 0.96), Color(red: 0.90, green: 0.42, blue: 0.78)), // 紫罗兰 → 粉紫
+            (Color(red: 0.20, green: 0.62, blue: 0.96), Color(red: 0.25, green: 0.82, blue: 0.78)), // 天蓝 → 青
+            (Color(red: 0.96, green: 0.55, blue: 0.72), Color(red: 0.98, green: 0.72, blue: 0.45)), // 樱粉 → 蜜桃
+            (Color(red: 0.30, green: 0.72, blue: 0.52), Color(red: 0.55, green: 0.85, blue: 0.45)), // 翡翠 → 青柠
+            (Color(red: 0.42, green: 0.48, blue: 0.96), Color(red: 0.35, green: 0.75, blue: 0.96)), // 靛蓝 → 湖蓝
+        ]
+        let seed = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        let pair = palettes[abs(seed) % palettes.count]
+        return [pair.0, pair.1]
+    }
     private var inset: CGFloat { (frame.overflow + frame.contentInset) * size }
     private var inner: CGFloat { max(size - inset * 2, 1) }
 
@@ -427,13 +443,15 @@ struct AvatarView: View {
                     .frame(width: inner, height: inner)
                     .clipShape(AvatarMaskShape(kind: kind))
             } else {
-                LinearGradient(colors: [STVTheme.accentPrimary.opacity(0.85),
-                                        STVTheme.accentPrimary.opacity(0.35)],
+                // 默认头像：按昵称取色的双色渐变底 + 白色昵称首字。
+                // 不跟随强调色（旧版是强调色绿底 + 黑字，和自定义高亮一换就变脸）。
+                LinearGradient(colors: Self.defaultGradient(for: name),
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                     .frame(width: inner, height: inner)
                     .overlay(Text(String(name.prefix(1)))
                         .font(.stv(inner * 0.4, weight: .heavy))
-                        .foregroundStyle(STVTheme.accentOnPrimary))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.18), radius: 2, y: 1))
                     .clipShape(AvatarMaskShape(kind: kind))
             }
             AvatarFrameLayer(frame: frame, shape: kind, size: size, inset: inset)
