@@ -47,7 +47,7 @@ final class LocalProfileStore: ObservableObject {
 
     static let shapeKey = "avatarShape"
 
-    /// 头像框（代码框 / 预留插画框），持久化在 UserDefaults；与当前形状不兼容时自动回退。
+    /// 头像框，持久化在 UserDefaults；全部框跟随任意形状轮廓，已选框不因换形状被清掉。
     @Published var avatarFrame: AvatarFrame {
         didSet {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
@@ -318,7 +318,7 @@ final class LocalProfileStore: ObservableObject {
         let clampedCrop = crop.clamped(for: prepared.size)
 
         avatarShape = shape
-        avatarFrame = frame.supports(shape) ? frame : (shape == .circle ? .solid : .none)
+        avatarFrame = frame
 
         avatarCrop = clampedCrop
         persistCrop(clampedCrop)

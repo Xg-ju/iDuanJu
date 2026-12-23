@@ -110,8 +110,8 @@ struct AvatarMaskShape: Shape {
 
 // MARK: - 头像框
 //
-// 通用描边（无边框/实线/虚线/双层/渐变/角标）对所有形状开放；
-// 形状专属框只在自己那个形状下出现，`supportedShapes` / `shapeType` 就是筛选依据。
+// 全部头像框对所有形状开放：选什么形状，框就沿该形状轮廓描边
+// （AvatarFrameLayer 始终按当前 shape 的 AvatarMaskShape 画），不再有「仅某形状可用」。
 
 enum AvatarFrame: String, CaseIterable, Identifiable {
     // 通用
@@ -137,44 +137,19 @@ enum AvatarFrame: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 通用描边：不受形状限制。
-    var isGeneric: Bool {
-        switch self {
-        case .none, .solid, .dashed, .double, .gradient, .corner: return true
-        default: return false
-        }
-    }
+    /// 全部框跟随任意形状轮廓，不再按形状筛选（保留此判断供旧调用点兼容，恒为真）。
+    func supports(_ shape: AvatarShape) -> Bool { true }
 
-    /// 专属框绑定的形状；通用框为 nil。
-    var shapeType: AvatarShape? {
-        switch self {
-        case .circleRing: return .circle
-        case .roundedFrame: return .rounded
-        case .floral: return .flower
-        case .heart: return AvatarShape.heart
-        case .diamond: return AvatarShape.diamond
-        default: return nil
-        }
-    }
+    /// 可选的全部框（顺序按声明）。
+    static func available(for shape: AvatarShape) -> [AvatarFrame] { allCases }
 
-    var supportedShapes: Set<AvatarShape> {
-        if let shapeType { return [shapeType] }
-        return Set(AvatarShape.allCases)
-    }
-
-    func supports(_ shape: AvatarShape) -> Bool { supportedShapes.contains(shape) }
-
-    /// 当前形状下可选的框：通用 + 该形状专属（顺序按声明，通用在前）。
-    static func available(for shape: AvatarShape) -> [AvatarFrame] {
-        allCases.filter { $0.supports(shape) }
-    }
-
-    /// 读持久化值：旧版本的星星框 / 六边框等已删除，不兼容时按形状回退。
+    /// 读持久化值：已选框一律保留（爱心形+任意框等旧数据正确显示）；
+    /// 只有旧版本已删除的框（星星框 / 六边框等）才按形状回退默认。
     static func sanitized(_ raw: String?, shape: AvatarShape) -> AvatarFrame {
         guard let raw, let value = AvatarFrame(rawValue: raw) else {
             return shape == .circle ? .solid : .none
         }
-        return value.supports(shape) ? value : (shape == .circle ? .solid : .none)
+        return value
     }
 
     /// 向外预留的画框空间（相对 size 的比例）：角标 / 双层 / 专属框的装饰永远不会被父视图裁掉。
@@ -431,6 +406,36 @@ enum AvatarImagePipeline {
         }
     }
 
+    /// 顺时针旋转 90° 并烘焙进像素（宽高交换）。
+    static func rotatedClockwise(_ image: UIImage) -> UIImage {
+        let src = image.orientedUp()
+        let target = CGSize(width: src.size.height, height: src.size.width)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: target, format: format).image { ctx in
+            let cg = ctx.cgContext
+            cg.translateBy(x: target.width / 2, y: target.height / 2)
+            cg.rotate(by: .pi / 2)
+            src.draw(in: CGRect(x: -src.size.width / 2, y: -src.size.height / 2,
+                                width: src.size.width, height: src.size.height))
+        }
+    }
+
+    /// 水平翻转并烘焙进像素。
+    static func flippedHorizontally(_ image: UIImage) -> UIImage {
+        let src = image.orientedUp()
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: src.size, format: format).image { ctx in
+            let cg = ctx.cgContext
+            cg.translateBy(x: src.size.width, y: 0)
+            cg.scaleBy(x: -1, y: 1)
+            src.draw(in: CGRect(origin: .zero, size: src.size))
+        }
+    }
+
     /// 缩略图降采样：只缩不放，避免拖动时拿 2048px 的图去画 40pt。
     static func resized(_ image: UIImage, to pixel: CGFloat) -> UIImage {
         guard image.size.width > pixel, image.size.width > 0, pixel > 1 else { return image }
@@ -614,8 +619,8 @@ struct AvatarCropCanvas: View {
                     .frame(width: imageRect.width, height: imageRect.height)
                     .position(x: imageRect.midX, y: imageRect.midY)
 
-                // 框外压暗（只压图片区域，画布空白处保持语义底色）。
-                STVTheme.overlayDim
+                // 框外压暗：even-odd 镂空形状，框内即成品效果，框外明显变暗但仍可见原图。
+                Color.black.opacity(0.55)
                     .frame(width: size.width, height: size.height)
                     .mask(
                         CropCutoutShape(kind: shape, hole: cropRect, area: imageRect)
@@ -638,9 +643,12 @@ struct AvatarCropCanvas: View {
             }
             .frame(width: size.width, height: size.height)
             .contentShape(ImageAreaShape(rect: imageRect))
-            .gesture(dragGesture(imageSize: source.size, imageRect: imageRect))
-            .simultaneousGesture(magnifyGesture(imageSize: source.size))
-            .onTapGesture(count: 2) { reset() }
+            // 与背景裁剪编辑器一致：拖动+双指缩放同时识别且优先于弹窗 ScrollView 滚动。
+            .highPriorityGesture(SimultaneousGesture(
+                dragGesture(imageSize: source.size, imageRect: imageRect),
+                magnifyGesture(imageSize: source.size)
+            ))
+            .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "person.crop.circle.badge.plus")
@@ -705,7 +713,7 @@ struct AvatarCropCanvas: View {
                 if pinchOrigin == nil { pinchOrigin = crop }
                 guard let origin = pinchOrigin else { return }
                 var next = origin
-                next.scale = origin.clampedScale * value
+                next.scale = origin.clampedScale / max(value, 0.01)
                 crop = next.clamped(for: imageSize)
             }
             .onEnded { _ in pinchOrigin = nil }
@@ -768,6 +776,8 @@ final class AvatarDraftStore: ObservableObject {
     @Published var pickedNewImage = false
     @Published var clearedAvatar = false
     @Published var baselineCrop: AvatarCropParams = .default
+    /// 本次编辑的基准图（打开时/换图时定格）：重置时恢复它，撤销旋转/翻转烘焙。
+    @Published var baseSource: UIImage?
 
     func begin(source: UIImage?, crop: AvatarCropParams, shape: AvatarShape, frame: AvatarFrame) {
         self.source = source
@@ -777,12 +787,14 @@ final class AvatarDraftStore: ObservableObject {
         pickedNewImage = false
         clearedAvatar = false
         baselineCrop = crop
+        baseSource = source
         isActive = true
     }
 
     func finish() {
         isActive = false
         source = nil
+        baseSource = nil
         pickedNewImage = false
         clearedAvatar = false
     }
@@ -793,7 +805,7 @@ final class AvatarDraftStore: ObservableObject {
 /// - 底部 Sheet 小窗，最大高度受限，保留安全边距；系统遮罩压暗底层页面，弹窗自身语义背景不透明穿透；
 /// - 打开即基于已保存的源图 / 裁剪参数 / 形状 / 头像框继续调整；
 /// - 换图只用右下角小相机，不再有整行「更换头像」大按钮；
-/// - 形状 5 种，头像框按形状筛选；缩略图 56×56 统一容器、实时裁剪预览、选中态在容器外圈高亮。
+/// - 形状 5 种，头像框全部可选并跟随形状轮廓；缩略图 56×56 统一容器、实时裁剪预览、选中态在容器外圈高亮。
 struct AvatarEditorSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var theme = AppThemeStore.shared
@@ -876,12 +888,18 @@ struct AvatarEditorSheet: View {
             VStack(spacing: 0) {
                 AvatarCropCanvas(source: source, shape: shape, crop: cropBinding, frame: frame)
                     .frame(height: previewHeight)
+                    // iPad/宽屏收窄居中，形状框占满可用高度，两边不再大片空白。
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
                     .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("profile.avatar.editor.preview")
                 zoomRow
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
+                transformRow
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
                 VStack(spacing: 12) {
                     shapeSection(cropped)
                     frameSection(cropped)
@@ -896,11 +914,6 @@ struct AvatarEditorSheet: View {
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(hasChanges)
         .onAppear(perform: loadExisting)
-        .onChange(of: shape) { newShape in
-            if !frame.supports(newShape) {
-                frame = newShape == .circle ? .solid : .none
-            }
-        }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task {
@@ -913,13 +926,11 @@ struct AvatarEditorSheet: View {
                         return
                     }
                     source = image
+                    draft.baseSource = image
                     pickedNewImage = true
                     clearedAvatar = false
-                    // 换图重置位置与缩放，保留当前形状与头像框（不兼容时按共用回退规则处理）。
+                    // 换图重置位置与缩放，保留当前形状与头像框（框跟随任意形状，无需回退）。
                     crop = AvatarCropParams.default.clamped(for: image.size)
-                    if !frame.supports(shape) {
-                        frame = shape == .circle ? .solid : .none
-                    }
                     toast = "已更换图片，可继续调整"
                 }
             }
@@ -970,6 +981,58 @@ struct AvatarEditorSheet: View {
             .disabled(source == nil)
             .accessibilityLabel("重置居中与默认缩放")
         }
+    }
+
+    // MARK: 旋转 / 翻转
+
+    private var transformRow: some View {
+        HStack(spacing: 10) {
+            transformButton("旋转", icon: "rotate.right") { rotateSource() }
+            transformButton("翻转", icon: "arrow.left.and.right") { flipSource() }
+        }
+    }
+
+    private func transformButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            action()
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.stv(13, weight: .medium))
+                .foregroundStyle(source == nil ? STVTheme.textTertiary : STVTheme.text)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+                .background(STVTheme.glass, in: Capsule())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(source == nil)
+        .accessibilityLabel(title)
+    }
+
+    /// 顺时针旋转 90°：烘焙进编辑图，裁剪中心随之旋转（(x,y) -> (1-y, x)），框大小不变。
+    private func rotateSource() {
+        guard let current = source else { return }
+        let rotated = AvatarImagePipeline.rotatedClockwise(current)
+        source = rotated
+        pickedNewImage = true
+        clearedAvatar = false
+        var next = crop
+        next.centerX = 1 - crop.centerY
+        next.centerY = crop.centerX
+        crop = next.clamped(for: rotated.size)
+    }
+
+    /// 水平翻转：烘焙进编辑图，裁剪中心左右镜像。
+    private func flipSource() {
+        guard let current = source else { return }
+        let flipped = AvatarImagePipeline.flippedHorizontally(current)
+        source = flipped
+        pickedNewImage = true
+        clearedAvatar = false
+        var next = crop
+        next.centerX = 1 - crop.centerX
+        crop = next.clamped(for: flipped.size)
     }
 
     /// 缩放步进：点按走一档，长按连续走；`+` 放大图片（框变小），`−` 缩小图片（框变大）。
@@ -1070,7 +1133,7 @@ struct AvatarEditorSheet: View {
             .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
-    // MARK: 头像框（按形状筛选）
+    // MARK: 头像框（全部跟随当前形状轮廓）
 
     private func frameSection(_ thumb: UIImage?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1079,7 +1142,7 @@ struct AvatarEditorSheet: View {
                     .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.textSecondary)
                 Spacer(minLength: 0)
-                Text("仅 \(shape.title) 可用")
+                Text("\(AvatarFrame.allCases.count) 种 · 跟随形状")
                     .font(.stv(10))
                     .foregroundStyle(STVTheme.textTertiary)
             }
@@ -1090,14 +1153,14 @@ struct AvatarEditorSheet: View {
                             DS.tick()
                             withAnimation(DS.motion(DS.select, reduce: false)) { frame = item }
                         } label: {
-                            VStack(spacing: 4) {
+                            VStack(spacing: 5) {
                                 FrameThumb(frame: item, shape: shape, image: thumb, selected: frame == item)
                                 Text(item.title)
-                                    .font(.stv(9, weight: frame == item ? .semibold : .regular))
+                                    .font(.stv(10, weight: frame == item ? .semibold : .regular))
                                     .foregroundStyle(frame == item ? STVTheme.accentPrimary : STVTheme.textTertiary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
-                                    .frame(width: 56)
+                                    .frame(width: 64)
                             }
                         }
                         .buttonStyle(.plain)
@@ -1182,11 +1245,14 @@ struct AvatarEditorSheet: View {
         draft.begin(source: startSource, crop: startCrop, shape: savedShape, frame: savedFrame)
     }
 
+    /// 重置：恢复基准图（撤销旋转/翻转）+ 居中默认缩放。
     private func resetCrop() {
-        guard let source else { return }
+        guard source != nil else { return }
         DS.tick()
+        if let base = draft.baseSource { source = base }
+        guard let restored = source else { return }
         withAnimation(DS.motion(DS.select, reduce: false)) {
-            crop = AvatarCropParams.default.clamped(for: source.size)
+            crop = AvatarCropParams.default.clamped(for: restored.size)
         }
     }
 
@@ -1195,7 +1261,7 @@ struct AvatarEditorSheet: View {
         guard let source, !clearedAvatar else {
             if clearedAvatar { store.removeAvatar() }
             store.avatarShape = shape
-            store.avatarFrame = frame.supports(shape) ? frame : (shape == .circle ? .solid : .none)
+            store.avatarFrame = frame
             dismiss()
             return
         }
@@ -1227,7 +1293,7 @@ private struct ShapeThumb: View {
     }
 }
 
-/// 头像框缩略图：同样的 56×56 容器，框按 overflow 预留空间，装饰不被裁。
+/// 头像框缩略图：64×64 容器（比形状图大一号，框的细节看得清），框按 overflow 预留空间，装饰不被裁。
 private struct FrameThumb: View {
     let frame: AvatarFrame
     let shape: AvatarShape
@@ -1238,9 +1304,9 @@ private struct FrameThumb: View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(selected ? STVTheme.accentSoft : STVTheme.glass)
-            AvatarTile(image: image, shape: shape, frame: frame, size: 42)
+            AvatarTile(image: image, shape: shape, frame: frame, size: 50)
         }
-        .frame(width: 56, height: 56)
+        .frame(width: 64, height: 64)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
                     lineWidth: selected ? 1.6 : 0.7))
