@@ -29,14 +29,14 @@ struct ProfileBirthdaySheet: View {
             VStack(alignment: .leading, spacing: 16) {
                     DatePicker("生日", selection: $day, in: range, displayedComponents: .date)
                         .datePickerStyle(.compact)
-                        .font(.system(size: 15))
+                        .font(.stv(15))
 
                     HStack(spacing: 6) {
                         Text("星座")
-                            .font(.system(size: 13))
+                            .font(.stv(13))
                             .foregroundStyle(STVTheme.textSecondary)
                         Text(LocalProfileStore.zodiacName(for: day))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.stv(13, weight: .semibold))
                             .foregroundStyle(STVTheme.accentPrimary)
                     }
 
@@ -46,7 +46,7 @@ struct ProfileBirthdaySheet: View {
                             dismiss()
                         } label: {
                             Text("清空生日")
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.stv(14, weight: .medium))
                                 .foregroundStyle(STVTheme.danger)
                                 .frame(height: 44)
                         }
@@ -54,7 +54,7 @@ struct ProfileBirthdaySheet: View {
                     }
 
                     Text("清空生日后星座一起消失，这一行会在配了 MBTI 时只显示 MBTI。")
-                        .font(.system(size: 11))
+                        .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                 }
                 .padding(16)
@@ -92,7 +92,7 @@ struct ProfileMBTISheet: View {
                                 dismiss()
                             } label: {
                                 Text(type)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.stv(14, weight: .semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(on ? STVTheme.accentOnPrimary : STVTheme.textPrimary)
                                     .frame(maxWidth: .infinity)
@@ -110,7 +110,7 @@ struct ProfileMBTISheet: View {
                             dismiss()
                         } label: {
                             Text("清空 MBTI")
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.stv(14, weight: .medium))
                                 .foregroundStyle(STVTheme.danger)
                                 .frame(height: 44)
                         }
@@ -126,7 +126,7 @@ struct ProfileMBTISheet: View {
 // MARK: - 统一「个人资料与展示设置」
 
 /// 资料区 / 徽章区 / 显示设置共用的统一弹窗：
-/// 顶部实时预览账号卡；资料（头像、昵称、签名、生日、MBTI）、徽章（上限、多选、主页行开关）、显示（四组开关）。
+/// 顶部实时预览账号卡；资料（仅头像、昵称可编辑，签名/生日/MBTI 只读）、徽章（上限、多选、主页行开关）、显示开关。
 /// 结构固定：标题栏不滚、中间只有一个 ScrollView、底部留足安全内边距。
 struct ProfileShowcaseSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
@@ -134,18 +134,15 @@ struct ProfileShowcaseSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draftName = ""
-    @State private var draftSignature = ""
     @State private var limitText = "3"
     @State private var showAvatar = false
-    @State private var showBirthday = false
-    @State private var showMBTI = false
     @State private var showAllBadges = false
     @State private var confirmDiscard = false
     @State private var toast: String?
     @State private var loaded = false
 
     private var hasChanges: Bool {
-        draftName != store.nickname || draftSignature != store.signature
+        draftName != store.nickname
     }
 
     var body: some View {
@@ -164,8 +161,8 @@ struct ProfileShowcaseSheet: View {
                 profileGroup
                 badgeGroup
                 showGroup
-                Text("改动会立刻应用到「我的」页；昵称与签名在点「保存」后提交。全部配置随 .idjbackup 一起备份。")
-                    .font(.system(size: 11))
+                Text("改动会立刻应用到「我的」页；昵称在点「保存」后提交。个性签名、生日与 MBTI 为只读展示。全部配置随 .idjbackup 一起备份。")
+                    .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
                     .padding(.horizontal, 2)
             }
@@ -178,8 +175,6 @@ struct ProfileShowcaseSheet: View {
             Button("继续编辑", role: .cancel) {}
         }
         .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
-        .sheet(isPresented: $showBirthday) { ProfileBirthdaySheet() }
-        .sheet(isPresented: $showMBTI) { ProfileMBTISheet() }
         .sheet(isPresented: $showAllBadges) { AchievementsView() }
         .onAppear(perform: load)
         .dsToast($toast, icon: "info.circle.fill", bottom: 12)
@@ -215,54 +210,21 @@ struct ProfileShowcaseSheet: View {
 
             field(title: "昵称", text: $draftName, placeholder: "昵称")
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("个性签名").font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
-                TextField("最多 \(LocalProfileStore.signatureLimit) 字", text: $draftSignature, axis: .vertical)
-                    .font(.system(size: 14))
-                    .lineLimit(1...2)
-                    .padding(10)
-                    .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .onChange(of: draftSignature) { value in
-                        if value.count > LocalProfileStore.signatureLimit {
-                            draftSignature = String(value.prefix(LocalProfileStore.signatureLimit))
-                        }
-                    }
-            }
-
-            Button {
-                DS.tick()
-                showBirthday = true
-            } label: {
-                rowShell(title: "生日", subtitle: "选了年月日会自动算星座") {
-                    HStack(spacing: 8) {
-                        Text(store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置")
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(STVTheme.textSecondary)
-                        chevron
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("showcase.birthday")
-
-            Button {
-                DS.tick()
-                showMBTI = true
-            } label: {
-                rowShell(title: "MBTI", subtitle: "16 型选择，可清空") {
-                    HStack(spacing: 8) {
-                        Text(store.mbti ?? "未设置")
-                            .font(.system(size: 12))
-                            .monospacedDigit()
-                            .foregroundStyle(STVTheme.textSecondary)
-                        chevron
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("showcase.mbti")
+            // 个性签名 / 生日 / MBTI 只读展示，禁止编辑；仅头像与昵称可改。
+            readOnlyRow(title: "个性签名", value: store.signature.isEmpty ? "未设置" : store.signature)
+            readOnlyRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置")
+            readOnlyRow(title: "MBTI", value: store.mbti ?? "未设置")
         }
+    }
+
+    private func readOnlyRow(title: String, value: String) -> some View {
+        rowShell(title: title, subtitle: nil) {
+            Text(value)
+                .font(.stv(12))
+                .foregroundStyle(STVTheme.textSecondary)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: 徽章
@@ -272,11 +234,11 @@ struct ProfileShowcaseSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text("佩戴上限")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(STVTheme.textPrimary)
                     Spacer(minLength: 6)
                     Text("当前上限 \(center.wornLimit) / 共 \(AchievementCenter.totalBadges) 枚")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.stv(11.5, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(STVTheme.textSecondary)
                 }
@@ -292,7 +254,7 @@ struct ProfileShowcaseSheet: View {
                     stepButton("plus") { center.setWornLimit(center.wornLimit + 1); syncLimitText() }
                     // 直接输入上限：回车或失焦时生效，越界自动夹到 1…总数。
                     TextField("3", text: $limitText)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.stv(13, weight: .semibold))
                         .monospacedDigit()
                         .multilineTextAlignment(.center)
                         .keyboardType(.numberPad)
@@ -302,7 +264,7 @@ struct ProfileShowcaseSheet: View {
                         .accessibilityLabel("佩戴上限数字")
                 }
                 Text("已达上限再佩戴会提示「已达佩戴上限，可调整上限」；调低上限只保留前 N 枚。")
-                    .font(.system(size: 10.5))
+                    .font(.stv(10.5))
                     .foregroundStyle(STVTheme.textTertiary)
             }
             .padding(12)
@@ -311,12 +273,12 @@ struct ProfileShowcaseSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("已佩戴 \(center.wornBadges.count)/\(center.wornLimit)")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(STVTheme.textSecondary)
                     Spacer(minLength: 0)
                     Text("点徽章佩戴 / 取消")
-                        .font(.system(size: 10.5))
+                        .font(.stv(10.5))
                         .foregroundStyle(STVTheme.textTertiary)
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
@@ -356,14 +318,14 @@ struct ProfileShowcaseSheet: View {
                     .overlay(alignment: .topTrailing) {
                         if worn {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.stv(11, weight: .bold))
                                 .foregroundStyle(STVTheme.accentPrimary)
                                 .background(Circle().fill(STVTheme.bgElevated))
                                 .offset(x: 3, y: -3)
                         }
                     }
                 Text(spec.name)
-                    .font(.system(size: 8.5))
+                    .font(.stv(8.5))
                     .foregroundStyle(unlocked ? STVTheme.textSecondary : STVTheme.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -384,7 +346,7 @@ struct ProfileShowcaseSheet: View {
             action()
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.stv(11, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
                 .frame(width: 30, height: 32)
                 .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -410,7 +372,7 @@ struct ProfileShowcaseSheet: View {
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textSecondary)
                 .padding(.horizontal, 4)
             VStack(alignment: .leading, spacing: 12) {
@@ -428,11 +390,11 @@ struct ProfileShowcaseSheet: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14))
+                    .font(.stv(14))
                     .foregroundStyle(STVTheme.textPrimary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 10.5))
+                        .font(.stv(10.5))
                         .foregroundStyle(STVTheme.textTertiary)
                         .lineLimit(1)
                 }
@@ -446,15 +408,15 @@ struct ProfileShowcaseSheet: View {
 
     private var chevron: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 11, weight: .semibold))
+            .font(.stv(11, weight: .semibold))
             .foregroundStyle(STVTheme.textTertiary)
     }
 
     private func field(title: String, text: Binding<String>, placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+            Text(title).font(.stv(11)).foregroundStyle(STVTheme.textTertiary)
             TextField(placeholder, text: text)
-                .font(.system(size: 14))
+                .font(.stv(14))
                 .padding(10)
                 .frame(minHeight: 44)
                 .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -465,10 +427,10 @@ struct ProfileShowcaseSheet: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14))
+                    .font(.stv(14))
                     .foregroundStyle(STVTheme.textPrimary)
                 Text(subtitle)
-                    .font(.system(size: 10.5))
+                    .font(.stv(10.5))
                     .foregroundStyle(STVTheme.textTertiary)
             }
             Spacer(minLength: 8)
@@ -485,7 +447,6 @@ struct ProfileShowcaseSheet: View {
         guard !loaded else { return }
         loaded = true
         draftName = store.nickname
-        draftSignature = store.signature
         syncLimitText()
     }
 
@@ -501,7 +462,6 @@ struct ProfileShowcaseSheet: View {
     private func commit() {
         applyLimitText()
         store.rename(draftName)
-        store.setSignature(draftSignature)
         if !store.nickname.isEmpty { AchievementCenter.shared.note("identity.rename") }
         dismiss()
     }

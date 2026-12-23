@@ -53,7 +53,6 @@ struct ProfileView: View {
                     }
                     // 卡片自带 16pt 内边距，这里补到 pagePadding，让左缘与标题对齐。
                     .padding(.horizontal, layout.pagePadding - 16)
-                    .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
@@ -66,13 +65,13 @@ struct ProfileView: View {
                         backupAndMaintenance
                         versionFooter
                     }
+                    // 卡片宽度与其它页面一致：只留 pagePadding 边距，不再额外限宽。
                     .padding(.horizontal, layout.pagePadding - 16)
-                    .frame(maxWidth: layout.tier == .medium ? 740 : .infinity)
                     .frame(maxWidth: .infinity)
                 }
             }
             .padding(.top, 8).padding(.bottom, 24)
-            // 切高亮色 / 换字体这类整树重建后，滚回原来的位置而不是弹回顶部。
+            // 切 Tab 回来后滚回原来的位置而不是弹回顶部。
             .background(ScrollOffsetKeeper(key: "profile"))
             .compatScrollContent()
         }
@@ -368,13 +367,14 @@ private struct PluginAccountsSection: View {
 
 private struct ProfileLibrary: View {
     @ObservedObject private var library = LibraryStore.shared
+    @ObservedObject private var theme = AppThemeStore.shared
 
     var body: some View {
         let watching = library.continueWatching
         let favorites = library.favorites
         VStack(alignment: .leading, spacing: 20) {
             // 「继续观看」「观看历史」「我的收藏」三组同级同款：标题 + 右侧入口 + 单行横滑，直接浮在背景上。
-            if !watching.isEmpty {
+            if theme.showHomeContinue, !watching.isEmpty {
                 ProfilePosterRow(title: "继续观看") {
                     NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
                 } content: {
@@ -384,7 +384,7 @@ private struct ProfileLibrary: View {
                 }
             }
 
-            if !watching.isEmpty {
+            if theme.showHomeHistory, !watching.isEmpty {
                 ProfilePosterRow(title: "观看历史") {
                     NavigationLink(value: Route.history) {
                         MoreLabel(title: "全部 · \(watching.count)")
@@ -396,6 +396,7 @@ private struct ProfileLibrary: View {
                 }
             }
 
+            if theme.showHomeFavorites {
             ProfilePosterRow(title: "我的收藏") {
                 NavigationLink(value: Route.favorites) {
                     MoreLabel(title: favorites.isEmpty ? "管理" : "管理 · \(favorites.count)")
@@ -412,6 +413,7 @@ private struct ProfileLibrary: View {
                         FavoritePosterCard(series: s)
                     }
                 }
+            }
             }
         }
     }
@@ -554,6 +556,28 @@ private struct ProfileAppearanceSection: View {
                 }
                 .padding(.top, 2)
                 .accessibilityIdentifier("profile.scrollTop.toggle")
+
+                // 返回顶部按钮正下方：主页显示开关（继续观看 / 观看历史 / 我的收藏）。
+                Divider().overlay(STVTheme.hairline)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        IconWell(systemName: "rectangle.3.group", size: 32, corner: 10,
+                                 tint: STVTheme.accent, ground: STVTheme.accentSoft)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("主页显示开关")
+                                .dsFont(16, .medium, role: .body)
+                                .foregroundStyle(STVTheme.text)
+                            Text("控制主页三组内容的显示")
+                                .dsFont(12, relativeTo: .caption, role: .body)
+                                .foregroundStyle(STVTheme.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    homeToggle("继续观看", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                    homeToggle("观看历史", isOn: $theme.showHomeHistory, id: "profile.home.history")
+                    homeToggle("我的收藏", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                }
+                .padding(.top, 2)
             }
             .padding(14)
             .dsCard(20)
@@ -625,6 +649,21 @@ private struct ProfileAppearanceSection: View {
             }
         }
         .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
+    }
+
+    private func homeToggle(_ title: String, isOn: Binding<Bool>, id: String) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .dsFont(14, role: .body)
+                .foregroundStyle(STVTheme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(STVTheme.accentPrimary)
+                .accessibilityLabel(title)
+        }
+        .padding(.leading, 44)
+        .accessibilityIdentifier(id)
     }
 
     private func themeTile(_ option: AppVisualTheme) -> some View {

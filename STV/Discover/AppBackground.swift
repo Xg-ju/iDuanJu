@@ -16,6 +16,7 @@ final class AppBackgroundStore: ObservableObject {
     static let dimKey = "stv.bg.dim"
     /// 「浅色/深色共用一张图」：管图片的使用方式，和「启用背景」是两个独立开关。
     static let sharedKey = "stv.bg.shared"
+    static let cardOpacityKey = "stv.bg.cardOpacity"
 
     @Published private(set) var lightImage: UIImage?
     @Published private(set) var darkImage: UIImage?
@@ -44,6 +45,16 @@ final class AppBackgroundStore: ObservableObject {
             lightImage = image
             darkImage = image
             refreshActive()
+        }
+    }
+
+    /// 卡片背景不透明度（背景开启时生效）：全站卡片统一走 STVTheme.card 这一档，
+    /// 不再各页写死不同 alpha 导致透明度不一致。
+    @Published var cardOpacity: Double {
+        didSet {
+            let v = min(max(cardOpacity, 0.25), 1)
+            if v != cardOpacity { cardOpacity = v; return }
+            UserDefaults.standard.set(v, forKey: Self.cardOpacityKey)
         }
     }
 
@@ -80,6 +91,7 @@ final class AppBackgroundStore: ObservableObject {
         let savedDim = d.object(forKey: Self.dimKey) as? Double ?? 0.18
         dim = min(max(savedDim, 0), 0.8)
         sharedImage = d.object(forKey: Self.sharedKey) as? Bool ?? false
+        cardOpacity = min(max(d.object(forKey: Self.cardOpacityKey) as? Double ?? 0.72, 0.25), 1)
         migrateLegacyImageIfNeeded()
         for scheme in [ColorScheme.light, .dark] {
             guard let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) else { continue }
@@ -129,6 +141,16 @@ final class AppBackgroundStore: ObservableObject {
         } else {
             write(image, to: .light)
             lightImage = image
+        }
+        // 立刻生效：先把原图当临时渲染图铺上（模糊/压暗合成随后替换），
+        // 不等 0.22s 防抖 + 合成才显现，避免「启用后没反应、切页才出现」。
+        if reallyShared {
+            renderedLight = image
+            renderedDark = image
+        } else if scheme == .dark {
+            renderedDark = image
+        } else {
+            renderedLight = image
         }
         enabled = true
         refreshActive()
@@ -249,7 +271,7 @@ struct AppBackgroundLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if store.enabled, let image = store.renderedImage(for: scheme) {
+            if store.enabled, let image = store.renderedImage(for: scheme) ?? store.resolvedImage(for: scheme) {
                 // 已经是「模糊 + 压暗」合成好的图：这里只负责铺满，不再实时模糊。
                 Image(uiImage: image)
                     .resizable()
@@ -257,7 +279,7 @@ struct AppBackgroundLayer: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                     .transition(.opacity)
-                    .animation(.easeOut(duration: 0.25), value: store.renderedImage(for: scheme) != nil)
+                    .animation(.easeOut(duration: 0.25), value: store.enabled)
             }
         }
         .ignoresSafeArea()
@@ -273,6 +295,7 @@ struct AppBackgroundSettingsView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var busy = false
     @State private var editDark = false
+    @State private var didInitEditScheme = false
 
     private var editScheme: ColorScheme { editDark ? .dark : .light }
 
@@ -316,14 +339,13 @@ struct AppBackgroundSettingsView: View {
             }
 
             if !store.sharedImage {
+                // 深色模式下也能改浅色背景（反之亦然）：选择器不跟随启用开关置灰。
                 Picker("要设置哪一套", selection: $editDark) {
                     Text("浅色背景").tag(false)
                     Text("深色背景").tag(true)
                 }
                 .pickerStyle(.segmented)
                 .tint(STVTheme.accent)
-                .disabled(!store.enabled)
-                .opacity(store.enabled ? 1 : 0.45)
             }
 
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
@@ -344,6 +366,9 @@ struct AppBackgroundSettingsView: View {
             slider("压暗", value: $store.dim, range: 0...0.8)
                 .disabled(!store.enabled)
                 .opacity(store.enabled ? 1 : 0.45)
+            slider("卡片透明度", value: $store.cardOpacity, range: 0.25...1)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
 
             if store.resolvedImage(for: editScheme) != nil {
                 Button(role: .destructive) {
@@ -357,11 +382,15 @@ struct AppBackgroundSettingsView: View {
                         .background(STVTheme.glass, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(!store.enabled)
-                .opacity(store.enabled ? 1 : 0.45)
             }
         }
         .padding(16)
+        .onAppear {
+            if !didInitEditScheme {
+                didInitEditScheme = true
+                editDark = scheme == .dark
+            }
+        }
         .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         .onChange(of: pickerItem) { item in
@@ -385,13 +414,14 @@ struct AppBackgroundSettingsView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(STVTheme.surface)
-            if let image = store.resolvedImage(for: scheme), store.enabled {
+            if let image = store.resolvedImage(for: editScheme), store.hasImage {
+                // 完整显示整张图（scaledToFit 不裁切），预览的是正在编辑的那一套。
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
-                    .frame(height: 128)
-                    .blur(radius: store.blur * 0.6)
-                    .overlay(Color.black.opacity(store.dim))
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 220)
+                    .blur(radius: store.enabled ? store.blur * 0.6 : 0)
+                    .overlay(Color.black.opacity(store.enabled ? store.dim : 0))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 VStack(spacing: 6) {
@@ -404,7 +434,7 @@ struct AppBackgroundSettingsView: View {
                 }
             }
         }
-        .frame(height: 128)
+        .frame(minHeight: 128, maxHeight: 220)
         .clipped()
     }
 
@@ -414,7 +444,7 @@ struct AppBackgroundSettingsView: View {
                 Text(title).font(.stv(14)).foregroundStyle(STVTheme.secondary)
                 Spacer()
                 Text(String(format: "%.0f", value.wrappedValue.scaled(to: range)))
-                    .font(.caption.monospacedDigit())
+                    .font(.stv(12)).monospacedDigit()
                     .foregroundStyle(STVTheme.tertiary)
             }
             Slider(value: value, in: range)

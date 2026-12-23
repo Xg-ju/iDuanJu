@@ -547,11 +547,11 @@ struct BadgeMedal: View {
 
             if lit {
                 Image(systemName: spec.icon)
-                    .font(.system(size: size * 0.34, weight: .semibold))
+                    .font(.stv(size * 0.34, weight: .semibold))
                     .foregroundStyle(STVTheme.accentOnPrimary.opacity(0.92))
             } else if showsLock {
                 Image(systemName: spec.hidden ? "questionmark" : "lock.fill")
-                    .font(.system(size: size * 0.28, weight: .bold))
+                    .font(.stv(size * 0.28, weight: .bold))
                     .foregroundStyle(STVTheme.textTertiary)
             }
         }
@@ -610,7 +610,7 @@ struct AchievementCardRow: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 2) {
                         Text("全部徽章")
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        Image(systemName: "chevron.right").font(.stv(9, weight: .bold))
                     }
                     .font(.stv(10, weight: .medium))
                     .foregroundStyle(STVTheme.textTertiary)
@@ -794,7 +794,7 @@ struct AchievementsView: View {
             action()
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.stv(11, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
                 .frame(width: 26, height: 26)
                 .background(STVTheme.glassBackground, in: Circle())
@@ -974,53 +974,34 @@ struct BadgeDetailSheet: View {
 
 // MARK: - 佩戴徽章（账号卡内，数量由 wornLimit 决定）
 
-/// 昵称/签名下方的一行佩戴徽章：固定单行横向滚动，不换行、不撑高卡片，末尾渐隐提示可横滑。
+/// 昵称/签名下方的一行佩戴徽章：只读展示（禁止点按编辑），固定单行横向滚动；
+/// 没佩戴徽章时整行不渲染。佩戴调整在「个人资料与展示设置」的徽章组里。
 struct PinnedBadgesRow: View {
     @ObservedObject private var center = AchievementCenter.shared
-    @State private var showAll = false
 
     var body: some View {
-        Button {
-            DS.tick()
-            showAll = true
-        } label: {
-            Group {
-                if center.pinned.isEmpty {
-                    HStack(spacing: 5) {
-                        Image(systemName: "rosette")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("点徽章可佩戴到昵称下方")
-                            .font(.stv(9.5, design: .rounded))
+        if !center.pinned.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(center.wornBadges) { spec in
+                        BadgeMedal(spec: spec, size: 26, lit: true, showsLock: false)
+                            .accessibilityLabel(spec.name)
                     }
-                    .foregroundStyle(STVTheme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            ForEach(center.wornBadges) { spec in
-                                BadgeMedal(spec: spec, size: 26, lit: true, showsLock: false)
-                                    .accessibilityLabel(spec.name)
-                            }
-                        }
-                        .padding(.horizontal, 1)
-                        .padding(.vertical, 2)
-                    }
-                    .frame(height: 32)
-                    .mask(
-                        LinearGradient(stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.9),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .leading, endPoint: .trailing)
-                    )
                 }
+                .padding(.horizontal, 1)
+                .padding(.vertical, 2)
             }
+            .frame(height: 32)
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.9),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .leading, endPoint: .trailing)
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .accessibilityIdentifier("profile.pinnedBadges")
         }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showAll) { AchievementsView() }
-        .accessibilityIdentifier("profile.pinnedBadges")
     }
 }
 

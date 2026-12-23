@@ -159,10 +159,8 @@ extension Font {
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
     @ObservedObject private var text = AppTextStore.shared
-    @ObservedObject private var roles = AppFontRoleStore.shared
     @State private var message: String?
     @State private var showImporter = false
-    @State private var showRoles = false
 
     /// ttf/otf/ttc/.font 都放行，避免文件置灰。
     private var importTypes: [UTType] {
@@ -212,7 +210,7 @@ struct AppFontSettingsView: View {
                 .foregroundStyle(STVTheme.tertiary)
 
             sizeCard
-            roleEntry
+            fontColorCard
 
             if let error = store.lastError {
                 Text(error)
@@ -367,42 +365,51 @@ struct AppFontSettingsView: View {
         .accessibilityLabel(symbol == "plus" ? "放大字号" : "缩小字号")
     }
 
-    // MARK: 局部字体设置入口
+    // MARK: 自定义字体颜色
 
-    private var roleEntry: some View {
-        Button {
-            DS.tick()
-            showRoles = true
-        } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("更多局部字体设置")
-                        .dsFont(15, .medium, role: .body)
-                        .foregroundStyle(STVTheme.text)
-                    Text(roles.customisedCount == 0
-                         ? "导航 / 标题 / 正文 / 按钮 / 数字 / 徽章…"
-                         : "已单独设置 \(roles.customisedCount) 项")
-                        .dsFont(11, relativeTo: .caption2, role: .body)
-                        .foregroundStyle(STVTheme.tertiary)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.stv(12, weight: .semibold, role: .body))
+    /// 字体颜色：系统取色器选色即生效，次级/三级文字按不透明度自动分层；可一键恢复主题默认。
+    /// 「局部字体设置」入口已移除（后续新版本再做）；AppFontRoleStore 数据结构与已存偏好保留不动。
+    private var fontColorCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("字体颜色")
+                    .dsFont(15, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
+                Spacer(minLength: 0)
+                Text(text.fontColorHex ?? "跟随主题")
+                    .dsFont(12, relativeTo: .caption, role: .body)
+                    .monospacedDigit()
                     .foregroundStyle(STVTheme.tertiary)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
-            .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                ColorPicker(selection: text.fontColorBinding, supportsOpacity: false) {
+                    Text("自定义取色")
+                        .dsFont(14, .medium, role: .body)
+                        .foregroundStyle(STVTheme.text)
+                }
+                .accessibilityIdentifier("font.color.picker")
+                Spacer(minLength: 0)
+                Button {
+                    DS.tick()
+                    text.resetFontColor()
+                    message = "字体颜色已恢复跟随主题"
+                } label: {
+                    Text("恢复默认")
+                        .dsFont(12, .semibold, relativeTo: .caption, role: .body)
+                        .foregroundStyle(STVTheme.accentPrimary)
+                }
+                .buttonStyle(.plain)
+                .disabled(text.fontColorHex == nil)
+                .opacity(text.fontColorHex == nil ? 0.45 : 1)
+                .accessibilityIdentifier("font.color.reset")
+            }
+            Text("主文字用所选颜色，说明文字自动按透明度分层。")
+                .dsFont(11, relativeTo: .caption2, role: .body)
+                .foregroundStyle(STVTheme.tertiary)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("font.roles.entry")
-        .sheet(isPresented: $showRoles) {
-            FontRoleSettingsView()
-                .presentationDetents([.large])
-        }
+        .padding(14)
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
     }
 
     private func pickFile() async {

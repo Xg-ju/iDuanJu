@@ -247,7 +247,7 @@ struct DramaDetailView: View {
                 }
             )
             .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            .presentationDragIndicator(.hidden)
         }
         .task {
             if let seededDetail { detail = seededDetail; settle() }

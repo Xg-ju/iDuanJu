@@ -267,7 +267,7 @@ struct AvatarFrameLayer: View {
                         .fill(STVTheme.accentPrimary)
                         .frame(width: size * 0.16, height: size * 0.16)
                         .overlay(Image(systemName: "checkmark")
-                            .font(.system(size: size * 0.08, weight: .bold))
+                            .font(.stv(size * 0.08, weight: .bold))
                             .foregroundStyle(STVTheme.accentOnPrimary))
                         .offset(x: -inset * 0.35, y: -inset * 0.35)
                 }
@@ -286,7 +286,7 @@ struct AvatarFrameLayer: View {
                     }
                     if effective == AvatarFrame.heart {
                         Image(systemName: "heart.fill")
-                            .font(.system(size: size * 0.1, weight: .semibold))
+                            .font(.stv(size * 0.1, weight: .semibold))
                             .foregroundStyle(STVTheme.favorite)
                             .offset(x: size * 0.3, y: -size * 0.3)
                     }
@@ -542,8 +542,7 @@ struct AvatarTile: View {
 
 // MARK: - 小相机徽标（账号卡 / 编辑弹窗共用）
 
-/// 头像右下角的小相机：半透明深色玻璃圆底 + 1.5pt 细描边 + 白色细线相机图标。
-/// 强调色只做极轻点缀（一圈很淡的 accent 外发光），不再用亮粉实心大圆 + 粗黑图标。
+/// 头像编辑页右下角的小相机：半透明深色玻璃圆底 + 1.5pt 中性细描边 + 白色细线相机图标，外部无强调色。
 /// 视觉直径 20～32pt，点击热区固定 44pt。
 struct AvatarCameraBadge: View {
     var size: CGFloat = 22
@@ -555,16 +554,13 @@ struct AvatarCameraBadge: View {
             Circle()
                 .fill(Color.black.opacity(0.34))
             Image(systemName: "camera")
-                .font(.system(size: size * 0.44, weight: .regular))
+                .font(.stv(size * 0.44, weight: .regular))
                 .foregroundStyle(Color.white.opacity(0.94))
         }
         .frame(width: size, height: size)
         .overlay(
+            // 中性描边：相机外部不带高亮/强调色。
             Circle().strokeBorder(Color.white.opacity(0.52), lineWidth: 1.5)
-        )
-        .overlay(
-            // 强调色只在这里露面：一圈很淡的外描边。
-            Circle().strokeBorder(STVTheme.accentPrimary.opacity(0.28), lineWidth: 4).padding(-2.5)
         )
         .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
         .frame(width: 44, height: 44)
@@ -630,8 +626,13 @@ struct AvatarCropCanvas: View {
                     .stroke(STVTheme.accentPrimary, lineWidth: 1.6)
 
                 if frame != .none {
-                    AvatarFrameLayer(frame: frame, shape: shape, size: cropRect.width,
-                                     inset: (frame.overflow + frame.contentInset) * cropRect.width)
+                    // 框的形状矩形必须与裁剪框完全重合：AvatarView 里图片内缩 inset、框画在 inset 处；
+                    // 画布里图片铺满 cropRect，若仍按 cropRect 尺寸内缩，框会小一圈落在图片内部。
+                    // 这里反推外框尺寸 outer，使 outer - 2*inset == cropRect.width，框贴合头像边缘。
+                    let ratio = frame.overflow + frame.contentInset
+                    let outer = ratio < 0.5 ? cropRect.width / (1 - ratio * 2) : cropRect.width
+                    AvatarFrameLayer(frame: frame, shape: shape, size: outer,
+                                     inset: ratio * outer)
                         .position(x: cropRect.midX, y: cropRect.midY)
                 }
             }
@@ -643,7 +644,7 @@ struct AvatarCropCanvas: View {
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "person.crop.circle.badge.plus")
-                    .font(.system(size: 32, weight: .light))
+                    .font(.stv(32, weight: .light))
                     .foregroundStyle(STVTheme.textTertiary)
                 Text("还没有头像")
                     .font(.stv(13, weight: .medium))
@@ -892,7 +893,7 @@ struct AvatarEditorSheet: View {
             }
         }
         .presentationDetents([.height(sheetHeight)])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(hasChanges)
         .onAppear(perform: loadExisting)
         .onChange(of: shape) { newShape in
@@ -977,7 +978,7 @@ struct AvatarEditorSheet: View {
             nudgeScale(zoomIn ? -1 : 1)
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.stv(13, weight: .semibold))
                 .foregroundStyle(source == nil ? STVTheme.textTertiary : STVTheme.textSecondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

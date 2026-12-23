@@ -90,6 +90,21 @@ final class AppThemeStore: ObservableObject {
         didSet { UserDefaults.standard.set(showScrollTopButton, forKey: Self.scrollTopKey) }
     }
 
+    // MARK: 主页显示开关（继续观看 / 观看历史 / 我的收藏）
+    static let showContinueKey = "stv.home.showContinue"
+    static let showHistoryKey = "stv.home.showHistory"
+    static let showFavoritesKey = "stv.home.showFavorites"
+
+    @Published var showHomeContinue: Bool {
+        didSet { UserDefaults.standard.set(showHomeContinue, forKey: Self.showContinueKey) }
+    }
+    @Published var showHomeHistory: Bool {
+        didSet { UserDefaults.standard.set(showHomeHistory, forKey: Self.showHistoryKey) }
+    }
+    @Published var showHomeFavorites: Bool {
+        didSet { UserDefaults.standard.set(showHomeFavorites, forKey: Self.showFavoritesKey) }
+    }
+
     private init() {
         let d = UserDefaults.standard
         let savedVisual = d.string(forKey: Self.visualKey).flatMap(AppVisualTheme.init(rawValue:)) ?? AppVisualTheme.platformDefault
@@ -97,6 +112,9 @@ final class AppThemeStore: ObservableObject {
         self.visualTheme = savedVisual
         self.appearance = savedAppearance
         self.showScrollTopButton = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
+        self.showHomeContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
+        self.showHomeHistory = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
+        self.showHomeFavorites = d.object(forKey: Self.showFavoritesKey) as? Bool ?? true
         Self.currentVisualTheme = savedVisual
     }
 
@@ -108,6 +126,12 @@ final class AppThemeStore: ObservableObject {
         if appearance != a { appearance = a }
         let scrollTop = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
         if showScrollTopButton != scrollTop { showScrollTopButton = scrollTop }
+        let showContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
+        if showHomeContinue != showContinue { showHomeContinue = showContinue }
+        let showHistory = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
+        if showHomeHistory != showHistory { showHomeHistory = showHistory }
+        let showFavorites = d.object(forKey: Self.showFavoritesKey) as? Bool ?? true
+        if showHomeFavorites != showFavorites { showHomeFavorites = showFavorites }
     }
 }
 
@@ -138,21 +162,35 @@ enum STVTheme {
     }
     static var bg: Color { backgroundActive ? .clear : bgBase }
     /// 页面里的常态面（列表行、弹出面）。启用自定义背景时改半透明，避免整片纯白把图盖死。
+    /// 卡片不透明度统一档位（用户在自定义背景里调）；surface/elevated 由它派生，不再各写各的 alpha。
+    static var cardOpacity: Double { AppBackgroundStore.shared.cardOpacity }
     static var surface: Color {
         guard backgroundActive else {
             return adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
         }
-        return rgba(light: (255, 255, 255, 0.68), dark: (14, 14, 16, 0.55))
+        let a = max(cardOpacity - 0.08, 0.15)
+        return rgba(light: (255, 255, 255, a), dark: (14, 14, 16, a))
     }
     /// 次级面（卡片内的分区底）。同上：有背景时浅/深给出一致的透出比例。
     static var elevated: Color {
         guard backgroundActive else {
             return adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
         }
-        return rgba(light: (255, 255, 255, 0.55), dark: (24, 24, 28, 0.60))
+        let a = max(cardOpacity - 0.16, 0.12)
+        return rgba(light: (255, 255, 255, a), dark: (24, 24, 28, a))
     }
-    static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
-    static let secondary = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
+    private static let textBase = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
+    private static let secondaryBase = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
+    /// 主文字色：设了自定义字体颜色就用它，否则主题默认。
+    static var text: Color {
+        guard let custom = AppTextStore.fontColor else { return textBase }
+        return custom
+    }
+    /// 次级文字：自定义字体颜色的 72% 不透明度，保持层级。
+    static var secondary: Color {
+        guard let custom = AppTextStore.fontColor else { return secondaryBase }
+        return custom.opacity(0.72)
+    }
     /// 主题自带高亮色（荧光绿 / 橄榄绿）。强调色未自定义时全站都回落到它。
     static let accentBase = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
     /// 全局强调色：用户在外观与主题里选过色就走选中的颜色，否则用 `accentBase`。
@@ -164,7 +202,12 @@ enum STVTheme {
 
     // MARK: Unified editorial tokens (shared with Yimeng Music palette — crisp obsidian/cream + acid lime/olive)
     /// Third-level text: dimension labels, hints, timestamps.
-    static let tertiary = rgba(light: (100, 102, 110, 0.68), dark: (154, 156, 166, 0.64))
+    private static let tertiaryBase = rgba(light: (100, 102, 110, 0.68), dark: (154, 156, 166, 0.64))
+    /// 三级文字：自定义字体颜色的 50% 不透明度。
+    static var tertiary: Color {
+        guard let custom = AppTextStore.fontColor else { return tertiaryBase }
+        return custom.opacity(0.5)
+    }
     /// Unselected control ground (chips, segmented track, round buttons).
     static let glass = rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))
     static let glassBorder = rgba(light: (20, 20, 22, 0.11), dark: (255, 255, 255, 0.13))
@@ -191,7 +234,7 @@ enum STVTheme {
         guard backgroundActive else {
             return rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
         }
-        return rgba(light: (255, 255, 255, 0.72), dark: (12, 12, 14, 0.52))
+        return rgba(light: (255, 255, 255, cardOpacity), dark: (12, 12, 14, cardOpacity))
     }
     static let cardBorder = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
     /// Selected thumb of the segmented control and neutral ("全部") chips.

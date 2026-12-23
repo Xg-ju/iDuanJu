@@ -559,6 +559,20 @@ final class AppTextStore: ObservableObject {
     /// 供 `Font.stv` 这类非隔离上下文同步读取。
     nonisolated(unsafe) static var scale: CGFloat = 1
 
+    static let fontColorKey = "stv.text.fontColor"
+    /// 自定义字体颜色（供 STVTheme 同步读取）；nil = 跟随主题。
+    nonisolated(unsafe) static var fontColor: Color?
+    @Published var fontColorHex: String? {
+        didSet {
+            if let fontColorHex {
+                UserDefaults.standard.set(fontColorHex, forKey: Self.fontColorKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.fontColorKey)
+            }
+            Self.fontColor = fontColorHex.flatMap { AppAccentStore.color(fromHex: $0) }.map { Color($0) }
+        }
+    }
+
     @Published var scaleValue: CGFloat {
         didSet {
             let v = Self.clamp(scaleValue)
@@ -573,6 +587,9 @@ final class AppTextStore: ObservableObject {
         let v = Self.clamp(CGFloat(saved))
         self.scaleValue = v
         Self.scale = v
+        let hex = UserDefaults.standard.string(forKey: Self.fontColorKey)
+        self.fontColorHex = hex
+        Self.fontColor = hex.flatMap { AppAccentStore.color(fromHex: $0) }.map { Color($0) }
     }
 
     var percentTitle: String { "\(Int((scaleValue * 100).rounded()))%" }
@@ -595,7 +612,22 @@ final class AppTextStore: ObservableObject {
         let v = Self.clamp(CGFloat(saved))
         if scaleValue != v { scaleValue = v }
         Self.scale = v
+        let hex = UserDefaults.standard.string(forKey: Self.fontColorKey)
+        if fontColorHex != hex { fontColorHex = hex }
+        Self.fontColor = hex.flatMap { AppAccentStore.color(fromHex: $0) }.map { Color($0) }
     }
+
+    /// 系统取色器绑定：选色即落盘，清空走 resetFontColor。
+    var fontColorBinding: Binding<Color> {
+        Binding(
+            get: { Self.fontColor ?? STVTheme.text },
+            set: { color in
+                if let hex = AppAccentStore.hex(UIColor(color)) { self.fontColorHex = hex }
+            }
+        )
+    }
+
+    func resetFontColor() { fontColorHex = nil }
 
     // MARK: 解析
 

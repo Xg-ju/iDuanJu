@@ -295,18 +295,18 @@ struct PlatformMeSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     Image(systemName: platform.symbol)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.stv(20, weight: .semibold))
                         .foregroundStyle(STVTheme.accentOnPrimary)
                         .frame(width: 44, height: 44)
                         .background(STVTheme.accentPrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(platform.name).font(.system(size: 16, weight: .semibold))
+                        Text(platform.name).font(.stv(16, weight: .semibold))
                             .foregroundStyle(STVTheme.textPrimary)
                         HStack(spacing: 4) {
                             Circle().fill(signedIn ? STVTheme.success : STVTheme.textTertiary)
                                 .frame(width: 6, height: 6)
                             Text(signedIn ? "已登录" : "未登录")
-                                .font(.system(size: 12)).foregroundStyle(STVTheme.textSecondary)
+                                .font(.stv(12)).foregroundStyle(STVTheme.textSecondary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -320,7 +320,7 @@ struct PlatformMeSheet: View {
                     onLogin()
                 } label: {
                     Text(signedIn ? "重新登录" : "登录\(platform.name)")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(STVTheme.accentOnPrimary)
                         .frame(maxWidth: .infinity).frame(height: 46)
                         .background(STVTheme.accentPrimary, in: Capsule())
@@ -328,7 +328,7 @@ struct PlatformMeSheet: View {
                 .buttonStyle(.plain)
 
                 Text("登录信息只保存在本机，并会随 .idjbackup 一起备份。")
-                    .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+                    .font(.stv(11)).foregroundStyle(STVTheme.textTertiary)
             }
             .padding(16)
         }

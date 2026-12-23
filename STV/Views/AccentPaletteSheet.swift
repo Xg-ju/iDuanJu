@@ -32,7 +32,7 @@ struct AccentPaletteSheet: View {
                 customGroup
                 bottomActions
                 Text("选中的颜色会立即应用到全站高亮；点「取消」会恢复进入前的那一个。配置随 .idjbackup 一起备份。")
-                    .font(.system(size: 11))
+                    .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
                     .padding(.horizontal, 2)
             }
@@ -94,7 +94,7 @@ struct AccentPaletteSheet: View {
         group("我的自定义") {
             if accent.customColors.isEmpty {
                 Text("还没有自定义颜色，点下面的彩虹圈取一个（最多 \(AppAccentStore.maxCustomColors) 个）")
-                    .font(.system(size: 12))
+                    .font(.stv(12))
                     .foregroundStyle(STVTheme.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 6)
@@ -159,7 +159,7 @@ struct AccentPaletteSheet: View {
                     }
                     .frame(width: 26, height: 26)
                     Text("自定义取色")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(STVTheme.text)
                 }
                 .frame(maxWidth: .infinity)
@@ -176,7 +176,7 @@ struct AccentPaletteSheet: View {
                 withAnimation(DS.select) { accent.reset() }
             } label: {
                 Text("恢复默认")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.stv(14, weight: .medium))
                     .foregroundStyle(accent.isDefault ? STVTheme.textTertiary : STVTheme.text)
                     .frame(maxWidth: .infinity)
                     .frame(height: 46)
@@ -195,7 +195,7 @@ struct AccentPaletteSheet: View {
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textSecondary)
                 .padding(.horizontal, 4)
             VStack(alignment: .leading, spacing: 2) {
@@ -227,17 +227,17 @@ struct AccentPaletteSheet: View {
                         .frame(width: 24, height: 24)
                     if let symbol, !selected {
                         Image(systemName: symbol)
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.stv(9, weight: .bold))
                             .foregroundStyle(onColor(for: fill).opacity(0.85))
                     }
                 }
                 Text(title)
-                    .font(.system(size: 15))
+                    .font(.stv(15))
                     .foregroundStyle(STVTheme.textPrimary)
                     .lineLimit(1)
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(.stv(11))
                         .monospacedDigit()
                         .foregroundStyle(STVTheme.textTertiary)
                         .lineLimit(1)
@@ -245,7 +245,7 @@ struct AccentPaletteSheet: View {
                 Spacer(minLength: 8)
                 if selected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(STVTheme.accentPrimary)
                         .accessibilityHidden(true)
                 }

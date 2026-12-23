@@ -19,7 +19,7 @@ struct AdaptiveChip<Label: View>: View {
         HStack(spacing: 6) {
             if let leadingSymbol {
                 Image(systemName: leadingSymbol)
-                    .font(.system(size: symbolSize, weight: .semibold))
+                    .font(.stv(symbolSize, weight: .semibold))
                     .foregroundStyle(active ? STVTheme.onAccent : STVTheme.textSecondary)
             }
             label()
