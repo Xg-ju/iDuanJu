@@ -259,12 +259,12 @@ struct NovelReaderView: View {
                     }
                 }
                 if hint && !menu {
-                    Text("↑上滑显示工具栏").font(.system(size: 12)).foregroundStyle(pal.secondary)
+                    Text("↑上滑显示工具栏").font(.stv(12)).foregroundStyle(pal.secondary)
                         .padding(.bottom, 8).transition(.opacity).allowsHitTesting(false)
                 }
                 if book.isWeb, let err = loader.error(book, ref.chapter), !menu {
                     Button { loader.retry(book, ref.chapter) } label: {
-                        Label("重新加载本章", systemImage: "arrow.clockwise").font(.system(size: 14, weight: .medium)).foregroundStyle(pal.ink)
+                        Label("重新加载本章", systemImage: "arrow.clockwise").font(.stv(14, weight: .medium)).foregroundStyle(pal.ink)
                             .padding(.horizontal, 18).frame(height: 44)
                             .contentShape(Capsule())
                             .liquidGlassCapsule(tone: glassTone, interactive: true)
@@ -475,7 +475,7 @@ struct NovelReaderView: View {
                                 Image(systemName: "arrow.up.circle")
                                 Text("上一章 · \(title(validLower - 1))").lineLimit(1)
                             }
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.stv(13, weight: .medium))
                             .foregroundStyle(pal.secondary)
                             .frame(maxWidth: .infinity, minHeight: 40)
                             .background(Capsule().fill(fill))
@@ -490,7 +490,7 @@ struct NovelReaderView: View {
                                     switch seg {
                                     case .text(_, let chunk):
                                         Text(chunk)
-                                            .font(.system(size: prefs.fontSize))
+                                            .font(.stv(prefs.fontSize))
                                             .foregroundStyle(pal.ink)
                                             .lineSpacing(prefs.fontSize * (0.25 + 0.75 * prefs.lineSpacing))
                                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -498,7 +498,7 @@ struct NovelReaderView: View {
                                         if imgURL.hasPrefix(PluginMedia.scheme) {
                                             PluginNovelImageView(ref: imgURL)
                                         } else {
-                                            Text("[插图]").font(.system(size: 12)).foregroundStyle(pal.secondary)
+                                            Text("[插图]").font(.stv(12)).foregroundStyle(pal.secondary)
                                         }
                                     }
                                 }
@@ -508,7 +508,7 @@ struct NovelReaderView: View {
                                     switch seg {
                                     case .text(_, let chunk):
                                         Text(chunk)
-                                            .font(.system(size: prefs.fontSize))
+                                            .font(.stv(prefs.fontSize))
                                             .foregroundStyle(pal.ink)
                                             .lineSpacing(prefs.fontSize * (0.25 + 0.75 * prefs.lineSpacing))
                                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -526,7 +526,7 @@ struct NovelReaderView: View {
                             if book.isWeb, let err = loader.error(book, i) {
                                 Button { loader.retry(book, i) } label: {
                                     Label("重新加载本章", systemImage: "arrow.clockwise")
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.stv(13, weight: .medium))
                                         .foregroundStyle(pal.ink)
                                         .padding(.horizontal, 14).frame(height: 36)
                                         .background(Capsule().fill(fill))
@@ -555,7 +555,7 @@ struct NovelReaderView: View {
             .coordinateSpace(name: "novel.scroll")
             .scrollIndicators(.hidden)
             .overlay(alignment: .topLeading) {
-                Text(title(ref.chapter)).font(.system(size: 12)).foregroundStyle(pal.secondary)
+                Text(title(ref.chapter)).font(.stv(12)).foregroundStyle(pal.secondary)
                     .padding(.horizontal, hMargin).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).background(pal.bg)
                     .accessibilityIdentifier("novel.scroll.title")
             }
@@ -602,7 +602,7 @@ struct NovelReaderView: View {
         LiquidGlassGroup(spacing: 12) {
             HStack(spacing: 10) {
                 Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(pal.ink)
+                    Image(systemName: "chevron.left").font(.stv(18, weight: .semibold)).foregroundStyle(pal.ink)
                         .frame(width: 46, height: 46).contentShape(Circle())
                         .liquidGlass(Circle(), tone: glassTone, interactive: true)
                 }
@@ -614,12 +614,12 @@ struct NovelReaderView: View {
                         if let src = currentSource, LegadoReview.isEnabled(src) {
                             Button { showReviews = true } label: {
                                 Label("段评", systemImage: "text.bubble")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.stv(14, weight: .medium))
                                     .padding(.leading, 14).padding(.trailing, 8).frame(minHeight: 46).contentShape(Rectangle())
                             }
                         }
-                        Button { save(); showSources = true } label: { Text("换源").font(.system(size: 15, weight: .medium)).padding(.leading, 14).padding(.trailing, 10).frame(minHeight: 46).contentShape(Rectangle()) }
-                        Button { showDownloads = true } label: { Image(systemName: "arrow.down.circle").font(.system(size: 19, weight: .medium)).padding(.leading, 8).padding(.trailing, 16).frame(minHeight: 46).contentShape(Rectangle()) }
+                        Button { save(); showSources = true } label: { Text("换源").font(.stv(15, weight: .medium)).padding(.leading, 14).padding(.trailing, 10).frame(minHeight: 46).contentShape(Rectangle()) }
+                        Button { showDownloads = true } label: { Image(systemName: "arrow.down.circle").font(.stv(19, weight: .medium)).padding(.leading, 8).padding(.trailing, 16).frame(minHeight: 46).contentShape(Rectangle()) }
                             .accessibilityLabel("缓存与下载")
                     }
                     .foregroundStyle(pal.ink)
@@ -703,8 +703,8 @@ struct NovelReaderView: View {
         let on = tab == t || (t == .font && (tab == .fonts || tab == .turn))
         return Button { DS.tick(); open(on ? nil : t) } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 19, weight: on ? .semibold : .regular)).frame(height: 24)
-                Text(name).font(.system(size: 10, weight: on ? .semibold : .medium))
+                Image(systemName: icon).font(.stv(19, weight: on ? .semibold : .regular)).frame(height: 24)
+                Text(name).font(.stv(10, weight: on ? .semibold : .medium))
             }
             .foregroundStyle(on ? NovelLayout.accent : pal.ink.opacity(0.86))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -736,7 +736,7 @@ struct NovelReaderView: View {
 
     private func pill(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(pal.ink)
+            Text(title).font(.stv(14, weight: .medium)).foregroundStyle(pal.ink)
                 .frame(maxWidth: .infinity, minHeight: 44).background(Capsule().fill(fill)).contentShape(Capsule())
         }
         .buttonStyle(PressScale(scale: 0.97))
@@ -747,7 +747,7 @@ struct NovelReaderView: View {
 
     private func chip(_ title: String, on: Bool, id: String? = nil, _ action: @escaping () -> Void) -> some View {
         Button { DS.tick(); action() } label: {
-            Text(title).font(.system(size: 13, weight: on ? .semibold : .regular))
+            Text(title).font(.stv(13, weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? NovelLayout.accent : pal.ink)
                 .padding(.horizontal, 12).frame(minHeight: 34)
                 .background(Capsule().fill(on ? NovelLayout.accent.opacity(0.14) : fill))
@@ -762,7 +762,7 @@ struct NovelReaderView: View {
     private func subHeader(_ t: String) -> some View {
         HStack(spacing: 6) {
             Button { open(.font) } label: {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 36, height: 36).background(Circle().fill(fill)).contentShape(Circle())
+                Image(systemName: "chevron.left").font(.stv(15, weight: .semibold)).frame(width: 36, height: 36).background(Circle().fill(fill)).contentShape(Circle())
             }
             .buttonStyle(PressScale()).accessibilityLabel("返回设置")
             Text(t).dsFont(16, .semibold, relativeTo: .headline).accessibilityAddTraits(.isHeader)
@@ -804,18 +804,18 @@ struct NovelReaderView: View {
     }
 
     private func chapterStep(_ icon: String, _ label: String, enabled: Bool, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 46).contentShape(Rectangle()) }
+        Button(action: f) { Image(systemName: icon).font(.stv(15, weight: .semibold)).frame(width: 44, height: 46).contentShape(Rectangle()) }
             .buttonStyle(PressScale()).disabled(!enabled).opacity(enabled ? 1 : 0.3).accessibilityLabel(label)
     }
 
     private func stat(_ big: String, _ unit: String, _ sub: String) -> some View {
         VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(big).font(.system(size: 22, weight: .semibold).monospacedDigit())
-                Text(unit).font(.system(size: 12))
+                Text(big).font(.stv(22, weight: .semibold).monospacedDigit())
+                Text(unit).font(.stv(12))
             }
             .foregroundStyle(pal.ink)
-            Text(sub).font(.system(size: 11)).foregroundStyle(pal.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(sub).font(.stv(11)).foregroundStyle(pal.secondary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -825,10 +825,10 @@ struct NovelReaderView: View {
     private var lightPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
             PillSlider(value: Binding(get: { brightness }, set: { brightness = $0; brightnessTouched = true; screen?.brightness = CGFloat($0) }),
-                track: fill, thumb: pal.thumb, ink: pal.ink, leading: AnyView(Image(systemName: "sun.min").font(.system(size: 14)).foregroundStyle(pal.ink)),
-                trailing: AnyView(Image(systemName: "sun.max").font(.system(size: 16)).foregroundStyle(pal.ink)))
+                track: fill, thumb: pal.thumb, ink: pal.ink, leading: AnyView(Image(systemName: "sun.min").font(.stv(14)).foregroundStyle(pal.ink)),
+                trailing: AnyView(Image(systemName: "sun.max").font(.stv(16)).foregroundStyle(pal.ink)))
                 .accessibilityLabel("亮度")
-            Text("颜色").font(.system(size: 12)).foregroundStyle(pal.secondary)
+            Text("颜色").font(.stv(12)).foregroundStyle(pal.secondary)
             HStack(spacing: 12) {
                 ForEach(NovelPrefs.Theme.allCases, id: \.self) { t in
                     let on = t == prefs.theme
@@ -836,7 +836,7 @@ struct NovelReaderView: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous).fill(NovelLayout.palette(t).bg)
                             .overlay {
                                 if t == .night { Image(systemName: "moon.fill").foregroundStyle(Color(hex: 0x4D7CFE)) }
-                                else { Text("文").font(.system(size: 16, weight: .medium)).foregroundStyle(NovelLayout.palette(t).ink) }
+                                else { Text("文").font(.stv(16, weight: .medium)).foregroundStyle(NovelLayout.palette(t).ink) }
                             }
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? NovelLayout.accent : pal.ink.opacity(0.10), lineWidth: on ? 2 : 1))
                             .frame(height: 48)
@@ -856,17 +856,17 @@ struct NovelReaderView: View {
         VStack(spacing: 14) {
             PillSlider(value: Binding(get: { (prefs.fontSize - 12) / 18 }, set: { v in let size = (12 + v * 18).rounded(); if size != prefs.fontSize { prefs.fontSize = size; DS.tick() } }),
                 track: fill, thumb: pal.thumb, ink: pal.ink, label: "\(Int(prefs.fontSize))",
-                leading: AnyView(Text("A").font(.system(size: 12)).foregroundStyle(pal.ink)),
-                trailing: AnyView(Text("A").font(.system(size: 17)).foregroundStyle(pal.ink)))
+                leading: AnyView(Text("A").font(.stv(12)).foregroundStyle(pal.ink)),
+                trailing: AnyView(Text("A").font(.stv(17)).foregroundStyle(pal.ink)))
                 .accessibilityLabel("字号")
                 .accessibilityIdentifier("novel.font.size")
             HStack(spacing: 12) {
                 PillSlider(value: stepped($prefs.margin), track: fill, thumb: pal.thumb, ink: pal.ink, label: "边距",
-                    trailing: AnyView(Text("大").font(.system(size: 13)).foregroundStyle(pal.ink)))
+                    trailing: AnyView(Text("大").font(.stv(13)).foregroundStyle(pal.ink)))
                     .accessibilityLabel("边距")
                 PillSlider(value: stepped($prefs.lineSpacing), track: fill, thumb: pal.thumb, ink: pal.ink, label: "行距",
-                    leading: AnyView(Text("紧").font(.system(size: 13)).foregroundStyle(pal.ink)),
-                    trailing: AnyView(Text("松").font(.system(size: 13)).foregroundStyle(pal.ink)))
+                    leading: AnyView(Text("紧").font(.stv(13)).foregroundStyle(pal.ink)),
+                    trailing: AnyView(Text("松").font(.stv(13)).foregroundStyle(pal.ink)))
                     .accessibilityLabel("行距")
             }
             HStack(spacing: 10) {
@@ -886,9 +886,9 @@ struct NovelReaderView: View {
         Button(action: action) {
             HStack(spacing: 3) {
                 Text(t).lineLimit(1).minimumScaleFactor(0.8)
-                if chevron { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)) }
+                if chevron { Image(systemName: "chevron.right").font(.stv(10, weight: .semibold)) }
             }
-            .font(.system(size: 14, weight: .medium)).foregroundStyle(pal.ink)
+            .font(.stv(14, weight: .medium)).foregroundStyle(pal.ink)
             .frame(maxWidth: .infinity, minHeight: 44).background(Capsule().fill(fill)).contentShape(Capsule())
         }
         .buttonStyle(PressScale(scale: 0.97)).accessibilityIdentifier(id)
@@ -913,15 +913,15 @@ struct NovelReaderView: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(f.name).font(Font(NovelFonts.font(f.id, size: 17) as CTFont)).foregroundStyle(pal.ink)
-                Text(fonts.errors[f.id] ?? f.note).font(.system(size: 11)).foregroundStyle(fonts.errors[f.id] == nil ? pal.secondary : DSTone.danger)
+                Text(fonts.errors[f.id] ?? f.note).font(.stv(11)).foregroundStyle(fonts.errors[f.id] == nil ? pal.secondary : DSTone.danger)
             }
             Spacer()
             if let p = fonts.progress[f.id] {
                 DSProgressBar(value: p, height: 4, track: pal.ink.opacity(0.14), tint: NovelLayout.accent).frame(width: 60)
             } else if on {
-                Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(NovelLayout.accent)
+                Image(systemName: "checkmark").font(.stv(15, weight: .semibold)).foregroundStyle(NovelLayout.accent)
             } else if !ready {
-                Text(f.bytes > 0 ? "下载 \(f.bytes / 1_000_000)MB" : "下载").font(.system(size: 12, weight: .semibold))
+                Text(f.bytes > 0 ? "下载 \(f.bytes / 1_000_000)MB" : "下载").font(.stv(12, weight: .semibold))
                     .foregroundStyle(NovelLayout.accent)
                     .padding(.horizontal, 12).frame(minHeight: 30).background(Capsule().fill(NovelLayout.accent.opacity(0.14)))
             }
@@ -962,14 +962,14 @@ struct NovelReaderView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: prefs.tapBothNext ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(prefs.tapBothNext ? NovelLayout.accent : pal.secondary)
                         Text("左右侧单击均翻下一页")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.stv(14, weight: .medium))
                             .foregroundStyle(pal.ink)
                         Spacer()
                         Text("右滑返回上一页")
-                            .font(.system(size: 12))
+                            .font(.stv(12))
                             .foregroundStyle(pal.secondary)
                     }
                     .padding(.horizontal, 14)
@@ -983,7 +983,7 @@ struct NovelReaderView: View {
             Text(prefs.tapBothNext && prefs.turn != .scroll
                  ? "仿真：像纸书一样卷页；滑动：两页并排滑过；覆盖：当前页盖在下一页上被拖走；上下滚动：整本书连续滚动。已开启左右侧轻点均翻下一页，向右滑动可返回上一页。"
                  : "仿真：像纸书一样卷页；滑动：两页并排滑过；覆盖：当前页盖在下一页上被拖走；上下滚动：整本书连续滚动。左右轻点也能翻页。")
-                .font(.system(size: 11)).foregroundStyle(pal.secondary).lineSpacing(2)
+                .font(.stv(11)).foregroundStyle(pal.secondary).lineSpacing(2)
         }
     }
 
@@ -995,7 +995,7 @@ struct NovelReaderView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(book.title).dsFont(18, .bold, relativeTo: .title3).foregroundStyle(pal.ink).lineLimit(2)
                     Text("\(book.author.map { $0 + " · " } ?? "")时长 \(Int(read / 3600))时\(Int(read.truncatingRemainder(dividingBy: 3600) / 60))分")
-                        .font(.system(size: 13)).foregroundStyle(pal.secondary)
+                        .font(.stv(13)).foregroundStyle(pal.secondary)
                 }
                 Spacer(minLength: 0)
                 NovelCover(book: book).frame(width: 52, height: 72)
@@ -1017,8 +1017,8 @@ struct NovelReaderView: View {
 
     private func infoCell(_ v: String, _ k: String) -> some View {
         VStack(spacing: 4) {
-            Text(v).font(.system(size: 15, weight: .semibold)).foregroundStyle(pal.ink).lineLimit(1).minimumScaleFactor(0.7)
-            Text(k).font(.system(size: 11)).foregroundStyle(pal.secondary)
+            Text(v).font(.stv(15, weight: .semibold)).foregroundStyle(pal.ink).lineLimit(1).minimumScaleFactor(0.7)
+            Text(k).font(.stv(11)).foregroundStyle(pal.secondary)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -1032,8 +1032,8 @@ struct NovelReaderView: View {
         return VStack(spacing: 10) {
             HStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 13))
-                    TextField("搜本书", text: $query, prompt: Text("搜本书").foregroundColor(pal.secondary)).font(.system(size: 14)).submitLabel(.search)
+                    Image(systemName: "magnifyingglass").font(.stv(13))
+                    TextField("搜本书", text: $query, prompt: Text("搜本书").foregroundColor(pal.secondary)).font(.stv(14)).submitLabel(.search)
                         .tint(NovelLayout.accent)
                         .onSubmit { search() }
                         .simultaneousGesture(TapGesture().onEnded { tocSearch = true })
@@ -1042,7 +1042,7 @@ struct NovelReaderView: View {
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38)
                 .background(Capsule().fill(tocSearch ? pal.bg.opacity(0.85) : .clear))
                 Button { DS.endEditing(); withAnimation(DS.select) { tocSearch = false; query = ""; hits = [] } } label: {
-                    Text("目录").font(.system(size: 14, weight: .semibold))
+                    Text("目录").font(.stv(14, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .background(Capsule().fill(tocSearch ? .clear : pal.bg.opacity(0.85)))
                         .contentShape(Capsule())
@@ -1057,15 +1057,15 @@ struct NovelReaderView: View {
                             ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
                                 Button { jump(chapter: h.chapter, offset: h.offset) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(title(h.chapter)).font(.system(size: 12)).foregroundStyle(pal.secondary)
-                                        Text(h.snippet).font(.system(size: 15)).foregroundStyle(pal.ink).lineLimit(2)
+                                        Text(title(h.chapter)).font(.stv(12)).foregroundStyle(pal.secondary)
+                                        Text(h.snippet).font(.stv(15)).foregroundStyle(pal.ink).lineLimit(2)
                                     }
                                     .padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressScale(scale: 0.99))
                                 rule
                             }
-                            if hits.isEmpty, !query.isEmpty, !searching { Text("没有找到").font(.system(size: 14)).foregroundStyle(pal.secondary).frame(maxWidth: .infinity).padding(.top, 24) }
+                            if hits.isEmpty, !query.isEmpty, !searching { Text("没有找到").font(.stv(14)).foregroundStyle(pal.secondary).frame(maxWidth: .infinity).padding(.top, 24) }
                         } else {
                             ForEach(book.chapters.indices, id: \.self) { i in tocRow(i, per) }
                         }
@@ -1082,9 +1082,9 @@ struct NovelReaderView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button { jump(chapter: i, offset: 0) } label: {
                 HStack {
-                    Text(title(i)).font(.system(size: 16, weight: cur ? .bold : .regular)).foregroundStyle(cur ? NovelLayout.accent : pal.ink).lineLimit(1)
+                    Text(title(i)).font(.stv(16, weight: cur ? .bold : .regular)).foregroundStyle(cur ? NovelLayout.accent : pal.ink).lineLimit(1)
                     Spacer()
-                    Text("\(Int(Double(book.chapters[i].start) / per) + 1)").font(.system(size: 13).monospacedDigit()).foregroundStyle(pal.secondary)
+                    Text("\(Int(Double(book.chapters[i].start) / per) + 1)").font(.stv(13).monospacedDigit()).foregroundStyle(pal.secondary)
                 }
                 .frame(minHeight: 48).contentShape(Rectangle())
             }
@@ -1093,10 +1093,10 @@ struct NovelReaderView: View {
             .accessibilityAddTraits(cur ? .isSelected : [])
             if cur {
                 HStack(spacing: 6) {
-                    Image(systemName: "book").font(.system(size: 13))
-                    Text("当前读到").font(.system(size: 13))
+                    Image(systemName: "book").font(.stv(13))
+                    Text("当前读到").font(.stv(13))
                     Spacer()
-                    Text("\(Int(Double(bookOffset) / per) + 1)").font(.system(size: 13).monospacedDigit()).foregroundStyle(pal.secondary)
+                    Text("\(Int(Double(bookOffset) / per) + 1)").font(.stv(13).monospacedDigit()).foregroundStyle(pal.secondary)
                 }
                 .foregroundStyle(NovelLayout.accent).padding(.bottom, 12)
             }
@@ -1108,7 +1108,7 @@ struct NovelReaderView: View {
     // 听书
     private var listenButton: some View {
         Button { if !speaker.active { startListening() }; open(.listen) } label: {
-            Text("听").font(.system(size: 20, weight: .semibold)).foregroundStyle(pal.ink)
+            Text("听").font(.stv(20, weight: .semibold)).foregroundStyle(pal.ink)
                 .frame(width: 54, height: 54).contentShape(Circle())
                 .liquidGlass(Circle(), tone: glassTone, interactive: true)
         }
@@ -1119,10 +1119,10 @@ struct NovelReaderView: View {
     private var miniPlayer: some View {
         HStack(spacing: 10) {
             Image(systemName: "waveform").compatSymbolVariableColor(isActive: !speaker.paused)
-                .font(.system(size: 15)).foregroundStyle(NovelLayout.accent)
-            Text(speaker.paused ? "已暂停" : "朗读中").font(.system(size: 13, weight: .medium)).foregroundStyle(pal.ink)
+                .font(.stv(15)).foregroundStyle(NovelLayout.accent)
+            Text(speaker.paused ? "已暂停" : "朗读中").font(.stv(13, weight: .medium)).foregroundStyle(pal.ink)
             Button { speaker.toggle() } label: {
-                Image(systemName: speaker.paused ? "play.fill" : "pause.fill").font(.system(size: 14)).foregroundStyle(pal.ink)
+                Image(systemName: speaker.paused ? "play.fill" : "pause.fill").font(.stv(14)).foregroundStyle(pal.ink)
                     .frame(width: 36, height: 36).background(Circle().fill(fill)).contentShape(Circle().inset(by: -4))
             }
             .buttonStyle(PressScale()).accessibilityLabel(speaker.paused ? "播放" : "暂停").accessibilityIdentifier("novel.mini.toggle")
@@ -1151,12 +1151,12 @@ struct NovelReaderView: View {
     private func commentRow(_ r: PluginNovelReview) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(r.author.isEmpty ? "匿名" : r.author).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(pal.ink)
-                if let rating = r.rating { Text(String(format: "%.1f", rating)).font(.system(size: 11)).foregroundStyle(pal.secondary) }
+                Text(r.author.isEmpty ? "匿名" : r.author).font(.stv(12.5, weight: .semibold)).foregroundStyle(pal.ink)
+                if let rating = r.rating { Text(String(format: "%.1f", rating)).font(.stv(11)).foregroundStyle(pal.secondary) }
                 Spacer()
-                if r.likes > 0 { Text("\(r.likes) 赞").font(.system(size: 10.5)).foregroundStyle(pal.secondary) }
+                if r.likes > 0 { Text("\(r.likes) 赞").font(.stv(10.5)).foregroundStyle(pal.secondary) }
             }
-            Text(r.content).font(.system(size: 12.5)).foregroundStyle(pal.secondary)
+            Text(r.content).font(.stv(12.5)).foregroundStyle(pal.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1217,12 +1217,12 @@ struct NovelReaderView: View {
                             chip("书评", on: commentMode == 1) { commentMode = 1; Task { await loadPluginComments(force: true) } }
                         }
                         Spacer()
-                        Text("只读").font(.system(size: 11)).foregroundStyle(pal.secondary)
-                        Text(title(ref.chapter)).font(.system(size: 11)).foregroundStyle(pal.secondary).lineLimit(1)
+                        Text("只读").font(.stv(11)).foregroundStyle(pal.secondary)
+                        Text(title(ref.chapter)).font(.stv(11)).foregroundStyle(pal.secondary).lineLimit(1)
                     }
                     if commentBusy { ProgressView().tint(NovelLayout.accent).frame(maxWidth: .infinity) }
                     if let err = commentError {
-                        Text(err).font(.system(size: 12)).foregroundStyle(NovelLayout.accent)
+                        Text(err).font(.stv(12)).foregroundStyle(NovelLayout.accent)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if commentMode == 0, !commentParagraphs.isEmpty {
@@ -1240,7 +1240,7 @@ struct NovelReaderView: View {
                             }
                         }
                         if let p = commentParagraphs.first(where: { $0.index == commentPara }) {
-                            Text(p.text).font(.system(size: 12)).foregroundStyle(pal.secondary).lineLimit(3)
+                            Text(p.text).font(.stv(12)).foregroundStyle(pal.secondary).lineLimit(3)
                                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill))
                         }
@@ -1250,7 +1250,7 @@ struct NovelReaderView: View {
                             ForEach(commentItems, id: \.id) { r in commentRow(r) }
                             if commentItems.isEmpty && !commentBusy && commentError == nil {
                                 Text(commentMode == 0 ? "这一段还没有段评" : "还没有书评")
-                                    .font(.system(size: 12)).foregroundStyle(pal.secondary)
+                                    .font(.stv(12)).foregroundStyle(pal.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
@@ -1258,7 +1258,7 @@ struct NovelReaderView: View {
                     }
                 }
             } else {
-                Text("这本书不是插件书源").font(.system(size: 13)).foregroundStyle(pal.secondary)
+                Text("这本书不是插件书源").font(.stv(13)).foregroundStyle(pal.secondary)
             }
         }
         .frame(height: height, alignment: .top)
@@ -1274,11 +1274,11 @@ struct NovelReaderView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title(speaker.chapter)).dsFont(16, .semibold, relativeTo: .headline).foregroundStyle(pal.ink).lineLimit(1)
                     Text(!speaker.active ? "未开始" : speaker.paused ? "已暂停" : "正在朗读 · 读到的句子会高亮")
-                        .font(.system(size: 12)).foregroundStyle(pal.secondary)
+                        .font(.stv(12)).foregroundStyle(pal.secondary)
                         .accessibilityIdentifier("novel.listen.state")
                 }
                 Spacer()
-                Button { speaker.stop(); open(nil) } label: { Text("退出听书").font(.system(size: 13, weight: .medium)).foregroundStyle(pal.secondary).padding(.horizontal, 12).frame(minHeight: 32).background(Capsule().fill(fill)).contentShape(Capsule().inset(by: -6)) }
+                Button { speaker.stop(); open(nil) } label: { Text("退出听书").font(.stv(13, weight: .medium)).foregroundStyle(pal.secondary).padding(.horizontal, 12).frame(minHeight: 32).background(Capsule().fill(fill)).contentShape(Capsule().inset(by: -6)) }
                     .buttonStyle(PressScale())
                     .accessibilityIdentifier("novel.listen.stop")
             }
@@ -1286,7 +1286,7 @@ struct NovelReaderView: View {
                 listenControl("backward.end.fill", "上一章", 18) { listenChapter(-1) }
                 listenControl("gobackward", "上一句", 20) { speaker.skip(-1) }
                 Button { speaker.active ? speaker.toggle() : startListening() } label: {
-                    Image(systemName: speaker.active && !speaker.paused ? "pause.fill" : "play.fill").font(.system(size: 23, weight: .semibold)).compatSymbolReplace()
+                    Image(systemName: speaker.active && !speaker.paused ? "pause.fill" : "play.fill").font(.stv(23, weight: .semibold)).compatSymbolReplace()
                         .foregroundStyle(.white).frame(width: 62, height: 62).background(Circle().fill(NovelLayout.accent)).contentShape(Circle())
                 }
                 .buttonStyle(PressScale()).frame(maxWidth: .infinity)
@@ -1305,13 +1305,13 @@ struct NovelReaderView: View {
                 chip("本章结束", on: speaker.sleep == .chapterEnd) { speaker.sleep = .chapterEnd }
             }
             if let until = speaker.sleepUntil {
-                Text("将于 \(until.formatted(date: .omitted, time: .shortened)) 停止").font(.system(size: 11)).foregroundStyle(pal.secondary)
+                Text("将于 \(until.formatted(date: .omitted, time: .shortened)) 停止").font(.stv(11)).foregroundStyle(pal.secondary)
             }
             HStack(spacing: 10) {
-                Text("音色").font(.system(size: 13)).foregroundStyle(pal.secondary).frame(width: 34, alignment: .leading)
+                Text("音色").font(.stv(13)).foregroundStyle(pal.secondary).frame(width: 34, alignment: .leading)
                 Button { choosingVoice = true } label: {
-                    HStack { Text(current.map(NovelSpeaker.label) ?? "系统默认").lineLimit(1); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11)) }
-                        .font(.system(size: 14)).foregroundStyle(pal.ink)
+                    HStack { Text(current.map(NovelSpeaker.label) ?? "系统默认").lineLimit(1); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.stv(11)) }
+                        .font(.stv(14)).foregroundStyle(pal.ink)
                         .padding(.horizontal, 14).frame(minHeight: 40).background(Capsule().fill(fill)).contentShape(Capsule())
                 }
                 .buttonStyle(PressScale(scale: 0.98)).accessibilityIdentifier("novel.listen.voice")
@@ -1323,10 +1323,10 @@ struct NovelReaderView: View {
                     showPluginAudio = true
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "waveform.circle.fill").font(.system(size: 16))
-                        Text("使用插件有声书 / AI 音色（从当前章）").font(.system(size: 13.5, weight: .semibold))
+                        Image(systemName: "waveform.circle.fill").font(.stv(16))
+                        Text("使用插件有声书 / AI 音色（从当前章）").font(.stv(13.5, weight: .semibold))
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.stv(11, weight: .semibold))
                     }
                     .foregroundStyle(NovelLayout.accent)
                     .padding(.horizontal, 14).frame(minHeight: 40)
@@ -1336,21 +1336,21 @@ struct NovelReaderView: View {
                 .accessibilityIdentifier("novel.listen.pluginAudio")
             }
             Text("想要更自然的声音：iOS 设置 → 辅助功能 → 朗读内容 → 声音 → 中文，下载「增强 / 高级」音色。锁屏或切到后台会继续朗读。")
-                .font(.system(size: 11)).foregroundStyle(pal.secondary).lineSpacing(2)
+                .font(.stv(11)).foregroundStyle(pal.secondary).lineSpacing(2)
         }
     }
 
     private func listenControl(_ icon: String, _ label: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         let off = !speaker.active && label.hasSuffix("句")
         return Button(action: action) {
-            Image(systemName: icon).font(.system(size: size, weight: .medium)).foregroundStyle(pal.ink).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+            Image(systemName: icon).font(.stv(size, weight: .medium)).foregroundStyle(pal.ink).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
         }
         .buttonStyle(PressScale()).disabled(off).opacity(off ? 0.35 : 1).accessibilityLabel(label)
     }
 
     private func optionRow<C: View>(_ name: String, @ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 10) {
-            Text(name).font(.system(size: 13)).foregroundStyle(pal.secondary).frame(width: 34, alignment: .leading)
+            Text(name).font(.stv(13)).foregroundStyle(pal.secondary).frame(width: 34, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { content() } }
                 .compatScrollBounceBasedOnSize(axes: .horizontal)
         }
@@ -1505,7 +1505,7 @@ struct PillSlider: View {
                     trailing.padding(.trailing, 16)
                 }
                 Circle().fill(thumb.shadow(.drop(color: .black.opacity(0.16), radius: dragging ? 5 : 3, y: 1)))
-                    .overlay { if let label { Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.7) } }
+                    .overlay { if let label { Text(label).font(.stv(13, weight: .medium)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.7) } }
                     .frame(width: d, height: d)
                     .scaleEffect(dragging ? 1.1 : 1)
                     .offset(x: x)

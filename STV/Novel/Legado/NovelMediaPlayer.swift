@@ -638,12 +638,12 @@ struct NovelAudioMiniPlayerBar: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(engine.chapterTitle)
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(YMTheme.fg(scheme))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Text("\(session.bookTitle) · 听书")
-                                .font(.system(size: 11))
+                                .font(.stv(11))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                                 .lineLimit(1)
                         }
@@ -658,7 +658,7 @@ struct NovelAudioMiniPlayerBar: View {
                 } else {
                     Button { engine.togglePlayPause() } label: {
                         Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(YMTheme.fg(scheme))
                             .frame(width: 34, height: 34)
                     }
@@ -669,7 +669,7 @@ struct NovelAudioMiniPlayerBar: View {
                 if engine.hasNext {
                     Button { engine.nextChapter() } label: {
                         Image(systemName: "forward.fill")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(YMTheme.fg(scheme).opacity(0.85))
                             .frame(width: 30, height: 30)
                     }
@@ -683,7 +683,7 @@ struct NovelAudioMiniPlayerBar: View {
                     }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(YMTheme.secondary(scheme))
                         .frame(width: 28, height: 28)
                 }
@@ -902,7 +902,7 @@ private struct AudioTransport: View {
                 ZStack {
                     Circle().fill(.white).frame(width: 66, height: 66)
                     if engine.isLoading { DSSpinner(size: 26, tint: .black) }
-                    else { Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26, weight: .bold)).foregroundStyle(.black).offset(x: engine.isPlaying ? 0 : 2).compatSymbolReplace() }
+                    else { Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.stv(26, weight: .bold)).foregroundStyle(.black).offset(x: engine.isPlaying ? 0 : 2).compatSymbolReplace() }
                 }
                 .contentShape(Circle())
             }
@@ -913,7 +913,7 @@ private struct AudioTransport: View {
     }
 
     private func step(_ icon: String, _ label: String, _ action: (() -> Void)?) -> some View {
-        Button { action?() } label: { Image(systemName: icon).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white).frame(width: 56, height: 56).contentShape(Circle()) }
+        Button { action?() } label: { Image(systemName: icon).font(.stv(22, weight: .semibold)).foregroundStyle(.white).frame(width: 56, height: 56).contentShape(Circle()) }
             .buttonStyle(PressScale()).disabled(action == nil).opacity(action == nil ? 0.35 : 1).accessibilityLabel(label)
     }
 }

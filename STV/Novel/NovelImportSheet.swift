@@ -51,7 +51,7 @@ struct NovelImportSheet: View {
                     .padding(.top, 10)
                     if let result { banner(result).padding(.top, 12).transition(.move(edge: .bottom).combined(with: .opacity)) }
                     Text("App 不内置任何书源，导入的书源只保存在本机。")
-                        .font(.system(size: 12)).foregroundStyle(STVTheme.tertiary).lineSpacing(6).padding(.horizontal, 4).padding(.top, 12)
+                        .font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineSpacing(6).padding(.horizontal, 4).padding(.top, 12)
                 }
                 .padding(.horizontal, 20).padding(.bottom, 34)
                 .animation(DS.panel, value: result)
@@ -111,11 +111,11 @@ struct NovelImportSheet: View {
             HStack(spacing: 12) {
                 IconWell(systemName: icon, size: 40, corner: 12)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(STVTheme.text)
-                    Text(sub).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                    Text(title).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text)
+                    Text(sub).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                Image(systemName: "chevron.right").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
             }
             .frame(minHeight: 66).contentShape(Rectangle())
         }
@@ -125,10 +125,10 @@ struct NovelImportSheet: View {
 
     private func banner(_ r: Result) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: r.ok ? "checkmark.circle" : "exclamationmark.circle").font(.system(size: 18, weight: .medium))
+            Image(systemName: r.ok ? "checkmark.circle" : "exclamationmark.circle").font(.stv(18, weight: .medium))
             VStack(alignment: .leading, spacing: 1) {
-                Text(r.title).font(.system(size: 14, weight: .semibold))
-                if let d = r.detail { Text(d).font(.system(size: 12)).foregroundStyle(STVTheme.secondary) }
+                Text(r.title).font(.stv(14, weight: .semibold))
+                if let d = r.detail { Text(d).font(.stv(12)).foregroundStyle(STVTheme.secondary) }
             }
             Spacer(minLength: 0)
         }

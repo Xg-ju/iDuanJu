@@ -52,18 +52,18 @@ struct NovelSourceDebugView: View {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         if events.isEmpty && !running {
                             Text("点击「运行」依次执行搜索/发现 → 详情 → 目录 → 正文/媒体，并实时输出每一步网络与规则结果。")
-                                .font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+                                .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                                 .padding(16)
                         }
                         ForEach(events) { ev in
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
-                                    Text("[\(ev.timeMs)ms]").font(.system(size: 11, design: .monospaced)).foregroundStyle(STVTheme.tertiary)
-                                    Text(ev.stage.uppercased()).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    Text("[\(ev.timeMs)ms]").font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.tertiary)
+                                    Text(ev.stage.uppercased()).font(.stv(11, weight: .semibold, design: .monospaced))
                                         .foregroundStyle(ev.isError ? DSTone.danger : STVTheme.accent)
                                 }
                                 Text(ev.message)
-                                    .font(.system(size: 12, design: .monospaced))
+                                    .font(.stv(12, design: .monospaced))
                                     .foregroundStyle(ev.isError ? DSTone.danger : STVTheme.text)
                                     .textSelection(.enabled)
                             }
@@ -144,7 +144,7 @@ struct NovelSourceCheckView: View {
 
                 HStack {
                     Toggle("深度校验目录与正文", isOn: $deepCheck)
-                        .font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                         .disabled(running)
                 }
                 .padding(.horizontal, 18)
@@ -178,12 +178,12 @@ struct NovelSourceCheckView: View {
                         ForEach(filtered) { r in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
-                                    Text(r.sourceName).font(.system(size: 14, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                                    Text(r.sourceName).font(.stv(14, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                                     Spacer()
-                                    Text("\(r.latencyMs)ms").font(.system(size: 11, design: .monospaced)).foregroundStyle(STVTheme.tertiary)
+                                    Text("\(r.latencyMs)ms").font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.tertiary)
                                     DSStatus(text: r.status.rawValue, tone: r.status == .ok ? .ok : .warn)
                                 }
-                                Text(r.detail).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(2)
+                                Text(r.detail).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(2)
                             }
                             .padding(12)
                             .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -199,7 +199,7 @@ struct NovelSourceCheckView: View {
 
     private func filterPill(_ title: String, _ idx: Int) -> some View {
         Button { DS.tick(); tab = idx } label: {
-            Text(title).font(.system(size: 12, weight: .medium))
+            Text(title).font(.stv(12, weight: .medium))
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(tab == idx ? STVTheme.accentSoft : STVTheme.glass, in: Capsule())
                 .foregroundStyle(tab == idx ? STVTheme.accent : STVTheme.secondary)
@@ -275,7 +275,7 @@ struct NovelReplaceRulesView: View {
                 .padding(.horizontal, 16)
 
                 if let banner {
-                    Text(banner).font(.system(size: 12, weight: .medium)).foregroundStyle(STVTheme.accent)
+                    Text(banner).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18)
                 }
 
@@ -290,12 +290,12 @@ struct NovelReplaceRulesView: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
                                         Text(r.name.isEmpty ? r.pattern : r.name)
-                                            .font(.system(size: 15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                                            .font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                                         DSStatus(text: r.isRegex ? "正则" : "文本", tone: .muted)
                                         if r.scopeTitle { DSStatus(text: "标题", tone: .accent) }
                                     }
                                     Text("\(r.pattern)  →  \(r.replacement.isEmpty ? "（删除）" : r.replacement)")
-                                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                                        .font(.stv(12, design: .monospaced)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                                 DSSwitchControl(isOn: Binding(get: { r.isEnabled }, set: { store.setEnabled(r.id, $0) }), label: r.name)
@@ -356,12 +356,12 @@ private struct NovelReplaceRuleEditorSheet: View {
                         Toggle("作用于章节标题", isOn: $rule.scopeTitle).dsRow()
                     }
 
-                    Text("实时预览测试").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.secondary).padding(.top, 4)
+                    Text("实时预览测试").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary).padding(.top, 4)
                     DSTextField("输入测试文本", text: $sample, icon: "doc.text")
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("替换结果：").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                        Text("替换结果：").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                         Text(rule.apply(to: sample))
-                            .font(.system(size: 13)).foregroundStyle(STVTheme.ok)
+                            .font(.stv(13)).foregroundStyle(STVTheme.ok)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(12)
@@ -405,7 +405,7 @@ struct NovelSourceEditorView: View {
         DSSheet(source.isJsSource ? "编辑 JS 书源" : "编辑书源 JSON", subtitle: source.bookSourceName) {
             VStack(spacing: 10) {
                 TextEditor(text: $text)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.stv(12, design: .monospaced))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .scrollContentBackground(.hidden)
@@ -413,7 +413,7 @@ struct NovelSourceEditorView: View {
                     .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .padding(.horizontal, 16)
                 if let errorText {
-                    Text(errorText).font(.system(size: 12)).foregroundStyle(DSTone.danger).padding(.horizontal, 18)
+                    Text(errorText).font(.stv(12)).foregroundStyle(DSTone.danger).padding(.horizontal, 18)
                 }
             }
         } footer: {
@@ -485,20 +485,20 @@ struct NovelReviewSheet: View {
                             ForEach(comments) { c in
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack(spacing: 6) {
-                                        Text(c.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.text)
+                                        Text(c.name).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text)
                                         ForEach(c.badges, id: \.self) { b in DSStatus(text: b, tone: .accent) }
                                         Spacer()
                                         if !c.time.isEmpty {
-                                            Text(c.time).font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                                            Text(c.time).font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                                         }
                                     }
-                                    Text(c.content).font(.system(size: 14)).foregroundStyle(STVTheme.text)
+                                    Text(c.content).font(.stv(14)).foregroundStyle(STVTheme.text)
                                     if c.likeCount > 0 || c.replyCount > 0 {
                                         HStack(spacing: 12) {
                                             if c.likeCount > 0 { Label("\(c.likeCount)", systemImage: "hand.thumbsup") }
                                             if c.replyCount > 0 { Label("\(c.replyCount)", systemImage: "bubble.right") }
                                         }
-                                        .font(.system(size: 11)).foregroundStyle(STVTheme.secondary)
+                                        .font(.stv(11)).foregroundStyle(STVTheme.secondary)
                                     }
                                 }
                                 .padding(12)
@@ -521,7 +521,7 @@ struct NovelReviewSheet: View {
             Task { await loadDetail(para: idx) }
         } label: {
             Text(count.map { "\(title) (\($0))" } ?? title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.stv(12, weight: .medium))
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(selectedPara == idx ? STVTheme.accentSoft : STVTheme.glass, in: Capsule())
                 .foregroundStyle(selectedPara == idx ? STVTheme.accent : STVTheme.secondary)
@@ -620,9 +620,9 @@ struct NovelDecodedImageView: View {
             } else if failed {
                 HStack(spacing: 8) {
                     Image(systemName: "photo.badge.exclamationmark")
-                    Text("图片加载失败").font(.system(size: 12))
+                    Text("图片加载失败").font(.stv(12))
                     Spacer()
-                    Button("重试") { failed = false; Task { await load() } }.font(.system(size: 12, weight: .semibold))
+                    Button("重试") { failed = false; Task { await load() } }.font(.stv(12, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.secondary)
                 .padding(14)

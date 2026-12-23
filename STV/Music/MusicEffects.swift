@@ -192,7 +192,7 @@ struct CodaSystemVolumeBar: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "speaker.fill")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.stv(11.5, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 14)
 
@@ -226,7 +226,7 @@ struct CodaSystemVolumeBar: View {
             #endif
 
             Image(systemName: "speaker.wave.3.fill")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.stv(11.5, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 16)
         }
@@ -587,10 +587,10 @@ struct MusicEffectsSheet: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("实时图形均衡器")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.stv(16, weight: .bold))
                                 .foregroundStyle(YMTheme.fg(scheme))
                             Text(fx.settings.on ? "当前预设：\(fx.settings.preset)（实时生效无需重启）" : "关闭时完全直通，不改动音频 PCM 数据")
-                                .font(.system(size: 12))
+                                .font(.stv(12))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                         }
                         Spacer()
@@ -607,10 +607,10 @@ struct MusicEffectsSheet: View {
                     if fx.settings.on {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "info.circle")
-                                .font(.system(size: 12))
+                                .font(.stv(12))
                                 .foregroundStyle(YMTheme.accent(scheme))
                             Text(fx.statusNote ?? "基于 10 段参量均衡 + 低频搁架 + 人声增强 + 峰值限制器实时处理，边下边播无需重新缓冲。")
-                                .font(.system(size: 11.5))
+                                .font(.stv(11.5))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                         }
                         .padding(.horizontal, 4)
@@ -620,7 +620,7 @@ struct MusicEffectsSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("预设曲线")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.stv(13, weight: .bold))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                             Spacer()
                             Button("重置平直") {
@@ -628,7 +628,7 @@ struct MusicEffectsSheet: View {
                                     fx.resetFlat()
                                 }
                             }
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(YMTheme.accent(scheme))
                             .buttonStyle(.plain)
                         }
@@ -651,7 +651,7 @@ struct MusicEffectsSheet: View {
                                                     .frame(width: 5, height: 5)
                                             }
                                             Text(p.name)
-                                                .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                                                .font(.stv(13, weight: selected ? .semibold : .regular))
                                         }
                                         .padding(.horizontal, 13)
                                         .frame(height: 32)
@@ -668,11 +668,11 @@ struct MusicEffectsSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("10 段图形均衡（±12 dB）")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.stv(13, weight: .bold))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                             Spacer()
                             Text("上下拖动频点微调")
-                                .font(.system(size: 11))
+                                .font(.stv(11))
                                 .foregroundStyle(YMTheme.secondary(scheme).opacity(0.75))
                         }
                         MusicEQCurveView(bands: Binding(
@@ -709,10 +709,10 @@ struct MusicEffectsSheet: View {
                         Toggle(isOn: Binding(get: { fx.settings.autoHeadroom }, set: { fx.settings.autoHeadroom = $0 })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("自动预留余量（防削波）")
-                                    .font(.system(size: 14.5, weight: .medium))
+                                    .font(.stv(14.5, weight: .medium))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("自动按最大增益回退前级电平，避免爆音失真")
-                                    .font(.system(size: 11))
+                                    .font(.stv(11))
                                     .foregroundStyle(YMTheme.secondary(scheme))
                             }
                         }
@@ -729,10 +729,10 @@ struct MusicEffectsSheet: View {
                         Toggle(isOn: Binding(get: { fx.settings.limiter }, set: { fx.settings.limiter = $0 })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("峰值限制器 (-0.3 dBFS)")
-                                    .font(.system(size: 14.5, weight: .medium))
+                                    .font(.stv(14.5, weight: .medium))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("平滑压制瞬态峰值，防止数字削波")
-                                    .font(.system(size: 11))
+                                    .font(.stv(11))
                                     .foregroundStyle(YMTheme.secondary(scheme))
                             }
                         }
@@ -744,15 +744,15 @@ struct MusicEffectsSheet: View {
                     // Live Output Device Footer
                     HStack(spacing: 10) {
                         Image(systemName: route.symbolName)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(route.isWiredOrDAC ? YMTheme.accent(scheme) : YMTheme.secondary(scheme))
                             .frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("当前输出设备：\(route.portName)")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(YMTheme.fg(scheme))
                             Text(route.capabilityNote)
-                                .font(.system(size: 11))
+                                .font(.stv(11))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                         }
                         Spacer()
@@ -772,16 +772,16 @@ struct MusicEffectsSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
-                    .font(.system(size: 14.5, weight: .medium))
+                    .font(.stv(14.5, weight: .medium))
                     .foregroundStyle(YMTheme.fg(scheme))
                 Spacer()
                 if let note {
                     Text(note)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.stv(11, weight: .medium))
                         .foregroundStyle(YMTheme.accent(scheme))
                 }
                 Text(String(format: fmt, value.wrappedValue))
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .font(.stv(13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(YMTheme.secondary(scheme))
             }
             Slider(value: value, in: range, step: 0.5)
@@ -837,13 +837,13 @@ struct MusicEQCurveView: View {
                         .position(pts[i])
 
                     Text(MusicFXSettings.freqLabels[i])
-                        .font(.system(size: 9.5, weight: active ? .bold : .regular))
+                        .font(.stv(9.5, weight: active ? .bold : .regular))
                         .foregroundStyle(active ? YMTheme.accent(scheme) : YMTheme.secondary(scheme))
                         .position(x: pts[i].x, y: h + 11)
 
                     if active {
                         Text(String(format: "%+.1f", safeBands[i]))
-                            .font(.system(size: 10, weight: .bold).monospacedDigit())
+                            .font(.stv(10, weight: .bold).monospacedDigit())
                             .foregroundStyle(YMTheme.accent(scheme))
                             .position(x: pts[i].x, y: max(10, pts[i].y - 18))
                     }

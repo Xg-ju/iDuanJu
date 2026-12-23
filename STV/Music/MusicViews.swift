@@ -122,7 +122,7 @@ struct MusicHomeView: View {
 
             if let toastText {
                 Text(toastText)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.stv(13, weight: .semibold))
                     .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)
@@ -218,7 +218,7 @@ struct MusicHomeView: View {
             DSSheet("配置 \(src.kind.fullName) Cookie", subtitle: "可选：仅存于本机，用于解锁无损/会员直链，无任何服务端中转") {
                 VStack(alignment: .leading, spacing: 14) {
                     TextEditor(text: $cookieDraft)
-                        .font(.system(size: 13, design: .monospaced))
+                        .font(.stv(13, design: .monospaced))
                         .frame(height: 120)
                         .padding(8)
                         .background(CodaTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -235,7 +235,7 @@ struct MusicHomeView: View {
                             editingCookieSource = nil
                             showToast("已保存至本机存储")
                         }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -316,7 +316,7 @@ struct MusicHomeView: View {
                 if !isRootTab {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.stv(15, weight: .bold))
                             .foregroundStyle(CodaTheme.accent)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -326,7 +326,7 @@ struct MusicHomeView: View {
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(subTab.rawValue)
-                        .font(.system(size: mainContentWidth >= 960 ? 28 : 24, weight: .bold))
+                        .font(.stv(mainContentWidth >= 960 ? 28 : 24, weight: .bold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -336,7 +336,7 @@ struct MusicHomeView: View {
                                 .fill(CodaTheme.accent)
                                 .frame(width: 6, height: 6)
                             Text("\(catalogSources.count) 源")
-                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                .font(.stv(11.5, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                         }
                         .padding(.horizontal, 8)
@@ -358,10 +358,10 @@ struct MusicHomeView: View {
                         } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: tab.icon)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(selected ? CodaTheme.accent : CodaTheme.secondary(scheme))
                                 Text(tab.rawValue)
-                                    .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                                    .font(.stv(13.5, weight: selected ? .semibold : .medium))
                                     .foregroundStyle(selected ? CodaTheme.fg(scheme) : CodaTheme.secondary(scheme))
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
@@ -402,7 +402,7 @@ struct MusicHomeView: View {
                     }
                 } label: {
                     Image(systemName: "heart.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(CodaTheme.heart)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -419,7 +419,7 @@ struct MusicHomeView: View {
                         )
                     } label: {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -430,13 +430,13 @@ struct MusicHomeView: View {
 
                 Button { Router.push(.musicSettings) } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(CodaTheme.accent)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(CodaTheme.fill(scheme)))
                 }
                 .buttonStyle(PressScale(scale: 0.92))
-                .accessibilityLabel("音乐与音源设置")
+                .accessibilityLabel("音乐与音源管理")
             }
             .padding(.horizontal, pad)
             .padding(.top, 10)
@@ -461,7 +461,7 @@ struct MusicHomeView: View {
                 if !isRootTab {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                             .frame(width: 36, height: 36)
                             .codaGlassSurface(Circle())
@@ -470,7 +470,7 @@ struct MusicHomeView: View {
                 }
 
                 Text(subTab.rawValue)
-                    .font(.system(size: isShortViewport ? 24 : 28, weight: .bold))
+                    .font(.stv(isShortViewport ? 24 : 28, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
 
                 Spacer(minLength: 8)
@@ -484,7 +484,7 @@ struct MusicHomeView: View {
                         )
                     } label: {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                             .frame(width: 36, height: 36)
                             .ymControlSurface(Circle(), floating: true)
@@ -495,13 +495,13 @@ struct MusicHomeView: View {
 
                 Button { Router.push(.musicSettings) } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.stv(16, weight: .semibold))
                         .foregroundStyle(CodaTheme.accent)
                         .frame(width: 36, height: 36)
                         .ymControlSurface(Circle(), floating: true)
                 }
                 .buttonStyle(PressScale(scale: 0.92))
-                .accessibilityLabel("音乐与音源设置")
+                .accessibilityLabel("音乐与音源管理")
             }
             .padding(.horizontal, pad)
             .padding(.top, isShortViewport ? 4 : (isRootTab ? 8 : 6))
@@ -518,10 +518,10 @@ struct MusicHomeView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.stv(12, weight: .semibold))
                                 .foregroundStyle(selected ? CodaTheme.accent : CodaTheme.fg(scheme).opacity(0.72))
                             Text(tab.rawValue)
-                                .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                                .font(.stv(13.5, weight: selected ? .semibold : .medium))
                                 .foregroundStyle(selected ? CodaTheme.fg(scheme) : CodaTheme.fg(scheme).opacity(0.76))
                         }
                         .frame(maxWidth: .infinity)
@@ -952,7 +952,7 @@ struct MusicHomeView: View {
                                     Task { await reloadCharts(force: true) }
                                 } label: {
                                     Label("换一批", systemImage: "arrow.clockwise")
-                                        .font(.system(size: 12.5, weight: .medium))
+                                        .font(.stv(12.5, weight: .medium))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                                 .buttonStyle(.plain)
@@ -1019,11 +1019,11 @@ struct MusicHomeView: View {
                                                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.5)
                                                     )
                                                 Text(t.title)
-                                                    .font(.system(size: 13.5, weight: .semibold))
+                                                    .font(.stv(13.5, weight: .semibold))
                                                     .foregroundStyle(player.currentTrack?.id == t.id ? CodaTheme.accent : CodaTheme.fg(scheme))
                                                     .lineLimit(1)
                                                 Text(t.artist)
-                                                    .font(.system(size: 12))
+                                                    .font(.stv(12))
                                                     .foregroundStyle(CodaTheme.secondary(scheme))
                                                     .lineLimit(1)
                                             }
@@ -1047,14 +1047,14 @@ struct MusicHomeView: View {
     func codaSearchField(compact: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: compact ? 13.5 : 15, weight: .medium))
+                .font(.stv(compact ? 13.5 : 15, weight: .medium))
                 .foregroundStyle(CodaTheme.secondary(scheme))
             TextField(
                 "",
                 text: $searchText,
                 prompt: Text(compact ? "搜歌曲、歌手、专辑" : searchPlaceholderText).foregroundColor(CodaTheme.tertiary(scheme))
             )
-            .font(.system(size: compact ? 13.5 : 14.5))
+            .font(.stv(compact ? 13.5 : 14.5))
             .foregroundStyle(CodaTheme.fg(scheme))
             .submitLabel(.search)
             .onSubmit {
@@ -1068,7 +1068,7 @@ struct MusicHomeView: View {
                     clearSearch()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14.5))
+                        .font(.stv(14.5))
                         .foregroundStyle(CodaTheme.tertiary(scheme))
                 }
                 .buttonStyle(.plain)
@@ -1078,7 +1078,7 @@ struct MusicHomeView: View {
                         triggerSearchSubmit()
                     } label: {
                         Text("搜索")
-                            .font(.system(size: compact ? 12 : 12.5, weight: .semibold))
+                            .font(.stv(compact ? 12 : 12.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                             .padding(.horizontal, compact ? 10 : 12)
                             .frame(height: compact ? 26 : 28)
@@ -1114,9 +1114,9 @@ struct MusicHomeView: View {
                     if let src = pl.source {
                         HStack(spacing: 3) {
                             Image(systemName: CodaTheme.sourceSymbol(for: src))
-                                .font(.system(size: 9.5, weight: .bold))
+                                .font(.stv(9.5, weight: .bold))
                             Text(src.label)
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.stv(9.5, weight: .semibold))
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
@@ -1129,9 +1129,9 @@ struct MusicHomeView: View {
                     if let badge = pl.playCountText, !badge.isEmpty {
                         HStack(spacing: 3) {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 7.5, weight: .bold))
+                                .font(.stv(7.5, weight: .bold))
                             Text(badge)
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.stv(10, weight: .semibold))
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
@@ -1147,7 +1147,7 @@ struct MusicHomeView: View {
                 .shadow(color: .black.opacity(scheme == .dark ? 0.25 : 0.08), radius: 8, y: 4)
 
                 Text(pl.name)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.stv(13.5, weight: .medium))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -1167,20 +1167,20 @@ struct MusicHomeView: View {
                         .fill(CodaTheme.accentGradient(scheme))
                         .frame(width: 68, height: 68)
                     Image(systemName: activeLX.isEmpty ? "music.note.list" : "waveform.badge.magnifyingglass")
-                        .font(.system(size: 28, weight: .semibold))
+                        .font(.stv(28, weight: .semibold))
                         .foregroundStyle(CodaTheme.onAccent(scheme))
                 }
 
                 VStack(spacing: 6) {
                     Text(activeLX.isEmpty ? "暂未安装音乐插件" : "已导入洛雪音源，还需曲库插件")
-                        .font(.system(size: 19, weight: .bold))
+                        .font(.stv(19, weight: .bold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                     Text(
                         activeLX.isEmpty
                             ? "App 保持纯净，不内置第三方在线音乐平台。可导入外部音乐插件（.idjplugin）、MusicFree 插件，或连接个人 NAS 与洛雪音源。"
                             : "已启用「\(activeLX.map(\.name).joined(separator: "、"))」。洛雪 .js 仅负责音频直链解析，导入任意曲库插件即可搜歌看榜并自动联动。"
                     )
-                    .font(.system(size: 13.5))
+                    .font(.stv(13.5))
                     .foregroundStyle(CodaTheme.secondary(scheme))
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
@@ -1191,7 +1191,7 @@ struct MusicHomeView: View {
                         Router.push(.plugins)
                     } label: {
                         Text("前往插件管理安装音乐插件")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                             .frame(maxWidth: isWideLayout ? 260 : .infinity, minHeight: 44)
                             .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -1203,7 +1203,7 @@ struct MusicHomeView: View {
                             showImportMF = true
                         } label: {
                             Text("导入 MusicFree")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .frame(maxWidth: isWideLayout ? 140 : .infinity, minHeight: 40)
                                 .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -1214,7 +1214,7 @@ struct MusicHomeView: View {
                             showAddNASSheet = true
                         } label: {
                             Text("连接个人 NAS")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .frame(maxWidth: isWideLayout ? 140 : .infinity, minHeight: 40)
                                 .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -1309,15 +1309,15 @@ struct MusicHomeView: View {
                         .background(tint.opacity(0.15))
                         .codaConcentricClip(fallback: iconRadius)
                     Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.stv(16, weight: .semibold))
                         .foregroundStyle(tint)
                 }
                 Text(title)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.stv(14, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .lineLimit(1)
                 Text(detail)
-                    .font(.system(size: 11.5))
+                    .font(.stv(11.5))
                     .foregroundStyle(CodaTheme.secondary(scheme))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

@@ -29,7 +29,7 @@ extension MusicHomeView {
                                         chartPluginID = item.id
                                     } label: {
                                         Text(item.label)
-                                            .font(.system(size: 13, weight: on ? .semibold : .medium))
+                                            .font(.stv(13, weight: on ? .semibold : .medium))
                                             .foregroundStyle(on ? CodaTheme.accent : CodaTheme.fg(scheme))
                                             .padding(.horizontal, 14)
                                             .frame(height: 32)
@@ -48,18 +48,18 @@ extension MusicHomeView {
                         let activeLX = lxStore.sources.filter(\.enabled)
                         VStack(spacing: 12) {
                             Text(activeLX.isEmpty ? "暂未安装音乐插件" : "洛雪音源不含榜单，请搭配音乐插件")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.stv(16, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                             Text(
                                 activeLX.isEmpty
                                     ? "App 不内置第三方音乐榜单，请在「插件管理」导入外部音乐插件后查看"
                                     : "已启用「\(activeLX.map(\.name).joined(separator: "、"))」，但它仅负责音频直链解析。导入任意音乐目录插件即可查看排行榜并联动播放。"
                             )
-                            .font(.system(size: 13))
+                            .font(.stv(13))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .multilineTextAlignment(.center)
                             Button("前往安装插件") { Router.push(.plugins) }
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.stv(14, weight: .semibold))
                                 .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                                 .padding(.horizontal, 20)
                                 .frame(height: 40)
@@ -71,7 +71,7 @@ extension MusicHomeView {
                         VStack(spacing: 12) {
                             ProgressView().tint(CodaTheme.accent)
                             Text("正在直连拉取实时榜单与推荐歌单…")
-                                .font(.system(size: 13))
+                                .font(.stv(13))
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                         }
                         .frame(maxWidth: .infinity)
@@ -121,10 +121,10 @@ extension MusicHomeView {
                         } else {
                             VStack(spacing: 12) {
                                 Text("暂时未能拉取榜单")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.stv(15, weight: .semibold))
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                 Button("重新加载") { Task { await reloadCharts(force: true) } }
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.stv(13.5, weight: .semibold))
                                     .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                                     .padding(.horizontal, 18)
                                     .frame(height: 38)
@@ -161,7 +161,7 @@ extension MusicHomeView {
                             .frame(width: side, height: side)
                             .overlay {
                                 Text(String(chart.name.prefix(4)))
-                                    .font(.system(size: 20, weight: .bold))
+                                    .font(.stv(20, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(10)
                             }
@@ -173,7 +173,7 @@ extension MusicHomeView {
                             player.play(track: first, in: chart.tracks, openFull: false)
                         } label: {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.stv(11, weight: .bold))
                                 .foregroundStyle(CodaTheme.onAccent(scheme))
                                 .offset(x: 1)
                                 .frame(width: 28, height: 28)
@@ -186,7 +186,7 @@ extension MusicHomeView {
                 }
                 .overlay(alignment: .topLeading) {
                     Text(chart.displaySourceLabel)
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.stv(9.5, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
                         .frame(height: 22)
@@ -200,13 +200,13 @@ extension MusicHomeView {
                 .codaConcentricContainer(radius: cardRadius)
 
                 Text(chart.name)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.stv(13.5, weight: .semibold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .lineLimit(1)
                     .frame(width: side, alignment: .leading)
 
                 Text(chart.previewTracks.first.map { "\($0.title) · \($0.primaryArtistName)" } ?? chart.updatedLabel)
-                    .font(.system(size: 11.5))
+                    .font(.stv(11.5))
                     .foregroundStyle(CodaTheme.secondary(scheme))
                     .lineLimit(1)
                     .frame(width: side, alignment: .leading)
@@ -231,8 +231,8 @@ extension MusicHomeView {
                         if let badge = pl.playCountText, !badge.isEmpty {
                             // 20pt capsule (R=10) + 8pt inset == 18pt outer radius.
                             HStack(spacing: 3) {
-                                Image(systemName: "play.fill").font(.system(size: 7.5, weight: .bold))
-                                Text(badge).font(.system(size: 10, weight: .semibold))
+                                Image(systemName: "play.fill").font(.stv(7.5, weight: .bold))
+                                Text(badge).font(.stv(10, weight: .semibold))
                             }
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
@@ -248,7 +248,7 @@ extension MusicHomeView {
                     .codaConcentricContainer(radius: 18)
 
                 Text(pl.name)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.stv(13.5, weight: .medium))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -278,7 +278,7 @@ extension MusicHomeView {
                             .frame(width: 96, height: 96)
                             .overlay {
                                 Text(String(chart.name.prefix(2)))
-                                    .font(.system(size: 24, weight: .bold))
+                                    .font(.stv(24, weight: .bold))
                                     .foregroundStyle(.white)
                             }
                             .codaConcentricClip(fallback: coverRadius)
@@ -289,7 +289,7 @@ extension MusicHomeView {
                             player.play(track: first, in: chart.tracks, openFull: false)
                         } label: {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 10.5, weight: .bold))
+                                .font(.stv(10.5, weight: .bold))
                                 .foregroundStyle(CodaTheme.onAccent(scheme))
                                 .offset(x: 1)
                                 .frame(width: 24, height: 24)
@@ -307,12 +307,12 @@ extension MusicHomeView {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(chart.name)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.stv(16, weight: .bold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         Text(chart.displaySourceLabel)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.stv(11, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2.5)
@@ -322,11 +322,11 @@ extension MusicHomeView {
                     ForEach(Array(chart.previewTracks.prefix(3).enumerated()), id: \.offset) { idx, t in
                         HStack(spacing: 6) {
                             Text("\(idx + 1)")
-                                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .font(.stv(12, weight: .bold).monospacedDigit())
                                 .foregroundStyle(idx == 0 ? CodaTheme.accent : CodaTheme.tertiary(scheme))
                                 .frame(width: 14, alignment: .leading)
                             Text("\(t.title) - \(t.artist)")
-                                .font(.system(size: 12.5))
+                                .font(.stv(12.5))
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                                 .lineLimit(1)
                         }
@@ -375,18 +375,18 @@ extension MusicHomeView {
                             .fill(CodaTheme.fill(scheme))
                             .frame(width: 72, height: 72)
                         Image(systemName: "square.stack.3d.forward.dottedline")
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.stv(30, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                     }
                     Text("典藏唱片架空空如也")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.stv(18, weight: .bold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                     Text("收藏歌曲或加载音乐插件榜单后，即可左右滑览 3D Cover Flow 唱片架")
-                        .font(.system(size: 13.5))
+                        .font(.stv(13.5))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .multilineTextAlignment(.center)
                     Button("前往推荐发现音乐") { subTab = .discover }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                         .padding(.horizontal, 22)
                         .frame(height: 42)
@@ -400,10 +400,10 @@ extension MusicHomeView {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cover Flow")
-                            .font(.system(size: isWideLayout ? 24 : 20, weight: .bold))
+                            .font(.stv(isWideLayout ? 24 : 20, weight: .bold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                         Text("左右滑动翻阅 · \(ci + 1) / \(n)")
-                            .font(.system(size: 12.5))
+                            .font(.stv(12.5))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                     }
                     Spacer()
@@ -416,7 +416,7 @@ extension MusicHomeView {
                         DS.tick()
                     } label: {
                         Label("下一张", systemImage: "arrow.left.arrow.right")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.stv(12.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .padding(.horizontal, 13)
                             .frame(height: 32)
@@ -459,7 +459,7 @@ extension MusicHomeView {
 
                 VStack(spacing: 6) {
                     Text(current.title)
-                        .font(.system(size: 21, weight: .bold))
+                        .font(.stv(21, weight: .bold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -476,7 +476,7 @@ extension MusicHomeView {
                             )))
                         } label: {
                             Text(current.primaryArtistName)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.stv(14, weight: .semibold))
                                 .foregroundStyle(CodaTheme.accent)
                         }
                         .buttonStyle(.plain)
@@ -495,7 +495,7 @@ extension MusicHomeView {
                                 )))
                             } label: {
                                 Text(current.album)
-                                    .font(.system(size: 14))
+                                    .font(.stv(14))
                                     .foregroundStyle(CodaTheme.secondary(scheme))
                                     .lineLimit(1)
                             }
@@ -513,7 +513,7 @@ extension MusicHomeView {
                     } label: {
                         let fav = store.isFavorite(current)
                         Image(systemName: fav ? "heart.fill" : "heart")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.stv(18, weight: .semibold))
                             .foregroundStyle(fav ? CodaTheme.heart : CodaTheme.fg(scheme))
                             .frame(width: 50, height: 50)
                             .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -524,7 +524,7 @@ extension MusicHomeView {
                         player.play(track: current, in: items, openFull: true)
                     } label: {
                         Label("播放", systemImage: "play.fill")
-                            .font(.system(size: 15.5, weight: .semibold))
+                            .font(.stv(15.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                             .frame(maxWidth: isWideLayout ? 220 : .infinity, minHeight: 50)
                             .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -553,7 +553,7 @@ extension MusicHomeView {
                         }
                     } label: {
                         Image(systemName: current.album.isEmpty ? "person.crop.circle" : "opticaldisc")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.stv(18, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(width: 50, height: 50)
                             .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -685,10 +685,10 @@ extension MusicHomeView {
                                         ProgressView().scaleEffect(0.72)
                                     } else {
                                         Image(systemName: "arrow.triangle.2.circlepath")
-                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .font(.stv(12.5, weight: .semibold))
                                     }
                                     Text(store.syncingCloudPlaylists ? "同步中…" : "同步云端歌单")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.stv(13, weight: .semibold))
                                 }
                                 .foregroundStyle(CodaTheme.accent)
                                 .padding(.horizontal, 14)
@@ -699,7 +699,7 @@ extension MusicHomeView {
                         }
                         Button { showNewPlaylistAlert = true } label: {
                             Label("新建歌单", systemImage: "plus")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .padding(.horizontal, 14)
                                 .frame(height: 36)
@@ -730,30 +730,30 @@ extension MusicHomeView {
                                             .frame(width: 60, height: 60)
                                     }
                                     Image(systemName: "heart.fill")
-                                        .font(.system(size: 22, weight: .bold))
+                                        .font(.stv(22, weight: .bold))
                                         .foregroundStyle(.white)
                                 }
                                 .codaConcentricClip(fallback: likedCoverRadius)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
                                         Text(liked.name)
-                                            .font(.system(size: 16, weight: .semibold))
+                                            .font(.stv(16, weight: .semibold))
                                             .foregroundStyle(CodaTheme.fg(scheme))
                                             .lineLimit(1)
                                         Text("云端红心")
-                                            .font(.system(size: 10, weight: .bold))
+                                            .font(.stv(10, weight: .bold))
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(Capsule().fill(CodaTheme.heart))
                                     }
                                     Text(liked.subtitle)
-                                        .font(.system(size: 12.5))
+                                        .font(.stv(12.5))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.stv(13, weight: .semibold))
                                     .foregroundStyle(CodaTheme.tertiary(scheme))
                             }
                             .padding(likedInset)
@@ -819,17 +819,17 @@ extension MusicHomeView {
                     // Coda inline playlist search bar
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.stv(14, weight: .medium))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                         TextField("搜索歌单名称或包含歌曲…", text: $playlistQuery)
-                            .font(.system(size: 14))
+                            .font(.stv(14))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .textInputAutocapitalization(.never)
                             .disableAutocorrection(true)
                         if !playlistQuery.isEmpty {
                             Button { playlistQuery = "" } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 14))
+                                    .font(.stv(14))
                                     .foregroundStyle(CodaTheme.tertiary(scheme))
                             }
                             .buttonStyle(.plain)
@@ -843,12 +843,12 @@ extension MusicHomeView {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("账号云端歌单（\(filteredCloud.count)）")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.stv(16, weight: .bold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                             Spacer()
                             if !store.hasAnyLoggedInSource {
                                 Button("登录同步 ›") { Router.push(.musicSettings) }
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.stv(13, weight: .semibold))
                                     .foregroundStyle(CodaTheme.accent)
                                     .buttonStyle(.plain)
                             }
@@ -860,7 +860,7 @@ extension MusicHomeView {
                                 : (store.hasAnyLoggedInSource
                                     ? (store.syncingCloudPlaylists ? "正在直连同步你的云端歌单…" : "点上方「同步云端歌单」拉取已登录账号歌单")
                                     : "在音乐插件中登录账号后可自动同步云端歌单"))
-                                .font(.system(size: 13))
+                                .font(.stv(13))
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                                 .padding(.vertical, 8)
                         } else {
@@ -876,7 +876,7 @@ extension MusicHomeView {
                     // 2) Local Playlists
                     VStack(alignment: .leading, spacing: 12) {
                         Text("本机歌单（\(filteredLocal.count)）")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.stv(16, weight: .bold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                         if filteredLocal.isEmpty {
                             if q.isEmpty && filteredCloud.isEmpty {
@@ -892,7 +892,7 @@ extension MusicHomeView {
                                 )
                             } else {
                                 Text(!q.isEmpty ? "未找到匹配「\(q)」的本机歌单" : "点上方「新建歌单」，或在榜单/歌单页一键克隆")
-                                    .font(.system(size: 13))
+                                    .font(.stv(13))
                                     .foregroundStyle(CodaTheme.secondary(scheme))
                                     .padding(.vertical, 8)
                             }
@@ -968,16 +968,16 @@ extension MusicHomeView {
                         .background(tint.opacity(selected ? 0.22 : 0.14))
                         .codaConcentricClip(fallback: iconRadius)
                     Image(systemName: symbol)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.stv(17, weight: .semibold))
                         .foregroundStyle(tint)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14.5, weight: .bold))
+                        .font(.stv(14.5, weight: .bold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                         .lineLimit(1)
                     Text(subtitle)
-                        .font(.system(size: 11.5))
+                        .font(.stv(11.5))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .lineLimit(1)
                 }
@@ -1014,15 +1014,15 @@ extension MusicHomeView {
                     .fill(tint.opacity(0.15))
                     .frame(width: 58, height: 58)
                 Image(systemName: symbol)
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.stv(24, weight: .semibold))
                     .foregroundStyle(tint)
             }
             VStack(spacing: 5) {
                 Text(title)
-                    .font(.system(size: 16.5, weight: .bold))
+                    .font(.stv(16.5, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                 Text(subtitle)
-                    .font(.system(size: 13))
+                    .font(.stv(13))
                     .foregroundStyle(CodaTheme.secondary(scheme))
                     .multilineTextAlignment(.center)
                     .lineSpacing(3)
@@ -1030,7 +1030,7 @@ extension MusicHomeView {
             HStack(spacing: 10) {
                 Button(action: primaryAction) {
                     Text(primaryLabel)
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.stv(13.5, weight: .semibold))
                         .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -1040,7 +1040,7 @@ extension MusicHomeView {
                 if let secondaryLabel, let secondaryAction {
                     Button(action: secondaryAction) {
                         Text(secondaryLabel)
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.stv(13.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(maxWidth: .infinity, minHeight: 40)
                             .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -1108,25 +1108,25 @@ extension MusicHomeView {
                             Color.black.opacity(0.28)
                                 .frame(width: 56, height: 56)
                             Image(systemName: "heart.fill")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.stv(18, weight: .bold))
                                 .foregroundStyle(.white)
                         }
                     }
                     .codaConcentricClip(fallback: coverRadius)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(pl.name)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .lineLimit(1)
                         Text(isLocal ? "\(pl.tracks.count) 首 · 本机存储" : pl.subtitle)
-                            .font(.system(size: 12.5))
+                            .font(.stv(12.5))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     if !isLocal, let src = pl.source {
                         Text(src.label)
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.stv(10.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -1134,7 +1134,7 @@ extension MusicHomeView {
                     }
                     if !isLocal {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(CodaTheme.tertiary(scheme))
                     }
                 }
@@ -1157,7 +1157,7 @@ extension MusicHomeView {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(width: 32, height: 36)
                         .contentShape(Rectangle())
@@ -1203,17 +1203,17 @@ extension MusicHomeView {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("本机直连音源与容错顺位")
-                            .font(.system(size: 15.5, weight: .bold))
+                            .font(.stv(15.5, weight: .bold))
                         Spacer()
                         Text("零服务端 · 点序号置顶")
-                            .font(.system(size: 11.5))
+                            .font(.stv(11.5))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                     }
                     ForEach(Array(store.sourcePrefs.enumerated()), id: \.element.id) { idx, pref in
                         HStack(spacing: 10) {
                             Button { store.promoteSource(pref.id) } label: {
                                 Text("\(idx + 1)")
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .font(.stv(11, weight: .bold, design: .rounded))
                                     .foregroundStyle(idx == 0 ? CodaTheme.onAccent(scheme) : CodaTheme.fg(scheme))
                                     .frame(width: 24, height: 24)
                                     .background(Circle().fill(idx == 0 ? CodaTheme.accent : CodaTheme.fill(scheme)))
@@ -1221,9 +1221,9 @@ extension MusicHomeView {
                             .buttonStyle(.plain)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(pref.kind.fullName).font(.system(size: 14, weight: .semibold))
+                                Text(pref.kind.fullName).font(.stv(14, weight: .semibold))
                                 Text(pref.customCookie != nil ? "已配置本机 Cookie" : "客户端公开接口直解")
-                                    .font(.system(size: 11.5))
+                                    .font(.stv(11.5))
                                     .foregroundStyle(CodaTheme.secondary(scheme))
                             }
                             Spacer()
@@ -1232,7 +1232,7 @@ extension MusicHomeView {
                                     cookieDraft = pref.customCookie ?? ""
                                     editingCookieSource = pref
                                 }
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.stv(11.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.accent)
                                 .padding(.horizontal, 9)
                                 .frame(height: 26)
@@ -1255,25 +1255,25 @@ extension MusicHomeView {
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("歌词补全与容错").font(.system(size: 15.5, weight: .bold))
+                    Text("歌词补全与容错").font(.stv(15.5, weight: .bold))
                     Toggle("版权受限自动跨源容错换源", isOn: $store.settings.autoFallback)
-                        .font(.system(size: 14))
+                        .font(.stv(14))
                         .tint(CodaTheme.accent)
                     Toggle("LRCLIB 公网同步歌词兜底", isOn: $store.settings.lrclibEnabled)
-                        .font(.system(size: 14))
+                        .font(.stv(14))
                         .tint(CodaTheme.accent)
                 }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("看视频 / 听书中断后恢复音乐").font(.system(size: 15.5, weight: .bold))
+                    Text("看视频 / 听书中断后恢复音乐").font(.stv(15.5, weight: .bold))
                     HStack(spacing: 8) {
                         ForEach(MusicResumePolicy.allCases) { p in
                             let on = arbiter.resumePolicy == p
                             Button { arbiter.resumePolicy = p } label: {
                                 Text(p.label)
-                                    .font(.system(size: 12.5, weight: on ? .semibold : .medium))
+                                    .font(.stv(12.5, weight: on ? .semibold : .medium))
                                     .foregroundStyle(on ? CodaTheme.onPrimaryCTA(scheme) : CodaTheme.secondary(scheme))
                                     .frame(maxWidth: .infinity, minHeight: 34)
                                     .background(Capsule().fill(on ? CodaTheme.primaryCTA(scheme) : CodaTheme.fill(scheme)))
@@ -1282,7 +1282,7 @@ extension MusicHomeView {
                         }
                     }
                     Text(arbiter.resumePolicy.detail + "（拔出耳机永远不自动恢复）")
-                        .font(.system(size: 11.5))
+                        .font(.stv(11.5))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                 }
                 .padding(16)
@@ -1290,22 +1290,22 @@ extension MusicHomeView {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("个人 NAS 纯前端直连").font(.system(size: 15.5, weight: .bold))
+                        Text("个人 NAS 纯前端直连").font(.stv(15.5, weight: .bold))
                         Spacer()
                         Button("+ 添加") { showAddNASSheet = true }
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.stv(12.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.accent)
                     }
                     if store.nasConfigs.isEmpty {
                         Text("支持 Navidrome (Subsonic)、Emby / Jellyfin、飞牛音乐 (fnOS)，直连家庭曲库无损原流。")
-                            .font(.system(size: 12))
+                            .font(.stv(12))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                     } else {
                         ForEach(store.nasConfigs) { cfg in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(cfg.name) · \(cfg.kind.label)").font(.system(size: 14, weight: .semibold))
-                                    Text(cfg.serverURL).font(.system(size: 11.5)).foregroundStyle(CodaTheme.secondary(scheme)).lineLimit(1)
+                                    Text("\(cfg.name) · \(cfg.kind.label)").font(.stv(14, weight: .semibold))
+                                    Text(cfg.serverURL).font(.stv(11.5)).foregroundStyle(CodaTheme.secondary(scheme)).lineLimit(1)
                                 }
                                 Spacer()
                                 Button("同步") {
@@ -1315,10 +1315,10 @@ extension MusicHomeView {
                                         showToast(tracks.isEmpty ? "未能连接 \(cfg.name)，请检查地址与账号" : "已加载 \(tracks.count) 首 NAS 曲目")
                                     }
                                 }
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.stv(12, weight: .semibold))
                                 .foregroundStyle(CodaTheme.accent)
                                 Button(role: .destructive) { store.removeNAS(id: cfg.id) } label: {
-                                    Image(systemName: "trash").font(.system(size: 13))
+                                    Image(systemName: "trash").font(.stv(13))
                                 }
                                 .padding(.leading, 8)
                             }
@@ -1330,18 +1330,18 @@ extension MusicHomeView {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("本机离线缓存与备份").font(.system(size: 15.5, weight: .bold))
+                        Text("本机离线缓存与备份").font(.stv(15.5, weight: .bold))
                         Spacer()
                         Button("清空缓存") {
                             store.clearCache()
                             showToast("已清空本机音频缓存")
                         }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                     }
                     let mb = Double(store.cacheBytes) / 1_048_576.0
                     Text(String(format: "已缓存 %.1f MB（%d 首）· 歌单/收藏/NAS 配置自动随 .idjbackup 与 WebDAV 同步", mb, store.cachedCount))
-                        .font(.system(size: 12))
+                        .font(.stv(12))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                 }
                 .padding(16)
@@ -1355,7 +1355,7 @@ extension MusicHomeView {
 
     func emptyHint(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13.5))
+            .font(.stv(13.5))
             .foregroundStyle(CodaTheme.secondary(scheme))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -1438,11 +1438,11 @@ extension MusicHomeView {
                 HStack(spacing: 10) {
                     ProgressView().tint(CodaTheme.accent)
                     Text(searchActiveQuery.isEmpty ? "正在聚合搜索…" : "正在聚合搜索「\(searchActiveQuery)」…")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                     Spacer(minLength: 0)
                     Button("取消") { clearSearch() }
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.stv(13.5, weight: .medium))
                         .foregroundStyle(CodaTheme.accent)
                 }
                 VStack(spacing: 12) {
@@ -1481,20 +1481,20 @@ extension MusicHomeView {
                         .fill(CodaTheme.accent.opacity(0.14))
                         .frame(width: 56, height: 56)
                     Image(systemName: searchQueriedSources == 0 ? "puzzlepiece.extension" : "magnifyingglass")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.stv(22, weight: .semibold))
                         .foregroundStyle(CodaTheme.accent)
                 }
                 VStack(spacing: 6) {
                     Text(searchQueriedSources == 0
                          ? "当前暂无支持搜歌的音乐插件"
                          : "未找到与「\(searchActiveQuery)」相关的歌曲或歌单")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.stv(16, weight: .bold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                         .multilineTextAlignment(.center)
                     Text(searchQueriedSources == 0
                          ? "当前暂无支持搜歌的音乐插件，请前往插件管理或导入 MusicFree"
                          : "可尝试更换或缩短关键词、去掉标点，或检查已启用音乐源的网络连接")
-                        .font(.system(size: 13))
+                        .font(.stv(13))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .multilineTextAlignment(.center)
                         .lineSpacing(3)
@@ -1505,7 +1505,7 @@ extension MusicHomeView {
                             Router.push(.plugins)
                         } label: {
                             Text("插件管理")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -1516,7 +1516,7 @@ extension MusicHomeView {
                             showImportMF = true
                         } label: {
                             Text("导入 MusicFree")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -1524,7 +1524,7 @@ extension MusicHomeView {
                         .buttonStyle(PressScale(scale: 0.96))
                     }
                     Button("返回") { clearSearch() }
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.stv(13, weight: .medium))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .padding(.top, 2)
                 } else {
@@ -1533,7 +1533,7 @@ extension MusicHomeView {
                             Task { await runSearch() }
                         } label: {
                             Text("重新搜索")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -1544,7 +1544,7 @@ extension MusicHomeView {
                             clearSearch()
                         } label: {
                             Text("清空搜索")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.stv(13.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -1582,7 +1582,7 @@ extension MusicHomeView {
                         CodaSectionHeader("相关歌单", subtitle: "在线找到 \(searchPlaylists.count) 个歌单", trailing: {
                             if searchResults.isEmpty {
                                 Button("清空") { clearSearch() }
-                                    .font(.system(size: 13.5, weight: .medium))
+                                    .font(.stv(13.5, weight: .medium))
                                     .foregroundStyle(CodaTheme.accent)
                             }
                         })
@@ -1604,7 +1604,7 @@ extension MusicHomeView {
                     VStack(alignment: .leading, spacing: 10) {
                         CodaSectionHeader(sectionTitle, subtitle: sectionSubtitle, trailing: {
                             Button("清空") { clearSearch() }
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.stv(13.5, weight: .medium))
                                 .foregroundStyle(CodaTheme.accent)
                         })
                         .padding(.horizontal, inset)
@@ -1617,7 +1617,7 @@ extension MusicHomeView {
                                         searchSourceFilter = nil
                                     } label: {
                                         Text("全部 \(searchResults.count)")
-                                            .font(.system(size: 12.5, weight: allOn ? .semibold : .medium))
+                                            .font(.stv(12.5, weight: allOn ? .semibold : .medium))
                                             .foregroundStyle(allOn ? CodaTheme.accent : CodaTheme.fg(scheme))
                                             .padding(.horizontal, 12)
                                             .frame(height: 30)
@@ -1634,7 +1634,7 @@ extension MusicHomeView {
                                             searchSourceFilter = on ? nil : bucket.key
                                         } label: {
                                             Text("\(bucket.label) \(bucket.count)")
-                                                .font(.system(size: 12.5, weight: on ? .semibold : .medium))
+                                                .font(.stv(12.5, weight: on ? .semibold : .medium))
                                                 .foregroundStyle(on ? CodaTheme.accent : CodaTheme.fg(scheme))
                                                 .padding(.horizontal, 12)
                                                 .frame(height: 30)
@@ -1670,7 +1670,7 @@ extension MusicHomeView {
                                 HStack(spacing: 8) {
                                     ProgressView().scaleEffect(0.85).tint(CodaTheme.accent)
                                     Text("正在加载更多结果…")
-                                        .font(.system(size: 13))
+                                        .font(.stv(13))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                                 .frame(maxWidth: .infinity)
@@ -1682,7 +1682,7 @@ extension MusicHomeView {
                                         Task { await loadMoreSearch() }
                                     } label: {
                                         Text("加载更多")
-                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .font(.stv(13.5, weight: .semibold))
                                             .foregroundStyle(CodaTheme.fg(scheme))
                                             .padding(.horizontal, 26)
                                             .frame(height: 38)
@@ -1698,7 +1698,7 @@ extension MusicHomeView {
                                 .padding(.vertical, 10)
                             } else if hasCompletedSearch {
                                 Text("已显示全部 \(activeTracks.count) 首结果")
-                                    .font(.system(size: 12))
+                                    .font(.stv(12))
                                     .foregroundStyle(CodaTheme.tertiary(scheme))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)

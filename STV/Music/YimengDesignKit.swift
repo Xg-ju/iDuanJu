@@ -4,8 +4,9 @@ import UIKit
 // MARK: - Yimeng Original Design System Tokens (1:1 with yimeng/ios/Yimeng/Theme.swift & Doodle.swift)
 
 enum YMTheme {
-    static let lime = Color(red: 0.784, green: 0.961, blue: 0.259)       // #C8F542
-    static let limeLight = Color(red: 0.310, green: 0.420, blue: 0.000)  // #4F6B00
+    /// 高亮色统一走全局强调色（未自定义时即原来的荧光绿 / 橄榄绿）。
+    static var lime: Color { STVTheme.accentPrimary }
+    static var limeLight: Color { STVTheme.accentPrimary }
     static let heart = Color(red: 1.0, green: 0.373, blue: 0.659)        // #FF5FA8
     static let gold = Color(red: 0.949, green: 0.718, blue: 0.020)       // #F2B705
     static let silver = Color(red: 0.604, green: 0.643, blue: 0.698)     // #9AA4B2
@@ -13,7 +14,7 @@ enum YMTheme {
     static let paper = Color(red: 0.969, green: 0.945, blue: 0.902)      // #F7F1E6
     static let paperInk = Color(white: 0.10)
 
-    static func accent(_ s: ColorScheme) -> Color { s == .dark ? lime : limeLight }
+    static func accent(_ s: ColorScheme) -> Color { _ = s; return STVTheme.accentPrimary }
     static func base(_ s: ColorScheme) -> Color {
         s == .dark
             ? Color(red: 0.039, green: 0.039, blue: 0.047)
@@ -540,7 +541,7 @@ struct YMDoodleTabs<T: Hashable>: View {
                                         .frame(width: max(46, CGFloat(title(item).count * 16 + 18)), height: 28)
                                 }
                                 Text(title(item))
-                                    .font(.system(size: 14.5, weight: active ? .bold : .medium))
+                                    .font(.stv(14.5, weight: active ? .bold : .medium))
                                     .foregroundStyle(active ? YMTheme.fg(scheme) : YMTheme.secondary(scheme))
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
@@ -591,7 +592,7 @@ struct YMRankBadge: View {
                 YMScribbleCircle(seed: UInt64(rank * 31 + 5))
                     .stroke(tint, lineWidth: 1.3)
                 Text("\(rank)")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.stv(11, weight: .heavy, design: .rounded))
                     .foregroundStyle(tint)
             }
             .frame(width: 20, height: 20)
@@ -630,7 +631,7 @@ struct YMPreviewCapsule: View {
     var label: String = "试听"
     var body: some View {
         Text(label)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.stv(10, weight: .semibold))
             .foregroundStyle(YMTheme.accent(scheme))
             .padding(.horizontal, 6)
             .frame(height: 17)
@@ -647,7 +648,7 @@ struct YMQualityBadge: View {
                 Circle().fill(YMTheme.lime).frame(width: 5.5, height: 5.5)
             }
             Text(label)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .font(.stv(11, weight: .semibold, design: .rounded))
                 .tracking(0.4)
                 .foregroundStyle(.white.opacity(0.92))
         }
@@ -741,7 +742,7 @@ struct YMCoverImage: View {
         )
         .overlay {
             Image(systemName: "music.note")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.stv(16, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.35))
         }
     }
@@ -823,11 +824,11 @@ struct YMDoodleCoverHalo: View {
             YMWobblyFrame(seed: seed ^ 0x55, inset: -14)
                 .stroke(YMTheme.lime.opacity(0.32), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, dash: [10, 8]))
             Image(systemName: "sparkle")
-                .font(.system(size: 14, weight: .light))
+                .font(.stv(14, weight: .light))
                 .foregroundStyle(YMTheme.lime.opacity(0.85))
                 .offset(x: 138, y: -124)
             Image(systemName: "moon.stars")
-                .font(.system(size: 13, weight: .light))
+                .font(.stv(13, weight: .light))
                 .foregroundStyle(Color.white.opacity(0.65))
                 .offset(x: -136, y: -116)
         }

@@ -85,13 +85,13 @@ struct MusicMiniPlayerBar: View {
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(track.title)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .musicContinuityMatch("music.title", in: playerNS, properties: .position)
                         Text(track.artist)
-                            .font(.system(size: 11.5))
+                            .font(.stv(11.5))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .lineLimit(1)
                     }
@@ -104,7 +104,7 @@ struct MusicMiniPlayerBar: View {
             HStack(spacing: 2) {
                 Button { player.previousTrack() } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(CodaTheme.fg(scheme).opacity(0.78))
                         .frame(width: 32, height: 34)
                 }
@@ -115,7 +115,7 @@ struct MusicMiniPlayerBar: View {
                 } else {
                     Button { player.togglePlayPause() } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.stv(17, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(width: 36, height: 36)
                     }
@@ -125,7 +125,7 @@ struct MusicMiniPlayerBar: View {
 
                 Button { player.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(CodaTheme.fg(scheme).opacity(0.78))
                         .frame(width: 32, height: 34)
                 }
@@ -177,12 +177,12 @@ struct MusicMiniPlayerBar: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .lineLimit(1)
                             .musicContinuityMatch("music.title", in: playerNS, properties: .position)
                         Text(track.artist)
-                            .font(.system(size: 12))
+                            .font(.stv(12))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .lineLimit(1)
                     }
@@ -202,7 +202,7 @@ struct MusicMiniPlayerBar: View {
                 Button { store.toggleFavorite(track) } label: {
                     let fav = store.isFavorite(track)
                     Image(systemName: fav ? "heart.fill" : "heart")
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.stv(17, weight: .medium))
                         .foregroundStyle(fav ? CodaTheme.heart : CodaTheme.secondary(scheme))
                         .frame(width: 36, height: 36)
                 }
@@ -210,7 +210,7 @@ struct MusicMiniPlayerBar: View {
 
                 Button { player.previousTrack() } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.stv(17, weight: .semibold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                         .frame(width: 36, height: 36)
                 }
@@ -221,7 +221,7 @@ struct MusicMiniPlayerBar: View {
                 } else {
                     Button { player.togglePlayPause() } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 21, weight: .semibold))
+                            .font(.stv(21, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(width: 38, height: 38)
                     }
@@ -231,7 +231,7 @@ struct MusicMiniPlayerBar: View {
 
                 Button { player.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.stv(17, weight: .semibold))
                         .foregroundStyle(CodaTheme.fg(scheme))
                         .frame(width: 36, height: 36)
                 }
@@ -243,7 +243,7 @@ struct MusicMiniPlayerBar: View {
                     }
                 } label: {
                     Image(systemName: "quote.bubble")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.stv(16, weight: .medium))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(width: 36, height: 36)
                 }
@@ -293,7 +293,7 @@ private struct MiniBarProgressRail: View {
                 Spacer()
                 Text("-\(Self.fmt(max(0, dur - clock.currentTime)))")
             }
-            .font(.system(size: 10).monospacedDigit())
+            .font(.stv(10).monospacedDigit())
             .foregroundStyle(CodaTheme.tertiary(scheme))
         }
     }
@@ -317,12 +317,12 @@ struct ReaderMusicMiniBar: View {
                             .frame(width: 30, height: 30)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(track.title)
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.stv(12.5, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Text(track.artist)
-                                .font(.system(size: 10.5))
+                                .font(.stv(10.5))
                                 .foregroundStyle(.white.opacity(0.68))
                                 .lineLimit(1)
                         }
@@ -333,7 +333,7 @@ struct ReaderMusicMiniBar: View {
 
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(CodaTheme.accent)
                         .frame(width: 30, height: 30)
                 }
@@ -341,7 +341,7 @@ struct ReaderMusicMiniBar: View {
 
                 Button { player.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.stv(13, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.86))
                         .frame(width: 28, height: 28)
                 }
@@ -445,10 +445,10 @@ struct MusicNowPlayingView: View {
                 } else {
                     VStack(spacing: 14) {
                         Text("暂无正在播放的歌曲")
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.stv(16, weight: .medium))
                             .foregroundStyle(.white.opacity(0.72))
                         Button("关闭") { closePlayer() }
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(.black)
                             .padding(.horizontal, 22)
                             .frame(height: 42)
@@ -572,10 +572,10 @@ struct MusicNowPlayingView: View {
                     HStack(spacing: 8) {
                         HStack(spacing: 7) {
                             Image(systemName: audioRoute.symbolName)
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.stv(15, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.84))
                             Text(audioRoute.portName)
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.stv(12.5, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.84))
                                 .lineLimit(1)
                         }
@@ -737,11 +737,11 @@ struct MusicNowPlayingView: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.stv(17, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         Text(track.artist)
-                            .font(.system(size: 14))
+                            .font(.stv(14))
                             .foregroundStyle(.white.opacity(0.65))
                             .lineLimit(1)
                     }
@@ -751,7 +751,7 @@ struct MusicNowPlayingView: View {
                     Button { store.toggleFavorite(track) } label: {
                         let fav = store.isFavorite(track)
                         Image(systemName: fav ? "heart.fill" : "heart")
-                            .font(.system(size: 19, weight: .medium))
+                            .font(.stv(19, weight: .medium))
                             .foregroundStyle(fav ? CodaTheme.heart : .white.opacity(0.82))
                             .frame(width: 36, height: 36)
                     }
@@ -824,7 +824,7 @@ struct MusicNowPlayingView: View {
                         codaTrackInfoRow(track: track, titleSize: 22, artistSize: 15.5)
                         if let msg = player.statusMessage {
                             Text(msg)
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.stv(11.5, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.75))
                                 .lineLimit(1)
                         }
@@ -848,7 +848,7 @@ struct MusicNowPlayingView: View {
                 HStack(spacing: 0) {
                     ZStack {
                         Image(systemName: audioRoute.symbolName)
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.stv(18, weight: .medium))
                             .foregroundStyle(.white.opacity(0.76))
                         MusicRoutePickerButton(tint: .clear)
                             .frame(width: 40, height: 40)
@@ -888,7 +888,7 @@ struct MusicNowPlayingView: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
-                    .font(.system(size: titleSize, weight: .bold))
+                    .font(.stv(titleSize, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -897,7 +897,7 @@ struct MusicNowPlayingView: View {
                 HStack(spacing: 5) {
                     Button { openArtist(for: track) } label: {
                         Text(track.artist)
-                            .font(.system(size: artistSize, weight: .medium))
+                            .font(.stv(artistSize, weight: .medium))
                             .foregroundStyle(.white.opacity(0.66))
                             .lineLimit(1)
                     }
@@ -907,7 +907,7 @@ struct MusicNowPlayingView: View {
                         Text("·").foregroundStyle(.white.opacity(0.36))
                         Button { openAlbum(for: track) } label: {
                             Text(track.album)
-                                .font(.system(size: artistSize - 1))
+                                .font(.stv(artistSize - 1))
                                 .foregroundStyle(.white.opacity(0.54))
                                 .lineLimit(1)
                         }
@@ -920,7 +920,7 @@ struct MusicNowPlayingView: View {
             Button { store.toggleFavorite(track) } label: {
                 let fav = store.isFavorite(track)
                 Image(systemName: fav ? "heart.fill" : "heart")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.stv(20, weight: .medium))
                     .foregroundStyle(fav ? CodaTheme.heart : .white.opacity(0.84))
                     .frame(width: 38, height: 38)
             }
@@ -960,7 +960,7 @@ struct MusicNowPlayingView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.stv(16, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.84))
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(Color.white.opacity(0.14)))
@@ -993,7 +993,7 @@ struct MusicNowPlayingView: View {
             Button { player.playMode = player.playMode.next } label: {
                 let highlighted = player.playMode != .loopAll
                 Image(systemName: player.playMode.icon)
-                    .font(.system(size: auxSize, weight: .semibold))
+                    .font(.stv(auxSize, weight: .semibold))
                     .foregroundStyle(.white.opacity(highlighted ? 1.0 : 0.68))
                     .frame(width: 38, height: 32)
                     .background(
@@ -1007,7 +1007,7 @@ struct MusicNowPlayingView: View {
             // Previous
             Button { player.previousTrack() } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: skipSize, weight: .semibold))
+                    .font(.stv(skipSize, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
             }
@@ -1021,7 +1021,7 @@ struct MusicNowPlayingView: View {
                         ProgressView().tint(.white).scaleEffect(1.1)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: playSize, weight: .bold))
+                            .font(.stv(playSize, weight: .bold))
                             .foregroundStyle(.white)
                     }
                 }
@@ -1034,7 +1034,7 @@ struct MusicNowPlayingView: View {
             // Next
             Button { player.nextTrack() } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: skipSize, weight: .semibold))
+                    .font(.stv(skipSize, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
             }
@@ -1049,7 +1049,7 @@ struct MusicNowPlayingView: View {
             } label: {
                 let active = abs(player.playbackRate - 1.0) > 0.05
                 Text(String(format: "%g×", player.playbackRate))
-                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .font(.stv(12.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white.opacity(active ? 1.0 : 0.68))
                     .frame(width: 38, height: 32)
                     .background(
@@ -1066,7 +1066,7 @@ struct MusicNowPlayingView: View {
     private func codaPanelToggle(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
+                .font(.stv(18, weight: .medium))
                 .foregroundStyle(.white.opacity(active ? 1.0 : 0.65))
                 .frame(width: 38, height: 36)
                 .background(
@@ -1080,7 +1080,7 @@ struct MusicNowPlayingView: View {
     private func codaPortraitUtilityBtn(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
+                .font(.stv(18, weight: .medium))
                 .foregroundStyle(.white.opacity(active ? 1.0 : 0.68))
                 .frame(width: 40, height: 36)
                 .background(
@@ -1098,10 +1098,10 @@ struct MusicNowPlayingView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("待播清单")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.stv(20, weight: .bold))
                     .foregroundStyle(.white)
                 Text("\(player.queue.count) 首 · \(player.playMode.label)")
-                    .font(.system(size: 13))
+                    .font(.stv(13))
                     .foregroundStyle(.white.opacity(0.55))
                 Spacer()
             }
@@ -1111,7 +1111,7 @@ struct MusicNowPlayingView: View {
             if player.queue.isEmpty {
                 Spacer()
                 Text("当前播放队列为空")
-                    .font(.system(size: 15))
+                    .font(.stv(15))
                     .foregroundStyle(.white.opacity(0.55))
                     .frame(maxWidth: .infinity)
                 Spacer()
@@ -1129,11 +1129,11 @@ struct MusicNowPlayingView: View {
                                             .frame(width: 46, height: 46)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(t.title)
-                                                .font(.system(size: 15, weight: on ? .semibold : .medium))
+                                                .font(.stv(15, weight: on ? .semibold : .medium))
                                                 .foregroundStyle(on ? .white : .white.opacity(0.88))
                                                 .lineLimit(1)
                                             Text(t.artist)
-                                                .font(.system(size: 12.5))
+                                                .font(.stv(12.5))
                                                 .foregroundStyle(.white.opacity(0.55))
                                                 .lineLimit(1)
                                         }
@@ -1152,7 +1152,7 @@ struct MusicNowPlayingView: View {
                                     }
                                 } label: {
                                     Image(systemName: "xmark")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.stv(12, weight: .semibold))
                                         .foregroundStyle(.white.opacity(0.45))
                                         .frame(width: 28, height: 28)
                                 }
@@ -1189,14 +1189,14 @@ struct MusicNowPlayingView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
                 Text("音源与音效")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.stv(20, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.top, 10)
 
                 HStack(spacing: 10) {
                     Button { showSignalSheet = true } label: {
                         Label("音质与链路", systemImage: "waveform")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.stv(13.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 42)
                             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.14)))
@@ -1205,7 +1205,7 @@ struct MusicNowPlayingView: View {
 
                     Button { showEffectsSheet = true } label: {
                         Label(fxStore.settings.on ? "均衡器 · \(fxStore.settings.preset)" : "均衡器", systemImage: "slider.vertical.3")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.stv(13.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 42)
                             .background(
@@ -1220,7 +1220,7 @@ struct MusicNowPlayingView: View {
                             player.sleepRemainingSec != nil ? "\(max(1, (player.sleepRemainingSec ?? 0) / 60))分" : "定时",
                             systemImage: "moon.zzz"
                         )
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.stv(13.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 88, height: 42)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.14)))
@@ -1231,12 +1231,12 @@ struct MusicNowPlayingView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("可用音源线路")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.75))
                         Spacer()
                         Button { loadAlternatives(for: track) } label: {
                             Label("重新探测", systemImage: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.stv(12, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.75))
                         }
                         .buttonStyle(.plain)
@@ -1246,13 +1246,13 @@ struct MusicNowPlayingView: View {
                         HStack(spacing: 8) {
                             ProgressView().tint(.white)
                             Text("正在探测各音源线路…")
-                                .font(.system(size: 13))
+                                .font(.stv(13))
                                 .foregroundStyle(.white.opacity(0.65))
                         }
                         .padding(.vertical, 20)
                     } else if alternatives.isEmpty {
                         Text("点右上角「重新探测」并行查找其他可用音源")
-                            .font(.system(size: 13))
+                            .font(.stv(13))
                             .foregroundStyle(.white.opacity(0.55))
                             .padding(.vertical, 12)
                     } else {
@@ -1263,17 +1263,17 @@ struct MusicNowPlayingView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("\(alt.displaySourceName) · \(alt.qualityLabel)")
-                                            .font(.system(size: 14, weight: .semibold))
+                                            .font(.stv(14, weight: .semibold))
                                             .foregroundStyle(.white)
                                         Text("\(alt.track.title) · \(alt.latencyMs)ms")
-                                            .font(.system(size: 12))
+                                            .font(.stv(12))
                                             .foregroundStyle(.white.opacity(0.58))
                                             .lineLimit(1)
                                     }
                                     Spacer()
                                     if alt.resolvedURL != nil {
                                         Text(alt.entitlement == .full ? "直连" : "试听")
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(.stv(11, weight: .bold))
                                             .foregroundStyle(alt.entitlement == .full ? Color(red: 0.04, green: 0.04, blue: 0.05) : .white)
                                             .padding(.horizontal, 10)
                                             .frame(height: 24)
@@ -1350,15 +1350,15 @@ struct MusicNowPlayingView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
                         Image(systemName: audioRoute.symbolName)
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.stv(17, weight: .semibold))
                             .foregroundStyle(audioRoute.isWiredOrDAC ? CodaTheme.accent : .white.opacity(0.82))
                             .frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("当前输出设备：\(audioRoute.portName)")
-                                .font(.system(size: 13.5, weight: .bold))
+                                .font(.stv(13.5, weight: .bold))
                                 .foregroundStyle(.primary)
                             Text(audioRoute.capabilityNote)
-                                .font(.system(size: 11.5))
+                                .font(.stv(11.5))
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -1370,12 +1370,12 @@ struct MusicNowPlayingView: View {
 
                     HStack {
                         Text("\(activeSource.fullName) 可选音质档位")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.stv(13, weight: .bold))
                             .foregroundStyle(.secondary)
                         Spacer()
                         if !player.activeQualityLabel.isEmpty {
                             Text("实播：\(player.activeQualityLabel)")
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.stv(11.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.accent)
                         }
                     }
@@ -1393,11 +1393,11 @@ struct MusicNowPlayingView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
                                             Text(q.platformLabel(for: activeSource))
-                                                .font(.system(size: 14.5, weight: .bold))
+                                                .font(.stv(14.5, weight: .bold))
                                                 .foregroundStyle(selected ? CodaTheme.accent : .primary)
                                             if q == .hires || q == .lossless {
                                                 Text(q == .hires ? "HR" : "SQ")
-                                                    .font(.system(size: 9.5, weight: .black))
+                                                    .font(.stv(9.5, weight: .black))
                                                     .foregroundStyle(Color(red: 0.04, green: 0.04, blue: 0.05))
                                                     .padding(.horizontal, 5)
                                                     .padding(.vertical, 1.5)
@@ -1405,7 +1405,7 @@ struct MusicNowPlayingView: View {
                                             }
                                             if audioRoute.isBluetooth && (q == .hires || q == .lossless) {
                                                 Text("蓝牙重采样")
-                                                    .font(.system(size: 9.5, weight: .semibold))
+                                                    .font(.stv(9.5, weight: .semibold))
                                                     .foregroundStyle(.orange)
                                                     .padding(.horizontal, 5)
                                                     .padding(.vertical, 1.5)
@@ -1413,13 +1413,13 @@ struct MusicNowPlayingView: View {
                                             }
                                         }
                                         Text(q.platformDetail(for: activeSource))
-                                            .font(.system(size: 11.5))
+                                            .font(.stv(11.5))
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     if selected {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 18))
+                                            .font(.stv(18))
                                             .foregroundStyle(CodaTheme.accent)
                                     }
                                 }
@@ -1431,7 +1431,7 @@ struct MusicNowPlayingView: View {
                     }
 
                     Text("当前音频信号链路")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.stv(13, weight: .bold))
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
 
@@ -1464,8 +1464,8 @@ struct MusicNowPlayingView: View {
         HStack(spacing: 12) {
             Circle().fill(accent ? CodaTheme.accent : Color.white.opacity(0.35)).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                Text(detail).font(.system(size: 14.5, weight: .medium))
+                Text(title).font(.stv(12, weight: .semibold)).foregroundStyle(.secondary)
+                Text(detail).font(.stv(14.5, weight: .medium))
             }
             Spacer()
         }
@@ -1481,7 +1481,7 @@ struct MusicNowPlayingView: View {
                         HStack(spacing: 8) {
                             Button { store.settings.autoFallback.toggle() } label: {
                                 Text(store.settings.autoFallback ? "自动换源：开" : "自动换源：关")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(store.settings.autoFallback ? CodaTheme.accent : .secondary)
                                     .padding(.horizontal, 12)
                                     .frame(height: 30)
@@ -1492,7 +1492,7 @@ struct MusicNowPlayingView: View {
                             if !lxStore.sources.isEmpty {
                                 Button { lxStore.preferLXSource.toggle() } label: {
                                     Text(lxStore.preferLXSource ? "优先洛雪：开" : "优先洛雪：关")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.stv(12, weight: .semibold))
                                         .foregroundStyle(lxStore.preferLXSource ? CodaTheme.accent : .secondary)
                                         .padding(.horizontal, 12)
                                         .frame(height: 30)
@@ -1506,7 +1506,7 @@ struct MusicNowPlayingView: View {
                     if !lxStore.sources.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("快捷切换洛雪音源")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.stv(12, weight: .bold))
                                 .foregroundStyle(.secondary)
                             let topEnabledId = lxStore.sources.first(where: \.enabled)?.id
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -1518,7 +1518,7 @@ struct MusicNowPlayingView: View {
                                             showAlternativesSheet = false
                                         } label: {
                                             Text(isTop ? "★ \(cfg.name)" : (cfg.enabled ? cfg.name : "\(cfg.name)（停用）"))
-                                                .font(.system(size: 12.5, weight: isTop ? .bold : .medium))
+                                                .font(.stv(12.5, weight: isTop ? .bold : .medium))
                                                 .foregroundStyle(isTop ? CodaTheme.accent : (cfg.enabled ? .primary : .secondary))
                                                 .padding(.horizontal, 12)
                                                 .frame(height: 32)
@@ -1532,21 +1532,21 @@ struct MusicNowPlayingView: View {
                     }
 
                     Text("本曲可用直连线路")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(.secondary)
 
                     if loadingAlts {
                         HStack(spacing: 10) {
                             ProgressView().tint(CodaTheme.accent)
                             Text("正在并行检索全部已启用音源…")
-                                .font(.system(size: 13))
+                                .font(.stv(13))
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
                     } else if alternatives.isEmpty {
                         Text("未在其他已启用音源找到可播版本")
-                            .font(.system(size: 13))
+                            .font(.stv(13))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 28)
@@ -1559,22 +1559,22 @@ struct MusicNowPlayingView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text("\(alt.displaySourceName) · \(alt.qualityLabel)")
-                                            .font(.system(size: 14.5, weight: .semibold))
+                                            .font(.stv(14.5, weight: .semibold))
                                         Text("\(alt.track.title) — \(alt.track.artist) · \(alt.latencyMs)ms")
-                                            .font(.system(size: 12))
+                                            .font(.stv(12))
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                     }
                                     Spacer()
                                     if alt.resolvedURL != nil {
                                         Text(alt.entitlement == .full ? "直连" : "试听")
-                                            .font(.system(size: 11.5, weight: .bold))
+                                            .font(.stv(11.5, weight: .bold))
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 10)
                                             .frame(height: 24)
                                             .background(Capsule().fill(alt.entitlement == .full ? CodaTheme.accent : Color.white.opacity(0.18)))
                                     } else {
-                                        Text("不可播").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                        Text("不可播").font(.stv(11.5)).foregroundStyle(.secondary)
                                     }
                                 }
                                 .padding(12)
@@ -1629,7 +1629,7 @@ struct MusicNowPlayingView: View {
                     } label: {
                         HStack {
                             Text(mins == 0 ? "关闭定时" : "\(mins) 分钟后停止")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.stv(15, weight: .medium))
                             Spacer()
                             if mins > 0, let rem = player.sleepRemainingSec, abs(rem / 60 - mins) <= 1 {
                                 Circle().fill(CodaTheme.accent).frame(width: 8, height: 8)
@@ -1719,7 +1719,7 @@ private struct NowPlayingScrubberView: View {
                 Spacer()
                 Text("-\(fmtTime(max(0, dur - shown)))")
             }
-            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+            .font(.stv(11.5, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(0.55))
         }
     }
@@ -1823,10 +1823,10 @@ private struct NowPlayingLyricsStage: View, Equatable {
                 VStack(spacing: 10) {
                     Spacer()
                     Text("暂无同步歌词")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.stv(18, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.68))
                     Text("\(trackTitle) — \(trackArtist)")
-                        .font(.system(size: 13.5))
+                        .font(.stv(13.5))
                         .foregroundStyle(.white.opacity(0.45))
                     Spacer()
                 }
@@ -1854,16 +1854,16 @@ private struct NowPlayingLyricsStage: View, Equatable {
                                     VStack(alignment: .leading, spacing: 5) {
                                         if showRomaji, let ro = line.romaji, !ro.isEmpty {
                                             Text(ro)
-                                                .font(.system(size: isLargeSplit ? 14 : 12.5, weight: .semibold))
+                                                .font(.stv(isLargeSplit ? 14 : 12.5, weight: .semibold))
                                                 .foregroundStyle(.white.opacity(isCurrent ? 0.72 : alpha * 0.7))
                                         }
                                         Text(line.text)
-                                            .font(.system(size: isCurrent ? primarySize : inactiveSize, weight: .bold))
+                                            .font(.stv(isCurrent ? primarySize : inactiveSize, weight: .bold))
                                             .foregroundStyle(.white.opacity(alpha))
                                             .shadow(color: isCurrent ? .white.opacity(0.24) : .clear, radius: 12)
                                         if showTranslation, let tr = line.translation, !tr.isEmpty {
                                             Text(tr)
-                                                .font(.system(size: isLargeSplit ? 17 : 15, weight: .semibold))
+                                                .font(.stv(isLargeSplit ? 17 : 15, weight: .semibold))
                                                 .foregroundStyle(.white.opacity(isCurrent ? 0.76 : alpha * 0.78))
                                         }
                                     }
@@ -1924,8 +1924,8 @@ private struct NowPlayingLyricsStage: View, Equatable {
                 if let onCloseToCover {
                     Button(action: onCloseToCover) {
                         HStack(spacing: 4) {
-                            Image(systemName: "photo").font(.system(size: 11, weight: .semibold))
-                            Text("封面").font(.system(size: 12, weight: .semibold))
+                            Image(systemName: "photo").font(.stv(11, weight: .semibold))
+                            Text("封面").font(.stv(12, weight: .semibold))
                         }
                         .foregroundStyle(.white.opacity(0.75))
                         .padding(.horizontal, 11)
@@ -1937,7 +1937,7 @@ private struct NowPlayingLyricsStage: View, Equatable {
                 Spacer()
                 Button(action: onToggleRomaji) {
                     Text("音")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(.white.opacity(showRomaji ? 1.0 : 0.62))
                         .frame(width: 32, height: 28)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(showRomaji ? Color.white.opacity(0.22) : Color.white.opacity(0.08)))
@@ -1945,7 +1945,7 @@ private struct NowPlayingLyricsStage: View, Equatable {
                 .buttonStyle(.plain)
                 Button(action: onToggleTranslation) {
                     Text("译")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(.white.opacity(showTranslation ? 1.0 : 0.62))
                         .frame(width: 32, height: 28)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(showTranslation ? Color.white.opacity(0.22) : Color.white.opacity(0.08)))
