@@ -968,6 +968,7 @@ struct BadgeDetailSheet: View {
         .padding(20)
         .background(STVTheme.sheet.ignoresSafeArea())
         .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }
 }

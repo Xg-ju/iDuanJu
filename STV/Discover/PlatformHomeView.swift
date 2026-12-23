@@ -333,5 +333,6 @@ struct PlatformMeSheet: View {
             .padding(16)
         }
         .presentationDetents([.height(340), .medium])
+        .presentationDragIndicator(.hidden)
     }
 }

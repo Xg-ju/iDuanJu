@@ -49,6 +49,7 @@ struct FontRoleSettingsView: View {
         .sheet(item: $editing) { role in
             FontRoleEditorView(role: role)
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.hidden)
         }
     }
 

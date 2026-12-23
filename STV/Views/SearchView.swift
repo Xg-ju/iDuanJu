@@ -1037,6 +1037,7 @@ private struct SearchGroupSourcesSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
     }
 }
 

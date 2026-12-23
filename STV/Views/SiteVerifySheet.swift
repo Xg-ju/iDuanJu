@@ -37,6 +37,7 @@ struct SiteVerifySheet: View {
                 }
             )
             .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
         } else {
             siteSheetBody
         }

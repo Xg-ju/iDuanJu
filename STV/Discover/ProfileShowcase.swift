@@ -60,6 +60,7 @@ struct ProfileBirthdaySheet: View {
                 .padding(16)
         }
         .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
         .onAppear {
             if let saved = store.birthdayDate { day = saved }
         }
@@ -120,6 +121,7 @@ struct ProfileMBTISheet: View {
                 .padding(16)
         }
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
     }
 }
 
@@ -170,6 +172,7 @@ struct ProfileShowcaseSheet: View {
             .padding(.top, 14)
         }
         .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
         .confirmationDialog("放弃未保存的修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("放弃修改", role: .destructive) { dismiss() }
             Button("继续编辑", role: .cancel) {}

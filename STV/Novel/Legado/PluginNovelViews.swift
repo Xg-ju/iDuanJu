@@ -217,6 +217,7 @@ struct PluginNovelBrowseView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { choosingSource = false } } }
         }
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
     }
 
     // MARK: results
@@ -1004,6 +1005,7 @@ struct PluginNovelAudioView: View {
                 }
             }
             .navigationTitle("听书")
+            .presentationDragIndicator(.hidden)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 engine.isFullViewVisible = true

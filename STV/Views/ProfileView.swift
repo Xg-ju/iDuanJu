@@ -598,6 +598,7 @@ private struct ProfileAppearanceSection: View {
                         .padding(16)
                     }
                     .presentationDetents([.medium])
+                    .presentationDragIndicator(.hidden)
                 }
             }
             .padding(14)
@@ -646,6 +647,7 @@ private struct ProfileAppearanceSection: View {
                             .padding(16)
                     }
                     .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.hidden)
                 }
 
                 DSRow("自定义字体", icon: "textformat",
@@ -665,6 +667,7 @@ private struct ProfileAppearanceSection: View {
                         AppFontSettingsView()
                     }
                     .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.hidden)
                 }
 
             }
