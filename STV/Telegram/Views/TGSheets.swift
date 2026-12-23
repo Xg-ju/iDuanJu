@@ -252,7 +252,7 @@ struct TGManageView: View {
                     DS.tick()
                 } label: {
                     Image(systemName: "arrow.up.to.line")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                         .frame(width: 30, height: 30)
                         .background(STVTheme.accentSoft, in: Circle())
