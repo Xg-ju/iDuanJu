@@ -408,7 +408,7 @@ struct AppBackgroundSettingsView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: 220)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .blur(radius: store.enabled ? store.blur * 0.6 : 0)
                     .overlay(Color.black.opacity(store.enabled ? store.dim : 0))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -423,7 +423,9 @@ struct AppBackgroundSettingsView: View {
                 }
             }
         }
-        .frame(minHeight: 128, maxHeight: 220)
+        // 固定预览高度：只给 min/max 时 ZStack 高度会被内容压成细条，整图显示不全。
+        .frame(maxWidth: .infinity)
+        .frame(height: 220)
         .clipped()
     }
 
