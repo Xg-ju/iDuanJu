@@ -1,0 +1,64 @@
+name: build IPA (prebuilt core)
+
+# 只做编译验证的快速通道：不重新编译 Go 内核，直接使用发布在
+# core-prebuild-20261223 这个 Release 上的 MyDouyinCore.xcframework。
+# 用途：macOS runner 池拥塞时，把单次任务从 ~20 分钟压到 ~8 分钟，更容易抢到机器。
+# 内核本身没变（同一个 xcframework），只是省掉 core 那一半的编译时间。
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner"
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Verify SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            DerivedDataRelease/Build/Intermediates.noindex
+            DerivedDataRelease/ModuleCache.noindex
+          key: dd-pre-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          restore-keys: |
+            dd-pre-${{ inputs.runner || 'macos-15' }}-
+            dd-
+
+      - name: Fetch prebuilt core
+        run: |
+          set -euo pipefail
+          url="https://github.com/Xg-ju/iDuanJu/releases/download/core-prebuild-20261223/MyDouyinCore.xcframework.zip"
+          mkdir -p Frameworks/MyDouyinCore.xcframework
+          curl -sSL --retry 3 -o /tmp/core.zip "$url"
+          unzip -q -o /tmp/core.zip -d Frameworks/MyDouyinCore.xcframework
+          echo "--- 结构 ---"
+          find Frameworks/MyDouyinCore.xcframework -maxdepth 2 | head -20
+          /usr/libexec/PlistBuddy -c 'Print AvailableLibraries' Frameworks/MyDouyinCore.xcframework/Info.plist
+
+      - name: Build unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-build-ipa.sh
