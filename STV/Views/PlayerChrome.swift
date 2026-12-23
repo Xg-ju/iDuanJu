@@ -19,7 +19,7 @@ struct PlayerIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
+                .font(.stv(17, weight: .medium))
                 .foregroundStyle(tint)
                 .frame(width: 40, height: 40)
                 .liquidGlass(Circle(), tone: .clear, interactive: true, onMedia: true)
@@ -38,7 +38,7 @@ struct PlayerClusterIcon: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
+                .font(.stv(17, weight: .medium))
                 .foregroundStyle(tint)
                 .frame(width: 44, height: 40)
                 .contentShape(Rectangle())
@@ -66,9 +66,9 @@ struct PlayerGlassPill: View {
     var height: CGFloat = 34
     var body: some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
-            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-            if let trailing { Image(systemName: trailing).font(.system(size: 9, weight: .bold)) }
+            if let symbol { Image(systemName: symbol).font(.stv(12, weight: .semibold)) }
+            Text(title).font(.stv(13, weight: .semibold)).lineLimit(1)
+            if let trailing { Image(systemName: trailing).font(.stv(9, weight: .bold)) }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 13).frame(height: height)
@@ -254,9 +254,9 @@ struct PlayerProgressBar: View {
                     .accessibilityIdentifier("player.progress.thumb")
             }
             (Text(Fmt.clock(Int(t))).foregroundColor(PlayerPalette.ivory) + Text(" / " + Fmt.clock(Int(d))).foregroundColor(.white.opacity(0.62)))
-                .font(.system(size: 16, weight: .bold, design: .monospaced).monospacedDigit())
+                .font(.stv(16, weight: .bold, design: .monospaced).monospacedDigit())
             Text(abs(delta) >= 1 ? (delta > 0 ? "+" : "−") + Fmt.clock(Int(abs(delta))) : " ")
-                .font(.system(size: 12, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundStyle(PlayerPalette.signal)
+                .font(.stv(12, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundStyle(PlayerPalette.signal)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(PlayerPalette.hudSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -293,7 +293,7 @@ struct PlayerTimelineV3: View {
                 .accessibilityIdentifier("player.remaining")
             if let onFullscreen { PlayerFullscreenButton(action: onFullscreen).padding(.leading, 2) }
         }
-        .font(.system(size: 11.5, weight: .medium, design: .monospaced).monospacedDigit())
+        .font(.stv(11.5, weight: .medium, design: .monospaced).monospacedDigit())
     }
 }
 
@@ -301,7 +301,7 @@ struct PlayerFullscreenButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 15, weight: .semibold))
+            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.stv(15, weight: .semibold))
                 .foregroundStyle(PlayerPalette.ivory).frame(width: 30, height: 30).contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
@@ -332,7 +332,7 @@ struct PlayerSubtitleOverlay: View {
         if let sub = telemetry.subtitle {
             VStack {
                 Spacer()
-                Text(sub).font(.system(size: landscape ? 18 : 16, weight: .semibold)).foregroundStyle(.white)
+                Text(sub).font(.stv(landscape ? 18 : 16, weight: .semibold)).foregroundStyle(.white)
                     .multilineTextAlignment(.center).shadow(color: .black, radius: 2).shadow(color: .black.opacity(0.8), radius: 4)
                     .padding(.horizontal, 24).padding(.bottom, bottom)
                     .accessibilityIdentifier("player.subtitle")
@@ -374,23 +374,23 @@ struct PlayerSpeedHUD: View {
         HStack(spacing: 8) {
             if pendingCancel {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.stv(13, weight: .semibold))
                     .foregroundStyle(tint)
             } else if pendingLock {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.stv(12, weight: .semibold))
                     .foregroundStyle(tint)
             } else {
                 HStack(spacing: -2) {
                     Image(systemName: "play.fill").opacity(pulse ? 0.35 : 1)
                     Image(systemName: "play.fill").opacity(pulse ? 1 : 0.45)
                 }
-                .font(.system(size: 9, weight: .bold))
+                .font(.stv(9, weight: .bold))
                 .foregroundStyle(.white)
             }
 
             Text(SpeedPopover.shortLabel(rate))
-                .font(.system(size: 14, weight: .bold).monospacedDigit())
+                .font(.stv(14, weight: .bold).monospacedDigit())
                 .foregroundStyle(.white)
 
             Rectangle()
@@ -398,7 +398,7 @@ struct PlayerSpeedHUD: View {
                 .frame(width: 1, height: 11)
 
             Text(statusTag)
-                .font(.system(size: 12, weight: .medium))
+                .font(.stv(12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.76))
         }
         .padding(.horizontal, 14)
@@ -432,7 +432,7 @@ struct PlayerChromeShotHost: View {
                     }
                 }
                 Spacer()
-                Text("霸总的秘密助理").font(.title2.weight(.bold)).foregroundStyle(.white)
+                Text("霸总的秘密助理").font(.stv(22, weight: .bold)).foregroundStyle(.white)
                 Capsule().fill(.white.opacity(0.2)).frame(height: 3)
                     .overlay(alignment: .leading) { Capsule().fill(STVTheme.accent).frame(width: 140, height: 3) }.padding(.vertical)
             }.padding(.horizontal, 20)

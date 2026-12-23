@@ -38,10 +38,10 @@ struct HongguoLoginView: View {
                             if let loggedInName {
                                 VStack(spacing: 10) {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 48))
+                                        .font(.stv(48))
                                         .foregroundStyle(STVTheme.ok)
                                     Text("已登录：\(loggedInName)")
-                                        .font(.headline)
+                                        .font(.stv(17, weight: .semibold))
                                         .foregroundStyle(.black)
                                 }
                             } else if let qrImage {
@@ -58,9 +58,9 @@ struct HongguoLoginView: View {
                                     } label: {
                                         VStack(spacing: 6) {
                                             Image(systemName: "arrow.clockwise.circle.fill")
-                                                .font(.system(size: 36))
+                                                .font(.stv(36))
                                             Text("二维码已过期\n点击刷新")
-                                                .font(.caption.weight(.semibold))
+                                                .font(.stv(12, weight: .semibold))
                                                 .multilineTextAlignment(.center)
                                         }
                                         .foregroundStyle(.black)
@@ -72,14 +72,14 @@ struct HongguoLoginView: View {
                                 VStack(spacing: 10) {
                                     DSSpinner(size: 24, tint: .gray)
                                     Text("正在获取二维码…")
-                                        .font(.caption)
+                                        .font(.stv(12))
                                         .foregroundStyle(.gray)
                                 }
                             }
                         }
 
                         Text(statusLabel)
-                            .font(.footnote.weight(.medium))
+                            .font(.stv(13, weight: .medium))
                             .foregroundStyle(qrStatus == "scanned" ? STVTheme.accent : STVTheme.secondary)
                     }
                     .padding(22)
@@ -104,7 +104,7 @@ struct HongguoLoginView: View {
 
                     if let saveNotice {
                         Text(saveNotice)
-                            .font(.caption)
+                            .font(.stv(12))
                             .foregroundStyle(STVTheme.accent)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)

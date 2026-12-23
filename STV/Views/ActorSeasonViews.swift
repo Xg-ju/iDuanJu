@@ -102,13 +102,13 @@ struct ActorView: View {
                 VStack(spacing: 10) {
                     ActorAvatar(url: profile?.actor.avatar.isEmpty == false ? profile!.actor.avatar : actor.avatar, size: 104)
                     Text(displayName)
-                        .font(.title.weight(.bold)).foregroundStyle(STVTheme.text)
+                        .font(.stv(28, weight: .bold)).foregroundStyle(STVTheme.text)
                         .contextMenu { Button("复制名字", systemImage: "doc.on.doc") { UIPasteboard.general.string = displayName } }
-                    if !actor.role.isEmpty { Text(actor.role).font(.subheadline).foregroundStyle(STVTheme.secondary) }
+                    if !actor.role.isEmpty { Text(actor.role).font(.stv(15)).foregroundStyle(STVTheme.secondary) }
                     if !displayName.isEmpty {
                         NavigationLink(value: Route.searchFor(displayName, source: preferredSearchSource)) {
                             HStack(spacing: 5) {
-                                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold))
+                                Image(systemName: "magnifyingglass").font(.stv(12, weight: .semibold))
                                 Text("搜索全站作品").dsFont(13, .semibold, relativeTo: .footnote)
                             }
                             .foregroundStyle(STVTheme.accent)
@@ -123,7 +123,7 @@ struct ActorView: View {
                 .frame(maxWidth: .infinity).padding(.top, 12)
 
                 if let intro = profile?.actor.intro, !intro.isEmpty {
-                    Text(intro).font(.subheadline).foregroundStyle(STVTheme.secondary)
+                    Text(intro).font(.stv(15)).foregroundStyle(STVTheme.secondary)
                         .textSelection(.enabled).padding(.horizontal, 20)
                 }
 
@@ -137,7 +137,7 @@ struct ActorView: View {
                                         VStack(spacing: 6) {
                                             ActorAvatar(url: c.avatar, size: 56)
                                                 .continuityZoomSource("actor.\(c.id)", in: ns)
-                                            Text(c.name).font(.caption).foregroundStyle(STVTheme.text).lineLimit(1)
+                                            Text(c.name).font(.stv(12)).foregroundStyle(STVTheme.text).lineLimit(1)
                                         }.frame(width: 68)
                                     }.buttonStyle(PressScale())
                                 }
@@ -160,7 +160,7 @@ struct ActorView: View {
                     }
                 } else if works.isEmpty {
                     VStack(spacing: 12) {
-                        Text("暂无作品").font(.subheadline).foregroundStyle(STVTheme.secondary)
+                        Text("暂无作品").font(.stv(15)).foregroundStyle(STVTheme.secondary)
                         if !displayName.isEmpty {
                             NavigationLink(value: Route.searchFor(displayName, source: preferredSearchSource)) {
                                 PillButtonLabel(title: "去搜索「\(displayName)」", small: true)

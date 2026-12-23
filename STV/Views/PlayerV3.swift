@@ -26,7 +26,7 @@ struct PlayerTechStrip: View {
                 if !landscape && !tech.engine.isEmpty { Text(tech.engine).accessibilityIdentifier("player.engine").opacity(0.7) }
                 if !landscape && tech.network > 0 { Text(PlayerTech.speed(tech.network)).monospacedDigit() }
             }
-            .font(.system(size: 11, weight: .medium)).tracking(0.3).foregroundStyle(.white.opacity(0.55))
+            .font(.stv(11, weight: .medium)).tracking(0.3).foregroundStyle(.white.opacity(0.55))
             .lineLimit(1).fixedSize().shadow(color: .black.opacity(0.4), radius: 2)
             .accessibilityElement(children: .combine).accessibilityIdentifier("player.tech")
         }
@@ -42,10 +42,10 @@ struct PlayerDecodeSummary: View {
         let parts = [t?.resolution, t?.hdr == true ? "HDR / DV" : nil, t?.codec, t?.audio].compactMap { $0 }.filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 4) {
             Text("当前解码与音轨")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.stv(11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.6))
             Text(parts.isEmpty ? "\(engine.short) 就绪" : (parts + [engine.short]).joined(separator: " · "))
-                .font(.system(size: 12, weight: .medium))
+                .font(.stv(12, weight: .medium))
                 .foregroundStyle(STVTheme.accent)
                 .lineLimit(2)
         }
@@ -69,7 +69,7 @@ struct PlayerCenterControls: View {
             HStack(spacing: spacing) {
                 if !co.isLive { skip(-10, "gobackward.10", "快退10秒", "player.back10") }
                 Button { co.togglePause(); onInteract() } label: {
-                    Image(systemName: co.paused ? "play.fill" : "pause.fill").font(.system(size: 27, weight: .regular))
+                    Image(systemName: co.paused ? "play.fill" : "pause.fill").font(.stv(27, weight: .regular))
                         .offset(x: co.paused ? 2 : 0)
                         .compatSymbolReplace()
                         .frame(width: 72, height: 72)
@@ -87,7 +87,7 @@ struct PlayerCenterControls: View {
 
     private func skip(_ s: Double, _ symbol: String, _ label: String, _ id: String) -> some View {
         Button { co.seek(by: s); onInteract() } label: {
-            Image(systemName: symbol).font(.system(size: 24, weight: .regular))
+            Image(systemName: symbol).font(.stv(24, weight: .regular))
                 .frame(width: 52, height: 52)
                 .liquidGlass(Circle(), tone: .clear, interactive: true, onMedia: true)
                 .contentShape(Circle())
@@ -125,7 +125,7 @@ struct PlayerLoading: View {
                 .frame(width: 34, height: 34)
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
-            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.8))
+            Text(text).font(.stv(13, weight: .medium)).foregroundStyle(.white.opacity(0.8))
         }
         .shadow(color: .black.opacity(0.5), radius: 6)
         .onAppear { spin = true }
@@ -143,8 +143,8 @@ struct PlayerErrorCard: View {
     let onRetry: () -> Void
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 26, weight: .light)).foregroundStyle(.white.opacity(0.85))
-            Text(message).font(.system(size: 14)).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
+            Image(systemName: "exclamationmark.triangle").font(.stv(26, weight: .light)).foregroundStyle(.white.opacity(0.85))
+            Text(message).font(.stv(14)).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 if canVerify { button("去验证", prominent: true, onVerify) }
                 if hasLines { button("换线路", prominent: false, onLines) }
@@ -159,7 +159,7 @@ struct PlayerErrorCard: View {
 
     private func button(_ title: String, prominent: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(title).font(.stv(14, weight: .semibold))
                 .foregroundStyle(prominent ? STVTheme.onAccent : .white)
                 .padding(.horizontal, 18).frame(height: 38)
                 .background(prominent ? STVTheme.accent : Color.white.opacity(0.14), in: Capsule())
@@ -180,12 +180,12 @@ struct PlayerMetaRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             if let source {
-                Text(source).font(.system(size: 11, weight: .semibold))
+                Text(source).font(.stv(11, weight: .semibold))
                     .padding(.horizontal, 7).frame(height: 20)
                     .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             (Text(line).foregroundColor(.white.opacity(0.72)) + Text(lineStrong).foregroundColor(.white).fontWeight(.semibold) + Text(rest).foregroundColor(.white.opacity(0.72)))
-                .font(.system(size: 13)).lineLimit(1)
+                .font(.stv(13)).lineLimit(1)
             Spacer(minLength: 8)
             trailing
         }
@@ -198,9 +198,9 @@ struct PlayerLiveBadge: View {
     var replay = false
     var body: some View {
         HStack(spacing: 5) {
-            if replay { Image(systemName: "clock.arrow.circlepath").font(.system(size: 10, weight: .bold)) }
+            if replay { Image(systemName: "clock.arrow.circlepath").font(.stv(10, weight: .bold)) }
             else { Circle().fill(Color(red: 1, green: 0.36, blue: 0.36)).frame(width: 7, height: 7) }
-            Text(replay ? "回看" : "直播").font(.system(size: 11, weight: .bold))
+            Text(replay ? "回看" : "直播").font(.stv(11, weight: .bold))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8).frame(height: 20)
@@ -252,7 +252,7 @@ struct PlayerPortraitDock: View {
         HStack(spacing: 8) {
             Button(action: onPlayPause) {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .offset(x: paused ? 1 : 0)
                     .foregroundStyle(PlayerPalette.ivory)
                     .frame(width: 38, height: 38)
@@ -267,10 +267,10 @@ struct PlayerPortraitDock: View {
             Button(action: onEpisodes) {
                 HStack(spacing: 6) {
                     Image(systemName: isLive ? "list.bullet" : "square.grid.2x2")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.stv(13, weight: .semibold))
                         .foregroundStyle(episodesActive ? PlayerPalette.signal : PlayerPalette.ivory)
                     Text(isLive ? liveChannelsTitle : episodeBadge)
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .font(.stv(13, weight: .semibold).monospacedDigit())
                         .foregroundStyle(episodesActive ? PlayerPalette.signal : PlayerPalette.ivory)
                         .lineLimit(1)
                 }
@@ -289,12 +289,12 @@ struct PlayerPortraitDock: View {
                 HStack(spacing: 4) {
                     if isLive {
                         Image(systemName: "calendar")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.stv(13, weight: .medium))
                         Text("节目单")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.stv(12.5, weight: .semibold))
                     } else {
                         Text(rateLabel)
-                            .font(.system(size: 12.5, weight: .bold, design: .monospaced).monospacedDigit())
+                            .font(.stv(12.5, weight: .bold, design: .monospaced).monospacedDigit())
                     }
                 }
                 .foregroundStyle((isLive ? liveGuideActive : (rateAccented || rateActive)) ? PlayerPalette.signal : PlayerPalette.ivory)
@@ -309,7 +309,7 @@ struct PlayerPortraitDock: View {
 
             Button(action: onDanmakuOrQuality) {
                 Image(systemName: isLive ? "antenna.radiowaves.left.and.right" : (danmakuEnabled && danmakuAvailable ? "captions.bubble.fill" : "captions.bubble"))
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.stv(15, weight: .medium))
                     .foregroundStyle(isLive ? PlayerPalette.ivory : (danmakuAvailable && danmakuEnabled ? PlayerPalette.signal : .white.opacity(danmakuAvailable ? 0.82 : 0.36)))
                     .frame(width: 36, height: 36)
                     .background((!isLive && danmakuAvailable && danmakuEnabled) ? PlayerPalette.signalSoft : Color.white.opacity(0.10), in: Circle())
@@ -322,7 +322,7 @@ struct PlayerPortraitDock: View {
 
             Button(action: onFullscreen) {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.stv(14, weight: .semibold))
                     .foregroundStyle(PlayerPalette.ivory)
                     .frame(width: 36, height: 36)
                     .background(Color.white.opacity(0.10), in: Circle())
@@ -355,11 +355,11 @@ struct PlayerChip: View {
         let on = action.active || action.accent
         Button(action: action.action) {
             HStack(spacing: 6) {
-                Image(systemName: action.symbol).font(.system(size: 14, weight: .regular))
+                Image(systemName: action.symbol).font(.stv(14, weight: .regular))
                     .foregroundStyle(on ? PlayerPalette.signal : PlayerPalette.ivory)
                 (Text(action.title).foregroundColor(on ? PlayerPalette.signal : .white.opacity(0.86))
                  + Text(action.value.map { " " + $0 } ?? "").fontWeight(.semibold).foregroundColor(on ? PlayerPalette.signal : .white))
-                    .font(.system(size: 13)).lineLimit(1).fixedSize()
+                    .font(.stv(13)).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 13).frame(height: 36)
             .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
@@ -388,15 +388,15 @@ struct PlayerPopoverRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 15, weight: selected ? .semibold : .regular)).lineLimit(1)
-                    if let subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
+                    Text(title).font(.stv(15, weight: selected ? .semibold : .regular)).lineLimit(1)
+                    if let subtitle { Text(subtitle).font(.stv(12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 if !detail.isEmpty {
-                    Text(detail).font(.system(size: 12, weight: selected ? .semibold : .regular).monospacedDigit())
+                    Text(detail).font(.stv(12, weight: selected ? .semibold : .regular).monospacedDigit())
                         .foregroundStyle(selected ? STVTheme.accent.opacity(0.85) : .white.opacity(0.6)).lineLimit(1)
                 }
-                if selected { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                if selected { Image(systemName: "checkmark").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
             }
             .foregroundStyle(selected ? STVTheme.accent : .white)
             .padding(.horizontal, 12).frame(minHeight: subtitle == nil ? rowHeight : 54)
@@ -417,13 +417,13 @@ struct PlayerSectionTitle: View {
     var body: some View {
         if heading {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(text).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                Text(text).font(.stv(17, weight: .bold)).foregroundStyle(.white)
                 Spacer(minLength: 8)
-                if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)) }
+                if let trailing { Text(trailing).font(.stv(12)).foregroundStyle(.white.opacity(0.6)) }
             }
             .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 6)
         } else {
-            Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 8)
+            Text(text).font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 8)
         }
     }
 }
@@ -439,8 +439,8 @@ struct PlayerPanelChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
-                Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
+                if let symbol { Image(systemName: symbol).font(.stv(12, weight: .semibold)) }
+                Text(title).font(.stv(13, weight: selected ? .semibold : .regular)).lineLimit(1)
             }
             .foregroundStyle(selected ? PlayerPalette.signal : .white.opacity(0.88))
             .padding(.horizontal, 13).frame(height: height)
@@ -495,10 +495,10 @@ struct SpeedPopover: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 10) {
                 Text("倍速播放")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.stv(16, weight: .bold))
                     .foregroundStyle(PlayerPalette.ivory)
                 Text(Self.shortLabel(current))
-                    .font(.system(size: 18, weight: .bold, design: .monospaced).monospacedDigit())
+                    .font(.stv(18, weight: .bold, design: .monospaced).monospacedDigit())
                     .foregroundStyle(isNormal ? PlayerPalette.ivory : PlayerPalette.signal)
                 Spacer(minLength: 4)
                 if !isNormal {
@@ -507,7 +507,7 @@ struct SpeedPopover: View {
                         onPick(1.0)
                     } label: {
                         Text("恢复原速")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(PlayerPalette.signal)
                             .padding(.horizontal, 10).frame(height: 28)
                             .background(PlayerPalette.signalSoft, in: Capsule())
@@ -517,7 +517,7 @@ struct SpeedPopover: View {
                 }
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.stv(11, weight: .bold))
                         .foregroundStyle(.white.opacity(0.75))
                         .frame(width: 28, height: 28)
                         .background(Color.white.opacity(0.10), in: Circle())
@@ -551,7 +551,7 @@ struct SpeedPopover: View {
                         onPick(r)
                     } label: {
                         Text(Self.shortLabel(r))
-                            .font(.system(size: 12.5, weight: on ? .bold : .medium, design: .monospaced).monospacedDigit())
+                            .font(.stv(12.5, weight: on ? .bold : .medium, design: .monospaced).monospacedDigit())
                             .foregroundStyle(on ? .white : PlayerPalette.ivory.opacity(0.86))
                             .frame(maxWidth: .infinity, minHeight: 34)
                             .background(on ? PlayerPalette.signal : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -564,7 +564,7 @@ struct SpeedPopover: View {
             }
 
             Text("长按画面任意处即刻 2× 速看，左右滑动微调 · 上滑锁定")
-                .font(.system(size: 11))
+                .font(.stv(11))
                 .foregroundStyle(.white.opacity(0.48))
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -573,7 +573,7 @@ struct SpeedPopover: View {
     private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .bold))
+                .font(.stv(13, weight: .bold))
                 .foregroundStyle(enabled ? PlayerPalette.ivory : .white.opacity(0.28))
                 .frame(width: 34, height: 34)
                 .background(Color.white.opacity(0.10), in: Circle())
@@ -699,7 +699,7 @@ struct TrackPopover: View {
         VStack(alignment: .leading, spacing: 1) {
             PlayerSectionTitle(text: title, heading: true)
             if options.isEmpty {
-                Text(emptyText).font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, 12).frame(minHeight: 44)
+                Text(emptyText).font(.stv(14)).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, 12).frame(minHeight: 44)
             } else {
                 if allowsOff { PlayerPopoverRow(title: "关闭", selected: selected == nil) { onPick(nil) } }
                 ForEach(options) { o in
@@ -733,7 +733,7 @@ struct EpisodesPopover: View {
         let ranges = EpisodeGroups.ranges(total: episodes.count)
         VStack(alignment: .leading, spacing: 12) {
             if episodes.isEmpty {
-                Text("分集还在加载").font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)).frame(minHeight: 44)
+                Text("分集还在加载").font(.stv(14)).foregroundStyle(.white.opacity(0.7)).frame(minHeight: 44)
             } else {
                 if style != .rows { header }
                 if seasons.count > 1 {
@@ -761,12 +761,12 @@ struct EpisodesPopover: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("选集").font(.system(size: 17, weight: .bold))
+            Text("选集").font(.stv(17, weight: .bold))
             Spacer()
-            Text("共 \(episodes.count) 集").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+            Text("共 \(episodes.count) 集").font(.stv(12)).foregroundStyle(.white.opacity(0.6))
             Button { withAnimation(.compatSnappy) { reversed.toggle() } } label: {
                 Label(reversed ? "倒序" : "正序", systemImage: "arrow.up.arrow.down")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.8)).contentShape(Rectangle())
+                    .font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.8)).contentShape(Rectangle())
             }
             .buttonStyle(PressScale()).accessibilityIdentifier("player.eporder")
         }
@@ -780,7 +780,7 @@ struct EpisodesPopover: View {
                 ForEach(reversed ? range.reversed() : range, id: \.self) { i in
                     let on = i == current
                     Button { onPick(i) } label: {
-                        Text(label(i)).font(.system(size: style == .numbers ? 15 : 13, weight: .semibold).monospacedDigit())
+                        Text(label(i)).font(.stv(style == .numbers ? 15 : 13, weight: .semibold).monospacedDigit())
                             .lineLimit(style == .numbers ? 1 : 2).multilineTextAlignment(.center).padding(.horizontal, 4)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Color.white.opacity(on ? 0.20 : 0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -866,15 +866,15 @@ struct MoreSettingsPopover: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("更多设置").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    Text("更多设置").font(.stv(17, weight: .bold)).foregroundStyle(.white)
                     if let sub = sleepSubtitle, !sub.isEmpty {
-                        Text(sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                        Text(sub).font(.stv(11)).foregroundStyle(.white.opacity(0.6))
                     }
                 }
                 Spacer()
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(.white.opacity(0.85))
                         .frame(width: 30, height: 30)
                         .background(Color.white.opacity(0.12), in: Circle())
@@ -889,8 +889,8 @@ struct MoreSettingsPopover: View {
                     if let onOpenQuality {
                         Button(action: onOpenQuality) {
                             HStack(spacing: 6) {
-                                Image(systemName: "sparkles.tv").font(.system(size: 14, weight: .medium))
-                                Text(qualityLabel ?? "画质与线路").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                Image(systemName: "sparkles.tv").font(.stv(14, weight: .medium))
+                                Text(qualityLabel ?? "画质与线路").font(.stv(13, weight: .semibold)).lineLimit(1)
                             }
                             .foregroundStyle(PlayerPalette.ivory)
                             .frame(maxWidth: .infinity, minHeight: 40)
@@ -903,8 +903,8 @@ struct MoreSettingsPopover: View {
                     if let onOpenAudio {
                         Button(action: onOpenAudio) {
                             HStack(spacing: 6) {
-                                Image(systemName: "captions.bubble").font(.system(size: 14, weight: .medium))
-                                Text("音轨与字幕").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                Image(systemName: "captions.bubble").font(.stv(14, weight: .medium))
+                                Text("音轨与字幕").font(.stv(13, weight: .semibold)).lineLimit(1)
                             }
                             .foregroundStyle(PlayerPalette.ivory)
                             .frame(maxWidth: .infinity, minHeight: 40)
@@ -920,11 +920,11 @@ struct MoreSettingsPopover: View {
             if showDanmaku {
                 Button(action: onOpenDanmaku) {
                     HStack(spacing: 10) {
-                        Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
-                        Text("弹幕设置").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+                        Image(systemName: "slider.horizontal.3").font(.stv(15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
+                        Text("弹幕设置").font(.stv(14, weight: .medium)).foregroundStyle(.white)
                         Spacer()
-                        Text(danmakuSummary).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+                        Text(danmakuSummary).font(.stv(12)).foregroundStyle(.white.opacity(0.6))
+                        Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
                     }
                     .padding(.horizontal, 12).frame(height: 46)
                     .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -944,7 +944,7 @@ struct MoreSettingsPopover: View {
             optionSection("切集集数提示", items: [("显示", false), ("隐藏", true)], selected: hideEpisodeToast, onSelect: onHideEpisodeToast)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("快捷操作").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                Text("快捷操作").font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         PlayerPanelChip(title: "技术信息", selected: showTech, symbol: "info.circle", height: 34, action: onToggleTech)
@@ -959,7 +959,7 @@ struct MoreSettingsPopover: View {
 
     private func optionSection<T: Equatable>(_ label: String, items: [(String, T)], selected: T, onSelect: @escaping (T) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+            Text(label).font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.6))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(items.indices, id: \.self) { idx in

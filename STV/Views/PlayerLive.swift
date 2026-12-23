@@ -102,7 +102,7 @@ struct PlayerProgramLine: View {
                 Text(channel.page ?? "").foregroundColor(.white.opacity(0.6))
             }
         }
-        .font(.system(size: 13)).lineLimit(1)
+        .font(.stv(13)).lineLimit(1)
         .accessibilityIdentifier("player.program")
         .task(id: channel.id) {
             program = nil
@@ -142,7 +142,7 @@ struct GuidePopover: View {
             }
             if let rows {
                 if rows.isEmpty {
-                    Text("这一天没有节目单").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
+                    Text("这一天没有节目单").font(.stv(13)).foregroundStyle(.white.opacity(0.6))
                         .frame(maxWidth: .infinity).padding(.vertical, 28)
                 } else { list(rows) }
             } else {
@@ -189,13 +189,13 @@ struct GuidePopover: View {
             else if onAir, replaying != nil { onLive() }
         } label: {
             HStack(spacing: 10) {
-                Text(Self.clock.string(from: p.start)).font(.system(size: 12).monospacedDigit())
+                Text(Self.clock.string(from: p.start)).font(.stv(12).monospacedDigit())
                     .foregroundStyle(current ? STVTheme.accent : .white.opacity(past && !replayable ? 0.35 : 0.6)).frame(width: 44, alignment: .leading)
-                Text(p.title).font(.system(size: 14, weight: current ? .semibold : .regular)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(p.title).font(.stv(14, weight: current ? .semibold : .regular)).lineLimit(2).multilineTextAlignment(.leading)
                     .foregroundStyle(current ? STVTheme.accent : .white.opacity(past && !replayable ? 0.45 : 0.92))
                 Spacer(minLength: 6)
-                if onAir { Text("直播中").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.42, blue: 0.42)) }
-                else if past, replayable { Text("回看").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                if onAir { Text("直播中").font(.stv(11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.42, blue: 0.42)) }
+                else if past, replayable { Text("回看").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.accent) }
             }
             .padding(.horizontal, 12).padding(.vertical, 7).frame(minHeight: 46)
             .background(current ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -224,14 +224,14 @@ struct ChannelsPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("频道").font(.system(size: 17, weight: .bold))
+                Text("频道").font(.stv(17, weight: .bold))
                 Spacer()
-                Text("\(rows.count) / \(channels.count)").font(.system(size: 12).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
+                Text("\(rows.count) / \(channels.count)").font(.stv(12).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
             }
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                Image(systemName: "magnifyingglass").font(.stv(13, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
                 TextField("", text: $query, prompt: Text("搜索频道").foregroundColor(.white.opacity(0.45)))
-                    .font(.system(size: 14)).foregroundStyle(.white).submitLabel(.search).autocorrectionDisabled()
+                    .font(.stv(14)).foregroundStyle(.white).submitLabel(.search).autocorrectionDisabled()
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.55)) }
                         .buttonStyle(.plain).accessibilityLabel("清除")
@@ -266,7 +266,7 @@ struct ChannelsPopover: View {
             }
             .overlay {
                 if rows.isEmpty {
-                    Text(filter == .favorites ? "还没有收藏的频道" : "没有匹配的频道").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
+                    Text(filter == .favorites ? "还没有收藏的频道" : "没有匹配的频道").font(.stv(13)).foregroundStyle(.white.opacity(0.6))
                 }
             }
         }
@@ -291,7 +291,7 @@ struct ChannelsPopover: View {
                 HStack(spacing: 10) {
                     Group {
                         if logo.isEmpty {
-                            Text(String(format: "%03d", i + 1)).font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            Text(String(format: "%03d", i + 1)).font(.stv(12, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.5))
                         } else {
                             CoverView(url: logo, corner: 6)
@@ -299,13 +299,13 @@ struct ChannelsPopover: View {
                     }
                     .frame(width: 40, height: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(e.title).font(.system(size: 15, weight: on ? .semibold : .regular)).lineLimit(1)
+                        Text(e.title).font(.stv(15, weight: on ? .semibold : .regular)).lineLimit(1)
                         if LiveHooks.sourceCount(e) > 1 {
-                            Text("\(LiveHooks.sourceCount(e)) 条线路").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                            Text("\(LiveHooks.sourceCount(e)) 条线路").font(.stv(11)).foregroundStyle(.white.opacity(0.5))
                         }
                     }
                     Spacer(minLength: 4)
-                    if on { Image(systemName: "waveform").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                    if on { Image(systemName: "waveform").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                 }
                 .foregroundStyle(on ? STVTheme.accent : .white)
                 .contentShape(Rectangle())
@@ -319,7 +319,7 @@ struct ChannelsPopover: View {
                 if filter == .favorites { refilter() }
             } label: {
                 Image(systemName: favorites.contains(e.title) ? "star.fill" : "star")
-                    .font(.system(size: 14)).foregroundStyle(favorites.contains(e.title) ? STVTheme.accentWarm : .white.opacity(0.4))
+                    .font(.stv(14)).foregroundStyle(favorites.contains(e.title) ? STVTheme.accentWarm : .white.opacity(0.4))
                     .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressScale())

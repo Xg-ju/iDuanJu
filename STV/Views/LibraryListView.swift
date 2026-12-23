@@ -199,7 +199,7 @@ struct FavoriteManageCell: View {
             if managing {
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.stv(10, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 24, height: 24)
                         .background(Color.black.opacity(0.68), in: Circle())
@@ -213,7 +213,7 @@ struct FavoriteManageCell: View {
         .overlay(alignment: .topLeading) {
             if managing {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.stv(20, weight: .semibold))
                     .foregroundStyle(selected ? STVTheme.accent : .white.opacity(0.85))
                     .background(Circle().fill(selected ? .white : Color.black.opacity(0.42)).padding(2))
                     .padding(6)
@@ -274,7 +274,7 @@ private struct HistoryRow: View {
             // Hidden link: a NavigationLink directly in a List row adds a disclosure chevron next to the ✕.
             .background { NavigationLink(value: Route.series(p.series)) { EmptyView() }.opacity(0) }
             Button { withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { LibraryStore.shared.removeProgress(p.series) } } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                Image(systemName: "xmark").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                     .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)

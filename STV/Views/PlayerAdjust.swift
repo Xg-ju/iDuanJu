@@ -186,7 +186,7 @@ struct PlayerAdjustHUD: View {
         let clamped = min(max(value.isFinite ? value : 0, 0), 1)
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.stv(14, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 18)
                 .modifier(ContinuityDrawerItem(index: 0, visible: appeared))
@@ -202,7 +202,7 @@ struct PlayerAdjustHUD: View {
                 .animation(DS.motion(.easeOut(duration: 0.14), reduce: reduceMotion), value: clamped)
                 .modifier(ContinuityDrawerItem(index: 1, visible: appeared))
             Text("\(Int((clamped * 100).rounded()))%")
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .font(.stv(12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.92))
                 .frame(width: 34, alignment: .trailing)
                 .modifier(ContinuityDrawerItem(index: 2, visible: appeared))

@@ -107,6 +107,7 @@ struct DramaDetailView: View {
     @State private var introOpen = false
     @State private var introClamped = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.stvPop) private var pop
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -381,11 +382,11 @@ struct DramaDetailView: View {
                 .offset(y: reduceMotion ? 0 : (1 - CGFloat(navTitleProgress)) * 8)
                 .accessibilityHidden(navTitleProgress < 0.5)
             HStack(spacing: 0) {
-                DSBackButton(tone: overArt ? .overlay : .glass) { dismiss() }
+                DSBackButton(tone: overArt ? .overlay : .glass) { if let pop { pop() } else { dismiss() } }
                 Spacer(minLength: 0)
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 15.5, weight: .semibold))
+                        .font(.stv(15.5, weight: .semibold))
                         .foregroundStyle(overArt ? .white : STVTheme.text)
                         .frame(width: 40, height: 40)
                         .ymControlSurface(Circle(), onMedia: overArt, floating: true)
@@ -643,10 +644,10 @@ struct DramaDetailView: View {
                                 NavigationLink(value: Route.searchFor(t, source: series.source)) {
                                     HStack(spacing: 3) {
                                         Text("#")
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .font(.stv(11, weight: .semibold))
                                             .foregroundStyle(STVTheme.tertiary)
                                         Text(t)
-                                            .font(.system(size: 11.5, weight: .medium))
+                                            .font(.stv(11.5, weight: .medium))
                                             .foregroundStyle(STVTheme.secondary)
                                             .lineLimit(1)
                                     }
@@ -661,8 +662,8 @@ struct DramaDetailView: View {
                             ForEach(actorNames, id: \.self) { name in
                                 NavigationLink(value: Route.searchFor(name, source: series.source)) {
                                     HStack(spacing: 4) {
-                                        Image(systemName: "person.fill").font(.system(size: 9.5)).foregroundStyle(STVTheme.tertiary)
-                                        Text(name).font(.system(size: 11.5, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                                        Image(systemName: "person.fill").font(.stv(9.5)).foregroundStyle(STVTheme.tertiary)
+                                        Text(name).font(.stv(11.5, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                                     }
                                     .padding(.horizontal, 9)
                                     .frame(height: 24)
@@ -723,7 +724,7 @@ struct DramaDetailView: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 6) {
             Text(trimmed)
-                .font(.system(size: 14))
+                .font(.stv(14))
                 .foregroundStyle(STVTheme.secondary)
                 .lineSpacing(5)
                 .lineLimit(introOpen ? nil : 3)
@@ -732,7 +733,7 @@ struct DramaDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     Text(trimmed)
-                        .font(.system(size: 14))
+                        .font(.stv(14))
                         .lineSpacing(5)
                         .fixedSize(horizontal: false, vertical: true)
                         .hidden()
@@ -747,9 +748,9 @@ struct DramaDetailView: View {
                     HStack(spacing: 3) {
                         Text(introOpen ? "收起" : "展开简介")
                         Image(systemName: introOpen ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.stv(10, weight: .bold))
                     }
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.stv(12.5, weight: .semibold))
                     .foregroundStyle(STVTheme.accent)
                     .contentShape(Rectangle().inset(by: -8))
                 }
@@ -827,9 +828,9 @@ struct DramaDetailView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(d.isLive ? "全部频道" : "全部选集")
-                        Image(systemName: "chevron.right").font(.system(size: 10.5, weight: .bold))
+                        Image(systemName: "chevron.right").font(.stv(10.5, weight: .bold))
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.accent)
                     .padding(.horizontal, 11)
                     .frame(height: 28)
@@ -961,7 +962,7 @@ struct DramaDetailView: View {
                             Group {
                                 if c.avatar.isEmpty {
                                     Text(String(c.name.prefix(1)))
-                                        .font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
+                                        .font(.stv(19, weight: .semibold)).foregroundStyle(.white)
                                         .frame(width: 56, height: 56)
                                         .background(LinearGradient(colors: [STVTheme.accent, STVTheme.accentWarm], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
                                 } else {
@@ -970,8 +971,8 @@ struct DramaDetailView: View {
                                 }
                             }
                             .overlay(Circle().strokeBorder(STVTheme.hairline, lineWidth: 0.8))
-                            Text(c.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 6)
-                            if !c.role.isEmpty { Text(c.role).font(.system(size: 11)).foregroundStyle(STVTheme.secondary).lineLimit(1) }
+                            Text(c.name).font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 6)
+                            if !c.role.isEmpty { Text(c.role).font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1) }
                         }.frame(width: 64)
                         let pid = c.pluginID ?? series.source.pluginID
                         let canOpenPerson = !c.id.isEmpty && (pid.map { PluginRuntime.supportsCapability($0, "person") } ?? false)
@@ -1029,7 +1030,7 @@ struct DramaDetailView: View {
                         }()
                         VStack(spacing: 3) {
                             Text(s.quality ?? "默认").dsFont(15, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.8)
-                            Text(protoLabel).font(.caption2)
+                            Text(protoLabel).font(.stv(11))
                                 .foregroundStyle(on ? STVTheme.accent.opacity(0.85) : STVTheme.secondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 52)
@@ -1100,7 +1101,7 @@ struct DramaDetailView: View {
                 .continuityZoomSource(s.id, in: ns)
                 .overlay(alignment: .topLeading) {
                     if current {
-                        Text("当前").font(.system(size: 10.5, weight: .bold)).foregroundStyle(STVTheme.onAccent)
+                        Text("当前").font(.stv(10.5, weight: .bold)).foregroundStyle(STVTheme.onAccent)
                             .padding(.horizontal, 6).frame(height: 18)
                             .background(STVTheme.accent, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                             .padding(6)
@@ -1111,9 +1112,9 @@ struct DramaDetailView: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(STVTheme.accent, lineWidth: 2).padding(-4)
                     }
                 }
-            Text(s.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
+            Text(s.title).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
             Text([label, s.episodeCount > 0 ? "\(s.episodeCount) 集" : nil].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 11)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
+                .font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
         }
         .frame(width: 104, alignment: .leading)
     }
@@ -1220,10 +1221,10 @@ private struct DetailSourceBadge: View {
     var body: some View {
         let label = HStack(spacing: 5) {
             Circle().fill(STVTheme.accent).frame(width: 5, height: 5)
-            Text(text).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            Text(text).font(.stv(11, weight: .semibold)).lineLimit(1)
             if switchable {
                 Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 9.5, weight: .bold))
+                    .font(.stv(9.5, weight: .bold))
             }
         }
         .foregroundStyle(STVTheme.accent)
@@ -1260,7 +1261,7 @@ private struct DetailSwitchSourceButton: View {
             action()
         } label: {
             Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 17.5, weight: .semibold))
+                .font(.stv(17.5, weight: .semibold))
                 .foregroundStyle(STVTheme.text)
                 .frame(width: size, height: size)
                 .ymControlSurface(Circle(), floating: floating)
@@ -1344,21 +1345,21 @@ private struct DetailSourceSwitchSheet: View {
                                         VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(sourceLabel(item.source))
-                                                    .font(.system(size: 11, weight: .bold))
+                                                    .font(.stv(11, weight: .bold))
                                                     .foregroundStyle(STVTheme.accent)
                                                     .padding(.horizontal, 7)
                                                     .frame(height: 20)
                                                     .background(STVTheme.accentSoft, in: Capsule())
                                                 if extraEps > 0 {
                                                     Text("多 \(extraEps) 集")
-                                                        .font(.system(size: 10.5, weight: .bold))
+                                                        .font(.stv(10.5, weight: .bold))
                                                         .foregroundStyle(STVTheme.onAccent)
                                                         .padding(.horizontal, 7)
                                                         .frame(height: 20)
                                                         .background(STVTheme.accent, in: Capsule())
                                                 } else if tier == 0 {
                                                     Text("同名")
-                                                        .font(.system(size: 10.5, weight: .semibold))
+                                                        .font(.stv(10.5, weight: .semibold))
                                                         .foregroundStyle(STVTheme.secondary)
                                                         .padding(.horizontal, 6)
                                                         .frame(height: 20)
@@ -1383,7 +1384,7 @@ private struct DetailSourceSwitchSheet: View {
                                         }
                                         Spacer(minLength: 4)
                                         Image(systemName: "chevron.right")
-                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .font(.stv(12.5, weight: .semibold))
                                             .foregroundStyle(STVTheme.tertiary)
                                     }
                                     .padding(12)
@@ -1492,10 +1493,10 @@ private struct DetailInlineStats: View {
                     }
                     HStack(spacing: 3) {
                         if let icon = m.icon {
-                            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(m.tint)
+                            Image(systemName: icon).font(.stv(11, weight: .bold)).foregroundStyle(m.tint)
                         }
-                        Text(m.value).font(.system(size: 13, weight: .bold).monospacedDigit()).foregroundStyle(STVTheme.text)
-                        Text(m.unit).font(.system(size: 11.5)).foregroundStyle(STVTheme.secondary)
+                        Text(m.value).font(.stv(13, weight: .bold).monospacedDigit()).foregroundStyle(STVTheme.text)
+                        Text(m.unit).font(.stv(11.5)).foregroundStyle(STVTheme.secondary)
                     }
                     .lineLimit(1)
                 }
@@ -1558,7 +1559,7 @@ private struct RichNestedListView: View {
                     withAnimation(DS.select) { gridMode.toggle() }
                 } label: {
                     Image(systemName: gridMode ? "list.bullet" : "square.grid.2x2")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(STVTheme.secondary)
                         .frame(width: 34, height: 34)
                         .background(STVTheme.glass, in: Circle())
@@ -1593,7 +1594,7 @@ private struct RichNestedListView: View {
                                     .frame(maxWidth: .infinity)
                                     if !badge.isEmpty && badge.count <= 12 {
                                         Text(badge)
-                                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                            .font(.stv(10.5, weight: .semibold, design: .monospaced))
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 6).padding(.vertical, 2.5)
                                             .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1884,15 +1885,15 @@ private struct InlineBlockVideoPlayer: View {
                     }
                     if let errorMsg {
                         VStack(spacing: 8) {
-                            Text(errorMsg).font(.system(size: 12.5)).foregroundStyle(.white).multilineTextAlignment(.center)
+                            Text(errorMsg).font(.stv(12.5)).foregroundStyle(.white).multilineTextAlignment(.center)
                             HStack(spacing: 10) {
                                 Button("重试") { startPlayback() }
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(.black)
                                     .padding(.horizontal, 12).padding(.vertical, 6)
                                     .background(.white, in: Capsule())
                                 Button("全屏播放") { onFullscreen(currentBlock) }
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 12).padding(.vertical, 6)
                                     .background(.white.opacity(0.2), in: Capsule())
@@ -1906,7 +1907,7 @@ private struct InlineBlockVideoPlayer: View {
                         VStack {
                             HStack {
                                 Text(meta.format.uppercased())
-                                    .font(.system(size: 10.5, weight: .bold))
+                                    .font(.stv(10.5, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 7).padding(.vertical, 3)
                                     .background(.black.opacity(0.55), in: Capsule())
@@ -1916,7 +1917,7 @@ private struct InlineBlockVideoPlayer: View {
                                     player.isMuted = isMuted
                                 } label: {
                                     Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.stv(13, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .frame(width: 30, height: 30)
                                         .background(.black.opacity(0.5), in: Circle())
@@ -1926,7 +1927,7 @@ private struct InlineBlockVideoPlayer: View {
                                     onFullscreen(currentBlock)
                                 } label: {
                                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.stv(13, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .frame(width: 30, height: 30)
                                         .background(.black.opacity(0.5), in: Circle())
@@ -1947,13 +1948,13 @@ private struct InlineBlockVideoPlayer: View {
                                     }
                                 } label: {
                                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 15, weight: .bold))
+                                        .font(.stv(15, weight: .bold))
                                         .foregroundStyle(.white)
                                         .frame(width: 30, height: 30)
                                 }
 
                                 Text(Fmt.clock(Int(currentSec)))
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.stv(11, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.9))
 
                                 Slider(
@@ -1969,7 +1970,7 @@ private struct InlineBlockVideoPlayer: View {
                                 .tint(STVTheme.accent)
 
                                 Text(Fmt.clock(Int(durationSec)))
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.stv(11, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.75))
                             }
                             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -1990,7 +1991,7 @@ private struct InlineBlockVideoPlayer: View {
                                 .frame(maxWidth: .infinity)
                             Color.black.opacity(0.28)
                             Image(systemName: "play.fill")
-                                .font(.system(size: 22, weight: .bold))
+                                .font(.stv(22, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 56, height: 56)
                                 .background(.ultraThinMaterial, in: Circle())
@@ -1999,7 +2000,7 @@ private struct InlineBlockVideoPlayer: View {
                         .overlay(alignment: .topTrailing) {
                             let badge = variants.count > 1 ? "\(meta.format.uppercased()) · \(variants.count) 线路" : meta.format.uppercased()
                             Text(badge)
-                                .font(.system(size: 10.5, weight: .bold))
+                                .font(.stv(10.5, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 8).padding(.vertical, 3.5)
                                 .background(.black.opacity(0.6), in: Capsule())
@@ -2027,7 +2028,7 @@ private struct InlineBlockVideoPlayer: View {
                                 if isActive { startPlayback() }
                             } label: {
                                 Text(lineLabel(for: blk, index: idx))
-                                    .font(.system(size: 12, weight: on ? .semibold : .medium))
+                                    .font(.stv(12, weight: on ? .semibold : .medium))
                                     .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
                                     .padding(.horizontal, 11).padding(.vertical, 5)
                                     .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
@@ -2165,7 +2166,7 @@ private struct InlineBlockAudioPlayer: View {
                 }
             } label: {
                 Image(systemName: (isActive && isPlaying) ? "pause.fill" : "play.fill")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.stv(16, weight: .bold))
                     .foregroundStyle(STVTheme.onAccent)
                     .frame(width: 40, height: 40)
                     .background(STVTheme.accent, in: Circle())
@@ -2179,7 +2180,7 @@ private struct InlineBlockAudioPlayer: View {
                     .lineLimit(1)
                 HStack(spacing: 8) {
                     Text(Fmt.clock(Int(currentSec)))
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.stv(11, design: .monospaced))
                         .foregroundStyle(STVTheme.tertiary)
                     Slider(
                         value: Binding(
@@ -2193,7 +2194,7 @@ private struct InlineBlockAudioPlayer: View {
                     )
                     .tint(STVTheme.accent)
                     Text(Fmt.clock(Int(durationSec)))
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.stv(11, design: .monospaced))
                         .foregroundStyle(STVTheme.tertiary)
                 }
             }
@@ -2284,7 +2285,7 @@ private struct RichBlockLightboxView: View {
             HStack {
                 if images.count > 1 {
                     Text("\(index + 1) / \(images.count)")
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .font(.stv(13, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.black.opacity(0.55), in: Capsule())
@@ -2292,7 +2293,7 @@ private struct RichBlockLightboxView: View {
                 Spacer()
                 Button { onDismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.stv(16, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(.black.opacity(0.6), in: Circle())
@@ -2352,9 +2353,9 @@ private struct DetailReserveButton: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: reserved ? "bell.badge.fill" : "bell.badge")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.stv(15, weight: .bold))
                     Text(buttonTitle)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.stv(15, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                 }
@@ -2432,14 +2433,14 @@ private struct DetailPlayButton: View {
         NavigationLink(value: Route.play(series, resume?.episodeIndex)) {
             let label = HStack(spacing: 8) {
                 Image(systemName: "play.fill")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.stv(13, weight: .bold))
                 Text(title)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.stv(16, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if let sub = subLabel {
                     Text(sub)
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .font(.stv(12, weight: .semibold).monospacedDigit())
                         .opacity(0.76)
                 }
             }
@@ -2500,7 +2501,7 @@ private struct DetailHeart: View {
             withAnimation(DS.motion(DS.press, reduce: reduceMotion)) { library.toggleFavorite(series) }
         } label: {
             let icon = Image(systemName: on ? "heart.fill" : "heart")
-                .font(.system(size: 19, weight: .semibold))
+                .font(.stv(19, weight: .semibold))
                 .foregroundStyle(on ? STVTheme.favorite : STVTheme.text)
                 .compatSymbolReplace()
                 .frame(width: size, height: size)

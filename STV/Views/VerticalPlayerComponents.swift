@@ -13,7 +13,7 @@ struct EpisodePickerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("选集 · 共\(episodes.count)集").font(.headline).padding(.top, 18).padding(.horizontal, 20)
+            Text("选集 · 共\(episodes.count)集").font(.stv(17, weight: .semibold)).padding(.top, 18).padding(.horizontal, 20)
             if ranges.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -21,7 +21,7 @@ struct EpisodePickerSheet: View {
                             let on = i == group
                             Button { withAnimation(.compatSnappy) { group = i } } label: {
                                 Text(EpisodeGroups.label(ranges[i], episodes: episodes))
-                                    .font(.subheadline.weight(on ? .semibold : .regular))
+                                    .font(.stv(15, weight: on ? .semibold : .regular))
                                     .padding(.horizontal, 14).padding(.vertical, 7)
                                     .background(on ? Color.white.opacity(0.18) : Color.white.opacity(0.06), in: Capsule())
                                     .foregroundStyle(.white)
@@ -35,7 +35,7 @@ struct EpisodePickerSheet: View {
                 LazyVGrid(columns: layout.episodeGridItems(spacing: 8), spacing: 8) {
                     ForEach(r.start...r.end, id: \.self) { i in
                         Button { onPick(i) } label: {
-                            Text("\(episodes[i].ep)").font(.subheadline.weight(.semibold))
+                            Text("\(episodes[i].ep)").font(.stv(15, weight: .semibold))
                                 .frame(maxWidth: .infinity, minHeight: 42)
                                 .background(current == i ? STVTheme.accent.opacity(0.17) : STVTheme.glass, in: RoundedRectangle(cornerRadius: 10))
                                 .foregroundStyle(current == i ? STVTheme.accent : STVTheme.text)

@@ -43,9 +43,9 @@ struct ChipFlow: View {
                     Button { tap(t) } label: {
                         HStack(spacing: 4) {
                             Text(t).foregroundStyle(STVTheme.text)
-                            if let a = accent(t) { Text(a).font(.system(size: 11, weight: .bold)).foregroundStyle(STVTheme.accentWarm) }
+                            if let a = accent(t) { Text(a).font(.stv(11, weight: .bold)).foregroundStyle(STVTheme.accentWarm) }
                             if onRemove != nil {
-                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(STVTheme.tertiary)
+                                Image(systemName: "xmark").font(.stv(9, weight: .bold)).foregroundStyle(STVTheme.tertiary)
                             }
                         }
                     }
@@ -77,7 +77,7 @@ struct RankNumeral: View {
     var size: CGFloat = 17
     var body: some View {
         Text("\(rank)")
-            .font(.system(size: size, weight: .black, design: .rounded)).italic()
+            .font(.stv(size, weight: .black, design: .rounded)).italic()
             .foregroundStyle(rank <= 3 ? RankStyle.color(rank) : STVTheme.tertiary)
             .frame(minWidth: size * 0.9)
     }
@@ -101,7 +101,7 @@ struct NumberedPosterCell: View {
                     .overlay(alignment: .topLeading) {
                         if let rank {
                             Text(String(format: "%02d", rank))
-                                .font(.system(size: 26, weight: .black, design: .rounded)).italic()
+                                .font(.stv(26, weight: .black, design: .rounded)).italic()
                                 .foregroundStyle(.white)
                                 .shadow(color: rank <= 3 ? RankStyle.color(rank) : .black, radius: 0, x: 2, y: 2)
                                 .padding(.leading, 5)
@@ -109,20 +109,20 @@ struct NumberedPosterCell: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         if series.isNew {
-                            Text("新剧").font(.caption2.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2)
+                            Text("新剧").font(.stv(11, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4)).padding(5)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
                         let m = Fmt.meta(series)
                         if !m.isEmpty {
-                            Text(m).font(.caption2).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                            Text(m).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                                 .padding(.horizontal, 6).padding(.vertical, 4)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .zoomSource(series.id, ns)
-                Text(series.title).font(.subheadline.weight(.medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
+                Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
                     .multilineTextAlignment(.leading)
             }
             .contentShape(Rectangle())
@@ -159,7 +159,7 @@ struct NumberedGrid: View {
         }
         .padding(.horizontal, 16)
         if !hasMore && !loading && !items.isEmpty {
-            Text("没有更多了").font(.caption).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
+            Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
         }
     }
 }
@@ -182,9 +182,9 @@ struct TopRankCard: View {
                 }
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 2) {
-                        Text("TOP\(rank)").font(.system(size: 24, weight: .black, design: .rounded))
-                        Text(series.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(Fmt.meta(series)).font(.caption2).opacity(0.8).lineLimit(1)
+                        Text("TOP\(rank)").font(.stv(24, weight: .black, design: .rounded))
+                        Text(series.title).font(.stv(15, weight: .semibold)).lineLimit(1)
+                        Text(Fmt.meta(series)).font(.stv(11)).opacity(0.8).lineLimit(1)
                     }
                     .foregroundStyle(.white).padding(.horizontal, 6).padding(.bottom, 10)
                 }
@@ -206,16 +206,16 @@ struct CompactRankRow: View {
                     .frame(width: 46, height: 62)
                     .zoomSource(series.id, ns)
                     .overlay(alignment: .topTrailing) {
-                        Text("\(rank)").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                        Text("\(rank)").font(.stv(11, weight: .heavy)).foregroundStyle(.white)
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(rank <= 3 ? RankStyle.color(rank) : Color(red: 0.8, green: 0.15, blue: 0.25), in: RoundedRectangle(cornerRadius: 4))
                     }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(series.title).font(.subheadline.weight(.medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                     HStack(spacing: 6) {
                         if series.playCount > 0 { Text(Fmt.count(series.playCount)).foregroundStyle(STVTheme.accentWarm) }
                         Text(series.episodeCount > 0 ? "\(series.episodeCount)集" : "短剧").foregroundStyle(STVTheme.secondary)
-                    }.font(.caption)
+                    }.font(.stv(12))
                 }
                 Spacer(minLength: 0)
             }
@@ -260,14 +260,14 @@ struct ContinueRow: View {
                                     }
                                     .overlay(alignment: .bottom) {
                                         VStack(spacing: 5) {
-                                            Text(p.resumeLabel).font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                                            Text(p.resumeLabel).font(.stv(11, weight: .semibold)).foregroundStyle(.white)
                                             DSProgressBar(value: p.fraction, track: .white.opacity(0.25))
                                         }
                                         .padding(.horizontal, 8).padding(.bottom, 8)
                                     }
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     .zoomSource(p.series.id, ns)
-                                Text(p.series.title).font(.caption.weight(.medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 112, alignment: .leading)
+                                Text(p.series.title).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 112, alignment: .leading)
                             }
                             .contentShape(Rectangle())
                         }

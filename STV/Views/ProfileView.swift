@@ -15,7 +15,7 @@ struct ProfileView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 7) {
                         Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
@@ -28,46 +28,56 @@ struct ProfileView: View {
                     YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
                         .frame(width: 62, height: 8)
                 }
-                .padding(.horizontal, layout.tier == .compact ? 20 : layout.pagePadding)
+                // 标题和卡片用同一套水平边距：卡片左缘正好贴住「我的」标题左缘。
+                .padding(.horizontal, layout.pagePadding)
 
                 if layout.tier == .expanded {
-                    HStack(alignment: .top, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 22) {
-                            PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
-                            ProfileLibrary(compactGrid: true)
+                    // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
+                    EqualHSplit(spacing: 20) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ProfileAccountSection()
+                            ProfileLibrary()
+                            // 账号管理：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下方、「外观与主题」上方。
+                            AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                             ProfileLinks(refreshTick: refreshTick)
                             versionFooter
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 18) {
                             ProfileAppearanceSection()
                             updateSection
                             backupAndMaintenance
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 12)
+                    // 卡片自带 16pt 内边距，这里补到 pagePadding，让左缘与标题对齐。
+                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
-                    VStack(alignment: .leading, spacing: 24) {
-                        PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
+                    VStack(alignment: .leading, spacing: 18) {
+                        ProfileAccountSection()
                         ProfileLibrary()
+                        AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                         ProfileAppearanceSection()
                         ProfileLinks(refreshTick: refreshTick)
                         updateSection
                         backupAndMaintenance
                         versionFooter
                     }
+                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: layout.tier == .medium ? 740 : .infinity)
                     .frame(maxWidth: .infinity)
                 }
             }
             .padding(.top, 8).padding(.bottom, 24)
+            // 切高亮色 / 换字体这类整树重建后，滚回原来的位置而不是弹回顶部。
+            .background(ScrollOffsetKeeper(key: "profile"))
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
+        .scrollTopButton()
         .dsStatusFade()
         .dsAmbient(cool: true)
         .toolbar(.hidden, for: .navigationBar)
@@ -151,6 +161,8 @@ struct ProfileView: View {
     private var versionFooter: some View {
         Text("所有数据由本机直连上游，观看记录和收藏只保存在本机。\n\(Self.versionText)")
             .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, 20)
+            .contentShape(Rectangle())
+            .onTapGesture { AchievementCenter.shared.bump("version.tap", threshold: 7) }
     }
 
     static var versionText: String {
@@ -168,6 +180,7 @@ struct ProfileView: View {
         defer { backupBusy = nil }
         do {
             let url = try await AppBackup.exportTemporaryFile()
+            AchievementCenter.shared.note("backup.used")
             await SystemFilePicker.shareFile(url)
         } catch {
             message = "备份失败：\(error.localizedDescription)"
@@ -185,6 +198,7 @@ struct ProfileView: View {
                 try SystemFilePicker.readAndClean(url, maxBytes: 128 << 20)
             }.value
             let summary = try await AppBackup.restore(from: loaded.data)
+            AchievementCenter.shared.note("backup.used")
             refreshTick += 1
             message = summary.toastText
         } catch CocoaError.fileReadTooLarge {
@@ -197,9 +211,24 @@ struct ProfileView: View {
 
 // Every block observes only what it shows: playback progress, plugin installs or a profile refresh re-render one block.
 
+/// 「账号管理」：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下面、「外观与主题」上面。
+private struct AccountManagementCard: View {
+    @Binding var message: String?
+    @Binding var loginPluginID: String?
+
+    var body: some View {
+        DSSection("账号管理", separatorInset: 58) {
+            PlatformAccountsCard(rowStyle: true)
+            PluginAccountsSection(message: $message, loginPluginID: $loginPluginID, rowStyle: true)
+        }
+    }
+}
+
 private struct PluginAccountsSection: View {
     @Binding var message: String?
     @Binding var loginPluginID: String?
+    /// true = 只画「账号管理」卡里的一行（自带弹窗），不单独占一张卡。
+    var rowStyle = false
     @State private var showAllSheet = false
     @ObservedObject private var store = PluginStore.shared
     @ObservedObject private var accounts = PluginAccountManager.shared
@@ -209,8 +238,23 @@ private struct PluginAccountsSection: View {
         store.visiblePlugins.filter { $0.enabled && $0.manifest.allowsLogin && $0.manifest.type != .music }
     }
 
+    private var pluginSubtitle: String {
+        guard !loginPlugins.isEmpty else { return "暂无可登录的片源插件" }
+        let logged = loginPlugins.filter { accounts.profile(for: $0.id) != nil }.count
+        return logged > 0
+            ? "已登录 \(logged)/\(loginPlugins.count) 个，点此管理与同步"
+            : "可登录 \(loginPlugins.count) 个片源插件账号，同步观看进度与收藏"
+    }
+
     var body: some View {
-        if loginPlugins.count == 1, let plugin = loginPlugins.first {
+        if rowStyle {
+            Button { showAllSheet = true } label: {
+                DSRowLabel(title: "片源插件账号", icon: "person.2.circle", subtitle: pluginSubtitle, chevron: true).dsRow()
+            }
+            .buttonStyle(DSRowPress())
+            .sheet(isPresented: $showAllSheet) { pluginSheet }
+            .accessibilityIdentifier("profile.pluginAccounts")
+        } else if loginPlugins.count == 1, let plugin = loginPlugins.first {
             accountCard(plugin)
                 .padding(.horizontal, 16)
         } else if loginPlugins.count > 1 {
@@ -224,31 +268,40 @@ private struct PluginAccountsSection: View {
                             .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                    Image(systemName: "chevron.right").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(14)
                 .dsCard(20)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
-            .sheet(isPresented: $showAllSheet) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            ForEach(loginPlugins) { plugin in
-                                accountCard(plugin)
-                            }
+            .sheet(isPresented: $showAllSheet) { pluginSheet }
+        }
+    }
+
+    private var pluginSheet: some View {
+        AppModalContainer(
+            title: "片源插件账号",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { showAllSheet = false }
+        ) {
+            Group {
+                if loginPlugins.isEmpty {
+                    Text("装一个需要登录的片源插件后，这里可以管理它的账号。")
+                        .dsFont(13, relativeTo: .footnote, role: .body)
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(loginPlugins) { plugin in
+                            accountCard(plugin)
                         }
-                        .padding(16)
-                    }
-                    .background(STVTheme.bg)
-                    .navigationTitle("片源插件账号")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) { Button("完成") { showAllSheet = false } }
                     }
                 }
             }
+            .padding(16)
         }
     }
 
@@ -261,7 +314,7 @@ private struct PluginAccountsSection: View {
                     CoverView(url: prof.avatarUrl, corner: 24, maxPixelSize: CoverPixels.thumb).frame(width: 48, height: 48)
                 } else {
                     Circle().fill(STVTheme.accentSoft).frame(width: 48, height: 48)
-                        .overlay(Text(String(prof.nickname.prefix(1))).font(.headline).foregroundStyle(STVTheme.accent))
+                        .overlay(Text(String(prof.nickname.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.accent))
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -314,45 +367,148 @@ private struct PluginAccountsSection: View {
 }
 
 private struct ProfileLibrary: View {
-    var compactGrid = false
     @ObservedObject private var library = LibraryStore.shared
-    @Environment(\.layoutMetrics) private var layout
+
     var body: some View {
-        let watching = Array(library.continueWatching.prefix(10)), favorites = library.favorites
-        let preview = Array(favorites.prefix(6))
-        let landscape = preview.first?.isLandscapeCover ?? false
-        let cols: [GridItem] = compactGrid
-            ? Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: landscape ? 2 : 3)
-            : (landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10))
-        if !watching.isEmpty { ContinueRow(items: watching) }
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "我的收藏") {
-                NavigationLink(value: Route.favorites) { MoreLabel(title: favorites.isEmpty ? "管理" : "管理 · \(favorites.count)") }.buttonStyle(.plain)
-            }
-            if favorites.isEmpty {
-                Text("在详情页或播放页点 ♥ 收藏").dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).padding(.horizontal, 16)
-            } else {
-                LazyVGrid(columns: cols, spacing: 14) {
-                    ForEach(preview) { s in
-                        FavoriteManageCell(series: s, landscape: landscape) {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            withAnimation(DS.select) { library.removeFavorite(s) }
-                        }
+        let watching = library.continueWatching
+        let favorites = library.favorites
+        VStack(alignment: .leading, spacing: 20) {
+            // 「继续观看」「观看历史」「我的收藏」三组同级同款：标题 + 右侧入口 + 单行横滑，直接浮在背景上。
+            if !watching.isEmpty {
+                ProfilePosterRow(title: "继续观看") {
+                    NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
+                } content: {
+                    ForEach(watching.prefix(10)) { p in
+                        WatchProgressCard(progress: p)
                     }
+                }
+            }
+
+            if !watching.isEmpty {
+                ProfilePosterRow(title: "观看历史") {
+                    NavigationLink(value: Route.history) {
+                        MoreLabel(title: "全部 · \(watching.count)")
+                    }.buttonStyle(.plain)
+                } content: {
+                    ForEach(watching.prefix(10)) { p in
+                        WatchProgressCard(progress: p)
+                    }
+                }
+            }
+
+            ProfilePosterRow(title: "我的收藏") {
+                NavigationLink(value: Route.favorites) {
+                    MoreLabel(title: favorites.isEmpty ? "管理" : "管理 · \(favorites.count)")
+                }.buttonStyle(.plain)
+            } content: {
+                if favorites.isEmpty {
+                    Text("在详情页或播放页点 ♥ 收藏")
+                        .dsFont(13, relativeTo: .footnote, role: .body)
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 60, alignment: .leading)
+                } else {
+                    ForEach(favorites.prefix(10)) { s in
+                        FavoritePosterCard(series: s)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 我的页三组共用的一行：标题（✦ + 手绘下划线，来自 DSSectionHeader）+ 右侧「全部 / 管理」，下面一条横向滚动。
+private struct ProfilePosterRow<More: View, Content: View>: View {
+    let title: String
+    @ViewBuilder var more: More
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DSSectionHeader(title: title) { more }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    content
                 }
                 .padding(.horizontal, 16)
             }
+            .compatScrollBounceBasedOnSize(axes: .horizontal)
         }
-        DSSection(separatorInset: 58) {
-            DSLinkRow("观看历史", route: Route.history, icon: "clock.arrow.circlepath", value: watching.isEmpty ? nil : "\(library.continueWatching.count)")
-            DSLinkRow("剧星榜", route: Route.actorRank, icon: "star.circle")
-            DSLinkRow("我的收藏", route: Route.favorites, icon: "heart", value: "\(favorites.count)")
+    }
+}
+
+/// 继续观看 / 观看历史用的小卡：竖版封面 + 进度 + 集数 + 标题，尺寸统一。
+private struct WatchProgressCard: View {
+    let progress: WatchProgress
+    @Environment(\.zoomNS) private var ns
+
+    var body: some View {
+        NavigationLink(value: Route.series(progress.series)) {
+            VStack(alignment: .leading, spacing: 6) {
+                CoverView(url: progress.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
+                    .frame(width: 112, height: 150)
+                    .overlay {
+                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
+                            .allowsHitTesting(false)
+                    }
+                    .overlay(alignment: .bottom) {
+                        VStack(spacing: 5) {
+                            Text(progress.resumeLabel).font(.stv(11, weight: .semibold)).foregroundStyle(.white)
+                            DSProgressBar(value: progress.fraction, track: .white.opacity(0.25))
+                        }
+                        .padding(.horizontal, 8).padding(.bottom, 8)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .zoomSource(progress.series.id, ns)
+                Text(progress.series.title)
+                    .font(.stv(12, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .lineLimit(1)
+                    .frame(width: 112, alignment: .leading)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressScale(scale: 0.97))
+        .contextMenu {
+            Button("删除观看记录", systemImage: "trash", role: .destructive) {
+                LibraryStore.shared.removeProgress(progress.series)
+            }
+        }
+    }
+}
+
+/// 我的收藏用的小卡：同样 112×150 竖版海报 + 标题，圆角与间距和上面两组一致。
+private struct FavoritePosterCard: View {
+    let series: HGSeries
+    @Environment(\.zoomNS) private var ns
+
+    var body: some View {
+        NavigationLink(value: Route.series(series)) {
+            VStack(alignment: .leading, spacing: 6) {
+                CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
+                    .frame(width: 112, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .zoomSource(series.id, ns)
+                Text(series.title)
+                    .font(.stv(12, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .lineLimit(1)
+                    .frame(width: 112, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale(scale: 0.97))
     }
 }
 
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
+    @ObservedObject private var fonts = AppFontStore.shared
+    @ObservedObject private var accent = AppAccentStore.shared
+    @ObservedObject private var background = AppBackgroundStore.shared
+    @State private var showBackground = false
+    @State private var showFonts = false
+    @State private var showPalette = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -363,7 +519,7 @@ private struct ProfileAppearanceSection: View {
                 .foregroundStyle(STVTheme.secondary)
                 .padding(.horizontal, 20)
 
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     ForEach(AppVisualTheme.allCases) { option in
                         themeTile(option)
@@ -376,11 +532,99 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
+
+                // 浅/深色分段控件正下方：返回顶部按钮开关（在「自定义高亮」上面一行）。
+                Divider().overlay(STVTheme.hairline)
+                HStack(spacing: 12) {
+                    IconWell(systemName: "arrow.up.to.line", size: 32, corner: 10,
+                             tint: STVTheme.accent, ground: STVTheme.accentSoft)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("返回顶部按钮")
+                            .dsFont(16, .medium, role: .body)
+                            .foregroundStyle(STVTheme.text)
+                        Text("列表下滑后在右下角显示")
+                            .dsFont(12, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle("", isOn: $theme.showScrollTopButton)
+                        .labelsHidden()
+                        .tint(STVTheme.accentPrimary)
+                        .accessibilityLabel("返回顶部按钮")
+                }
+                .padding(.top, 2)
+                .accessibilityIdentifier("profile.scrollTop.toggle")
             }
             .padding(14)
             .dsCard(20)
             .padding(.horizontal, 16)
+
+            // 一张卡里按行排：自定义高亮 → 自定义背景 → 自定义字体。
+            DSSection(separatorInset: 58) {
+                // 标准设置行：图标 + 标题 + 当前色小圆点 + 色名 + 箭头（不再在卡片里铺整排色点）。
+                DSRow(title: "自定义高亮", icon: "paintpalette") {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(accent.displayColor)
+                            .frame(width: 14, height: 14)
+                            .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                        Text(accent.title)
+                            .dsFont(14, relativeTo: .subheadline, role: .body)
+                            .foregroundStyle(STVTheme.secondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.stv(12, weight: .semibold))
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                }
+                .onTapGesture {
+                    DS.tick()
+                    showPalette = true
+                }
+                .accessibilityIdentifier("profile.accent.row")
+
+                DSRow("自定义背景", icon: "photo.on.rectangle.angled",
+                      value: background.enabled && background.hasImage ? "已开启" : "未开启", chevron: true,
+                      action: {
+                    DS.tick()
+                    showBackground = true
+                })
+                .accessibilityIdentifier("profile.background")
+                .sheet(isPresented: $showBackground) {
+                    AppModalContainer(
+                        title: "自定义背景",
+                        cancelTitle: nil,
+                        confirmTitle: "完成",
+                        onConfirm: { showBackground = false }
+                    ) {
+                        AppBackgroundSettingsView()
+                            .padding(16)
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+
+                DSRow("自定义字体", icon: "textformat",
+                      value: fonts.selectedID ?? "系统字体", chevron: true,
+                      action: {
+                    DS.tick()
+                    showFonts = true
+                })
+                .accessibilityIdentifier("profile.fonts")
+                .sheet(isPresented: $showFonts) {
+                    AppModalContainer(
+                        title: "自定义字体",
+                        cancelTitle: nil,
+                        confirmTitle: "完成",
+                        onConfirm: { showFonts = false }
+                    ) {
+                        AppFontSettingsView()
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+
+            }
         }
+        .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
     }
 
     private func themeTile(_ option: AppVisualTheme) -> some View {
@@ -453,16 +697,16 @@ private struct ProfileAppearanceSection: View {
 
                 HStack(spacing: 4) {
                     Text(option.title)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.stv(14, weight: .bold))
                         .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                     Spacer(minLength: 0)
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                 }
 
                 Text(option.subtitle)
-                    .font(.system(size: 11))
+                    .font(.stv(11))
                     .foregroundStyle(STVTheme.secondary)
                     .lineLimit(1)
             }
@@ -489,19 +733,19 @@ private struct ProfileLinks: View {
     @ObservedObject private var gate = SourceGate.shared
     /// Counts of stores that load from disk: read after the first frame instead of while 我的 is being built.
     @State private var counts = Counts()
-    private struct Counts: Equatable { var channels: String?; var manga: String?; var music: String?; var downloads: String?; var plugins: String? }
+    private struct Counts: Equatable { var music: String?; var downloads: String?; var plugins: String? }
 
     var body: some View {
-        Group {
-            DSSection(separatorInset: 58) {
-                DSLinkRow("Telegram 频道", route: Route.channels, icon: "paperplane", value: counts.channels)
-                DSLinkRow("漫画", route: Route.mangaHome, icon: "book", value: counts.manga)
-                DSLinkRow("音乐与音源设置", route: Route.musicSettings, icon: "music.note.list", value: counts.music)
+        VStack(alignment: .leading, spacing: 18) {
+            // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
+            DSSection("资源管理", separatorInset: 58) {
                 DSLinkRow("下载管理", route: Route.downloads, icon: "arrow.down.circle", value: counts.downloads)
-            }
-            DSSection(separatorInset: 58) {
                 DSLinkRow("片源管理", route: Route.sources, icon: "square.stack.3d.down.right", value: counts.plugins ?? "插件驱动")
+                DSLinkRow("音乐与音源管理", route: Route.musicSettings, icon: "music.note.list", value: counts.music)
                 DSLinkRow("插件", route: Route.plugins, icon: "puzzlepiece.extension", value: counts.plugins)
+            }
+            // 与片源管理同一套卡片样式，单独一张卡。
+            DSSection(separatorInset: 58) {
                 DSLinkRow("内容过滤词表", route: Route.contentFilter, icon: "line.3.horizontal.decrease.circle", value: ContentFilterStore.shared.isDefault ? nil : "已自定义")
                 DSLinkRow("开源许可", route: Route.licenses, icon: "doc.text")
             }
@@ -511,9 +755,7 @@ private struct ProfileLinks: View {
             let plugins = PluginStore.shared.visiblePlugins.count
             let loggedInCount = MusicStore.shared.sourcePrefs.filter { $0.customCookie?.isEmpty == false }.count
             let musicSrc = MusicStore.shared.enabledOnlineSources.count + MusicStore.shared.nasConfigs.count
-            counts = Counts(channels: "\(TGStore.shared.visibleChannels.count) 个",
-                            manga: MangaStore.shared.favorites.isEmpty ? nil : "收藏 \(MangaStore.shared.favorites.count)",
-                            music: loggedInCount > 0 ? "已登录 \(loggedInCount) · \(musicSrc) 源" : "\(musicSrc) 源",
+            counts = Counts(music: loggedInCount > 0 ? "已登录 \(loggedInCount) · \(musicSrc) 源" : "\(musicSrc) 源",
                             downloads: TGDownloads.shared.visible.isEmpty ? nil : "\(TGDownloads.shared.visible.count)",
                             plugins: plugins > 0 ? "\(plugins) 个" : nil)
         }
