@@ -15,7 +15,9 @@ xcodegen generate >/dev/null
 common=(-project STV.xcodeproj -scheme STV -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
 
 xcodebuild "${common[@]}" -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath DerivedDataRelease build 2>&1 | tee "$LOG_DIR/ios.log"
-APP_PLIST=DerivedDataRelease/Build/Products/Release-iphoneos/STV.app/Info.plist
+PRODUCT_APP=$(ls -d DerivedDataRelease/Build/Products/Release-iphoneos/*.app | head -1)
+APP_NAME=$(basename "$PRODUCT_APP")
+APP_PLIST="$PRODUCT_APP/Info.plist"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_PLIST")" == "$VER" ]]
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP_PLIST")" == "$BUILD" ]]
 BUILT_SDK=$(/usr/libexec/PlistBuddy -c 'Print DTSDKName' "$APP_PLIST" 2>/dev/null || true)
@@ -38,16 +40,17 @@ fi
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/Payload"
-cp -R DerivedDataRelease/Build/Products/Release-iphoneos/STV.app "$STAGE/Payload/"
+cp -R "$PRODUCT_APP" "$STAGE/Payload/"
 NAME="${STV_PKG_NAME:-${VER}b${BUILD}}"
 IPA="$OUT/STV-$NAME-unsigned.ipa"
 rm -f "$IPA"; (cd "$STAGE" && zip -qry "$IPA" Payload)
 if [[ "${STV_BUILD_SIMULATOR:-1}" == "1" || "${STV_RUN_TESTS:-0}" == "1" ]]; then
   SIMZIP="$OUT/STV-$NAME-simulator.app.zip"
-  rm -f "$SIMZIP"; (cd DerivedDataRelease/Build/Products/Release-iphonesimulator && zip -qry "$SIMZIP" STV.app)
+  SIM_APP=$(ls -d DerivedDataRelease/Build/Products/Release-iphonesimulator/*.app | head -1)
+  rm -f "$SIMZIP"; (cd DerivedDataRelease/Build/Products/Release-iphonesimulator && zip -qry "$SIMZIP" "$(basename "$SIM_APP")")
   shasum -a 256 "$SIMZIP"
 fi
 rm -rf "$STAGE"
-echo "version $VER ($BUILD)"
+echo "version $VER ($BUILD) app=$APP_NAME"
 ls -l "$IPA"
 shasum -a 256 "$IPA"
