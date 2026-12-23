@@ -15,8 +15,8 @@ import urllib.request
 TOKEN = os.environ["GH_TOKEN"]
 REPO = os.environ["GITHUB_REPOSITORY"]
 API = f"https://api.github.com/repos/{REPO}"
-WORKFLOW_FILE = "build-core-ipa.yml"
-TARGET_WORKFLOW_NAME = "build core + IPA"
+WORKFLOWS = [("build-core-ipa.yml", "build core + IPA"),
+             ("build-ipa-prebuild.yml", "build IPA (prebuilt core)")]
 MAX_ATTEMPTS = 3
 SCAN_LIMIT = 5
 
@@ -79,14 +79,15 @@ def main() -> None:
             print(f"读取运行失败 {status}")
         return
 
-    status, data = call(f"/actions/workflows/{WORKFLOW_FILE}/runs?per_page={SCAN_LIMIT}")
-    if status != 200:
-        print(f"读取运行列表失败 {status}")
-        return
-    runs = [r for r in (data.get("workflow_runs") or []) if r.get("name") == TARGET_WORKFLOW_NAME]
-    print(f"schedule sweep: {len(runs)} runs")
-    for run in runs:
-        consider(run, "sweep")
+    for workflow_file, workflow_name in WORKFLOWS:
+        status, data = call(f"/actions/workflows/{workflow_file}/runs?per_page={SCAN_LIMIT}")
+        if status != 200:
+            print(f"读取 {workflow_file} 运行列表失败 {status}")
+            continue
+        runs = [r for r in (data.get("workflow_runs") or []) if r.get("name") == workflow_name]
+        print(f"schedule sweep {workflow_name}: {len(runs)} runs")
+        for run in runs:
+            consider(run, "sweep")
 
 
 if __name__ == "__main__":
