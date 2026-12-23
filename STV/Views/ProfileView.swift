@@ -511,6 +511,7 @@ private struct ProfileAppearanceSection: View {
     @State private var showBackground = false
     @State private var showFonts = false
     @State private var showPalette = false
+    @State private var showHomeToggles = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -557,27 +558,47 @@ private struct ProfileAppearanceSection: View {
                 .padding(.top, 2)
                 .accessibilityIdentifier("profile.scrollTop.toggle")
 
-                // 返回顶部按钮正下方：主页显示开关（继续观看 / 观看历史 / 我的收藏）。
+                // 返回顶部按钮正下方一行：主页显示开关，点开弹窗分别设置三个开关。
                 Divider().overlay(STVTheme.hairline)
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        IconWell(systemName: "rectangle.3.group", size: 32, corner: 10,
-                                 tint: STVTheme.accent, ground: STVTheme.accentSoft)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("主页显示开关")
-                                .dsFont(16, .medium, role: .body)
-                                .foregroundStyle(STVTheme.text)
-                            Text("控制主页三组内容的显示")
-                                .dsFont(12, relativeTo: .caption, role: .body)
-                                .foregroundStyle(STVTheme.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 12) {
+                    IconWell(systemName: "rectangle.3.group", size: 32, corner: 10,
+                             tint: STVTheme.accent, ground: STVTheme.accentSoft)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("主页显示开关")
+                            .dsFont(16, .medium, role: .body)
+                            .foregroundStyle(STVTheme.text)
+                        Text("继续观看 / 观看历史 / 我的收藏")
+                            .dsFont(12, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.secondary)
                     }
-                    homeToggle("继续观看", isOn: $theme.showHomeContinue, id: "profile.home.continue")
-                    homeToggle("观看历史", isOn: $theme.showHomeHistory, id: "profile.home.history")
-                    homeToggle("我的收藏", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.stv(12, weight: .semibold))
+                        .foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(.top, 2)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    DS.tick()
+                    showHomeToggles = true
+                }
+                .accessibilityIdentifier("profile.homeToggles.row")
+                .sheet(isPresented: $showHomeToggles) {
+                    AppModalContainer(
+                        title: "主页显示开关",
+                        cancelTitle: nil,
+                        confirmTitle: "完成",
+                        onConfirm: { showHomeToggles = false }
+                    ) {
+                        VStack(spacing: 16) {
+                            homeToggle("继续观看", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                            homeToggle("观看历史", isOn: $theme.showHomeHistory, id: "profile.home.history")
+                            homeToggle("我的收藏", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                        }
+                        .padding(16)
+                    }
+                    .presentationDetents([.medium])
+                }
             }
             .padding(14)
             .dsCard(20)
@@ -662,7 +683,6 @@ private struct ProfileAppearanceSection: View {
                 .tint(STVTheme.accentPrimary)
                 .accessibilityLabel(title)
         }
-        .padding(.leading, 44)
         .accessibilityIdentifier(id)
     }
 
