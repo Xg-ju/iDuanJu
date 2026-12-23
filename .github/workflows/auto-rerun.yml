@@ -6,7 +6,7 @@ name: auto rerun
 # 只重排「一个步骤都没执行过」的运行，最多 3 次尝试。
 on:
   workflow_run:
-    workflows: ["build core + IPA"]
+    workflows: ["build core + IPA", "build IPA (prebuilt core)"]
     types: [completed]
   schedule:
     - cron: "*/20 * * * *"
