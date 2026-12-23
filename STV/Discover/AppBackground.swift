@@ -300,6 +300,7 @@ struct AppBackgroundSettingsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var pickerItem: PhotosPickerItem?
     @State private var busy = false
+    @State private var cropItem: BackgroundCropItem?
     // 只编辑当前模式的背景：浅色模式改浅色图，深色模式改深色图，不跨模式编辑。
     private var editScheme: ColorScheme { scheme }
     private var editDark: Bool { scheme == .dark }
@@ -355,6 +356,22 @@ struct AppBackgroundSettingsView: View {
             // 选图不跟随「启用」置灰：第一次必须先选到图，开关才会亮，否则会卡死。
             .disabled(busy)
 
+            if let current = store.resolvedImage(for: editScheme) {
+                Button {
+                    DS.tick()
+                    cropItem = BackgroundCropItem(image: current)
+                } label: {
+                    Label("调整裁剪", systemImage: "crop")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(STVTheme.text)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(STVTheme.glass, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("profile.background.crop")
+            }
+
             slider("模糊", value: $store.blur, range: 0...30)
                 .disabled(!store.enabled)
                 .opacity(store.enabled ? 1 : 0.45)
@@ -380,6 +397,13 @@ struct AppBackgroundSettingsView: View {
             }
         }
         .padding(16)
+        .sheet(item: $cropItem) { item in
+            BackgroundCropEditor(source: item.image) { cropped in
+                store.setImage(cropped, scheme: editScheme, shared: store.sharedImage)
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+        }
         .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         .onChange(of: pickerItem) { item in
@@ -412,6 +436,20 @@ struct AppBackgroundSettingsView: View {
                     .blur(radius: store.enabled ? store.blur * 0.6 : 0)
                     .overlay(Color.black.opacity(store.enabled ? store.dim : 0))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        Label("调整裁剪", systemImage: "crop")
+                            .font(.stv(11, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.45), in: Capsule())
+                            .padding(8)
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .onTapGesture {
+                        DS.tick()
+                        cropItem = BackgroundCropItem(image: image)
+                    }
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
@@ -441,6 +479,225 @@ struct AppBackgroundSettingsView: View {
             Slider(value: value, in: range)
                 .tint(STVTheme.accent)
         }
+    }
+}
+
+// MARK: - 背景裁剪编辑
+
+/// 裁剪弹窗的入参快照：打开时定格当前模式的原图，编辑期间 store 变化不影响它。
+private struct BackgroundCropItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+/// 在现有背景图基础上调整裁剪：框的宽高比 = 整屏宽高比（背景实际显示比例），
+/// 双指缩放（下限刚好铺满框、上限 4 倍）、拖动平移（不露空白边），
+/// 另有旋转 90° / 水平翻转 / 重置。确认时把变换烘焙进像素后回调，
+/// 编辑的是原图本身，模糊/压暗不烘焙（仍由预渲染 compose 处理）。
+/// 注意是破坏性裁剪：再次编辑基于已裁剪的图，框外内容不再保留。
+struct BackgroundCropEditor: View {
+    let source: UIImage
+    var onConfirm: (UIImage) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    /// 已烘焙旋转/翻转、方向修正后的编辑图（缩放/平移只在显示层，不动像素）。
+    @State private var displayImage: UIImage
+    @State private var quarterTurns = 0
+    @State private var flipped = false
+    /// 相对「刚好铺满裁剪框」的缩放倍数，1...4。
+    @State private var zoom: CGFloat = 1
+    /// 图片中心相对裁剪框中心的位移（pt）。
+    @State private var offset: CGSize = .zero
+    @State private var dragStart: CGSize?
+    @State private var zoomStart: CGFloat?
+    @State private var lastBoxSize: CGSize = .zero
+
+    init(source: UIImage, onConfirm: @escaping (UIImage) -> Void) {
+        self.source = source
+        self.onConfirm = onConfirm
+        _displayImage = State(initialValue: source.orientedUp())
+    }
+
+    /// 裁剪框高/宽 = 整屏高/宽。
+    private var cropAspect: CGFloat {
+        let bounds = UIScreen.main.bounds
+        guard bounds.width > 1 else { return 2 }
+        return bounds.height / bounds.width
+    }
+
+    var body: some View {
+        AppModalContainer(
+            title: "调整裁剪",
+            cancelTitle: "取消",
+            confirmTitle: "完成",
+            onCancel: { dismiss() },
+            onConfirm: {
+                if let cropped = bake() { onConfirm(cropped) }
+                dismiss()
+            }
+        ) {
+            VStack(spacing: 14) {
+                cropArea
+                HStack(spacing: 10) {
+                    toolButton("旋转", icon: "rotate.right") { rotate() }
+                    toolButton("翻转", icon: "arrow.left.and.right") { flip() }
+                    toolButton("重置", icon: "arrow.counterclockwise") { reset() }
+                }
+                Text("双指缩放、拖动平移，框内就是整屏背景的显示范围")
+                    .font(.stv(12))
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+            .padding(16)
+        }
+    }
+
+    private var cropArea: some View {
+        GeometryReader { geo in
+            let box = boxSize(in: geo.size)
+            let disp = displaySize(box: box)
+            ZStack {
+                Color.black
+                Image(uiImage: displayImage)
+                    .resizable()
+                    .frame(width: disp.width, height: disp.height)
+                    .offset(offset)
+            }
+            .frame(width: box.width, height: box.height)
+            .clipped()
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(STVTheme.cardBorder, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // 编辑区手势优先于弹窗 ScrollView 的滚动，避免拖图时整页跟着滚。
+            .highPriorityGesture(editGesture(box: box))
+            .onAppear { lastBoxSize = box }
+            .onChange(of: box) { lastBoxSize = $0 }
+        }
+        .frame(height: 480)
+    }
+
+    /// 裁剪框在可用区域内按整屏比例取最大尺寸。
+    private func boxSize(in available: CGSize) -> CGSize {
+        let maxH: CGFloat = 480
+        let w = min(available.width, maxH / cropAspect)
+        return CGSize(width: max(w, 1), height: max(w * cropAspect, 1))
+    }
+
+    /// 图片在裁剪框里的显示尺寸：zoom=1 时刚好铺满（短边贴合）。
+    private func displaySize(box: CGSize) -> CGSize {
+        let img = displayImage.size
+        guard img.width > 1, img.height > 1 else { return box }
+        let fill = max(box.width / img.width, box.height / img.height)
+        return CGSize(width: img.width * fill * zoom, height: img.height * fill * zoom)
+    }
+
+    /// 平移钳制：图片边缘不进到框内，不露空白。
+    private func clamped(_ value: CGSize, box: CGSize) -> CGSize {
+        let disp = displaySize(box: box)
+        let maxX = max(0, (disp.width - box.width) / 2)
+        let maxY = max(0, (disp.height - box.height) / 2)
+        return CGSize(width: min(max(value.width, -maxX), maxX),
+                      height: min(max(value.height, -maxY), maxY))
+    }
+
+    private func editGesture(box: CGSize) -> some Gesture {
+        SimultaneousGesture(
+            DragGesture(minimumDistance: 2)
+                .onChanged { value in
+                    if dragStart == nil { dragStart = offset }
+                    let start = dragStart ?? .zero
+                    offset = clamped(CGSize(width: start.width + value.translation.width,
+                                            height: start.height + value.translation.height),
+                                     box: box)
+                }
+                .onEnded { _ in dragStart = nil },
+            MagnificationGesture()
+                .onChanged { value in
+                    if zoomStart == nil { zoomStart = zoom }
+                    zoom = min(max((zoomStart ?? 1) * value, 1), 4)
+                    offset = clamped(offset, box: box)
+                }
+                .onEnded { _ in zoomStart = nil }
+        )
+    }
+
+    private func toolButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            action()
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.stv(13, weight: .medium))
+                .foregroundStyle(STVTheme.text)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+                .background(STVTheme.glass, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func rotate() {
+        quarterTurns = (quarterTurns + 1) % 4
+        refreshDisplayImage()
+    }
+
+    private func flip() {
+        flipped.toggle()
+        refreshDisplayImage()
+    }
+
+    private func reset() {
+        quarterTurns = 0
+        flipped = false
+        zoom = 1
+        offset = .zero
+        refreshDisplayImage()
+    }
+
+    /// 旋转/翻转直接烘焙进编辑图，缩放/平移数学就只需处理轴对齐的图；
+    /// 变换后图片尺寸变了，平移归零、缩放保留（下限仍是铺满）。
+    private func refreshDisplayImage() {
+        displayImage = Self.transformed(source.orientedUp(), quarterTurns: quarterTurns, flipped: flipped)
+        offset = .zero
+        dragStart = nil
+        zoomStart = nil
+    }
+
+    private static func transformed(_ image: UIImage, quarterTurns: Int, flipped: Bool) -> UIImage {
+        guard quarterTurns != 0 || flipped else { return image }
+        let swap = quarterTurns % 2 != 0
+        let size = swap ? CGSize(width: image.size.height, height: image.size.width) : image.size
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = image.scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let cg = ctx.cgContext
+            cg.translateBy(x: size.width / 2, y: size.height / 2)
+            cg.rotate(by: CGFloat(quarterTurns) * .pi / 2)
+            if flipped { cg.scaleBy(x: -1, y: 1) }
+            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2,
+                                  width: image.size.width, height: image.size.height))
+        }
+    }
+
+    /// 把当前框内区域按像素坐标裁出：显示坐标 → 像素坐标除以「每像素占的 pt」，
+    /// 方向已在 displayImage 里烘焙为 .up，cgImage 像素与显示一一对应。
+    private func bake() -> UIImage? {
+        let box = lastBoxSize
+        guard box.width > 1, box.height > 1, let cg = displayImage.cgImage else { return nil }
+        let disp = displaySize(box: box)
+        let pointsPerPixel = disp.width / CGFloat(cg.width)
+        guard pointsPerPixel > 0 else { return nil }
+        var rect = CGRect(x: ((disp.width - box.width) / 2 - offset.width) / pointsPerPixel,
+                          y: ((disp.height - box.height) / 2 - offset.height) / pointsPerPixel,
+                          width: box.width / pointsPerPixel,
+                          height: box.height / pointsPerPixel).integral
+        rect = rect.intersection(CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        guard rect.width >= 1, rect.height >= 1, let cropped = cg.cropping(to: rect) else { return nil }
+        // 长边上限不在这里处理：回调走 store.setImage，内部统一 downscaled 到 1600。
+        return UIImage(cgImage: cropped, scale: 1, orientation: .up)
     }
 }
 
