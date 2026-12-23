@@ -1,0 +1,113 @@
+name: build core + IPA
+
+# 抖音 / 人人视频 走 MyDouyin 的 Go 内核：先在 macOS runner 上把
+# MyDouyinCore.xcframework 编出来，再链进 i短剧 打未签名 IPA 发 Release。
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner：默认 macos-15（Xcode 16，玻璃走自绘回落）；macos-26 用于出系统液态玻璃终检版"
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
+
+permissions:
+  contents: write
+
+jobs:
+  core:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Checkout upstream core
+        uses: actions/checkout@v4
+        with:
+          repository: margbug01/MyDouyin
+          path: upstream
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream/go.mod
+          cache-dependency-path: upstream/go.sum
+
+      - name: Build MyDouyinCore.xcframework (device slice)
+        run: |
+          cd upstream
+          chmod +x scripts/*.sh
+          ./scripts/build-ios-core.sh --slice device --out "$GITHUB_WORKSPACE/core-out"
+          du -sh "$GITHUB_WORKSPACE/core-out/MyDouyinCore.xcframework"
+
+      - name: Upload core
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyDouyinCore
+          path: core-out/MyDouyinCore.xcframework
+          retention-days: 3
+
+  ipa:
+    needs: core
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Verify SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      # 每次 runner 都是干净的：缓存 DerivedData 让增量编译命中上一版的目标文件，
+      # 命中时通常能把 20 分钟量级的整包编译压到一半左右。
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          # 只缓存中间产物，不缓存 Products，避免复用上一版的 .app。
+          # ModuleCache 单独缓存：Swift 标准库与系统模块的预编译结果命中率最高。
+          path: |
+            DerivedDataRelease/Build/Intermediates.noindex
+            DerivedDataRelease/ModuleCache.noindex
+          key: dd-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          # 先按同一个 runner 镜像前缀兜底（改一行源码 hash 就变，也能复用上次的中间产物），
+          # 再退回旧命名的 `dd-macOS-`。这两条只影响编译速度，不影响产物。
+          restore-keys: |
+            dd-${{ inputs.runner || 'macos-15' }}-
+            dd-${{ runner.os }}-
+
+      - name: Download core
+        uses: actions/download-artifact@v4
+        with:
+          name: MyDouyinCore
+          path: Frameworks
+
+      # upload/download-artifact 会把 xcframework 外层摊平，这里重建目录结构。
+      - name: Restore xcframework layout
+        run: |
+          cd Frameworks
+          if [ -f Info.plist ]; then
+            mkdir -p MyDouyinCore.xcframework.tmp
+            mv * MyDouyinCore.xcframework.tmp/ || true
+            mkdir -p MyDouyinCore.xcframework
+            mv MyDouyinCore.xcframework.tmp/* MyDouyinCore.xcframework/ 2>/dev/null || true
+            rmdir MyDouyinCore.xcframework.tmp 2>/dev/null || true
+          fi
+          ls -la
+          /usr/libexec/PlistBuddy -c 'Print AvailableLibraries' MyDouyinCore.xcframework/Info.plist
+
+      - name: Build unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-build-ipa.sh
