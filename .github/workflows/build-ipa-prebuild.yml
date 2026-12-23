@@ -45,7 +45,7 @@ jobs:
           path: |
             DerivedDataRelease/Build/Intermediates.noindex
             DerivedDataRelease/ModuleCache.noindex
-          key: dd-pre-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          key: dd-pre-${{ inputs.runner || 'macos-26' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
           restore-keys: |
             dd-pre-${{ inputs.runner || 'macos-15' }}-
             dd-
