@@ -142,7 +142,7 @@ struct DSOptionList<T: Hashable>: View {
                                     if let n = note(o), !n.isEmpty { Text(n).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1) }
                                 }
                                 Spacer(minLength: 0)
-                                if on { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                                if on { Image(systemName: "checkmark").font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                             }
                             .padding(.horizontal, 20).frame(minHeight: 54).contentShape(Rectangle())
                         }
@@ -337,7 +337,7 @@ private struct DSToastModifier: ViewModifier {
             .overlay(alignment: .bottom) {
                 if let message {
                     HStack(spacing: 8) {
-                        if let icon { Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                        if let icon { Image(systemName: icon).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                         Text(message).dsFont(14, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text).multilineTextAlignment(.leading).lineLimit(4)
                     }
                     .padding(.horizontal, 18).padding(.vertical, 12)
@@ -495,7 +495,7 @@ struct DSEmptyState: View {
                     .stroke(STVTheme.accent.opacity(0.80), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                     .padding(-3)
                 Image(systemName: systemImage)
-                    .font(.system(size: 26, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .font(.stv(26, weight: .semibold)).foregroundStyle(STVTheme.accent)
             }
             .frame(width: 66, height: 66)
             .padding(.bottom, 4)

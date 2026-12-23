@@ -102,7 +102,7 @@ struct NovelSourceLoginView: View {
         VStack(alignment: .leading, spacing: 4) {
             switch f.type {
             case "label":
-                Text(f.value ?? f.name).font(.system(size: 13)).foregroundStyle(STVTheme.secondary).padding(.horizontal, 4)
+                Text(f.value ?? f.name).font(.stv(13)).foregroundStyle(STVTheme.secondary).padding(.horizontal, 4)
             case "password":
                 DSTextField(f.name, text: b, icon: "lock", secure: true)
             case "select", "toggle":
@@ -112,7 +112,7 @@ struct NovelSourceLoginView: View {
                 DSTextField(f.name, text: b, icon: "person").textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             if let err = fieldErrors[f.key] {
-                Text(err).font(.system(size: 12)).foregroundStyle(DSTone.danger).padding(.horizontal, 6)
+                Text(err).font(.stv(12)).foregroundStyle(DSTone.danger).padding(.horizontal, 6)
             }
         }
     }

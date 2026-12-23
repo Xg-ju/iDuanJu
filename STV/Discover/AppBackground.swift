@@ -1,0 +1,490 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+import CoreImage
+
+/// 自定义背景：从相册挑一张图，铺在整个 App 底下（模糊 + 压暗可调）。
+/// 图片存在 Application Support/STVBackground.jpg，参数存 UserDefaults。
+final class AppBackgroundStore: ObservableObject {
+    static let shared = AppBackgroundStore()
+
+    /// 供 `STVTheme.bg` 这种非隔离上下文同步判断，避免每帧读单例状态。
+    nonisolated(unsafe) static var isActive = false
+
+    static let enabledKey = "stv.bg.enabled"
+    static let blurKey = "stv.bg.blur"
+    static let dimKey = "stv.bg.dim"
+    /// 「浅色/深色共用一张图」：管图片的使用方式，和「启用背景」是两个独立开关。
+    static let sharedKey = "stv.bg.shared"
+
+    @Published private(set) var lightImage: UIImage?
+    @Published private(set) var darkImage: UIImage?
+    @Published var enabled: Bool {
+        didSet {
+            UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+            refreshActive()
+            if enabled { AchievementCenter.shared.note("decor.background") }
+        }
+    }
+    /// 模糊 / 压暗：拖动时只更新数值，等停手 0.22s 才落盘并重算预渲染图，
+    /// 避免每帧写 UserDefaults、每帧重建整屏模糊。
+    @Published var blur: Double {
+        didSet { scheduleRender() }
+    }
+    @Published var dim: Double {
+        didSet { scheduleRender() }
+    }
+    /// 共用一张图：开=深浅都用同一张，关=各自独立。切换它只改「图片怎么用」，不动启用状态。
+    @Published var sharedImage: Bool {
+        didSet {
+            UserDefaults.standard.set(sharedImage, forKey: Self.sharedKey)
+            guard sharedImage, let image = lightImage ?? darkImage else { return }
+            write(image, to: .light)
+            write(image, to: .dark)
+            lightImage = image
+            darkImage = image
+            refreshActive()
+        }
+    }
+
+    /// 预渲染好的「模糊 + 压暗」合成图：滚动、切页、开弹窗时不再实时模糊。
+    @Published private(set) var renderedLight: UIImage?
+    @Published private(set) var renderedDark: UIImage?
+    private let renderQueue = DispatchQueue(label: "stv.bg.render", qos: .userInitiated)
+    private var renderWork: DispatchWorkItem?
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    private static var dirURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    }
+
+    private static func fileURL(_ scheme: ColorScheme) -> URL? {
+        dirURL?.appendingPathComponent(scheme == .dark ? "STVBackgroundDark.jpg" : "STVBackgroundLight.jpg")
+    }
+
+    /// 底层实际显示的那张（已含模糊与压暗）；还没渲染好时先用另一模式兜底。
+    func renderedImage(for scheme: ColorScheme) -> UIImage? {
+        scheme == .dark ? (renderedDark ?? renderedLight) : (renderedLight ?? renderedDark)
+    }
+
+    /// 浅色/深色没分别设置时，另一模式的图兜底，避免出现「开了背景却空白」。
+    func resolvedImage(for scheme: ColorScheme) -> UIImage? {
+        scheme == .dark ? (darkImage ?? lightImage) : (lightImage ?? darkImage)
+    }
+
+    private init() {
+        let d = UserDefaults.standard
+        enabled = d.object(forKey: Self.enabledKey) as? Bool ?? false
+        let savedBlur = d.object(forKey: Self.blurKey) as? Double ?? 0
+        blur = min(max(savedBlur, 0), 30)
+        let savedDim = d.object(forKey: Self.dimKey) as? Double ?? 0.18
+        dim = min(max(savedDim, 0), 0.8)
+        sharedImage = d.object(forKey: Self.sharedKey) as? Bool ?? false
+        migrateLegacyImageIfNeeded()
+        for scheme in [ColorScheme.light, .dark] {
+            guard let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) else { continue }
+            let img = UIImage(data: data)
+            if scheme == .dark { darkImage = img } else { lightImage = img }
+        }
+        // 自检：开关是开的、但图片读不出来（文件丢了/损坏），不能留一个「显示已开启却没背景」的假成功。
+        if enabled && !hasImage {
+            enabled = false
+            UserDefaults.standard.set(false, forKey: Self.enabledKey)
+        }
+        refreshActive()
+        scheduleRender()
+    }
+
+    /// 旧版本只有一张 `STVBackground.jpg`；升级后浅/深两套都空时把它继承过来，
+    /// 否则用户会看到「开关还是开的，但背景没了」。
+    private func migrateLegacyImageIfNeeded() {
+        guard let dir = Self.dirURL else { return }
+        let legacy = dir.appendingPathComponent("STVBackground.jpg")
+        guard FileManager.default.fileExists(atPath: legacy.path) else { return }
+        let hasAny = [ColorScheme.light, .dark].contains { scheme in
+            guard let url = Self.fileURL(scheme) else { return false }
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+        guard !hasAny, let data = try? Data(contentsOf: legacy), let image = UIImage(data: data) else { return }
+        write(image, to: .light)
+        write(image, to: .dark)
+    }
+
+    var hasImage: Bool { lightImage != nil || darkImage != nil }
+
+    /// 给某个颜色模式设置背景图；`shared` 为真时两个模式共用同一张。
+    func setImage(_ image: UIImage, scheme: ColorScheme, shared: Bool = false) {
+        // 原图先压到长边 1600px：既够整屏显示，又不让两张原图以几千万像素常驻内存。
+        let image = Self.downscaled(image)
+        let reallyShared = shared || sharedImage
+        if reallyShared {
+            write(image, to: .light)
+            write(image, to: .dark)
+            lightImage = image
+            darkImage = image
+        } else if scheme == .dark {
+            // 只写深色那一份，浅色图必须保留，否则「分别设置」会互相覆盖。
+            write(image, to: .dark)
+            darkImage = image
+        } else {
+            write(image, to: .light)
+            lightImage = image
+        }
+        enabled = true
+        refreshActive()
+        scheduleRender()
+    }
+
+    private func write(_ image: UIImage, to scheme: ColorScheme) {
+        guard let url = Self.fileURL(scheme) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = image.jpegData(compressionQuality: 0.9) { try? data.write(to: url, options: .atomic) }
+    }
+
+    func removeImage(scheme: ColorScheme? = nil) {
+        if let scheme {
+            if let url = Self.fileURL(scheme) { try? FileManager.default.removeItem(at: url) }
+            if scheme == .dark { darkImage = nil } else { lightImage = nil }
+        } else {
+            lightImage = nil
+            darkImage = nil
+            if let l = Self.fileURL(.light) { try? FileManager.default.removeItem(at: l) }
+            if let dk = Self.fileURL(.dark) { try? FileManager.default.removeItem(at: dk) }
+        }
+        if let scheme {
+            if scheme == .dark { renderedDark = nil } else { renderedLight = nil }
+        } else {
+            renderedLight = nil
+            renderedDark = nil
+        }
+        if !hasImage { enabled = false }
+        refreshActive()
+        scheduleRender()
+    }
+
+    // MARK: 预渲染（模糊 + 压暗一次算好）
+
+    /// 停手 0.22s 后再重建；连续拖动会被不断取消，只算最后一次。
+    private func scheduleRender() {
+        renderWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.rebuildRendered() }
+        renderWork = work
+        renderQueue.asyncAfter(deadline: .now() + 0.22, execute: work)
+    }
+
+    private func rebuildRendered() {
+        let b = blur
+        let dm = dim
+        DispatchQueue.main.async {
+            UserDefaults.standard.set(b, forKey: Self.blurKey)
+            UserDefaults.standard.set(dm, forKey: Self.dimKey)
+        }
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            guard let source = (scheme == .dark ? (darkImage ?? lightImage) : (lightImage ?? darkImage)) else {
+                DispatchQueue.main.async { [weak self] in
+                    if scheme == .dark { self?.renderedDark = nil } else { self?.renderedLight = nil }
+                }
+                continue
+            }
+            // 浅色模式压暗弱一点，避免整屏发灰。
+            let composed = Self.compose(source, blur: b, dim: dm * (scheme == .dark ? 1.0 : 0.8))
+            DispatchQueue.main.async { [weak self] in
+                if scheme == .dark { self?.renderedDark = composed } else { self?.renderedLight = composed }
+            }
+        }
+    }
+
+    private static func compose(_ image: UIImage, blur: Double, dim: Double) -> UIImage? {
+        guard let ci = CIImage(image: image) else { return nil }
+        var out = ci
+        if blur > 0.2 {
+            // 半径按「图宽 / 屏宽」折算，缩放过的图和大图观感一致。
+            let radius = blur * max(1, image.size.width / 400)
+            out = ci.clampedToExtent()
+                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius])
+                .cropped(to: ci.extent)
+        }
+        if dim > 0.001 {
+            let overlay = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: dim)).cropped(to: ci.extent)
+            out = overlay.composited(over: out)
+        }
+        guard let cg = ciContext.createCGImage(out, from: ci.extent) else { return nil }
+        return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    /// 长边超限就等比缩小（存在磁盘上的也是缩小后的图）。
+    private static func downscaled(_ image: UIImage, maxPixel: CGFloat = 1600) -> UIImage {
+        let w = image.size.width * image.scale
+        let h = image.size.height * image.scale
+        let longest = max(w, h)
+        guard longest > maxPixel, longest > 0 else { return image }
+        let ratio = maxPixel / longest
+        let target = CGSize(width: max(1, (w * ratio).rounded()), height: max(1, (h * ratio).rounded()))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
+
+    private func refreshActive() {
+        Self.isActive = enabled && hasImage
+        // 选了「智能高亮」时，背景换图要让高亮色跟着重算。
+        // 注意：本店可能正是在 `AppAccentStore.init` 里被带起来的（它要读背景图算主色），
+        // 此时同步回调 `AppAccentStore.shared` 会重入未初始化完的静态单例并直接崩溃，
+        // 所以延后一拍，并且只在强调色店已经初始化完成时才回调。
+        DispatchQueue.main.async {
+            guard AppAccentStore.isBootstrapped else { return }
+            AppAccentStore.shared.refreshSmartIfSelected()
+        }
+    }
+}
+
+/// 铺在最底层的背景图，只有开启并有图时才画。
+/// 层级顺序固定：图片 → 模糊 → 压暗（随浅/深色调整）→ 页面内容。
+struct AppBackgroundLayer: View {
+    @ObservedObject private var store = AppBackgroundStore.shared
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        GeometryReader { geo in
+            if store.enabled, let image = store.renderedImage(for: scheme) {
+                // 已经是「模糊 + 压暗」合成好的图：这里只负责铺满，不再实时模糊。
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .transition(.opacity)
+                    .animation(.easeOut(duration: 0.25), value: store.renderedImage(for: scheme) != nil)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 设置 - 外观与背景 里的「自定义背景」面板。
+struct AppBackgroundSettingsView: View {
+    @ObservedObject private var store = AppBackgroundStore.shared
+    @Environment(\.colorScheme) private var scheme
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var busy = false
+    @State private var editDark = false
+
+    private var editScheme: ColorScheme { editDark ? .dark : .light }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            preview
+
+            // 顺序按约定：「启用自定义背景」在上，「浅色/深色共用一张图」在下一行。
+            Toggle(isOn: $store.enabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("启用自定义背景")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(STVTheme.text)
+                    Text(store.hasImage ? "已选好背景图，可随时开关" : "先选一张图片，开关才会亮起")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+            }
+            .tint(STVTheme.accent)
+            .disabled(!store.hasImage)
+
+            Toggle(isOn: $store.sharedImage) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("浅色/深色共用一张图")
+                        .font(.stv(14, weight: .medium))
+                        .foregroundStyle(STVTheme.text)
+                    Text(store.sharedImage ? "两种外观使用同一张背景，只需选一次" : "浅色和深色各用一张，按当前外观自动切换")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+            }
+            .tint(STVTheme.accent)
+            .disabled(!store.enabled)
+            .opacity(store.enabled ? 1 : 0.45)
+
+            if store.enabled && !store.hasImage {
+                // 不该出现：开关开着却没有可用图片。这里直接把真实状态说清楚，才不让人以为设置生效了。
+                Text("开关已开启但没有可用的背景图，请先选择一张图片。")
+                    .font(.stv(12))
+                    .foregroundStyle(STVTheme.accentWarm)
+            }
+
+            if !store.sharedImage {
+                Picker("要设置哪一套", selection: $editDark) {
+                    Text("浅色背景").tag(false)
+                    Text("深色背景").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .tint(STVTheme.accent)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
+            }
+
+            PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
+                Label(store.resolvedImage(for: editScheme) == nil ? "为\(editDark ? "深色" : "浅色")选一张图" : "更换\(editDark ? "深色" : "浅色")背景图", systemImage: "photo.on.rectangle.angled")
+                    .font(.stv(15, weight: .medium))
+                    .foregroundStyle(STVTheme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(STVTheme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            // 选图不跟随「启用」置灰：第一次必须先选到图，开关才会亮，否则会卡死。
+            .disabled(busy)
+
+            slider("模糊", value: $store.blur, range: 0...30)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
+            slider("压暗", value: $store.dim, range: 0...0.8)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
+
+            if store.resolvedImage(for: editScheme) != nil {
+                Button(role: .destructive) {
+                    store.removeImage(scheme: editScheme)
+                } label: {
+                    Text("移除\(editDark ? "深色" : "浅色")背景图")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(STVTheme.accentWarm)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(STVTheme.glass, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
+            }
+        }
+        .padding(16)
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .onChange(of: pickerItem) { item in
+            guard let item else { return }
+            busy = true
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                let image = data.flatMap { UIImage(data: $0) }
+                await MainActor.run {
+                    if let image {
+                        store.setImage(image, scheme: editScheme, shared: store.sharedImage)
+                    }
+                    busy = false
+                    pickerItem = nil
+                }
+            }
+        }
+    }
+
+    private var preview: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(STVTheme.surface)
+            if let image = store.resolvedImage(for: scheme), store.enabled {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 128)
+                    .blur(radius: store.blur * 0.6)
+                    .overlay(Color.black.opacity(store.dim))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.stv(22, weight: .regular))
+                        .foregroundStyle(STVTheme.tertiary)
+                    Text(store.hasImage ? "背景已关闭" : "还没有背景图")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+            }
+        }
+        .frame(height: 128)
+        .clipped()
+    }
+
+    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.stv(14)).foregroundStyle(STVTheme.secondary)
+                Spacer()
+                Text(String(format: "%.0f", value.wrappedValue.scaled(to: range)))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+            Slider(value: value, in: range)
+                .tint(STVTheme.accent)
+        }
+    }
+}
+
+private extension Double {
+    func scaled(to range: ClosedRange<Double>) -> Double {
+        range.upperBound <= 1 ? self * 100 : self
+    }
+}
+
+// MARK: - 清掉 UIKit 自带底色
+
+/// `NavigationStack` 会套一层 `UINavigationController`，它自带的系统底色（深色模式下就是纯黑）
+/// 会把根视图最底层的背景图整个盖掉——设置里预览正常、回到页面还是黑的，就是这层。
+/// 这个探针挂在每页内容上，向上把自己和导航控制器的 view 底色刷透明。
+struct ClearUIKitBackdrops: UIViewControllerRepresentable {
+    var active: Bool
+
+    func makeUIViewController(context: Context) -> ProbeVC { ProbeVC() }
+
+    func updateUIViewController(_ vc: ProbeVC, context: Context) {
+        vc.active = active
+        vc.apply()
+    }
+
+    final class ProbeVC: UIViewController {
+        var active = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            view.isOpaque = false
+            view.isUserInteractionEnabled = false
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            apply()
+        }
+
+        func apply() {
+            // `UIWindow` 自己也是黑的：只清 view controller 的话，最底那层仍然是系统黑。
+            if let window = view.window {
+                window.backgroundColor = active ? .clear : nil
+            }
+            // 从自身一路向上清到 window 的根控制器（内容和导航控制器都在链上）。
+            var cur: UIViewController? = self
+            var depth = 0
+            while let vc = cur, depth < 12 {
+                if vc.isViewLoaded, vc.presentedViewController == nil {
+                    vc.view.backgroundColor = active ? .clear : nil
+                    vc.view.isOpaque = false
+                }
+                cur = vc.parent
+                depth += 1
+            }
+        }
+    }
+}

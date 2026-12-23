@@ -148,7 +148,7 @@ struct ChannelFeedView: View {
     }
 
     private func toolIcon(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 16, weight: .medium)).foregroundStyle(STVTheme.text).frame(width: 38, height: 40).contentShape(Rectangle())
+        Image(systemName: name).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text).frame(width: 38, height: 40).contentShape(Rectangle())
     }
 
     private var channelChips: some View {
@@ -168,7 +168,7 @@ struct ChannelFeedView: View {
         let errs = store.visibleChannels.filter { (only == nil || $0.id == only) && store.errors[$0.id] != nil }
         ForEach(errs) { c in
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 14)).foregroundStyle(STVTheme.accentWarm)
+                Image(systemName: "exclamationmark.triangle.fill").font(.stv(14)).foregroundStyle(STVTheme.accentWarm)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(c.displayName + (c.subscribers.isEmpty ? "" : " · " + c.subscribers)).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.text)
                     Text(store.errors[c.id] ?? "").dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)

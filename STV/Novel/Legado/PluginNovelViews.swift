@@ -118,9 +118,9 @@ struct PluginNovelBrowseView: View {
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+            Image(systemName: "magnifyingglass").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
             TextField("搜书名 / 作者", text: $keyword)
-                .font(.system(size: 14))
+                .font(.stv(14))
                 .submitLabel(.search)
                 .onSubmit { Task { await runSearch() } }
                 .accessibilityIdentifier("novel.plugin.searchField")
@@ -195,11 +195,11 @@ struct PluginNovelBrowseView: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(p.manifest.name).dsFont(16, .medium).foregroundStyle(STVTheme.text)
                                     Text("v\(p.manifest.version) · \(p.manifest.author.name)")
-                                        .font(.system(size: 12)).foregroundStyle(STVTheme.secondary)
+                                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                                 }
                                 Spacer(minLength: 0)
                                 if p.id == pluginID {
-                                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(STVTheme.accent)
+                                    Image(systemName: "checkmark").font(.stv(13, weight: .bold)).foregroundStyle(STVTheme.accent)
                                 }
                             }
                             .padding(.horizontal, 16).frame(height: 62)
@@ -227,9 +227,9 @@ struct PluginNovelBrowseView: View {
                 if !searchActive, let syncNote {
                     HStack(spacing: 6) {
                         Image(systemName: syncNote.contains("未生效") || syncNote.contains("未同步") ? "exclamationmark.icloud" : "checkmark.icloud")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(syncNote.contains("未生效") || syncNote.contains("未同步") ? STVTheme.accentWarm : STVTheme.accent)
-                        Text(syncNote).font(.system(size: 11.5)).foregroundStyle(STVTheme.secondary).lineLimit(2)
+                        Text(syncNote).font(.stv(11.5)).foregroundStyle(STVTheme.secondary).lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
@@ -237,7 +237,7 @@ struct PluginNovelBrowseView: View {
                 }
                 if !searchActive && !cloudRows.isEmpty { cloudShelfSection }
                 if searchActive && !keyword.isEmpty {
-                    Text("“\(keyword)” 的搜索结果").font(.system(size: 12)).foregroundStyle(STVTheme.tertiary)
+                    Text("“\(keyword)” 的搜索结果").font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                         .padding(.horizontal, 16).padding(.top, 8)
                 }
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -258,8 +258,8 @@ struct PluginNovelBrowseView: View {
                 } else if let error {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("这个插件暂时不可用", systemImage: "wifi.exclamationmark")
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.text)
-                        Text(error).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                            .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text)
+                        Text(error).font(.stv(12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                         HStack(spacing: 8) {
                             Button { Task { await load(reset: true) } } label: { MiniButtonLabel(title: "重试") }
                             Button { choosingSource = true } label: { MiniButtonLabel(title: "换个插件") }
@@ -269,10 +269,10 @@ struct PluginNovelBrowseView: View {
                     .padding(16)
                 } else if items.isEmpty {
                     Text(searchActive ? "没有匹配的书" : "这个分类没有返回书籍，换个分类试试")
-                        .font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                         .frame(maxWidth: .infinity).padding(32)
                 } else if !hasMore {
-                    Text("已显示全部").font(.system(size: 12)).foregroundStyle(STVTheme.tertiary)
+                    Text("已显示全部").font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                         .frame(maxWidth: .infinity).padding(20)
                 }
             }
@@ -284,10 +284,10 @@ struct PluginNovelBrowseView: View {
     private var cloudShelfSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "icloud.and.arrow.down").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "icloud.and.arrow.down").font(.stv(12, weight: .semibold))
                     .foregroundStyle(STVTheme.accent)
-                Text("云端书架").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(STVTheme.secondary)
-                Text("\(cloudRows.count) 本待加入").font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                Text("云端书架").font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.secondary)
+                Text("\(cloudRows.count) 本待加入").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
             }
             .padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -297,10 +297,10 @@ struct PluginNovelBrowseView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 WebCover(url: row.cover, title: row.title, author: row.author, corner: 8)
                                     .frame(width: 74, height: 104)
-                                Text(row.title).font(.system(size: 12, weight: .semibold))
+                                Text(row.title).font(.stv(12, weight: .semibold))
                                     .foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 74, alignment: .leading)
                                 Text(row.chapterIndex != nil ? "第 \((row.chapterIndex ?? 0) + 1) 章" : "未开始")
-                                    .font(.system(size: 10.5)).foregroundStyle(STVTheme.tertiary)
+                                    .font(.stv(10.5)).foregroundStyle(STVTheme.tertiary)
                                     .frame(width: 74, alignment: .leading)
                             }
                             .opacity(adoptingID == row.id ? 0.5 : 1)
@@ -351,12 +351,12 @@ struct PluginNovelBrowseView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.title).dsFont(15.5, .semibold).foregroundStyle(STVTheme.text).lineLimit(2)
                 if !item.author.isEmpty {
-                    Text(item.author).font(.system(size: 12.5)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                    Text(item.author).font(.stv(12.5)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 let sub = [item.latestChapter, item.score.isEmpty ? "" : "评分 \(item.score)"]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 if !sub.isEmpty {
-                    Text(sub).font(.system(size: 12)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                    Text(sub).font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                 }
                 if !item.tags.isEmpty {
                     HStack(spacing: 6) {
@@ -512,7 +512,7 @@ struct PluginNovelDetailView: View {
                 } else if let error {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("目录加载失败", systemImage: "exclamationmark.triangle").dsFont(14, .semibold)
-                        Text(error).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                        Text(error).font(.stv(12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                         Button { Task { await load() } } label: { MiniButtonLabel(title: "重试") }
                             .buttonStyle(PressScale())
                     }
@@ -556,13 +556,13 @@ struct PluginNovelDetailView: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(detail.title).dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(2)
                 if !detail.author.isEmpty {
-                    Text(detail.author).font(.system(size: 13)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                    Text(detail.author).font(.stv(13)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 let meta = [detail.status, detail.wordCount.isEmpty ? "" : "\(detail.wordCount) 字",
                             detail.chapterCount.map { "\($0) 章" } ?? "", detail.score.isEmpty ? "" : "评分 \(detail.score)"]
                     .filter { !$0.isEmpty }
                 if !meta.isEmpty {
-                    Text(meta.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(STVTheme.tertiary)
+                    Text(meta.joined(separator: " · ")).font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                 }
                 if !detail.tags.isEmpty {
                     HStack(spacing: 6) { ForEach(detail.tags.prefix(3), id: \.self) { DSTag(text: $0) } }
@@ -581,7 +581,7 @@ struct PluginNovelDetailView: View {
     private var introBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("简介").dsFont(15, .semibold)
-            Text(intro).font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+            Text(intro).font(.stv(13)).foregroundStyle(STVTheme.secondary)
                 .lineLimit(showToc ? nil : 6)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -595,7 +595,7 @@ struct PluginNovelDetailView: View {
                 Task { await addAndRead() }
             } label: {
                 Text(onShelf == nil ? "加入书架" : "继续阅读")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 46)
                     .background(Capsule().fill(STVTheme.accent))
@@ -628,14 +628,14 @@ struct PluginNovelDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("目录").dsFont(16, .bold)
-                Text("\(chapters.count) 章").font(.system(size: 12)).foregroundStyle(STVTheme.tertiary)
+                Text("\(chapters.count) 章").font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
             ForEach(Array(chapters.prefix(30).enumerated()), id: \.element.id) { index, c in
                 Button { Task { await read(chapter: index) } } label: {
                     HStack(spacing: 8) {
-                        Text(c.title).font(.system(size: 14)).foregroundStyle(STVTheme.text).lineLimit(1)
+                        Text(c.title).font(.stv(14)).foregroundStyle(STVTheme.text).lineLimit(1)
                         if c.isVip { DSTag(text: "VIP") }
                         Spacer(minLength: 0)
                     }
@@ -646,7 +646,7 @@ struct PluginNovelDetailView: View {
                 .overlay(alignment: .top) { if index > 0 { Hairline().padding(.leading, 16) } }
             }
             if chapters.count > 30 {
-                Button { showToc = true } label: { Text("查看全部 \(chapters.count) 章").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.accent) }
+                Button { showToc = true } label: { Text("查看全部 \(chapters.count) 章").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                     .buttonStyle(PressScale())
                     .padding(.horizontal, 16).padding(.top, 8)
             }
@@ -657,9 +657,9 @@ struct PluginNovelDetailView: View {
         Button { showReviews = true } label: {
             HStack {
                 Label("书评（只读）", systemImage: "text.bubble")
-                    .font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+                    .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                Image(systemName: "chevron.right").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
             }
             .padding(.horizontal, 16).frame(height: 44)
             .contentShape(Rectangle())
@@ -670,7 +670,7 @@ struct PluginNovelDetailView: View {
     private var bottomBar: some View {
         HStack(spacing: 12) {
             Text(onShelf == nil ? "尚未加入书架" : "已在书架 · \(chapters.count) 章")
-                .font(.system(size: 12)).foregroundStyle(STVTheme.secondary)
+                .font(.stv(12)).foregroundStyle(STVTheme.secondary)
             Spacer()
             Button { Task { await addAndRead() } } label: { MiniButtonLabel(title: onShelf == nil ? "加入并阅读" : "继续阅读") }
                 .buttonStyle(PressScale())
@@ -690,7 +690,7 @@ struct PluginNovelDetailView: View {
                             Task { await read(chapter: index) }
                         } label: {
                             HStack(spacing: 8) {
-                                Text(c.title).font(.system(size: 14)).foregroundStyle(STVTheme.text).lineLimit(1)
+                                Text(c.title).font(.stv(14)).foregroundStyle(STVTheme.text).lineLimit(1)
                                 if c.isVip { DSTag(text: "VIP") }
                                 Spacer(minLength: 0)
                             }
@@ -789,29 +789,29 @@ struct ReviewsSheet: View {
                     else if let error {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("读取失败").dsFont(14, .semibold)
-                            Text(error).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                            Text(error).font(.stv(12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                             Button { Task { await load(reset: true) } } label: { MiniButtonLabel(title: "重试") }
                                 .buttonStyle(PressScale())
                         }.padding(16)
                     } else if items.isEmpty {
-                        Text("还没有\(title)").font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+                        Text("还没有\(title)").font(.stv(13)).foregroundStyle(STVTheme.secondary)
                             .frame(maxWidth: .infinity).padding(32)
                     } else {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, r in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 8) {
                                     Text(r.author.isEmpty ? "匿名" : r.author)
-                                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.text)
-                                    if let rating = r.rating { Text(String(format: "%.1f", rating)).font(.system(size: 12)).foregroundStyle(STVTheme.tertiary) }
+                                        .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text)
+                                    if let rating = r.rating { Text(String(format: "%.1f", rating)).font(.stv(12)).foregroundStyle(STVTheme.tertiary) }
                                     Spacer(minLength: 0)
                                     if r.createdAtMs > 0 {
-                                        Text(Self.dateText(r.createdAtMs)).font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                                        Text(Self.dateText(r.createdAtMs)).font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                                     }
                                 }
-                                Text(r.content).font(.system(size: 13.5)).foregroundStyle(STVTheme.secondary)
+                                Text(r.content).font(.stv(13.5)).foregroundStyle(STVTheme.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if r.likes > 0 {
-                                    Label("\(r.likes)", systemImage: "hand.thumbsup").font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                                    Label("\(r.likes)", systemImage: "hand.thumbsup").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                                 }
                             }
                             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -873,10 +873,10 @@ struct PluginNovelImageView: View {
             } else if failed {
                 HStack(spacing: 8) {
                     Image(systemName: "photo.badge.exclamationmark")
-                    Text("插图加载失败").font(.system(size: 12))
+                    Text("插图加载失败").font(.stv(12))
                     Spacer()
                     Button("重试") { failed = false; Task { await load() } }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.secondary)
                 .padding(14)
@@ -950,15 +950,15 @@ struct PluginNovelAudioView: View {
                 WebCover(url: book.cover, title: book.title, author: book.author, corner: 14)
                     .frame(width: 168, height: 236)
                 Text(book.title).dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
-                Text(chapter?.title ?? "—").font(.system(size: 13)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                Text(chapter?.title ?? "—").font(.stv(13)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 if engine.isLoading {
                     ProgressView().tint(STVTheme.accent)
                 } else if let error = engine.error {
                     VStack(spacing: 8) {
-                        Text(error).font(.system(size: 12)).foregroundStyle(STVTheme.accentWarm)
+                        Text(error).font(.stv(12)).foregroundStyle(STVTheme.accentWarm)
                             .multilineTextAlignment(.center).padding(.horizontal, 24)
                         Button("重试") { engine.retry() }
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.stv(13, weight: .semibold))
                             .foregroundStyle(STVTheme.accent)
                     }
                 } else {
@@ -966,13 +966,13 @@ struct PluginNovelAudioView: View {
                         .padding(.horizontal, 32)
                 }
                 HStack(spacing: 30) {
-                    Button { engine.previousChapter() } label: { Image(systemName: "backward.end.fill").font(.system(size: 20)) }
+                    Button { engine.previousChapter() } label: { Image(systemName: "backward.end.fill").font(.stv(20)) }
                         .disabled(!engine.hasPrevious)
                     Button { engine.togglePlayPause() } label: {
-                        Image(systemName: engine.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 54))
+                        Image(systemName: engine.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.stv(54))
                     }
                     .disabled(engine.isLoading)
-                    Button { engine.nextChapter() } label: { Image(systemName: "forward.end.fill").font(.system(size: 20)) }
+                    Button { engine.nextChapter() } label: { Image(systemName: "forward.end.fill").font(.stv(20)) }
                         .disabled(!engine.hasNext)
                 }
                 .foregroundStyle(STVTheme.text)
@@ -988,7 +988,7 @@ struct PluginNovelAudioView: View {
                     }
                 }
                 Text("音频由插件提供，仅当前账号有权访问的章节可播放")
-                    .font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                    .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 Spacer(minLength: 12)
             }
             .frame(maxWidth: .infinity)
@@ -1061,9 +1061,9 @@ private struct PluginNovelAudioScrubber: View {
             .tint(STVTheme.accent)
             .disabled(clock.duration <= 0)
             HStack {
-                Text(Self.formatTime(dragProgress ?? clock.elapsed)).font(.system(size: 11).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
+                Text(Self.formatTime(dragProgress ?? clock.elapsed)).font(.stv(11).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
                 Spacer()
-                Text(Self.formatTime(clock.duration)).font(.system(size: 11).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
+                Text(Self.formatTime(clock.duration)).font(.stv(11).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
             }
         }
     }

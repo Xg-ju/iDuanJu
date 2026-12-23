@@ -304,7 +304,7 @@ struct MusicSourceLoginSheet: View {
                                 phoneNeedFallback = false
                             } label: {
                                 Text(kind.rawValue)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.stv(13, weight: .bold))
                                     .foregroundStyle(selected ? (scheme == .dark ? .black : .white) : YMTheme.secondary(scheme))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
@@ -322,14 +322,14 @@ struct MusicSourceLoginSheet: View {
                         .textContentType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .font(.system(size: 15.5, weight: .medium))
+                        .font(.stv(15.5, weight: .medium))
                         .padding(.horizontal, 14)
                         .frame(height: 46)
                         .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     SecureField("请输入网易云邮箱密码", text: $phonePassword)
                         .textContentType(.password)
-                        .font(.system(size: 15.5))
+                        .font(.stv(15.5))
                         .padding(.horizontal, 14)
                         .frame(height: 46)
                         .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -338,11 +338,11 @@ struct MusicSourceLoginSheet: View {
                     HStack(spacing: 8) {
                         HStack(spacing: 2) {
                             Text("+")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.stv(14, weight: .semibold))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                             TextField("86", text: $countryCode)
                                 .keyboardType(.numberPad)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.stv(15, weight: .semibold))
                                 .frame(width: 34)
                         }
                         .padding(.horizontal, 12)
@@ -352,7 +352,7 @@ struct MusicSourceLoginSheet: View {
                         TextField("请输入手机号", text: $phoneNumber)
                             .keyboardType(.phonePad)
                             .textContentType(.telephoneNumber)
-                            .font(.system(size: 15.5, weight: .medium))
+                            .font(.stv(15.5, weight: .medium))
                             .padding(.horizontal, 14)
                             .frame(height: 46)
                             .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -363,7 +363,7 @@ struct MusicSourceLoginSheet: View {
                             TextField("短信验证码", text: $smsCode)
                                 .keyboardType(.numberPad)
                                 .textContentType(.oneTimeCode)
-                                .font(.system(size: 15.5, weight: .medium))
+                                .font(.stv(15.5, weight: .medium))
                                 .padding(.horizontal, 14)
                                 .frame(height: 46)
                                 .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -376,7 +376,7 @@ struct MusicSourceLoginSheet: View {
                                         ProgressView().tint(YMTheme.fg(scheme))
                                     } else {
                                         Text(smsCooldown > 0 ? "\(smsCooldown)s 后重发" : "获取验证码")
-                                            .font(.system(size: 13.5, weight: .bold))
+                                            .font(.stv(13.5, weight: .bold))
                                             .foregroundStyle(smsCooldown > 0 ? YMTheme.secondary(scheme) : YMTheme.fg(scheme))
                                     }
                                 }
@@ -390,7 +390,7 @@ struct MusicSourceLoginSheet: View {
                     } else {
                         SecureField("请输入网易云账号密码", text: $phonePassword)
                             .textContentType(.password)
-                            .font(.system(size: 15.5))
+                            .font(.stv(15.5))
                             .padding(.horizontal, 14)
                             .frame(height: 46)
                             .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -400,7 +400,7 @@ struct MusicSourceLoginSheet: View {
                 if let msg = phoneMessage, !msg.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(msg)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.stv(12.5, weight: .medium))
                             .foregroundStyle(phoneNeedFallback ? YMTheme.accent(scheme) : YMTheme.fg(scheme))
                         if phoneNeedFallback {
                             HStack(spacing: 8) {
@@ -408,7 +408,7 @@ struct MusicSourceLoginSheet: View {
                                     mode = .qr
                                 } label: {
                                     Text(isQQ ? "切换 QQ/微信扫码" : (isKugou ? "切换酷狗/微信扫码" : "切换扫码登录"))
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.stv(12, weight: .bold))
                                         .foregroundStyle(scheme == .dark ? .black : .white)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
@@ -420,7 +420,7 @@ struct MusicSourceLoginSheet: View {
                                     mode = .web
                                 } label: {
                                     Text("切换桌面网页")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.stv(12, weight: .semibold))
                                         .foregroundStyle(YMTheme.fg(scheme))
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
@@ -443,7 +443,7 @@ struct MusicSourceLoginSheet: View {
                             ProgressView().tint(scheme == .dark ? .black : .white)
                         }
                         Text(phoneSubmitting ? "正在登录…" : "立即登录")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.stv(15, weight: .bold))
                     }
                     .foregroundStyle(scheme == .dark ? .black : .white)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -460,7 +460,7 @@ struct MusicSourceLoginSheet: View {
                        ? "本机直连酷狗官方 Android v7 加密短信登录接口（零中转）。登录成功后自动启用无损直链与自动续期；也可一键切换「酷狗/微信扫码」。"
                        : "本机直连网易云 EAPI 接口，支持手机号验证码、手机密码与 163 邮箱密码登录，凭证不经过任何中转服务器。若触发官方风控滑块，可一键切换「扫码」或「桌面网页」。")
                 )
-                    .font(.system(size: 11.5))
+                    .font(.stv(11.5))
                     .foregroundStyle(YMTheme.secondary(scheme))
                     .lineSpacing(3)
             }
@@ -618,7 +618,7 @@ struct MusicSourceLoginSheet: View {
                                 }
                             } label: {
                                 Text(k.rawValue)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.stv(13, weight: .bold))
                                     .foregroundStyle(on ? (scheme == .dark ? .black : .white) : YMTheme.secondary(scheme))
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 8)
@@ -639,7 +639,7 @@ struct MusicSourceLoginSheet: View {
                                 }
                             } label: {
                                 Text(k.rawValue)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.stv(13, weight: .bold))
                                     .foregroundStyle(on ? (scheme == .dark ? .black : .white) : YMTheme.secondary(scheme))
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 8)
@@ -669,7 +669,7 @@ struct MusicSourceLoginSheet: View {
                 .padding(.top, (sourcePref.kind == .qq || sourcePref.kind == .kugou) ? 0 : 8)
 
                 Text(qrStatus)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.stv(14, weight: .semibold))
                     .foregroundStyle(qrNeedWebFallback ? YMTheme.accent(scheme) : YMTheme.fg(scheme))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 20)
@@ -679,7 +679,7 @@ struct MusicSourceLoginSheet: View {
                         mode = .web
                     } label: {
                         Text("切换桌面网页登录")
-                            .font(.system(size: 13.5, weight: .bold))
+                            .font(.stv(13.5, weight: .bold))
                             .foregroundStyle(scheme == .dark ? .black : .white)
                             .padding(.horizontal, 18)
                             .frame(height: 38)
@@ -689,7 +689,7 @@ struct MusicSourceLoginSheet: View {
                 }
 
                 Text(qrGuideHint)
-                    .font(.system(size: 12))
+                    .font(.stv(12))
                     .foregroundStyle(YMTheme.secondary(scheme))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
@@ -699,7 +699,7 @@ struct MusicSourceLoginSheet: View {
                         startQRFlow()
                     } label: {
                         Label("刷新二维码", systemImage: "arrow.clockwise")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.stv(13.5, weight: .semibold))
                             .foregroundStyle(YMTheme.fg(scheme))
                             .frame(maxWidth: .infinity, minHeight: 42)
                             .background(Capsule().fill(YMTheme.fill(scheme)))
@@ -710,7 +710,7 @@ struct MusicSourceLoginSheet: View {
                         Task { await pollQROnce() }
                     } label: {
                         Text("我已确认登录")
-                            .font(.system(size: 13.5, weight: .bold))
+                            .font(.stv(13.5, weight: .bold))
                             .foregroundStyle(scheme == .dark ? .black : .white)
                             .frame(maxWidth: .infinity, minHeight: 42)
                             .background(Capsule().fill(YMTheme.fg(scheme)))
@@ -748,9 +748,9 @@ struct MusicSourceLoginSheet: View {
             HStack(spacing: 6) {
                 HStack(spacing: 5) {
                     Image(systemName: webStatusAlert ? "shield.lefthalf.filled" : "desktopcomputer")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.stv(11, weight: .bold))
                     Text(webStatus)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.stv(11, weight: .semibold))
                         .lineLimit(1)
                 }
                 .foregroundStyle(webStatusAlert ? YMTheme.accent(scheme) : YMTheme.secondary(scheme))
@@ -762,7 +762,7 @@ struct MusicSourceLoginSheet: View {
 
                 Button { webBackTick += 1 } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(YMTheme.fg(scheme))
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(YMTheme.fill(scheme)))
@@ -771,7 +771,7 @@ struct MusicSourceLoginSheet: View {
 
                 Button { webReloadTick += 1 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.stv(12, weight: .bold))
                         .foregroundStyle(YMTheme.fg(scheme))
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(YMTheme.fill(scheme)))
@@ -780,7 +780,7 @@ struct MusicSourceLoginSheet: View {
 
                 Button { webHomeTick += 1 } label: {
                     Text("登录页")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.stv(11, weight: .semibold))
                         .foregroundStyle(YMTheme.fg(scheme))
                         .padding(.horizontal, 9)
                         .frame(height: 28)
@@ -790,7 +790,7 @@ struct MusicSourceLoginSheet: View {
 
                 Button { webCheckCookieTick += 1 } label: {
                     Text("读取凭证")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.stv(11, weight: .bold))
                         .foregroundStyle(scheme == .dark ? .black : .white)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
@@ -801,7 +801,7 @@ struct MusicSourceLoginSheet: View {
             .padding(.horizontal, 14)
 
             Text(webGuideText)
-                .font(.system(size: 11.5))
+                .font(.stv(11.5))
                 .foregroundStyle(YMTheme.secondary(scheme))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
@@ -831,10 +831,10 @@ struct MusicSourceLoginSheet: View {
     private var manualCookieBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("粘贴 \(sourcePref.kind.fullName) 的 Cookie（例如网易云 `MUSIC_U=...`、QQ 音乐 `uin=...; qm_keyst=...`、酷狗 `t=...; KugooID=...`、汽水音乐 `sessionid=...`）")
-                .font(.system(size: 12.5))
+                .font(.stv(12.5))
                 .foregroundStyle(YMTheme.secondary(scheme))
             TextEditor(text: $manualCookie)
-                .font(.system(size: 13, design: .monospaced))
+                .font(.stv(13, design: .monospaced))
                 .frame(height: 140)
                 .padding(8)
                 .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -842,7 +842,7 @@ struct MusicSourceLoginSheet: View {
                 Task { await finishLogin(cookie: manualCookie) }
             } label: {
                 Text("保存并验证")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.stv(15, weight: .bold))
                     .foregroundStyle(scheme == .dark ? .black : .white)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .background(Capsule().fill(YMTheme.fg(scheme)))

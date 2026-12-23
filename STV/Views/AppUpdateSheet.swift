@@ -68,7 +68,7 @@ struct AppUpdateSheet: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.down.circle.fill")
                                 Text("下载 IPA 安装包")
-                                    .font(.system(size: 16, weight: .bold))
+                                    .font(.stv(16, weight: .bold))
                             }
                             .foregroundStyle(STVTheme.onAccent)
                             .frame(maxWidth: .infinity)
@@ -83,7 +83,7 @@ struct AppUpdateSheet: View {
                                 updater.dismiss()
                             } label: {
                                 Text("前往 GitHub 发布页")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.stv(15, weight: .semibold))
                                     .foregroundStyle(STVTheme.text)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 44)
@@ -95,11 +95,11 @@ struct AppUpdateSheet: View {
 
                         HStack(spacing: 16) {
                             Button("稍后提醒") { updater.dismiss() }
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.stv(14, weight: .medium))
                                 .foregroundStyle(STVTheme.secondary)
                             Text("·").foregroundStyle(STVTheme.tertiary)
                             Button("忽略此版本") { updater.ignore(release) }
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.stv(14, weight: .medium))
                                 .foregroundStyle(STVTheme.tertiary)
                         }
                         .frame(maxWidth: .infinity)
@@ -108,7 +108,7 @@ struct AppUpdateSheet: View {
                 }
                 .padding(20)
             }
-            .background(STVTheme.bg.ignoresSafeArea())
+            .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("版本更新")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -155,7 +155,7 @@ struct AppUpdateMirrorSheet: View {
                 }
                 .padding(20)
             }
-            .background(STVTheme.bg.ignoresSafeArea())
+            .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("更新加速镜像")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -189,7 +189,7 @@ struct AppUpdateMirrorSheet: View {
             errorText = nil
         } label: {
             Text(label)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.stv(12.5, weight: .semibold))
                 .foregroundStyle(draft == value ? STVTheme.accent : STVTheme.text)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
@@ -250,7 +250,7 @@ struct AppReleaseListSheet: View {
                     }
                 }
             }
-            .background(STVTheme.bg.ignoresSafeArea())
+            .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("iOS 版本列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -311,7 +311,7 @@ struct AppReleaseListSheet: View {
             HStack(spacing: 10) {
                 if let pageURL = updater.releasePageURL(for: rel) {
                     Button("发布页") { openURL(pageURL) }
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.stv(13, weight: .medium))
                         .foregroundStyle(STVTheme.secondary)
                 }
                 Spacer(minLength: 0)
@@ -321,7 +321,7 @@ struct AppReleaseListSheet: View {
                     }
                 } label: {
                     Text(isOlder ? "下载旧版 IPA" : (isCurrent ? "重新下载 IPA" : "下载 IPA"))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.onAccent)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
@@ -337,7 +337,7 @@ struct AppReleaseListSheet: View {
 
     private func badge(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.stv(11, weight: .semibold))
             .foregroundStyle(STVTheme.accent)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)

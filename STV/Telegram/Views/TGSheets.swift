@@ -28,7 +28,7 @@ struct TGBlockSheet: View {
                             let on = picked.contains(i)
                             Button { DS.tick(); if on { picked.remove(i) } else { picked.insert(i) } } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 19)).foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
+                                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.stv(19)).foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                                     DSTag(text: r.kind.label)
                                     Text(r.pattern).dsFont(15, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                                     Spacer(minLength: 0)
@@ -363,7 +363,7 @@ struct TGRulesView: View {
         HStack(spacing: 12) {
             Button { DS.tick(); store.toggleRule(r) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: r.enabled ? "checkmark.circle.fill" : "circle").font(.system(size: 20)).foregroundStyle(r.enabled ? STVTheme.accent : STVTheme.tertiary)
+                    Image(systemName: r.enabled ? "checkmark.circle.fill" : "circle").font(.stv(20)).foregroundStyle(r.enabled ? STVTheme.accent : STVTheme.tertiary)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(r.pattern).dsFont(15).foregroundStyle(STVTheme.text).lineLimit(1)
                         Text(r.kind.label + " · " + (r.channel.map { "@" + $0 } ?? "全部频道")).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)
@@ -374,7 +374,7 @@ struct TGRulesView: View {
             }
             .buttonStyle(PressScale(scale: 0.99)).accessibilityAddTraits(r.enabled ? .isSelected : [])
             Button { withAnimation(DS.panel) { store.removeRule(r) } } label: {
-                Image(systemName: "trash").font(.system(size: 15, weight: .medium)).foregroundStyle(DSTone.danger).frame(width: 40, height: 40).contentShape(Rectangle())
+                Image(systemName: "trash").font(.stv(15, weight: .medium)).foregroundStyle(DSTone.danger).frame(width: 40, height: 40).contentShape(Rectangle())
             }
             .buttonStyle(PressScale()).accessibilityLabel("删除规则 \(r.pattern)")
         }
@@ -494,7 +494,7 @@ struct DownloadsView: View {
         HStack(spacing: 12) {
             CoverView(url: d.state == .done && d.kind == .photo ? (d.localURL?.absoluteString ?? d.thumb) : d.thumb, corner: 10, maxPixelSize: CoverPixels.thumb)
                 .frame(width: 80, height: 60)
-                .overlay { if d.kind == .video { Image(systemName: "play.fill").font(.system(size: 13)).foregroundStyle(.white).frame(width: 30, height: 30).background(.black.opacity(0.4), in: Circle()) } }
+                .overlay { if d.kind == .video { Image(systemName: "play.fill").font(.stv(13)).foregroundStyle(.white).frame(width: 30, height: 30).background(.black.opacity(0.4), in: Circle()) } }
             VStack(alignment: .leading, spacing: 5) {
                 Text(d.title).dsFont(15, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                 Text(d.channel).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1)
@@ -541,7 +541,7 @@ struct DownloadsView: View {
     }
 
     private func icon(_ name: String, _ label: String, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: name).font(.system(size: 20)).foregroundStyle(STVTheme.accent).frame(width: 40, height: 44).contentShape(Rectangle()) }
+        Button(action: f) { Image(systemName: name).font(.stv(20)).foregroundStyle(STVTheme.accent).frame(width: 40, height: 44).contentShape(Rectangle()) }
             .buttonStyle(PressScale()).accessibilityLabel(label)
     }
 

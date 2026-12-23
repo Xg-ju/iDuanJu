@@ -328,7 +328,7 @@ struct TGChannelPreviewView: View {
                     CoverView(url: info.avatar, corner: 24, maxPixelSize: CoverPixels.thumb)
                 } else {
                     Circle().fill(STVTheme.elevated)
-                        .overlay(Text(String(info.displayName.prefix(1))).font(.headline).foregroundStyle(STVTheme.text))
+                        .overlay(Text(String(info.displayName.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
                 }
             }
             .frame(width: 48, height: 48).clipShape(Circle())
@@ -352,7 +352,7 @@ struct TGChannelPreviewView: View {
 
     private func errorBanner(_ msg: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 14)).foregroundStyle(STVTheme.accentWarm)
+            Image(systemName: "exclamationmark.triangle.fill").font(.stv(14)).foregroundStyle(STVTheme.accentWarm)
             VStack(alignment: .leading, spacing: 8) {
                 Text(msg).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)
                 HStack(spacing: 8) {
@@ -533,7 +533,7 @@ struct TGInviteSheet: View {
                     } else if let info {
                         HStack(spacing: 12) {
                             Image(systemName: info.isChannel ? "megaphone.fill" : "person.2.fill")
-                                .font(.system(size: 20)).foregroundStyle(STVTheme.accent)
+                                .font(.stv(20)).foregroundStyle(STVTheme.accent)
                                 .frame(width: 44, height: 44)
                                 .background(STVTheme.glass, in: Circle())
                             VStack(alignment: .leading, spacing: 4) {

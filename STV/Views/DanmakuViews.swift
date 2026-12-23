@@ -1944,7 +1944,7 @@ struct DanmakuSettingsSheet: View {
             // Header
             HStack(spacing: 8) {
                 Text("弹幕设置")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.stv(17, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
                 Button {
@@ -1954,7 +1954,7 @@ struct DanmakuSettingsSheet: View {
                     onReset?()
                 } label: {
                     Text("重置")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.88))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -1966,7 +1966,7 @@ struct DanmakuSettingsSheet: View {
                 if let onDismiss {
                     Button(action: onDismiss) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.stv(12, weight: .bold))
                             .foregroundStyle(.white.opacity(0.78))
                             .frame(width: 28, height: 28)
                             .background(Color.white.opacity(0.10), in: Circle())
@@ -1978,7 +1978,7 @@ struct DanmakuSettingsSheet: View {
 
             if !available {
                 Text("当前片源不支持弹幕")
-                    .font(.footnote)
+                    .font(.stv(13))
                     .foregroundStyle(.white.opacity(0.6))
             }
 
@@ -2017,7 +2017,7 @@ struct DanmakuSettingsSheet: View {
                             }
                         } label: {
                             Text(item.label)
-                                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                .font(.stv(12, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 34)
@@ -2059,7 +2059,7 @@ struct DanmakuSettingsSheet: View {
                             settings.fontScale = preset.scale
                         } label: {
                             Text(preset.label)
-                                .font(.system(size: 11.5, weight: on ? .semibold : .regular))
+                                .font(.stv(11.5, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 30)
@@ -2090,7 +2090,7 @@ struct DanmakuSettingsSheet: View {
                             }
                         } label: {
                             Text(item.label)
-                                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                .font(.stv(12, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 32)
@@ -2117,7 +2117,7 @@ struct DanmakuSettingsSheet: View {
                 )
                 HStack(spacing: 8) {
                     TextField("", text: $wordDraft, prompt: Text("输入屏蔽关键词…").foregroundColor(.white.opacity(0.40)))
-                        .font(.system(size: 13))
+                        .font(.stv(13))
                         .foregroundStyle(.white)
                         .tint(STVTheme.accent)
                         .focused($inputFocused)
@@ -2131,7 +2131,7 @@ struct DanmakuSettingsSheet: View {
                     let canAdd = !wordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     Button { submitWord() } label: {
                         Text("添加")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.stv(13, weight: .semibold))
                             .foregroundStyle(canAdd ? STVTheme.accent : .white.opacity(0.35))
                             .padding(.horizontal, 14)
                             .frame(height: 38)
@@ -2150,7 +2150,7 @@ struct DanmakuSettingsSheet: View {
 
                 if settings.blockWords.isEmpty {
                     Text("添加后将自动过滤包含该词的弹幕（不区分大小写）")
-                        .font(.system(size: 11))
+                        .font(.stv(11))
                         .foregroundStyle(.white.opacity(0.42))
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -2162,11 +2162,11 @@ struct DanmakuSettingsSheet: View {
                                 } label: {
                                     HStack(spacing: 5) {
                                         Text(word)
-                                            .font(.system(size: 12))
+                                            .font(.stv(12))
                                             .foregroundStyle(.white.opacity(0.90))
                                             .lineLimit(1)
                                         Image(systemName: "xmark")
-                                            .font(.system(size: 10, weight: .bold))
+                                            .font(.stv(10, weight: .bold))
                                             .foregroundStyle(.white.opacity(0.58))
                                     }
                                     .padding(.leading, 11)
@@ -2184,7 +2184,7 @@ struct DanmakuSettingsSheet: View {
 
             if !settings.status.isEmpty {
                 Text(settings.status)
-                    .font(.system(size: 11))
+                    .font(.stv(11))
                     .foregroundStyle(.white.opacity(0.48))
             }
         }
@@ -2204,11 +2204,11 @@ struct DanmakuSettingsSheet: View {
     private func sectionRow(_ title: String, value: String, color: Color) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13, weight: .medium))
+                .font(.stv(13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.72))
             Spacer()
             Text(value)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.stv(13, weight: .semibold))
                 .foregroundStyle(color)
         }
     }
@@ -2218,11 +2218,11 @@ struct DanmakuSettingsSheet: View {
             HStack(spacing: 5) {
                 if selected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.stv(11, weight: .bold))
                         .foregroundStyle(STVTheme.accent)
                 }
                 Text(label)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .font(.stv(12, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? STVTheme.accent : .white.opacity(0.84))
             }
             .padding(.horizontal, 12)

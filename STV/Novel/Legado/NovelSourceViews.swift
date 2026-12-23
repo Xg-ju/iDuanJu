@@ -132,7 +132,7 @@ struct NovelSourcesView: View {
                             }
                         } label: {
                             Text(managing ? "完成" : "批量管理")
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.stv(12.5, weight: .semibold))
                                 .foregroundStyle(managing ? STVTheme.accent : STVTheme.text)
                                 .padding(.horizontal, 12).frame(height: 28)
                                 .background(Capsule().fill(managing ? STVTheme.accentSoft : STVTheme.glass))
@@ -181,12 +181,12 @@ struct NovelSourcesView: View {
             .onDelete { idx in store.remove(Set(idx.map { list[$0].id })) }
             if !store.sources.isEmpty {
                 Text(managing ? "点击列表项勾选，可结合上方筛选/搜索/分组一键全选或反选后批量启停、删除。" : "长按书源可调试、编辑源码或导出 JSON；右上角「批量管理」支持数千条书源批量清理。")
-                    .font(.system(size: 12)).foregroundStyle(STVTheme.tertiary)
+                    .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                     .padding(.horizontal, 30).padding(.top, 14).padding(.bottom, managing ? 110 : 40)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             } else if !allNovelPlugins.isEmpty {
                 Text("小说插件已自动接入「搜书」与「排行榜」；如需卸载或更新，请前往「我的 → 插件」。")
-                    .font(.system(size: 12)).foregroundStyle(STVTheme.tertiary)
+                    .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                     .padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 40)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
@@ -213,7 +213,7 @@ struct NovelSourcesView: View {
                             DS.tick()
                             withAnimation(DS.select) { managing = false; selectedIDs = [] }
                         } label: {
-                            Text("完成").font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                            Text("完成").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
                                 .padding(.horizontal, 14).frame(height: 36)
                                 .background(Capsule().fill(STVTheme.accentSoft))
                         }
@@ -290,7 +290,7 @@ struct NovelSourcesView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 Button { DS.tick(); withAnimation(DS.select) { selectedGroup = nil } } label: {
-                    Text("全部分组").font(.system(size: 12, weight: selectedGroup == nil ? .semibold : .regular))
+                    Text("全部分组").font(.stv(12, weight: selectedGroup == nil ? .semibold : .regular))
                         .foregroundStyle(selectedGroup == nil ? STVTheme.accent : STVTheme.secondary)
                         .padding(.horizontal, 10).frame(height: 26)
                         .background(Capsule().fill(selectedGroup == nil ? STVTheme.accentSoft : STVTheme.glass))
@@ -299,7 +299,7 @@ struct NovelSourcesView: View {
                 ForEach(board.groups, id: \.name) { g in
                     let on = selectedGroup == g.name
                     Button { DS.tick(); withAnimation(DS.select) { selectedGroup = on ? nil : g.name } } label: {
-                        Text("\(g.name) \(g.count)").font(.system(size: 12, weight: on ? .semibold : .regular))
+                        Text("\(g.name) \(g.count)").font(.stv(12, weight: on ? .semibold : .regular))
                             .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
                             .padding(.horizontal, 10).frame(height: 26)
                             .background(Capsule().fill(on ? STVTheme.accentSoft : STVTheme.glass))
@@ -321,7 +321,7 @@ struct NovelSourcesView: View {
                     if allSelected { selectedIDs.subtract(visibleIDs) } else { selectedIDs.formUnion(visibleIDs) }
                 } label: {
                     Text(allSelected ? "取消全选当前" : "全选当前 (\(list.count))")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.stv(12.5, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                         .padding(.horizontal, 12).frame(height: 30)
                         .background(Capsule().fill(STVTheme.accentSoft))
@@ -336,7 +336,7 @@ struct NovelSourcesView: View {
                     }
                 } label: {
                     Text("反选")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.stv(12.5, weight: .medium))
                         .foregroundStyle(STVTheme.text)
                         .padding(.horizontal, 12).frame(height: 30)
                         .background(Capsule().fill(STVTheme.glass))
@@ -349,7 +349,7 @@ struct NovelSourcesView: View {
                         selectedIDs.formUnion(store.sources.filter { !($0.isOn && $0.supported) }.map(\.id))
                     } label: {
                         Text("勾选已停用 (\(board.counts[.off] ?? 0))")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.stv(12.5, weight: .medium))
                             .foregroundStyle(STVTheme.secondary)
                             .padding(.horizontal, 12).frame(height: 30)
                             .background(Capsule().fill(STVTheme.glass))
@@ -364,7 +364,7 @@ struct NovelSourcesView: View {
                         selectedIDs.formUnion(bad)
                     } label: {
                         Text("勾选失败 (\(board.counts[.failed] ?? 0))")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.stv(12.5, weight: .medium))
                             .foregroundStyle(STVTheme.accentWarm)
                             .padding(.horizontal, 12).frame(height: 30)
                             .background(Capsule().fill(STVTheme.glass))
@@ -386,7 +386,7 @@ struct NovelSourcesView: View {
                     store.setEnabledBatch(selectedIDs, true)
                     toast = "已批量启用 \(count) 个书源"
                 } label: {
-                    Text("启用").font(.system(size: 13.5, weight: .semibold))
+                    Text("启用").font(.stv(13.5, weight: .semibold))
                         .foregroundStyle(count > 0 ? STVTheme.text : STVTheme.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(Capsule().fill(STVTheme.glass))
@@ -398,7 +398,7 @@ struct NovelSourcesView: View {
                     store.setEnabledBatch(selectedIDs, false)
                     toast = "已批量停用 \(count) 个书源"
                 } label: {
-                    Text("停用").font(.system(size: 13.5, weight: .semibold))
+                    Text("停用").font(.stv(13.5, weight: .semibold))
                         .foregroundStyle(count > 0 ? STVTheme.text : STVTheme.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(Capsule().fill(STVTheme.glass))
@@ -410,7 +410,7 @@ struct NovelSourcesView: View {
                     confirmDeleteSelected = true
                 } label: {
                     Text(count > 0 ? "删除 (\(count))" : "删除")
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.stv(13.5, weight: .semibold))
                         .foregroundStyle(count > 0 ? DSTone.danger : STVTheme.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(Capsule().fill(count > 0 ? DSTone.dangerSoft : Color.clear))
@@ -421,7 +421,7 @@ struct NovelSourcesView: View {
                     DS.tick()
                     confirmClearAll = true
                 } label: {
-                    Text("清空").font(.system(size: 13.5, weight: .semibold))
+                    Text("清空").font(.stv(13.5, weight: .semibold))
                         .foregroundStyle(DSTone.danger)
                         .padding(.horizontal, 12).frame(minHeight: 42)
                         .background(Capsule().fill(DSTone.dangerSoft.opacity(0.65)))
@@ -452,14 +452,14 @@ struct NovelSourcesView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(p.manifest.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(p.manifest.name).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     DSStatus(text: "插件书源", tone: .accent)
-                    Text("v\(p.manifest.version)").font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                    Text("v\(p.manifest.version)").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 }
                 if let desc = p.manifest.description, !desc.isEmpty {
-                    Text(desc).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                    Text(desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
-                Text(p.id).font(.system(size: 11)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                Text(p.id).font(.stv(11)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Toggle("", isOn: Binding(get: { p.enabled }, set: { pluginStore.setEnabled(p.id, $0) }))
@@ -477,12 +477,12 @@ struct NovelSourcesView: View {
         return HStack(spacing: 12) {
             if managing {
                 Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.stv(21, weight: .semibold))
                     .foregroundStyle(checked ? STVTheme.accent : STVTheme.tertiary)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(s.bookSourceName).font(.system(size: 16, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(s.bookSourceName).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                         .opacity(dim ? 0.5 : 1)
                     if let badge = typeBadge(s) { DSStatus(text: badge, tone: .accent) }
                     if !s.supported { DSStatus(text: "暂不支持", tone: .muted) }
@@ -491,7 +491,7 @@ struct NovelSourcesView: View {
                         DSStatus(text: check.status == .ok ? "\(check.latencyMs)ms" : check.status.rawValue, tone: check.status == .ok ? .ok : .warn)
                     }
                 }
-                Text(subtitle(s)).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1).opacity(dim ? 0.5 : 1)
+                Text(subtitle(s)).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).opacity(dim ? 0.5 : 1)
             }
             Spacer(minLength: 0)
             if !managing {
@@ -716,19 +716,19 @@ struct NovelSearchView: View {
         LiquidGlassGroup(spacing: 8) { HStack(spacing: 8) {
             DSBackButton { task?.cancel(); suggestionTask?.cancel(); dismiss() }
             HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                Image(systemName: "magnifyingglass").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.secondary)
                 TextField("", text: $query, prompt: Text("书名或作者").foregroundColor(STVTheme.tertiary))
                     .focused($focused).submitLabel(.search).onSubmit(run)
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
+                    .font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .accessibilityIdentifier("search.field")
                 if !query.isEmpty {
                     Button { query = ""; suggestions = []; focused = true } label: {
-                        Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).foregroundStyle(STVTheme.bg)
+                        Image(systemName: "xmark").font(.stv(8.5, weight: .bold)).foregroundStyle(STVTheme.bg)
                             .frame(width: 18, height: 18).background(Circle().fill(STVTheme.tertiary))
                     }
                     .buttonStyle(PressScale()).accessibilityLabel("清除").transition(.scale.combined(with: .opacity))
-                    Button("搜索", action: run).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(STVTheme.accent).buttonStyle(PressScale())
+                    Button("搜索", action: run).font(.stv(13.5, weight: .semibold)).foregroundStyle(STVTheme.accent).buttonStyle(PressScale())
                 }
             }
             .padding(.leading, 13).padding(.trailing, 12).frame(height: 44)
@@ -737,9 +737,9 @@ struct NovelSearchView: View {
 
             Button { manage = true } label: {
                 HStack(spacing: 4) {
-                    Text("书源").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text("书源").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text)
                     if activeSourceCount > 0 {
-                        Text("\(activeSourceCount)").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                        Text("\(activeSourceCount)").font(.stv(11.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     }
                 }
                 .padding(.horizontal, 12).frame(height: 44)
@@ -759,13 +759,13 @@ struct NovelSearchView: View {
                     run()
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(STVTheme.tertiary)
-                        Text(item.title).font(.system(size: 15)).foregroundStyle(STVTheme.text).lineLimit(1)
+                        Image(systemName: "magnifyingglass").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
+                        Text(item.title).font(.stv(15)).foregroundStyle(STVTheme.text).lineLimit(1)
                         if !item.author.isEmpty {
-                            Text(item.author).font(.system(size: 12)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                            Text(item.author).font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.left").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                        Image(systemName: "arrow.up.left").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                     }
                     .padding(.horizontal, 18).padding(.vertical, 12)
                     .contentShape(Rectangle())
@@ -810,9 +810,9 @@ struct NovelSearchView: View {
                     Text("共 \(groups.count) 本 · \(total) 个书源")
                 }
                 Spacer(minLength: 8)
-                if failures > 0 { Text("\(failures) 个失败").font(.system(size: 11.5, weight: .medium)).foregroundStyle(STVTheme.accentWarm) }
+                if failures > 0 { Text("\(failures) 个失败").font(.stv(11.5, weight: .medium)).foregroundStyle(STVTheme.accentWarm) }
             }
-            .font(.system(size: 12)).foregroundStyle(STVTheme.secondary)
+            .font(.stv(12)).foregroundStyle(STVTheme.secondary)
             .accessibilityElement(children: .combine).accessibilityIdentifier("search.progress")
             if done < total {
                 DSProgressBar(value: total > 0 ? Double(done) / Double(total) : 0)
@@ -842,7 +842,7 @@ struct NovelSearchView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     Text(highlighted(g.name))
-                        .font(.system(size: lead ? 17 : 16, weight: .bold))
+                        .font(.stv(lead ? 17 : 16, weight: .bold))
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(1)
                     if exact { DSStatus(text: "最佳匹配", tone: .accent) }
@@ -850,11 +850,11 @@ struct NovelSearchView: View {
                     DSStatus(text: g.badgeText, tone: g.badgeAccent ? .accent : .muted)
                 }
                 if !meta.isEmpty {
-                    Text(meta).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 3)
+                    Text(meta).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 3)
                 }
                 if !intro.isEmpty {
                     Text(intro)
-                        .font(.system(size: 12))
+                        .font(.stv(12))
                         .foregroundStyle(lead ? STVTheme.secondary : STVTheme.tertiary)
                         .lineSpacing(2)
                         .lineLimit(lead ? 2 : 1)
@@ -862,10 +862,10 @@ struct NovelSearchView: View {
                 }
                 HStack(spacing: 8) {
                     Text(latest.isEmpty ? "" : latest)
-                        .font(.system(size: 11.5)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                        .font(.stv(11.5)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(g.sourceCaption)
-                        .font(.system(size: 11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                        .font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 .padding(.top, 6)
             }
@@ -1107,7 +1107,7 @@ struct NovelWebDetailView: View {
                             .textSelection(.enabled)
                         if intro.count > 72 {
                             Button { withAnimation(DS.panel) { introOpen.toggle() } } label: {
-                                Text(introOpen ? "收起" : "展开").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                                Text(introOpen ? "收起" : "展开").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
                                     .contentShape(Rectangle().inset(by: -8))
                             }
                             .buttonStyle(.plain)
@@ -1130,7 +1130,7 @@ struct NovelWebDetailView: View {
                             if chapterCount > 0 {
                                 Text("共 \(chapterCount) 章").dsFont(13, .medium, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
                             }
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                            Image(systemName: "chevron.right").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                         }
                         .frame(minHeight: 50)
                         .contentShape(Rectangle())
@@ -1150,7 +1150,7 @@ struct NovelWebDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             Text(allItems.count > 1 ? "换源 (\(allItems.count))" : "换源")
                                 .dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.accent)
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                            Image(systemName: "chevron.right").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.accent)
                         }
                         .frame(minHeight: 50)
                         .contentShape(Rectangle())
@@ -1178,13 +1178,13 @@ struct NovelWebDetailView: View {
                             Button { read(open: true, chapter: index) } label: {
                                 HStack(spacing: 10) {
                                     Text(String(format: "%02d", index + 1))
-                                        .font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
+                                        .font(.stv(12, weight: .semibold).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
                                         .frame(width: 20, alignment: .leading)
                                     Text(chapterTitle(index))
                                         .dsFont(15, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     if index == 0 { DSStatus(text: "试读", tone: .accent) }
-                                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                                    Image(systemName: "chevron.right").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                                 }
                                 .frame(minHeight: 48)
                                 .contentShape(Rectangle())
@@ -1317,7 +1317,7 @@ struct NovelWebDetailView: View {
 
     private func barIcon(_ icon: String, active: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .medium))
+            Image(systemName: icon).font(.stv(17, weight: .medium))
                 .foregroundStyle(active ? (pinned ? STVTheme.accent : Color(red: 0.62, green: 0.78, blue: 1)) : (pinned ? STVTheme.text : .white))
                 .compatSymbolReplace()
                 .frame(width: 46, height: 44).contentShape(Rectangle())
@@ -1345,7 +1345,7 @@ struct NovelWebDetailView: View {
                         readButton(height: 54, expand: !barCompact)
                         if !isMedia {
                             Button { downloadBook = onShelf ?? store.addWeb(item, info: info, toc: toc ?? []) } label: {
-                                Image(systemName: "arrow.down.to.line").font(.system(size: 19, weight: .medium)).foregroundStyle(STVTheme.text)
+                                Image(systemName: "arrow.down.to.line").font(.stv(19, weight: .medium)).foregroundStyle(STVTheme.text)
                                     .frame(width: 54, height: 54).liquidGlass(Circle(), interactive: true).contentShape(Circle())
                             }
                             .buttonStyle(GlassPress()).accessibilityLabel("下载")

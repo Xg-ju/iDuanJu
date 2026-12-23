@@ -78,8 +78,16 @@ final class AppThemeStore: ObservableObject {
     @Published var appearance: AppAppearanceMode {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: Self.appearanceKey)
+            if appearance != .system { AchievementCenter.shared.note("decor.appearance") }
             StatusBarGate.shared.refreshAppearance(animated: false, reason: "appearanceChanged")
         }
+    }
+
+    static let scrollTopKey = "stv.theme.showScrollTopButton"
+
+    /// 列表下滑后在右下角显示「返回顶部」悬浮按钮（外观与主题里的开关）。
+    @Published var showScrollTopButton: Bool {
+        didSet { UserDefaults.standard.set(showScrollTopButton, forKey: Self.scrollTopKey) }
     }
 
     private init() {
@@ -88,6 +96,7 @@ final class AppThemeStore: ObservableObject {
         let savedAppearance = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         self.visualTheme = savedVisual
         self.appearance = savedAppearance
+        self.showScrollTopButton = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
         Self.currentVisualTheme = savedVisual
     }
 
@@ -97,6 +106,8 @@ final class AppThemeStore: ObservableObject {
         let a = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         if visualTheme != v { visualTheme = v }
         if appearance != a { appearance = a }
+        let scrollTop = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
+        if showScrollTopButton != scrollTop { showScrollTopButton = scrollTop }
     }
 }
 
@@ -115,12 +126,40 @@ extension EnvironmentValues {
 enum STVTheme {
     static var isLiquidGlass: Bool { AppThemeStore.currentVisualTheme == .liquidGlass }
 
-    static let bg = adaptive(light: (0.965, 0.961, 0.945), dark: (0.039, 0.039, 0.047))
-    static let surface = adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
-    static let elevated = adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
+    static let bgBase = adaptive(light: (0.965, 0.961, 0.945), dark: (0.039, 0.039, 0.047))
+    /// 开了自定义背景时整页让出底色，背景图从最底层透上来。
+    /// 有自定义背景图时页面底色必须透明，否则会把根视图最底层那张图盖死。
+    /// 静态标记只做快速判断，再兜一层 Store 的真实状态，避免晚一拍导致整页还是黑的。
+    /// 背景是否真的在生效：直接读 store 的真实状态，不依赖那个可能「晚一拍」的静态标记，
+    /// 否则换字体/换主题触发整树重绘的瞬间会读到旧值，页面又画回不透明底色把图盖死。
+    static var backgroundActive: Bool {
+        let store = AppBackgroundStore.shared
+        return store.enabled && store.hasImage
+    }
+    static var bg: Color { backgroundActive ? .clear : bgBase }
+    /// 页面里的常态面（列表行、弹出面）。启用自定义背景时改半透明，避免整片纯白把图盖死。
+    static var surface: Color {
+        guard backgroundActive else {
+            return adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
+        }
+        return rgba(light: (255, 255, 255, 0.68), dark: (14, 14, 16, 0.55))
+    }
+    /// 次级面（卡片内的分区底）。同上：有背景时浅/深给出一致的透出比例。
+    static var elevated: Color {
+        guard backgroundActive else {
+            return adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
+        }
+        return rgba(light: (255, 255, 255, 0.55), dark: (24, 24, 28, 0.60))
+    }
     static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
     static let secondary = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
-    static let accent = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    /// 主题自带高亮色（荧光绿 / 橄榄绿）。强调色未自定义时全站都回落到它。
+    static let accentBase = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    /// 全局强调色：用户在外观与主题里选过色就走选中的颜色，否则用 `accentBase`。
+    static var accent: Color {
+        guard let pair = AppAccentStore.activePair else { return accentBase }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? pair.dark : pair.light })
+    }
     static let accentWarm = adaptive(light: (0.835, 0.522, 0.078), dark: (0.949, 0.710, 0.361))
 
     // MARK: Unified editorial tokens (shared with Yimeng Music palette — crisp obsidian/cream + acid lime/olive)
@@ -131,15 +170,29 @@ enum STVTheme {
     static let glassBorder = rgba(light: (20, 20, 22, 0.11), dark: (255, 255, 255, 0.13))
     /// 1 px separators between rows / around the segmented track.
     static let hairline = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.10))
-    static let accentSoft = rgba(light: (79, 107, 0, 0.11), dark: (200, 245, 66, 0.15))
-    static let accentLine = rgba(light: (79, 107, 0, 0.36), dark: (200, 245, 66, 0.44))
-    /// Text / icon on a solid accent fill.
-    static let onAccent = rgba(light: (255, 255, 255, 1), dark: (10, 10, 12, 1))
+    /// 强调色的低饱和底色（选中行、图标底座、标签底）。
+    static var accentSoft: Color { accent.opacity(0.13) }
+    /// 强调色的描边。
+    static var accentLine: Color { accent.opacity(0.40) }
+    /// Text / icon on a solid accent fill：按强调色亮度自动选黑 / 白。
+    static var onAccent: Color {
+        guard let on = AppAccentStore.activeOnColor else {
+            return rgba(light: (255, 255, 255, 1), dark: (10, 10, 12, 1))
+        }
+        return Color(on)
+    }
     static let warmSoft = rgba(light: (213, 133, 20, 0.12), dark: (242, 181, 92, 0.15))
     static let ok = rgba(light: (30, 158, 87, 1), dark: (95, 208, 138, 1))
     static let okSoft = rgba(light: (30, 158, 87, 0.12), dark: (95, 208, 138, 0.14))
     /// Cards: crisp obsidian translucency in dark, warm white + subtle rim in light.
-    static let card = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
+    /// 卡片底色：没有自定义背景时保持原主题（浅色纯白、深色微透白）；
+    /// 启用背景后两套模式统一改成半透明，浅色不会再糊一层不透明白。
+    static var card: Color {
+        guard backgroundActive else {
+            return rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
+        }
+        return rgba(light: (255, 255, 255, 0.72), dark: (12, 12, 14, 0.52))
+    }
     static let cardBorder = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
     /// Selected thumb of the segmented control and neutral ("全部") chips.
     static let thumb = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))
@@ -167,6 +220,39 @@ enum STVTheme {
     static let favoriteSoft = rgba(light: (230, 57, 132, 0.11), dark: (255, 95, 168, 0.17))
     static let favoriteLine = rgba(light: (230, 57, 132, 0.32), dark: (255, 95, 168, 0.42))
     static func rankColor(_ r: Int) -> Color { r == 1 ? gold : r == 2 ? silver : r == 3 ? bronze : tertiary }
+
+    // MARK: 语义色 Token（新代码只引用这一层，命名按用途而不是颜色）
+    /// 页面底色 / 分区底色 / 卡片 / 更高一层的浮起面。
+    static var bgPrimary: Color { bg }
+    static var bgSecondary: Color { surface }
+    static var bgCard: Color { card }
+    static var bgElevated: Color { elevated }
+    /// 三级文字：主文案 / 说明 / 次要提示。
+    static var textPrimary: Color { text }
+    static var textSecondary: Color { secondary }
+    static var textTertiary: Color { tertiary }
+    /// 高亮色与其上的前景色（预设 / 自定义强调色都从这里取值）。
+    static var accentPrimary: Color { accent }
+    static var accentOnPrimary: Color { onAccent }
+    /// 高亮的低饱和背景与描边。
+    static var accentSoftBackground: Color { accentSoft }
+    static var accentBorder: Color { accentLine }
+    /// 细描边 / 分割线。
+    static var borderSubtle: Color { cardBorder }
+    static var divider: Color { hairline }
+    /// 自定义背景的压暗遮罩（叠在图片上）。
+    static var overlayDim: Color { dim }
+    /// 状态色。
+    static let danger = rgba(light: (214, 58, 58, 1), dark: (255, 107, 107, 1))
+    static let dangerSoft = rgba(light: (214, 58, 58, 0.11), dark: (255, 107, 107, 0.16))
+    /// 徽章稀有度里的铂金 / 钻石。
+    static let platinum = rgba(light: (126, 140, 165, 1), dark: (188, 202, 226, 1))
+    static let diamond = rgba(light: (54, 148, 178, 1), dark: (120, 226, 240, 1))
+    static var warning: Color { accentWarm }
+    static var success: Color { ok }
+    /// 玻璃面：侧栏 / 底栏 / 弹窗的填充与描边。
+    static var glassBackground: Color { glass }
+    static var glassBorderLine: Color { glassBorder }
 
     private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
         Color(UIColor { t in

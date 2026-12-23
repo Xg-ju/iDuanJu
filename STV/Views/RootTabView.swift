@@ -46,14 +46,21 @@ struct RootTabView: View {
     @ObservedObject private var novelAudio = NovelAudioEngine.shared
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var theme = AppThemeStore.shared
+    @ObservedObject private var background = AppBackgroundStore.shared
+    @ObservedObject private var fonts = AppFontStore.shared
+    /// 强调色 / 全局字号 / 局部字体覆盖变化时整棵树重绘（颜色与字号都是静态读取，必须由根视图驱动刷新）。
+    @ObservedObject private var accentStore = AppAccentStore.shared
+    @ObservedObject private var textStore = AppTextStore.shared
+    @ObservedObject private var fontRoles = AppFontRoleStore.shared
+    @ObservedObject private var achievements = AchievementCenter.shared
     @State private var tab: Int
     @State private var previousTab: Int
     @State private var outgoingTab: Int = -1
     @State private var tabDirection: CGFloat = 0
     @State private var mountedTabs: Set<Int>
-    @State private var paths = [NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath()]
-    @State private var atRoot = Array(repeating: true, count: 7)
-    @State private var scrollTopTick = Array(repeating: 0, count: 7)
+    @State private var paths = [NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath()]
+    @State private var atRoot = Array(repeating: true, count: 8)
+    @State private var scrollTopTick = Array(repeating: 0, count: 8)
     @State private var forceExpandDock = false
     @State private var forceExpandDockTask: Task<Void, Never>?
     @State private var musicDragProgress: CGFloat = 0
@@ -64,10 +71,13 @@ struct RootTabView: View {
     static let profileTabId = 4
     static let searchTabId = 5
     static let novelTabId = 6
+    /// 「发现」：接入的平台（抖音 / 人人视频）都在这里。
+    static let platformsTabId = 7
 
     static func defaultTitle(for key: String) -> String {
         switch key {
         case "home": return "首页"
+        case "platforms": return "发现"
         case "discover": return "找剧"
         case "music": return "音乐"
         case "novel": return "小说"
@@ -80,16 +90,18 @@ struct RootTabView: View {
         showMusic: Bool,
         showNovel: Bool = true,
         order: [String],
-        labels: [String: String]
+        labels: [String: String],
+        hidden: [String] = []
     ) -> [TabItem] {
         let catalog: [String: (id: Int, title: String, symbol: String, glyph: YMTabGlyph?)] = [
             "home": (0, "首页", "house.fill", .home),
+            "platforms": (platformsTabId, "发现", "sparkles", nil),
             "discover": (2, "找剧", "square.grid.2x2.fill", .discover),
             "music": (musicTabId, "音乐", "music.note", .music),
             "novel": (novelTabId, "小说", "book.closed.fill", nil),
             "profile": (profileTabId, "我的", "person.crop.circle.fill", .profile),
         ]
-        let orderedKeys = SourceGate.orderedBottomTabKeys(showMusic: showMusic, showNovel: showNovel, savedOrder: order)
+        let orderedKeys = SourceGate.orderedBottomTabKeys(showMusic: showMusic, showNovel: showNovel, savedOrder: order, hidden: hidden)
         return orderedKeys.compactMap { key in
             guard let spec = catalog[key] else { return nil }
             let title = SourceGate.bottomTabDisplayTitle(for: key, defaultTitle: spec.title, labels: labels)
@@ -104,7 +116,8 @@ struct RootTabView: View {
             showMusic: showMusic,
             showNovel: showNovel,
             order: gate.bottomTabOrder,
-            labels: gate.bottomTabLabels
+            labels: gate.bottomTabLabels,
+            hidden: gate.bottomTabHidden
         )
     }
 
@@ -115,7 +128,7 @@ struct RootTabView: View {
             initial = Self.musicTabId
         } else if env["STV_HOME_TAB"] == "novel" || env["STV_HOME_SRC"] == "novel" {
             initial = Self.novelTabId
-        } else if let raw = env["STV_TAB"], let idx = Int(raw), (0...Self.novelTabId).contains(idx) {
+        } else if let raw = env["STV_TAB"], let idx = Int(raw), (0...Self.platformsTabId).contains(idx) {
             initial = idx
         } else {
             initial = 0
@@ -133,6 +146,17 @@ struct RootTabView: View {
 
     var body: some View {
         ZStack {
+            AppBackgroundLayer()
+            // presentation（sheet / fullScreenCover）是独立层级，根背景图透不进去；
+            // 这里只在 UIKit 层给被呈现的视图垫同一张图，不参与任何页面布局计算。
+            SheetBackdropProbe(
+                enabled: background.enabled && background.hasImage,
+                image: background.renderedImage(for: colorScheme),
+                blur: background.blur,
+                dim: background.dim,
+                dark: colorScheme == .dark
+            )
+            .frame(width: 0, height: 0)
             // Measure window viewport ignoring software keyboard so opening the keyboard never collapses
             // `LayoutMetrics.height` below 740 pt and shrinks titles/cards/spacing on standard iPhones.
             GeometryReader { stableGeo in
@@ -144,6 +168,14 @@ struct RootTabView: View {
             .ignoresSafeArea(.keyboard)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+
+            if !achievements.celebrating.isEmpty {
+                BadgeCelebrationOverlay(badges: achievements.celebrating) {
+                    achievements.dismissCelebration()
+                }
+                .transition(.opacity)
+                .zIndex(20)
+            }
 
             GeometryReader { geo in
                 let viewport = LayoutMetrics.resolveViewportSize(stable: stableViewportSize, fallback: geo.size)
@@ -158,9 +190,16 @@ struct RootTabView: View {
                 return false
             }()
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
+            // 原版导航：窄屏底部悬浮玻璃胶囊、宽屏左侧 72pt 悬浮玻璃图标轨，两者互斥。
             let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
-            let rootBg = STVTheme.bg
+            let bgOn = background.enabled && background.hasImage
+            let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
+            // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
+            // 否则各页仍画着不透明的底色，自定义背景就被盖住了（换字体同理）。
+            // 强调色也在这里：静态语义色（`STVTheme.accent`）只有重建内容树才会应用到全部页面，
+            // 否则已渲染的页面还留着旧颜色，看起来像「切换没生效」。
+            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")|\(accentStore.selectedID)|\(accentStore.customHex ?? "")"
             let playerExpanded = musicPlayer.showFullPlayer
             let clampedDrag = min(max(musicDragProgress, 0), 1)
             let rootScale: CGFloat = (!playerExpanded || reduceMotion) ? 1.0 : (0.94 + 0.06 * clampedDrag)
@@ -179,6 +218,7 @@ struct RootTabView: View {
                         customTabContainer(metrics: metrics)
                         #endif
                     }
+                    .id(shellKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(rootBg.ignoresSafeArea())
                     .tint(STVTheme.accent)
@@ -233,6 +273,7 @@ struct RootTabView: View {
                         }
                     }
                     .compatOnChange(of: tab) { next in
+                        AchievementCenter.shared.noteTab(next)
                         let oldIdx = navItems.firstIndex(where: { $0.id == previousTab }) ?? previousTab
                         let newIdx = navItems.firstIndex(where: { $0.id == next }) ?? next
                         tabDirection = newIdx >= oldIdx ? 1 : -1
@@ -253,9 +294,16 @@ struct RootTabView: View {
                     .compatOnChange(of: gate.showNovelTab) { on in
                         if !on && tab == Self.novelTabId { tab = 0 }
                     }
+                    .compatOnChange(of: gate.bottomTabHidden) { _ in
+                        // 关掉当前项（或被隐藏）就跳到第一个可见项，避免停在空页。
+                        if !navItems.contains(where: { $0.id == tab }) {
+                            tab = navItems.first?.id ?? 0
+                        }
+                    }
                     .compatOnChange(of: colorScheme) { _ in
                         StatusBarGate.shared.refreshAppearance()
                     }
+                    .task { AchievementCenter.shared.appDidOpen() }
                     if !useNativeLiquidTabBar && metrics.useRail {
                         GlassNavigationRail(selection: $tab, items: navItems, searchTag: Self.searchTabId) { i in
                             handleTabReselect(i)
@@ -359,6 +407,7 @@ struct RootTabView: View {
         ZStack {
             let railInset: CGFloat = metrics.useRail ? metrics.railWidth : 0
             tabSlot(0, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { HomeView() }
+            tabSlot(Self.platformsTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PlatformDiscoverView() }
             tabSlot(2, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { CategoryView() }
             if gate.showMusicTab {
                 tabSlot(Self.musicTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { MusicHomeView(isRootTab: true) }
@@ -439,6 +488,7 @@ struct RootTabView: View {
     private func nativeTabRootContent(_ idx: Int) -> some View {
         switch idx {
         case 0: HomeView()
+        case Self.platformsTabId: PlatformDiscoverView()
         case 2: CategoryView()
         case Self.musicTabId: MusicHomeView(isRootTab: true)
         case Self.novelTabId: NovelHomeView(embedded: false)
@@ -553,10 +603,19 @@ private struct Stack<V: View>: View {
     var onForceExpandDock: () -> Void = {}
     @ViewBuilder var content: V
     @Namespace private var ns
+    @ObservedObject private var background = AppBackgroundStore.shared
     var body: some View {
         NavigationStack(path: $path) {
             content
+                .background {
+                    if background.enabled && background.hasImage {
+                        ClearUIKitBackdrops(active: true)
+                            .frame(width: 0, height: 0)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .environment(\.railLeadingInset, leadingRail)
+                .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)
                 .toolbar(hideSystemTabBar ? .hidden : .automatic, for: .tabBar)
                 .toolbarColorScheme(colorScheme, for: .navigationBar)
@@ -583,6 +642,12 @@ private struct Stack<V: View>: View {
                 )
                 .routes()
         }.environment(\.zoomNS, ns)
+    }
+
+    /// 详情页自绘的返回按钮直接改 path，避免 `dismiss()` 与绑定失同步后「点了没反应」。
+    private func popTop() {
+        guard !path.isEmpty else { return }
+        path.removeLast()
     }
 }
 
@@ -1224,11 +1289,11 @@ private struct NavBarItem: View {
                     YMTabIcon(glyph: glyph, size: 21, active: on)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 17, weight: on ? .semibold : .regular))
+                        .font(.stv(17, weight: on ? .semibold : .regular))
                         .frame(height: 21)
                 }
                 Text(title)
-                    .font(.system(size: 10, weight: on ? .bold : .medium))
+                    .font(.stv(10, weight: on ? .bold : .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }

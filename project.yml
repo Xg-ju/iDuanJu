@@ -29,10 +29,12 @@ targets:
       - package: MPVKit
         product: MPVKit
     settings:
+      PRODUCT_NAME: AidenK
       PRODUCT_BUNDLE_IDENTIFIER: com.local.STV
       GENERATE_INFOPLIST_FILE: YES
-      MARKETING_VERSION: "1.0.38"
-      CURRENT_PROJECT_VERSION: "39"
+      # 融合：沿用 AidenK 当前发布版本（官方为 1.0.38/39）
+      MARKETING_VERSION: "1.0.49"
+      CURRENT_PROJECT_VERSION: "60"
       SWIFT_EMIT_LOC_STRINGS: YES
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -51,7 +53,8 @@ targets:
     info:
       path: STV/Info.plist
       properties:
-        CFBundleDisplayName: i短剧
+        CFBundleDisplayName: AidenK
+        CFBundleName: AidenK
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIFileSharingEnabled: true

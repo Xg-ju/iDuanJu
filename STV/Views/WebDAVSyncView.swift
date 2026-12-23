@@ -128,7 +128,7 @@ struct WebDAVSyncView: View {
     private var passwordField: some View {
         HStack(spacing: 10) {
             Image(systemName: "key")
-                .font(.system(size: 14, weight: .medium))
+                .font(.stv(14, weight: .medium))
                 .foregroundStyle(STVTheme.secondary)
                 .frame(width: 18)
             Group {
@@ -138,13 +138,13 @@ struct WebDAVSyncView: View {
                     SecureField("应用密码", text: $sync.password)
                 }
             }
-            .font(.system(size: 15))
+            .font(.stv(15))
             .foregroundStyle(STVTheme.text)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             Button { showPassword.toggle() } label: {
                 Image(systemName: showPassword ? "eye.slash" : "eye")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.stv(14, weight: .medium))
                     .foregroundStyle(STVTheme.secondary)
                     .frame(width: 30, height: 30)
                     .contentShape(Rectangle())

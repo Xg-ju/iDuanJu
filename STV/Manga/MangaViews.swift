@@ -104,7 +104,7 @@ struct MangaHomeView: View {
                         withAnimation(.easeOut(duration: 0.28)) { proxy.scrollTo("manga.top", anchor: .top) }
                     } label: {
                         Image(systemName: "arrow.up.to.line")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(STVTheme.text)
                             .frame(width: 48, height: 48)
                             .liquidGlass(Circle(), interactive: true)
@@ -234,8 +234,8 @@ private struct MangaContinueRow: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: 10, maxPixelSize: CoverPixels.poster).frame(width: 84, height: 112)
                                             .zoomSource("manga:" + p.item.id, ns)
-                                        Text(p.item.title).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(STVTheme.text)
-                                        Text(p.chapterTitle).font(.caption2).lineLimit(1).foregroundStyle(STVTheme.secondary)
+                                        Text(p.item.title).font(.stv(12, weight: .medium)).lineLimit(1).foregroundStyle(STVTheme.text)
+                                        Text(p.chapterTitle).font(.stv(11)).lineLimit(1).foregroundStyle(STVTheme.secondary)
                                     }
                                     .frame(width: 84, alignment: .leading).contentShape(Rectangle())
                                 }
@@ -254,7 +254,7 @@ private struct MangaContinueRow: View {
                                         }
                                     } label: {
                                         Image(systemName: "xmark")
-                                            .font(.system(size: 10, weight: .bold))
+                                            .font(.stv(10, weight: .bold))
                                             .foregroundStyle(.white)
                                             .frame(width: 22, height: 22)
                                             .background(Color.black.opacity(0.68), in: Circle())
@@ -290,9 +290,9 @@ struct MangaCell: View {
             Color.clear.aspectRatio(3 / 4, contentMode: .fit)
                 .overlay { CoverView(url: item.cover, headers: item.source.provider.imageHeaders, corner: 12, maxPixelSize: CoverPixels.poster) }
                 .zoomSource("manga:" + item.id, ns)
-            Text(item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 3)
+            Text(item.title).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 3)
             Text(item.tags.prefix(2).joined(separator: " · ").isEmpty ? item.author : item.tags.prefix(2).joined(separator: " · "))
-                .font(.system(size: 11.5)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                .font(.stv(11.5)).foregroundStyle(STVTheme.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -354,7 +354,7 @@ struct MangaLibraryView: View {
                                         withAnimation(DS.select) { store.removeProgress(p.item) }
                                     } label: {
                                         Image(systemName: "xmark")
-                                            .font(.system(size: 13, weight: .semibold))
+                                            .font(.stv(13, weight: .semibold))
                                             .foregroundStyle(STVTheme.tertiary)
                                             .frame(width: 36, height: 40)
                                             .contentShape(Rectangle())
@@ -383,7 +383,7 @@ struct MangaLibraryView: View {
                         ForEach(offline, id: \.chapter.id) { o in
                             DSRow(title: o.item.title, subtitle: o.chapter.title + " · " + (o.state == .done ? "\(o.files.count) 页" : o.state == .running ? "下载中 \(o.files.count)/\(o.total)" : (o.error ?? "失败"))) {
                                 Button { deleting = o } label: {
-                                    Image(systemName: "trash").font(.system(size: 15, weight: .medium)).foregroundStyle(DSTone.danger).frame(width: 40, height: 40).contentShape(Rectangle())
+                                    Image(systemName: "trash").font(.stv(15, weight: .medium)).foregroundStyle(DSTone.danger).frame(width: 40, height: 40).contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressScale()).accessibilityLabel("删除 \(o.chapter.title)")
                             }
@@ -475,7 +475,7 @@ struct MangaDetailView: View {
                 if let d = detail, !d.chapters.isEmpty { readButton(d) }
                 let on = store.isFavorite(item)
                 Button { withAnimation(DS.press) { store.toggleFavorite(detail?.item ?? item) } } label: {
-                    Image(systemName: on ? "heart.fill" : "heart").font(.system(size: 19, weight: .semibold)).foregroundStyle(on ? STVTheme.favorite : STVTheme.text)
+                    Image(systemName: on ? "heart.fill" : "heart").font(.stv(19, weight: .semibold)).foregroundStyle(on ? STVTheme.favorite : STVTheme.text)
                         .compatSymbolReplace().frame(width: 50, height: 50)
                         .background {
                             if on {
@@ -527,7 +527,7 @@ struct MangaDetailView: View {
     }
 
     private func icon(_ name: String, _ tint: Color, _ label: String, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: name).font(.system(size: 18)).foregroundStyle(tint).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        Button(action: f) { Image(systemName: name).font(.stv(18)).foregroundStyle(tint).frame(width: 44, height: 44).contentShape(Rectangle()) }
             .buttonStyle(PressScale()).accessibilityLabel(label)
     }
 }
@@ -585,7 +585,7 @@ struct MangaReaderView: View {
                 VStack {
                     Spacer()
                     Text(bannerText)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.stv(13, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16).padding(.vertical, 9)
                         .background(.black.opacity(0.75), in: Capsule())
@@ -750,19 +750,19 @@ struct MangaReaderView: View {
             if index + 1 < chapters.count {
                 if autoNext {
                     Text("即将自动进入下一话…")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.55))
                 }
                 Button { goToChapter(index + 1) } label: { PillButtonLabel(title: "下一话：\(chapters[index + 1].title)", tone: .white, height: 46) }
                     .buttonStyle(PressScale()).padding(.horizontal, 40)
                     .accessibilityIdentifier("manga.nextChapter")
             } else {
-                Text("已是最新一话").font(.caption).foregroundStyle(.white.opacity(0.5))
+                Text("已是最新一话").font(.stv(12)).foregroundStyle(.white.opacity(0.5))
             }
             if index > 0 {
                 Button { goToChapter(index - 1) } label: {
                     Text("上一话：\(chapters[index - 1].title)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.stv(13, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
                         .padding(.horizontal, 16).padding(.vertical, 8)
                 }
@@ -779,8 +779,8 @@ struct MangaReaderView: View {
                     LiquidGlassIconButton(systemName: "chevron.down", label: "关闭", size: 44, onMedia: true) { dismiss() }
                         .accessibilityIdentifier("manga.close")
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        Text(chapter.title).font(.system(size: 11)).lineLimit(1).opacity(0.75)
+                        Text(item.title).font(.stv(14, weight: .semibold)).lineLimit(1)
+                        Text(chapter.title).font(.stv(11)).lineLimit(1).opacity(0.75)
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16).frame(height: 44)
@@ -808,7 +808,7 @@ struct MangaReaderView: View {
                 .padding(.bottom, 8)
             HStack(spacing: 4) {
                 transport("backward.end.fill", "上一话", enabled: index > 0) { goToChapter(index - 1) }
-                Text(pages.isEmpty ? "" : "\(min(max(0, page), pages.count - 1) + 1) / \(pages.count)").font(.system(size: 14, weight: .medium).monospacedDigit())
+                Text(pages.isEmpty ? "" : "\(min(max(0, page), pages.count - 1) + 1) / \(pages.count)").font(.stv(14, weight: .medium).monospacedDigit())
                     .foregroundStyle(.white).frame(minWidth: 76)
                     .accessibilityIdentifier("manga.pageCounter")
                 transport("list.bullet", "目录", enabled: chapters.count > 1) { showChapterList = true }
@@ -826,7 +826,7 @@ struct MangaReaderView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("当前：\(chapter.title)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.stv(13, weight: .medium))
                         .foregroundStyle(STVTheme.secondary)
                         .lineLimit(1)
                     Spacer()
@@ -845,13 +845,13 @@ struct MangaReaderView: View {
                                 } label: {
                                     HStack(spacing: 10) {
                                         Text(ch.title)
-                                            .font(.system(size: 14.5, weight: isCurrent ? .semibold : .regular))
+                                            .font(.stv(14.5, weight: isCurrent ? .semibold : .regular))
                                             .foregroundStyle(isCurrent ? STVTheme.accent : STVTheme.text)
                                             .lineLimit(1)
                                         Spacer()
                                         if isCurrent {
                                             Text("阅读中")
-                                                .font(.system(size: 11.5, weight: .semibold))
+                                                .font(.stv(11.5, weight: .semibold))
                                                 .foregroundStyle(STVTheme.accent)
                                         }
                                     }
@@ -873,7 +873,7 @@ struct MangaReaderView: View {
     }
 
     private func transport(_ icon: String, _ label: String, enabled: Bool, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 48, height: 48).contentShape(Rectangle()) }
+        Button(action: f) { Image(systemName: icon).font(.stv(17, weight: .semibold)).foregroundStyle(.white).frame(width: 48, height: 48).contentShape(Rectangle()) }
             .buttonStyle(PressScale()).disabled(!enabled).opacity(enabled ? 1 : 0.35).accessibilityLabel(label)
     }
 
@@ -958,7 +958,7 @@ struct MangaPageImage: View {
                     Image(uiImage: image).resizable().aspectRatio(image.size, contentMode: .fit)
                 }
             } else if failed {
-                Button { failed = false; Task { await load() } } label: { Label("加载失败，点我重试", systemImage: "arrow.clockwise").font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.7)) }
+                Button { failed = false; Task { await load() } } label: { Label("加载失败，点我重试", systemImage: "arrow.clockwise").font(.stv(14, weight: .medium)).foregroundStyle(.white.opacity(0.7)) }
                     .buttonStyle(PressScale())
                     .frame(maxWidth: .infinity, minHeight: 300)
             } else { DSSpinner(size: 26, tint: .white.opacity(0.8)).frame(maxWidth: .infinity, minHeight: 420) }

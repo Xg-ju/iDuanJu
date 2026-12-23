@@ -270,9 +270,9 @@ struct NovelExploreView: View {
                 if let syncNote {
                     HStack(spacing: 6) {
                         Image(systemName: syncNote.contains("未生效") || syncNote.contains("未同步") ? "exclamationmark.icloud" : "checkmark.icloud")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(syncNote.contains("未生效") || syncNote.contains("未同步") ? STVTheme.accentWarm : STVTheme.accent)
-                        Text(syncNote).font(.system(size: 11.5)).foregroundStyle(STVTheme.secondary).lineLimit(2)
+                        Text(syncNote).font(.stv(11.5)).foregroundStyle(STVTheme.secondary).lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
@@ -308,8 +308,8 @@ struct NovelExploreView: View {
                 if busy { DSLoading() }
                 else if let error {
                     VStack(alignment: .leading, spacing: 10) {
-                        Label("这个栏目暂时不可用", systemImage: "wifi.exclamationmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.text)
-                        Text(error).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                        Label("这个栏目暂时不可用", systemImage: "wifi.exclamationmark").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text)
+                        Text(error).font(.stv(12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                         HStack(spacing: 8) {
                             Button { Task { await load(generation) } } label: { MiniButtonLabel(title: "重试") }
                             Button { choosingSource = true } label: { MiniButtonLabel(title: "换个书源") }
@@ -318,10 +318,10 @@ struct NovelExploreView: View {
                     }.padding(16)
                 } else if items.isEmpty {
                     Text(categoryID.isEmpty ? "选择上方分类，或切换其他书源" : "书源没有返回书籍，请尝试其他分类")
-                        .font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                         .frame(maxWidth: .infinity).padding(32)
                 } else if !hasMore {
-                    Text("已显示全部").font(.system(size: 12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(20)
+                    Text("已显示全部").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(20)
                 }
             }
             .padding(.bottom, 32)
@@ -342,13 +342,13 @@ struct NovelExploreView: View {
                         WebCover(url: item.cover, title: item.name, author: item.author, corner: 9, rank: index + 1)
                             .aspectRatio(0.71, contentMode: .fit)
                         Text(item.name)
-                            .font(.system(size: 13.5, weight: .bold))
+                            .font(.stv(13.5, weight: .bold))
                             .foregroundStyle(STVTheme.text)
                             .lineLimit(1)
                             .padding(.top, 7)
                         if !sub.isEmpty {
                             Text(sub)
-                                .font(.system(size: 11.5))
+                                .font(.stv(11.5))
                                 .foregroundStyle(STVTheme.secondary)
                                 .lineLimit(1)
                                 .padding(.top, 2)
@@ -378,7 +378,7 @@ struct NovelExploreView: View {
         let meta = [item.author, item.latest].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: 12) {
             Text("\(rank)")
-                .font(.system(size: 19, weight: .heavy).italic())
+                .font(.stv(19, weight: .heavy).italic())
                 .foregroundStyle(STVTheme.rankColor(rank))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
@@ -388,7 +388,7 @@ struct NovelExploreView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Text(item.name)
-                        .font(.system(size: 15.5, weight: .bold))
+                        .font(.stv(15.5, weight: .bold))
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(1)
                     Spacer(minLength: 4)
@@ -398,14 +398,14 @@ struct NovelExploreView: View {
                 }
                 if !intro.isEmpty {
                     Text(intro)
-                        .font(.system(size: 12))
+                        .font(.stv(12))
                         .foregroundStyle(STVTheme.secondary)
                         .lineLimit(1)
                         .padding(.top, 4)
                 }
                 if !meta.isEmpty {
                     Text(meta)
-                        .font(.system(size: 11.5))
+                        .font(.stv(11.5))
                         .foregroundStyle(STVTheme.tertiary)
                         .lineLimit(1)
                         .padding(.top, 4)
@@ -433,9 +433,9 @@ struct NovelExploreView: View {
     private func cloudShelfSection(pluginID: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "icloud.and.arrow.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                Text("云端书架").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(STVTheme.secondary)
-                Text("\(cloudRows.count) 本待加入").font(.system(size: 11)).foregroundStyle(STVTheme.tertiary)
+                Image(systemName: "icloud.and.arrow.down").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                Text("云端书架").font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.secondary)
+                Text("\(cloudRows.count) 本待加入").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
             }
             .padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -445,10 +445,10 @@ struct NovelExploreView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 WebCover(url: row.cover, title: row.title, author: row.author, corner: 8)
                                     .frame(width: 74, height: 104)
-                                Text(row.title).font(.system(size: 12, weight: .semibold))
+                                Text(row.title).font(.stv(12, weight: .semibold))
                                     .foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 74, alignment: .leading)
                                 Text(row.chapterIndex != nil ? "第 \((row.chapterIndex ?? 0) + 1) 章" : "未开始")
-                                    .font(.system(size: 10.5)).foregroundStyle(STVTheme.tertiary).frame(width: 74, alignment: .leading)
+                                    .font(.stv(10.5)).foregroundStyle(STVTheme.tertiary).frame(width: 74, alignment: .leading)
                             }
                             .opacity(adoptingID == row.id ? 0.5 : 1)
                         }
@@ -657,7 +657,7 @@ private struct ControlChip: View {
     var on = false
     @Environment(\.isEnabled) private var enabled
     var body: some View {
-        Text(title).font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
+        Text(title).font(.stv(13, weight: on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
             .padding(.horizontal, 12).frame(minHeight: 34).frame(maxWidth: .infinity)
             .background(Capsule().fill(on ? STVTheme.accentSoft : STVTheme.glass))

@@ -142,11 +142,11 @@ struct HomeTopChannelBar<SourceMenu: View, FolderMenu: View>: View {
         let base = Button { onSelectFolder(f, members) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: HomeTopEntry.sfSymbol(for: f.icon, locked: lockedNow))
-                    .font(.system(size: on ? 14 : 12.5, weight: .semibold))
+                    .font(.stv(on ? 14 : 12.5, weight: .semibold))
                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
                 UnderlineTabLabel(title: f.name, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary, ns: ns)
                 Text(lockedNow ? "锁" : "\(members.count)")
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .font(.stv(10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
                     .padding(.horizontal, 5.5).padding(.vertical, 2)
                     .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
@@ -231,7 +231,7 @@ struct HomeFolderEditorSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("文件夹名称与图标")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.stv(13, weight: .semibold))
                             .foregroundStyle(STVTheme.secondary)
                         DSTextField("输入分组名称（如：短剧、影视、私密）", text: $name, icon: "folder")
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -243,8 +243,8 @@ struct HomeFolderEditorSheet: View {
                                         icon = item.key
                                     } label: {
                                         HStack(spacing: 5) {
-                                            Image(systemName: item.sf).font(.system(size: 12.5, weight: .semibold))
-                                            Text(item.label).font(.system(size: 12.5, weight: on ? .bold : .medium))
+                                            Image(systemName: item.sf).font(.stv(12.5, weight: .semibold))
+                                            Text(item.label).font(.stv(12.5, weight: on ? .bold : .medium))
                                         }
                                         .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
                                         .padding(.horizontal, 11).frame(height: 32)
@@ -262,12 +262,12 @@ struct HomeFolderEditorSheet: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("选择包含的片源（\(selectedKeys.count)/\(allSources.count)）")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(STVTheme.secondary)
                             Spacer()
                             if !selectedKeys.isEmpty {
                                 Button("清空已选") { selectedKeys.removeAll() }
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.stv(12, weight: .medium))
                                     .foregroundStyle(STVTheme.secondary)
                             }
                         }
@@ -289,21 +289,21 @@ struct HomeFolderEditorSheet: View {
                                 } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 19, weight: .semibold))
+                                            .font(.stv(19, weight: .semibold))
                                             .foregroundStyle(checked ? STVTheme.accent : STVTheme.tertiary)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.label)
-                                                .font(.system(size: 15, weight: checked ? .semibold : .regular))
+                                                .font(.stv(15, weight: checked ? .semibold : .regular))
                                                 .foregroundStyle(STVTheme.text)
                                             Text(item.categoryTag)
-                                                .font(.system(size: 11.5))
+                                                .font(.stv(11.5))
                                                 .foregroundStyle(STVTheme.secondary)
                                         }
                                         Spacer()
                                         if let otherFolder = SourceGate.shared.folderContaining(item.key),
                                            otherFolder.id != initialFolder?.id {
                                             Text("已在「\(otherFolder.name)」")
-                                                .font(.system(size: 11))
+                                                .font(.stv(11))
                                                 .foregroundStyle(STVTheme.tertiary)
                                         }
                                     }
@@ -328,7 +328,7 @@ struct HomeFolderEditorSheet: View {
                                 Image(systemName: "trash")
                                 Text("解散此文件夹（保留全部片源插件）")
                             }
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(DSTone.danger)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -478,12 +478,12 @@ struct PosterHero: View {
                 HStack(spacing: 5) {
                     YMDoodleSparkle().fill(YMTheme.lime).frame(width: 10, height: 10)
                     Text(kicker(rank))
-                        .font(.system(size: 12, weight: .heavy)).tracking(0.6)
+                        .font(.stv(12, weight: .heavy)).tracking(0.6)
                         .foregroundStyle(YMTheme.lime)
                         .lineLimit(1)
                 }
                 Text(s.title)
-                    .font(.system(size: expanded ? 28 : 23, weight: .bold))
+                    .font(.stv(expanded ? 28 : 23, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -493,14 +493,14 @@ struct PosterHero: View {
                     .compactMap { $0 }.joined(separator: " · ")
                 if !meta.isEmpty {
                     Text(meta)
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.stv(13.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.78))
                         .lineLimit(1)
                         .padding(.top, 8)
                 }
                 if !s.actors.isEmpty {
                     Text("主演 " + s.actors.prefix(4).joined(separator: " / "))
-                        .font(.system(size: 12.5))
+                        .font(.stv(12.5))
                         .foregroundStyle(.white.opacity(0.62))
                         .lineLimit(1)
                         .padding(.top, 4)
@@ -509,8 +509,8 @@ struct PosterHero: View {
                 HStack(spacing: 10) {
                     NavigationLink(value: Route.play(s, prog?.episodeIndex ?? 0)) {
                         HStack(spacing: 7) {
-                            Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
-                            Text(playTitle).font(.system(size: 14.5, weight: .semibold))
+                            Image(systemName: "play.fill").font(.stv(13, weight: .bold))
+                            Text(playTitle).font(.stv(14.5, weight: .semibold))
                         }
                         .foregroundStyle(Color(red: 0.067, green: 0.075, blue: 0.090))
                         .padding(.horizontal, 22)
@@ -535,7 +535,7 @@ struct PosterHero: View {
 
                     NavigationLink(value: Route.series(s)) {
                         Text("详情")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.stv(14, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 18)
                             .frame(height: 44)
@@ -545,7 +545,7 @@ struct PosterHero: View {
 
                     Button { DS.tick(); library.toggleFavorite(s) } label: {
                         Image(systemName: fav ? "heart.fill" : "heart")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(fav ? STVTheme.favorite : .white)
                             .frame(width: 44, height: 44)
                             .ymControlSurface(Circle(), onMedia: true, floating: true)
@@ -583,15 +583,15 @@ struct PosterHero: View {
                         .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
                         .accessibilityIdentifier("home.hero.cover")
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(kicker(rank)).font(.system(size: 11, weight: .heavy)).tracking(0.6)
+                        Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
                             .foregroundStyle(Color(red: 0.949, green: 0.710, blue: 0.361)).lineLimit(1)
-                        Text(s.title).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(3)
+                        Text(s.title).font(.stv(16, weight: .bold)).foregroundStyle(.white).lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 let line = Fmt.meta(s)
-                if !line.isEmpty { Text(line).font(.system(size: 12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1).padding(.top, 9) }
+                if !line.isEmpty { Text(line).font(.stv(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1).padding(.top, 9) }
                 Spacer(minLength: 0)
                 detailButton
             }
@@ -609,7 +609,7 @@ struct PosterHero: View {
                     .overlay(YMWobblyFrame(seed: UInt64(abs(s.id.hashValue) % 97 + 5), inset: -1.5).stroke(Color.white.opacity(0.42), lineWidth: 1.25))
                     .overlay(alignment: .bottomTrailing) {
                         if let e = DS.episodes(s) {
-                            Text(e).font(.system(size: 11)).foregroundStyle(.white.opacity(0.9)).padding(.trailing, 8).padding(.bottom, 7)
+                            Text(e).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).padding(.trailing, 8).padding(.bottom, 7)
                         }
                     }
                     .continuityZoomSource(s.id, in: ns)
@@ -624,10 +624,10 @@ struct PosterHero: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 YMDoodleSparkle().fill(YMTheme.lime).frame(width: 9, height: 9)
-                Text(kicker(rank)).font(.system(size: 11, weight: .heavy)).tracking(0.6)
+                Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
                     .foregroundStyle(YMTheme.lime).lineLimit(1)
             }
-            Text(s.title).font(.system(size: 20, weight: .bold)).foregroundStyle(.white).lineLimit(2)
+            Text(s.title).font(.stv(20, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
             let line1 = [DS.genres(s), s.episodeCount > 0 ? "\(s.episodeCount) 集" : nil].compactMap { $0 }.joined(separator: " · ")
@@ -636,7 +636,7 @@ struct PosterHero: View {
                 if !line1.isEmpty { Text(line1).lineLimit(1) }
                 if !line2.isEmpty { Text(line2).lineLimit(1) }
             }
-            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.74))
+            .font(.stv(12)).foregroundStyle(.white.opacity(0.74))
             .lineSpacing(3)
             .padding(.top, 7)
             Spacer(minLength: 0)
@@ -721,7 +721,7 @@ struct HomeContinueRow: View {
                                         startPoint: .topLeading, endPoint: .bottomTrailing
                                     )
                                     Image(systemName: "film")
-                                        .font(.system(size: 24, weight: .light))
+                                        .font(.stv(24, weight: .light))
                                         .foregroundStyle(.white.opacity(0.30))
                                 }
                             } else {
@@ -755,7 +755,7 @@ struct HomeContinueRow: View {
 
                 NavigationLink(value: Route.play(p.series, p.episodeIndex)) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.stv(13, weight: .bold))
                         .foregroundStyle(.white)
                         .offset(x: 1)
                         .frame(width: 36, height: 36)
@@ -769,11 +769,11 @@ struct HomeContinueRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.series.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.stv(14, weight: .semibold))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
                 Text(line(p))
-                    .font(.system(size: 12))
+                    .font(.stv(12))
                     .foregroundStyle(STVTheme.secondary)
                     .lineLimit(1)
             }
@@ -784,8 +784,8 @@ struct HomeContinueRow: View {
         HStack(spacing: 12) {
             CoverView(url: p.series.cover, corner: 10, maxPixelSize: CoverPixels.thumb).frame(width: 52, height: 52 * 4 / 3).continuityZoomSource(p.series.id, in: ns)
             VStack(alignment: .leading, spacing: 0) {
-                Text(p.series.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
-                Text(line(p)).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
+                Text(p.series.title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+                Text(line(p)).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
                 DSProgressBar(value: p.fraction).padding(.top, 9)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -797,7 +797,7 @@ struct HomeContinueRow: View {
     }
 
     private var playButton: some View {
-        Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(STVTheme.accent)
+        Image(systemName: "play.fill").font(.stv(13, weight: .bold)).foregroundStyle(STVTheme.accent)
             .offset(x: 1)
             .frame(width: 38, height: 38)
             .background(Circle().fill(STVTheme.accentSoft))
@@ -858,7 +858,7 @@ struct HomeShelf: View {
 struct HomeBadge: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
+        Text(text).font(.stv(10, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
             .lineLimit(1).padding(.horizontal, 5).frame(height: 17)
             .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 5))
     }

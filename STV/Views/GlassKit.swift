@@ -775,17 +775,26 @@ struct LiquidGlassButtonStyle: ButtonStyle {
 
 private struct LiquidSheetBackgroundModifier: ViewModifier {
     @Environment(\.appVisualTheme) private var visualTheme
+
     @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), visualTheme == .liquidGlass {
             content
         } else {
-            content.compatPresentationBackground(STVTheme.sheet)
+            themed(content)
         }
         #else
-        content.compatPresentationBackground(STVTheme.sheet)
+        themed(content)
         #endif
+    }
+
+    @ViewBuilder
+    private func themed(_ content: Content) -> some View {
+        // 弹窗必须自带不透明表面：曾经在自定义背景开启时把系统底让出去（clear），
+        // 结果弹层内容区整体透明、只剩整屏背景图、标题被滚走。现在统一用实底，
+        // 自定义背景只留在页面根层，不进弹窗。
+        content.compatPresentationBackground(STVTheme.sheet)
     }
 }
 
@@ -829,7 +838,7 @@ struct LiquidGlassIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: size * 0.42, weight: .semibold))
+                .font(.stv(size * 0.42, weight: .semibold))
                 .foregroundStyle(tint ?? (selected ? STVTheme.accent : (onMedia ? Color.white : STVTheme.text)))
                 .frame(width: size, height: size)
                 .modifier(LiquidCircleGround(onGlass: onGlass, onMedia: onMedia))

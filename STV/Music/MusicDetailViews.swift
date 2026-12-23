@@ -31,18 +31,18 @@ struct MusicArtistDetailView: View {
 
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(detail?.name ?? ref.name)
-                                    .font(.system(size: 30, weight: .bold))
+                                    .font(.stv(30, weight: .bold))
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                 HStack(spacing: 8) {
                                     Text(ref.source.label)
-                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .font(.stv(11.5, weight: .semibold))
                                         .foregroundStyle(CodaTheme.accent)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
                                         .background(Capsule().fill(CodaTheme.accent.opacity(0.12)))
                                     if let d = detail {
                                         Text("\(d.hotSongs.count) 首热门 · \(d.albums.count) 张专辑")
-                                            .font(.system(size: 13.5))
+                                            .font(.stv(13.5))
                                             .foregroundStyle(CodaTheme.secondary(scheme))
                                     }
                                 }
@@ -59,12 +59,12 @@ struct MusicArtistDetailView: View {
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 18, y: 8)
                             VStack(spacing: 6) {
                                 Text(detail?.name ?? ref.name)
-                                    .font(.system(size: 26, weight: .bold))
+                                    .font(.stv(26, weight: .bold))
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                     .multilineTextAlignment(.center)
                                 if let d = detail {
                                     Text("\(ref.source.label) · \(d.hotSongs.count) 首热门 · \(d.albums.count) 张专辑")
-                                        .font(.system(size: 13))
+                                        .font(.stv(13))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                             }
@@ -83,13 +83,13 @@ struct MusicArtistDetailView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(bio)
-                                .font(.system(size: 13.5))
+                                .font(.stv(13.5))
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                                 .lineLimit(bioExpanded ? nil : 3)
                                 .multilineTextAlignment(.leading)
                                 .lineSpacing(3)
                             Text(bioExpanded ? "收起简介" : "展开全部简介")
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.stv(12.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.accent)
                         }
                         .padding(14)
@@ -159,11 +159,11 @@ struct MusicArtistDetailView: View {
                                                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.5)
                                                     )
                                                 Text(al.name)
-                                                    .font(.system(size: 13.5, weight: .semibold))
+                                                    .font(.stv(13.5, weight: .semibold))
                                                     .foregroundStyle(CodaTheme.fg(scheme))
                                                     .lineLimit(2)
                                                 Text([al.yearText, al.trackCount > 0 ? "\(al.trackCount) 首" : nil].compactMap { $0 }.joined(separator: " · "))
-                                                    .font(.system(size: 12))
+                                                    .font(.stv(12))
                                                     .foregroundStyle(CodaTheme.secondary(scheme))
                                                     .lineLimit(1)
                                             }
@@ -198,7 +198,7 @@ struct MusicArtistDetailView: View {
                 }
             } label: {
                 Label("播放", systemImage: "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                     .frame(maxWidth: isWide ? 156 : .infinity, minHeight: 50)
                     .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -214,7 +214,7 @@ struct MusicArtistDetailView: View {
                 }
             } label: {
                 Label("随机播放", systemImage: "shuffle")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .frame(maxWidth: isWide ? 156 : .infinity, minHeight: 50)
                     .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -263,10 +263,10 @@ struct MusicAlbumDetailView: View {
                 // Coda Inline Search Bar at Top of Album
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                     TextField("在专辑中搜索", text: $filterText)
-                        .font(.system(size: 14))
+                        .font(.stv(14))
                         .foregroundStyle(CodaTheme.fg(scheme))
                     if !filterText.isEmpty {
                         Button { filterText = "" } label: {
@@ -291,12 +291,12 @@ struct MusicAlbumDetailView: View {
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 20, y: 10)
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(detail?.name ?? ref.name)
-                                    .font(.system(size: 26, weight: .bold))
+                                    .font(.stv(26, weight: .bold))
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                 artistLink
                                 if !meta.isEmpty {
                                     Text(meta)
-                                        .font(.system(size: 13))
+                                        .font(.stv(13))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                                 albumActions
@@ -311,13 +311,13 @@ struct MusicAlbumDetailView: View {
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 22, y: 10)
                             VStack(spacing: 6) {
                                 Text(detail?.name ?? ref.name)
-                                    .font(.system(size: 22, weight: .bold))
+                                    .font(.stv(22, weight: .bold))
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                     .multilineTextAlignment(.center)
                                 artistLink
                                 if !meta.isEmpty {
                                     Text(meta)
-                                        .font(.system(size: 12.5))
+                                        .font(.stv(12.5))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                             }
@@ -342,10 +342,10 @@ struct MusicAlbumDetailView: View {
                     if let desc = detail?.description, !desc.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("专辑介绍")
-                                .font(.system(size: 14.5, weight: .bold))
+                                .font(.stv(14.5, weight: .bold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                             Text(desc)
-                                .font(.system(size: 13))
+                                .font(.stv(13))
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                                 .lineSpacing(4)
                         }
@@ -356,7 +356,7 @@ struct MusicAlbumDetailView: View {
                     }
                 } else {
                     Text(filterText.isEmpty ? "暂未获取到该专辑的曲目列表" : "未找到匹配「\(filterText)」的歌曲")
-                        .font(.system(size: 14))
+                        .font(.stv(14))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 36)
@@ -384,10 +384,10 @@ struct MusicAlbumDetailView: View {
         ))) {
             HStack(spacing: 4) {
                 Text(detail?.artist ?? ref.artist)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.stv(16, weight: .semibold))
                     .foregroundStyle(CodaTheme.accent)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.stv(11, weight: .bold))
                     .foregroundStyle(CodaTheme.accent)
             }
         }
@@ -402,7 +402,7 @@ struct MusicAlbumDetailView: View {
                 }
             } label: {
                 Label("播放", systemImage: "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                     .frame(maxWidth: isWide ? 160 : .infinity, minHeight: 50)
                     .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -418,7 +418,7 @@ struct MusicAlbumDetailView: View {
                 }
             } label: {
                 Label("随机", systemImage: "shuffle")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .frame(maxWidth: isWide ? 120 : .infinity, minHeight: 50)
                     .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -433,7 +433,7 @@ struct MusicAlbumDetailView: View {
                 }
             } label: {
                 Image(systemName: "plus.rectangle.on.folder")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.stv(16, weight: .semibold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                     .frame(width: 50, height: 50)
                     .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -499,10 +499,10 @@ struct MusicTrackListView: View {
                 // Coda Inline Search Bar
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.stv(14, weight: .medium))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                     TextField("在列表中搜索歌曲或歌手", text: $filterText)
-                        .font(.system(size: 14))
+                        .font(.stv(14))
                         .foregroundStyle(CodaTheme.fg(scheme))
                     if !filterText.isEmpty {
                         Button { filterText = "" } label: {
@@ -527,11 +527,11 @@ struct MusicTrackListView: View {
                     }
                     VStack(alignment: .leading, spacing: 5) {
                         Text(effectiveTitle)
-                            .font(.system(size: layout.useRail ? 24 : 20, weight: .bold))
+                            .font(.stv(layout.useRail ? 24 : 20, weight: .bold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .lineLimit(2)
                         Text("\(sourceLabel) · \(effectiveSubtitle)")
-                            .font(.system(size: 12.5))
+                            .font(.stv(12.5))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .lineLimit(1)
                     }
@@ -546,7 +546,7 @@ struct MusicTrackListView: View {
                         }
                     } label: {
                         Label("播放（\(filteredTracks.count)）", systemImage: "play.fill")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                             .frame(maxWidth: layout.useRail ? 180 : .infinity, minHeight: 48)
                             .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -562,7 +562,7 @@ struct MusicTrackListView: View {
                         }
                     } label: {
                         Label("随机", systemImage: "shuffle")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(maxWidth: layout.useRail ? 130 : .infinity, minHeight: 48)
                             .background(Capsule().fill(CodaTheme.fill(scheme)))
@@ -576,7 +576,7 @@ struct MusicTrackListView: View {
                             toast = "已克隆到音乐库：导入 \(res.added) 首\(res.skipped > 0 ? "，跳过 \(res.skipped) 首重复" : "")"
                         } label: {
                             Image(systemName: "doc.on.doc")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.stv(16, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .frame(width: 48, height: 48)
                                 .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -601,7 +601,7 @@ struct MusicTrackListView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.stv(16, weight: .semibold))
                                 .foregroundStyle(CodaTheme.fg(scheme))
                                 .frame(width: 48, height: 48)
                                 .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -616,7 +616,7 @@ struct MusicTrackListView: View {
                     HStack(spacing: 10) {
                         ProgressView().tint(CodaTheme.accent)
                         Text("正在直连拉取歌单曲目…")
-                            .font(.system(size: 13.5))
+                            .font(.stv(13.5))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                     }
                     .frame(maxWidth: .infinity)
@@ -627,7 +627,7 @@ struct MusicTrackListView: View {
                             ? (isLocalPlaylist ? "这个本地歌单还没有歌曲" : "该歌单暂未拉取到可播放曲目，可下拉刷新重试")
                             : "未找到匹配「\(filterText)」的歌曲"
                     )
-                        .font(.system(size: 13.5))
+                        .font(.stv(13.5))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
@@ -768,13 +768,13 @@ struct MusicDailyRecView: View {
                 HStack(spacing: 16) {
                     VStack(spacing: 2) {
                         Text("\(monthNum)月")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.stv(12, weight: .bold))
                             .foregroundStyle(.white.opacity(0.85))
                         Text(dayNum)
-                            .font(.system(size: 36, weight: .black, design: .rounded))
+                            .font(.stv(36, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
                         Text(wk)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.stv(11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.80))
                     }
                     .frame(width: 74, height: 86)
@@ -784,11 +784,11 @@ struct MusicDailyRecView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
                             Text("每日推荐")
-                                .font(.system(size: 24, weight: .bold))
+                                .font(.stv(24, weight: .bold))
                                 .foregroundStyle(.white)
                             if isPersonalized {
                                 Text("私人日推")
-                                    .font(.system(size: 10.5, weight: .bold))
+                                    .font(.stv(10.5, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
@@ -796,10 +796,10 @@ struct MusicDailyRecView: View {
                             }
                         }
                         Text(subtitleText)
-                            .font(.system(size: 13.5))
+                            .font(.stv(13.5))
                             .foregroundStyle(.white.opacity(0.90))
                         Text("根据你的听歌口味每日清晨更新")
-                            .font(.system(size: 12))
+                            .font(.stv(12))
                             .foregroundStyle(.white.opacity(0.72))
                     }
                     Spacer(minLength: 0)
@@ -822,7 +822,7 @@ struct MusicDailyRecView: View {
                         }
                     } label: {
                         Label("全部播放", systemImage: "play.fill")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                             .frame(maxWidth: layout.useRail ? 180 : .infinity, minHeight: 48)
                             .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -835,7 +835,7 @@ struct MusicDailyRecView: View {
                         toast = "已重排今日推荐顺序"
                     } label: {
                         Label("随机重排", systemImage: "shuffle")
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.stv(14.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .padding(.horizontal, 16)
                             .frame(height: 48)
@@ -850,7 +850,7 @@ struct MusicDailyRecView: View {
                         toast = "已存为歌单：导入 \(res.added) 首"
                     } label: {
                         Image(systemName: "plus.rectangle.on.folder")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(width: 48, height: 48)
                             .background(Circle().fill(CodaTheme.fill(scheme)))
@@ -867,7 +867,7 @@ struct MusicDailyRecView: View {
                         .padding(.vertical, 48)
                 } else if tracks.isEmpty {
                     Text("暂未拉取到推荐曲目，请检查网络连接后重试")
-                        .font(.system(size: 13.5))
+                        .font(.stv(13.5))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 44)

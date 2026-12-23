@@ -301,14 +301,14 @@ struct SearchView: View {
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.stv(15, weight: .medium))
                             .foregroundStyle(STVTheme.secondary)
                             .accessibilityHidden(true)
                         TextField(searchPlaceholder, text: $query, prompt: Text(searchPlaceholder).foregroundColor(STVTheme.tertiary))
                             .focused($searchFocused)
                             .submitLabel(.search)
                             .onSubmit(submit)
-                            .font(.system(size: 16))
+                            .font(.stv(16))
                             .foregroundStyle(STVTheme.text)
                             .tint(STVTheme.accent)
                             .accessibilityIdentifier("search.input")
@@ -318,7 +318,7 @@ struct SearchView: View {
                                 searchFocused = true
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 16))
+                                    .font(.stv(16))
                                     .foregroundStyle(STVTheme.tertiary)
                                     .frame(width: 32, height: 32)
                                     .contentShape(Rectangle())
@@ -348,7 +348,7 @@ struct SearchView: View {
                                 if pushed { dismiss() }
                             }
                         }
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.accent)
                         .buttonStyle(.plain)
                         .transition(DS.transition(.move(edge: .trailing).combined(with: .opacity), reduce: reduceMotion))
@@ -362,7 +362,7 @@ struct SearchView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
                             Text("@锁定片源:")
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.stv(11.5, weight: .semibold))
                                 .foregroundStyle(STVTheme.secondary)
                             ForEach(atMentionCandidates, id: \.self) { cand in
                                 Button {
@@ -372,7 +372,7 @@ struct SearchView: View {
                                     query = ""
                                 } label: {
                                     Text(displayName(for: cand))
-                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .font(.stv(12.5, weight: .semibold))
                                         .foregroundStyle(STVTheme.accent)
                                         .padding(.horizontal, 11).frame(height: 28)
                                         .background(STVTheme.accentSoft, in: Capsule())
@@ -470,7 +470,7 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeader(title: "搜索发现") {
                         Button { discoverSeed += 1 } label: {
-                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.secondary)
                                 .contentShape(Rectangle().inset(by: -12))
                         }
                         .buttonStyle(PressScale()).accessibilityLabel("换一批")
@@ -522,9 +522,9 @@ struct SearchView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: groupSameTitle ? "square.stack.3d.up.fill" : "square.grid.2x2")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.stv(11, weight: .semibold))
                             Text(groupSameTitle ? "同名聚合" : "平铺显示")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.stv(12, weight: .semibold))
                         }
                         .foregroundStyle(groupSameTitle ? STVTheme.accent : STVTheme.secondary)
                         .padding(.horizontal, 10).frame(height: 28)
@@ -559,10 +559,10 @@ struct SearchView: View {
             ForEach(suggestions, id: \.id) { item in
                 NavigationLink(value: Route.series(item)) {
                     HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(STVTheme.tertiary)
+                        Image(systemName: "magnifyingglass").font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                         Text(item.title).dsFont(15, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                         Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.left").font(.caption2).foregroundStyle(STVTheme.tertiary)
+                        Image(systemName: "arrow.up.left").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                     }
                     .padding(.horizontal, 16).frame(minHeight: 48)
                     .contentShape(Rectangle())
@@ -632,13 +632,13 @@ struct SearchView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "scope")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                     Text("指定(\(sources.count))")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.stv(12.5, weight: .semibold))
                         .foregroundStyle(STVTheme.text)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.stv(10, weight: .bold))
                         .foregroundStyle(STVTheme.secondary)
                 }
                 .padding(.horizontal, 11).frame(height: 31)
@@ -657,11 +657,11 @@ struct SearchView: View {
             HStack(spacing: 4) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.stv(11, weight: .semibold))
                         .foregroundStyle(active ? STVTheme.accent : STVTheme.secondary)
                 }
                 Text(title)
-                    .font(.system(size: 12.5, weight: active ? .bold : .medium))
+                    .font(.stv(12.5, weight: active ? .bold : .medium))
                     .foregroundStyle(active ? STVTheme.accent : STVTheme.secondary)
                     .lineLimit(1)
             }
@@ -857,7 +857,7 @@ private struct SearchHistorySection: View {
                             .accessibilityLabel("编辑历史搜索")
                         }
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.stv(14, weight: .medium))
                     .buttonStyle(PressScale())
                 }
                 ChipFlow(items: library.searchHistory, onRemove: editing ? { t in withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.removeSearch(t) } } : nil) { t in
@@ -920,7 +920,7 @@ private struct GroupedSearchGrid: View {
         }
         .padding(.horizontal, 16)
         if !hasMore && !loading && !groups.isEmpty {
-            Text("没有更多了").font(.caption).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
+            Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
         }
     }
 
@@ -936,8 +936,8 @@ private struct GroupedSearchGrid: View {
                 .overlay(alignment: .topLeading) {
                     if g.sourceCount > 1 {
                         HStack(spacing: 3) {
-                            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 9, weight: .bold))
-                            Text("\(g.sourceCount) 源").font(.system(size: 10.5, weight: .bold))
+                            Image(systemName: "square.stack.3d.up.fill").font(.stv(9, weight: .bold))
+                            Text("\(g.sourceCount) 源").font(.stv(10.5, weight: .bold))
                         }
                         .foregroundStyle(STVTheme.onAccent)
                         .padding(.horizontal, 6.5).padding(.vertical, 3)
@@ -945,7 +945,7 @@ private struct GroupedSearchGrid: View {
                         .padding(6)
                     } else {
                         Text(displayName(series.source))
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.stv(10, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .padding(.horizontal, 6).padding(.vertical, 2.5)
@@ -956,13 +956,13 @@ private struct GroupedSearchGrid: View {
                 .overlay(alignment: .bottomTrailing) {
                     let m = Fmt.meta(series)
                     if !m.isEmpty {
-                        Text(m).font(.caption2).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                        Text(m).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                             .padding(.horizontal, 6).padding(.vertical, 4)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .zoomSource(series.id, ns)
-            Text(series.title).font(.subheadline.weight(.medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
+            Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
                 .multilineTextAlignment(.leading)
         }
         .contentShape(Rectangle())
@@ -990,13 +990,13 @@ private struct SearchGroupSourcesSheet: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         Text(displayName(item.source))
-                                            .font(.system(size: 11.5, weight: .bold))
+                                            .font(.stv(11.5, weight: .bold))
                                             .foregroundStyle(STVTheme.accent)
                                             .padding(.horizontal, 7).padding(.vertical, 2.5)
                                             .background(STVTheme.accentSoft, in: Capsule())
                                         if let sub = item.subtitle, !sub.isEmpty {
                                             Text(sub)
-                                                .font(.system(size: 11.5, weight: .medium))
+                                                .font(.stv(11.5, weight: .medium))
                                                 .foregroundStyle(STVTheme.secondary)
                                                 .lineLimit(1)
                                         }
@@ -1015,7 +1015,7 @@ private struct SearchGroupSourcesSheet: View {
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(STVTheme.tertiary)
                             }
                             .padding(10)
@@ -1088,7 +1088,7 @@ private struct SearchSourcePickerSheet: View {
                                     categoryFilter = cat
                                 } label: {
                                     Text(cat)
-                                        .font(.system(size: 12.5, weight: on ? .bold : .medium))
+                                        .font(.stv(12.5, weight: on ? .bold : .medium))
                                         .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
                                         .padding(.horizontal, 12).frame(height: 29)
                                         .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
@@ -1108,7 +1108,7 @@ private struct SearchSourcePickerSheet: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "globe")
                                     Text("全站智能并发搜（前 8 源）")
-                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .font(.stv(13.5, weight: .semibold))
                                     Spacer()
                                     if activeScope == .all {
                                         Image(systemName: "checkmark").foregroundStyle(STVTheme.accent)
@@ -1124,7 +1124,7 @@ private struct SearchSourcePickerSheet: View {
                         if !folders.isEmpty {
                             VStack(alignment: .leading, spacing: 7) {
                                 Text("按顶栏文件夹范围搜")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(STVTheme.secondary)
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 8) {
@@ -1137,10 +1137,10 @@ private struct SearchSourcePickerSheet: View {
                                             } label: {
                                                 HStack(spacing: 5) {
                                                     Image(systemName: "folder.fill")
-                                                        .font(.system(size: 12))
+                                                        .font(.stv(12))
                                                         .foregroundStyle(STVTheme.accent)
                                                     Text("\(f.name)（\(f.sourceKeys.count)）")
-                                                        .font(.system(size: 13, weight: .semibold))
+                                                        .font(.stv(13, weight: .semibold))
                                                         .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                                 }
                                                 .padding(.horizontal, 12).frame(height: 34)
@@ -1166,11 +1166,11 @@ private struct SearchSourcePickerSheet: View {
                                 } label: {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(displayName(s))
-                                            .font(.system(size: 14, weight: on ? .bold : .medium))
+                                            .font(.stv(14, weight: on ? .bold : .medium))
                                             .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                             .lineLimit(1)
                                         Text(categoryName(for: s))
-                                            .font(.system(size: 11))
+                                            .font(.stv(11))
                                             .foregroundStyle(STVTheme.secondary)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1183,7 +1183,7 @@ private struct SearchSourcePickerSheet: View {
                                     gate.togglePinnedSearch(s)
                                 } label: {
                                     Image(systemName: starred ? "star.fill" : "star")
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.stv(14, weight: .semibold))
                                         .foregroundStyle(starred ? STVTheme.accent : STVTheme.tertiary)
                                         .frame(width: 28, height: 28)
                                         .contentShape(Rectangle())

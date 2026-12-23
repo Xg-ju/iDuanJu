@@ -62,7 +62,7 @@ struct MusicTrackRow: View {
                     HStack(spacing: 12) {
                         if let rank {
                             Text("\(rank)")
-                                .font(.system(size: 13.5, weight: rank <= 3 ? .bold : .medium).monospacedDigit())
+                                .font(.stv(13.5, weight: rank <= 3 ? .bold : .medium).monospacedDigit())
                                 .foregroundStyle(rank <= 3 ? CodaTheme.accent : CodaTheme.tertiary(scheme))
                                 .frame(width: 24, alignment: .center)
                         }
@@ -77,7 +77,7 @@ struct MusicTrackRow: View {
                         VStack(alignment: .leading, spacing: 2.5) {
                             HStack(spacing: 6) {
                                 Text(track.title)
-                                    .font(.system(size: dense ? 14.5 : 15.5, weight: isCurrent ? .semibold : .medium))
+                                    .font(.stv(dense ? 14.5 : 15.5, weight: isCurrent ? .semibold : .medium))
                                     .foregroundStyle(isCurrent ? CodaTheme.accent : CodaTheme.fg(scheme))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -88,7 +88,7 @@ struct MusicTrackRow: View {
                                     || (isCurrent && player.activeEntitlement == .preview)
                                 if showPreview {
                                     Text("试听")
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.stv(9.5, weight: .semibold))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1.5)
@@ -98,10 +98,10 @@ struct MusicTrackRow: View {
 
                             HStack(spacing: 5) {
                                 Image(systemName: CodaTheme.sourceSymbol(for: track.source))
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.stv(10, weight: .medium))
                                     .foregroundStyle(CodaTheme.tertiary(scheme))
                                 Text(track.album.isEmpty ? track.artist : "\(track.artist) - \(track.album)")
-                                    .font(.system(size: 12.5))
+                                    .font(.stv(12.5))
                                     .foregroundStyle(CodaTheme.secondary(scheme))
                                     .lineLimit(1)
                             }
@@ -114,7 +114,7 @@ struct MusicTrackRow: View {
                                 .frame(width: 36, alignment: .trailing)
                         } else {
                             Text(track.formattedDuration)
-                                .font(.system(size: 12).monospacedDigit())
+                                .font(.stv(12).monospacedDigit())
                                 .foregroundStyle(CodaTheme.tertiary(scheme))
                                 .frame(minWidth: 36, alignment: .trailing)
                         }
@@ -178,7 +178,7 @@ struct MusicTrackRow: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(CodaTheme.tertiary(scheme))
                         .frame(width: 28, height: 34)
                         .contentShape(Rectangle())
@@ -219,7 +219,7 @@ struct MusicTrackListSheet: View {
                             }
                         } label: {
                             Label("播放全部（\(tracks.count)）", systemImage: "play.fill")
-                                .font(.system(size: 14.5, weight: .semibold))
+                                .font(.stv(14.5, weight: .semibold))
                                 .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                                 .frame(maxWidth: .infinity, minHeight: 46)
                                 .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -231,7 +231,7 @@ struct MusicTrackListSheet: View {
                                 onClone()
                             } label: {
                                 Label("克隆歌单", systemImage: "doc.on.doc")
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.stv(13.5, weight: .semibold))
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                     .padding(.horizontal, 16)
                                     .frame(height: 46)
@@ -243,7 +243,7 @@ struct MusicTrackListSheet: View {
 
                     if tracks.isEmpty {
                         Text("暂无歌曲列表")
-                            .font(.system(size: 14))
+                            .font(.stv(14))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 40)
@@ -290,11 +290,11 @@ struct YueqianSheetView: View {
                 VStack(spacing: 18) {
                     HStack {
                         Text("\(month)月\(day)日 · 今日乐签")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.stv(13, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.82))
                         Spacer()
                         Text(track.sourceDisplayLabel)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.stv(12, weight: .bold))
                             .foregroundStyle(.white.opacity(0.86))
                     }
 
@@ -304,13 +304,13 @@ struct YueqianSheetView: View {
                         .shadow(color: .black.opacity(0.36), radius: 22, y: 12)
 
                     Text("「\(lyricHook)」")
-                        .font(.system(size: 19, weight: .bold))
+                        .font(.stv(19, weight: .bold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .lineSpacing(5)
 
                     Text("\(track.title) — \(track.artist)")
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.stv(13.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.76))
                 }
                 .padding(18)
@@ -338,7 +338,7 @@ struct YueqianSheetView: View {
                         dismiss()
                     } label: {
                         Label("立即播放", systemImage: "play.fill")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.stv(15, weight: .bold))
                             .foregroundStyle(.black)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .background(Capsule().fill(.white))
@@ -347,7 +347,7 @@ struct YueqianSheetView: View {
 
                     Button { dismiss() } label: {
                         Text("关闭")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 88, height: 50)
                             .background(Capsule().fill(Color.white.opacity(0.16)))
@@ -388,7 +388,7 @@ struct MusicAddNASSheet: View {
                                 else { serverURL = "http://192.168.1.10:5666" }
                             } label: {
                                 Text(k.label)
-                                    .font(.system(size: 13, weight: on ? .bold : .medium))
+                                    .font(.stv(13, weight: on ? .bold : .medium))
                                     .foregroundStyle(on ? CodaTheme.onPrimaryCTA(scheme) : CodaTheme.secondary(scheme))
                                     .frame(maxWidth: .infinity, minHeight: 36)
                                     .background(Capsule().fill(on ? CodaTheme.primaryCTA(scheme) : CodaTheme.fill(scheme)))
@@ -417,7 +417,7 @@ struct MusicAddNASSheet: View {
                         dismiss()
                     } label: {
                         Text("保存并直连曲库")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.stv(15, weight: .bold))
                             .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -434,7 +434,7 @@ struct MusicAddNASSheet: View {
     @ViewBuilder
     private func field(_ label: String, text: Binding<String>, placeholder: String, secure: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(CodaTheme.secondary(scheme))
+            Text(label).font(.stv(12.5, weight: .semibold)).foregroundStyle(CodaTheme.secondary(scheme))
             Group {
                 if secure {
                     SecureField(placeholder, text: text)
@@ -442,7 +442,7 @@ struct MusicAddNASSheet: View {
                     TextField(placeholder, text: text)
                 }
             }
-            .font(.system(size: 14))
+            .font(.stv(14))
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .padding(12)

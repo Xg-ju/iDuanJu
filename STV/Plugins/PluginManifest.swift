@@ -40,6 +40,10 @@ struct PluginManifest: Codable, Hashable {
         var type: String
         var `default`: String?
         var options: [String]?
+        /// 填 "account" 时这项算登录表单：渲染在「账号与云同步」区，由宿主直接弹账号密码登录
+        var group: String?
+        /// type == "text" 且希望输入框遮挡时置 true（值仍按普通设置保存）
+        var secure: Bool?
         var id: String { key }
     }
     struct Update: Codable, Hashable { var url: String?; var channel: String? }

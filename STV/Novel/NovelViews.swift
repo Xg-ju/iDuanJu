@@ -196,12 +196,12 @@ struct NovelHomeView: View {
                 let allSelected = books.allSatisfy { selectedBookIDs.contains($0.id) }
                 HStack(spacing: 8) {
                     Button { selectedBookIDs = allSelected ? [] : Set(books.map(\.id)) } label: {
-                        Text(allSelected ? "取消全选" : "全选 (\(books.count))").font(.system(size: 15, weight: .medium)).foregroundStyle(STVTheme.text)
+                        Text(allSelected ? "取消全选" : "全选 (\(books.count))").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text)
                             .frame(maxWidth: .infinity, minHeight: 46).contentShape(Capsule())
                     }
                     .buttonStyle(PressScale())
                     Button { confirmBatchDelete = true } label: {
-                        Text(selectedBookIDs.isEmpty ? "点击书籍勾选" : "删除所选 (\(selectedBookIDs.count))").font(.system(size: 15, weight: .semibold))
+                        Text(selectedBookIDs.isEmpty ? "点击书籍勾选" : "删除所选 (\(selectedBookIDs.count))").font(.stv(15, weight: .semibold))
                             .foregroundStyle(selectedBookIDs.isEmpty ? STVTheme.tertiary : DSTone.danger)
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(Capsule().fill(selectedBookIDs.isEmpty ? Color.clear : DSTone.dangerSoft))
@@ -247,17 +247,18 @@ struct NovelHomeView: View {
         return HStack(spacing: 15) {
             NovelCover(book: b, corner: 9).frame(width: 82, height: 82 / 0.71)
             VStack(alignment: .leading, spacing: 0) {
+                // 融合：官方按音/视频/阅读分文案的 eyebrowTitle + AidenK 自定义字体
                 Text(eyebrowTitle)
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.stv(11.5, weight: .bold))
                     .foregroundStyle(Color(red: 0.949, green: 0.710, blue: 0.361))
                 Text(b.title)
-                    .font(.system(size: 19, weight: .heavy))
+                    .font(.stv(19, weight: .heavy))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .padding(.top, 4)
                 if !chapterTitle.isEmpty {
                     Text(chapterTitle)
-                        .font(.system(size: 12.5))
+                        .font(.stv(12.5))
                         .foregroundStyle(Color.white.opacity(0.74))
                         .lineLimit(1)
                         .padding(.top, 3)
@@ -265,7 +266,7 @@ struct NovelHomeView: View {
                 HStack(spacing: 8) {
                     DSProgressBar(value: f ?? 0, track: .white.opacity(0.20), tint: Color(red: 0.541, green: 0.706, blue: 1.0))
                     Text(pct != nil && remaining > 0 ? "余 \(remaining) 章" : "共 \(b.chapters.count) 章")
-                        .font(.system(size: 11))
+                        .font(.stv(11))
                         .foregroundStyle(Color.white.opacity(0.70))
                 }
                 .padding(.top, 10)
@@ -324,11 +325,11 @@ struct NovelHomeView: View {
         Button(action: action) {
             VStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.stv(18, weight: .medium))
                     .foregroundStyle(STVTheme.accent)
                     .frame(width: 52, height: 52)
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(STVTheme.accentSoft))
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                Text(title).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.secondary)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -369,7 +370,7 @@ struct NovelHomeView: View {
         HStack(alignment: .center, spacing: 8) {
             Text("我的书架").dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
             if !store.books.isEmpty {
-                Text("\(store.books.count) 本").font(.system(size: 13)).foregroundStyle(STVTheme.tertiary)
+                Text("\(store.books.count) 本").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
             }
             Spacer(minLength: 0)
             if busy {
@@ -381,7 +382,7 @@ struct NovelHomeView: View {
                             let on = f == filter
                             Button { DS.tick(); withAnimation(DS.select) { filter = f } } label: {
                                 Text(f.rawValue)
-                                    .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                    .font(.stv(12, weight: on ? .semibold : .regular))
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
                                     .padding(.horizontal, 9).frame(height: 26)
                                     .background(Capsule().fill(on ? STVTheme.accentSoft : .clear))
@@ -398,7 +399,7 @@ struct NovelHomeView: View {
                         }
                     } label: {
                         Text(editingShelf ? "完成" : "管理")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(editingShelf ? STVTheme.accent : STVTheme.text)
                             .padding(.horizontal, 10).frame(height: 26)
                             .background(Capsule().fill(editingShelf ? STVTheme.accentSoft : STVTheme.glass))
@@ -428,15 +429,15 @@ struct NovelHomeView: View {
                 if editingShelf {
                     let checked = selectedBookIDs.contains(b.id)
                     Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.stv(20, weight: .semibold))
                         .foregroundStyle(checked ? STVTheme.accent : .white)
                         .background(Circle().fill(checked ? .white : Color.black.opacity(0.45)))
                         .padding(6)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            Text(b.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
-            Text(stat).font(.system(size: 11.5)).foregroundStyle(STVTheme.tertiary).lineLimit(1).padding(.top, 2)
+            Text(b.title).font(.stv(13.5, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
+            Text(stat).font(.stv(11.5)).foregroundStyle(STVTheme.tertiary).lineLimit(1).padding(.top, 2)
         }
         .contentShape(Rectangle())
     }
@@ -557,7 +558,7 @@ struct NovelCover: View {
             .overlay(alignment: .topTrailing) {
                 if let badge, !badge.isEmpty {
                     Text(badge)
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.stv(9.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .frame(height: 17)
@@ -631,7 +632,7 @@ struct GeneratedBookCover: View {
                     .frame(width: w)
                 if !small, let author, !author.isEmpty {
                     Text(author)
-                        .font(.system(size: 9.5))
+                        .font(.stv(9.5))
                         .foregroundStyle(Color(red: 0.93, green: 0.95, blue: 0.97).opacity(0.66))
                         .lineLimit(1)
                         .padding(.leading, leftInset)

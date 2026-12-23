@@ -317,17 +317,17 @@ struct CodaSectionHeader<Trailing: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: 21, weight: .bold))
+                    .font(.stv(21, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                 if showChevron {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.stv(14, weight: .bold))
                         .foregroundStyle(CodaTheme.accent)
                 }
             }
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.system(size: 12.5))
+                    .font(.stv(12.5))
                     .foregroundStyle(CodaTheme.secondary(scheme))
             }
         }
@@ -414,7 +414,7 @@ struct CodaQualityCapsule: View {
                     .frame(width: 14, height: 10)
             }
             Text(label)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.stv(10.5, weight: .medium))
                 .foregroundStyle(onDark ? Color.white.opacity(0.76) : CodaTheme.accent)
                 .lineLimit(1)
         }
@@ -543,7 +543,7 @@ struct CodaFeaturedCard: View {
 
                 if isMix {
                     Text(headline)
-                        .font(.system(size: width >= 235 ? 38 : 32, weight: .bold))
+                        .font(.stv(width >= 235 ? 38 : 32, weight: .bold))
                         .minimumScaleFactor(0.55)
                         .lineLimit(1)
                         .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
@@ -555,16 +555,16 @@ struct CodaFeaturedCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(caption)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.stv(12.5, weight: .medium))
                         .opacity(0.88)
                         .lineLimit(1)
                     if !isMix {
                         Text(headline)
-                            .font(.system(size: 16.5, weight: .bold))
+                            .font(.stv(16.5, weight: .bold))
                             .lineLimit(1)
                     }
                     Text(detail)
-                        .font(.system(size: 13))
+                        .font(.stv(13))
                         .opacity(0.94)
                         .lineLimit(isMix ? 2 : 1)
                         .lineSpacing(2)
@@ -577,9 +577,9 @@ struct CodaFeaturedCard: View {
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 5) {
                     Image(systemName: badgeSymbol)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.stv(13, weight: .bold))
                     Text(badgeText)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.stv(13, weight: .bold, design: .rounded))
                 }
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(isMix ? 0.14 : 0.45), radius: 4)
@@ -591,7 +591,7 @@ struct CodaFeaturedCard: View {
                     // Exact concentricity: 32pt circle (R=16) + 10pt inset == 26pt outer featured radius.
                     Button(action: onPlay) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.stv(12, weight: .bold))
                             .foregroundStyle(primaryTint)
                             .offset(x: 1)
                             .frame(width: 32, height: 32)
@@ -727,13 +727,13 @@ struct CodaListeningModeCard: View {
                 )
 
                 Image(systemName: spec.symbol)
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.stv(24, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.95))
                     .padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                 Text(spec.title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.stv(13.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
@@ -914,9 +914,9 @@ struct CodaCoverFlowStage: View {
                                     if isCenter {
                                         HStack(spacing: 4) {
                                             Image(systemName: CodaTheme.sourceSymbol(for: track.source))
-                                                .font(.system(size: 10.5, weight: .bold))
+                                                .font(.stv(10.5, weight: .bold))
                                             Text(track.sourceDisplayLabel)
-                                                .font(.system(size: 10.5, weight: .bold))
+                                                .font(.stv(10.5, weight: .bold))
                                         }
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 8)
@@ -931,7 +931,7 @@ struct CodaCoverFlowStage: View {
                                             onPlay(track)
                                         } label: {
                                             Image(systemName: "play.fill")
-                                                .font(.system(size: 13, weight: .bold))
+                                                .font(.stv(13, weight: .bold))
                                                 .foregroundStyle(.white)
                                                 .offset(x: 1)
                                                 .frame(width: 34, height: 34)

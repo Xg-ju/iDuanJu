@@ -762,7 +762,7 @@ final class MusicPlayerEngine: ObservableObject {
         } else {
             isLoading = false
             isPlaying = false
-            statusMessage = "当前源不可播，请点「换源」或在「我的 → 音乐与音源设置」登录音源"
+            statusMessage = "当前源不可播，请点「换源」或在「我的 → 音乐与音源管理」登录音源"
         }
     }
 

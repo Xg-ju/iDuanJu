@@ -130,7 +130,7 @@ struct CategoryView: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(currentPlugin.manifest.name).dsFont(12, .semibold, relativeTo: .caption).lineLimit(1)
-                                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                                    Image(systemName: "chevron.down").font(.stv(9, weight: .bold))
                                 }
                                 .foregroundStyle(STVTheme.secondary)
                                 .padding(.horizontal, 10).frame(height: 30)
@@ -330,7 +330,7 @@ struct CategoryView: View {
             ForEach(p.rows.filter { $0.type != "genre" }) { row in
                 let options = [HGFilterOption(id: "", name: "全部")] + row.items
                 HStack(spacing: 6) {
-                    Text(row.name).font(.system(size: 13)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                    Text(row.name).font(.stv(13)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                         .frame(minWidth: 36, alignment: .leading).fixedSize()
                     if row.prefersDropdown {
                         FilterDropdownPicker(rowName: row.name, options: options, selection: binding(row, options), idPrefix: "filter.\(row.type)")
@@ -363,17 +363,17 @@ struct CategoryView: View {
     private func summary(_ p: HGPanel) -> some View {
         let list = picks(p)
         return HStack(spacing: 7) {
-            Text("已选").font(.system(size: 13)).foregroundStyle(STVTheme.tertiary)
+            Text("已选").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     if list.isEmpty {
-                        Text("全部剧集").font(.system(size: 13)).foregroundStyle(STVTheme.tertiary)
+                        Text("全部剧集").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
                     }
                     ForEach(list) { pk in
                         Button { remove(pk.type) } label: {
                             HStack(spacing: 3) {
-                                Text(pk.name).font(.system(size: 12)).foregroundStyle(STVTheme.text)
-                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(STVTheme.tertiary)
+                                Text(pk.name).font(.stv(12)).foregroundStyle(STVTheme.text)
+                                Image(systemName: "xmark").font(.stv(8, weight: .bold)).foregroundStyle(STVTheme.tertiary)
                             }
                             .padding(.leading, 9).padding(.trailing, 6).frame(height: 24)
                             .background(Capsule().fill(STVTheme.glass))
@@ -388,8 +388,8 @@ struct CategoryView: View {
             .compatScrollBounceBasedOnSize(axes: .horizontal)
             Button { resetAll() } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrow.counterclockwise").font(.system(size: 12, weight: .semibold))
-                    Text("重置").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "arrow.counterclockwise").font(.stv(12, weight: .semibold))
+                    Text("重置").font(.stv(13, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.accent)
                 .frame(height: 44).contentShape(Rectangle())
@@ -408,19 +408,19 @@ struct CategoryView: View {
     private func stickyBar(expand: @escaping () -> Void) -> some View {
         let list = panel.map(picks) ?? []
         return HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal.decrease").font(.system(size: 15, weight: .semibold)).foregroundStyle(STVTheme.accent).accessibilityHidden(true)
+            Image(systemName: "line.3.horizontal.decrease").font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent).accessibilityHidden(true)
             Text(list.isEmpty ? "全部剧集" : list.map(\.name).joined(separator: " · "))
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+                .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
             if !list.isEmpty {
-                Text("\(list.count)").font(.system(size: 11, weight: .bold)).foregroundStyle(STVTheme.onAccent)
+                Text("\(list.count)").font(.stv(11, weight: .bold)).foregroundStyle(STVTheme.onAccent)
                     .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                     .background(Capsule().fill(STVTheme.accent))
             }
             Spacer(minLength: 0)
             Button(action: expand) {
                 HStack(spacing: 2) {
-                    Text("展开").font(.system(size: 13))
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                    Text("展开").font(.stv(13))
+                    Image(systemName: "chevron.down").font(.stv(10, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.secondary)
                 .padding(.leading, 12).padding(.trailing, 8).frame(height: 32)
@@ -439,7 +439,7 @@ struct CategoryView: View {
 
     @ViewBuilder private var footer: some View {
         if !pager.hasMore && !pager.isLoading && !pager.items.isEmpty {
-            Text("没有更多了").font(.system(size: 12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(.vertical, 18)
+            Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(.vertical, 18)
         }
     }
 
@@ -583,10 +583,10 @@ struct FilterDropdownPicker: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(title(for: selection))
-                        .font(.system(size: 13.5, weight: isAll ? .medium : .semibold))
+                        .font(.stv(13.5, weight: isAll ? .medium : .semibold))
                         .lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.stv(10.5, weight: .semibold))
                         .opacity(0.75)
                 }
                 .foregroundStyle(isAll ? STVTheme.text : STVTheme.onAccent)
@@ -603,7 +603,7 @@ struct FilterDropdownPicker: View {
                     selection = allOpt
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
+                        .font(.stv(15))
                         .foregroundStyle(STVTheme.tertiary)
                         .frame(width: 26, height: 30)
                         .contentShape(Rectangle())

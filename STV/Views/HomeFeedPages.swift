@@ -40,7 +40,7 @@ struct HomeSourceOrderRows: View {
                     if let onHide = onHideFromHome, item.canHideFromHome {
                         Button { onHide(item) } label: {
                             Image(systemName: "eye.slash")
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.stv(13.5, weight: .medium))
                                 .foregroundStyle(STVTheme.secondary)
                                 .frame(width: 32, height: 38).contentShape(Rectangle())
                         }
@@ -48,7 +48,7 @@ struct HomeSourceOrderRows: View {
                     }
                     // Dedicated trailing drag grip (clean direct drag without cluttered ↑/↓/置顶 buttons)
                     Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(isDragging ? STVTheme.accent : STVTheme.tertiary)
                         .frame(width: 40, height: rowHeight)
                         .contentShape(Rectangle())
@@ -187,7 +187,7 @@ struct HomeTopEntryOrderRows: View {
                     case .folder(let f, let members):
                         let lockedNow = f.locked && !isUnlocked(f)
                         Image(systemName: HomeTopEntry.sfSymbol(for: f.icon, locked: lockedNow))
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.stv(13.5, weight: .semibold))
                             .foregroundStyle(STVTheme.accent)
                         Text(f.name)
                             .dsFont(15, isDragging ? .bold : .semibold, relativeTo: .body)
@@ -211,7 +211,7 @@ struct HomeTopEntryOrderRows: View {
                     if idx > 0 {
                         Button { moveTop(entry) } label: {
                             Image(systemName: "arrow.up.to.line")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.stv(12, weight: .semibold))
                                 .foregroundStyle(STVTheme.secondary)
                                 .frame(width: 30, height: 38).contentShape(Rectangle())
                         }
@@ -222,7 +222,7 @@ struct HomeTopEntryOrderRows: View {
                     if case .source(let item) = entry, let onHide = onHideSource, item.canHideFromHome {
                         Button { onHide(item) } label: {
                             Image(systemName: "eye.slash")
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.stv(13.5, weight: .medium))
                                 .foregroundStyle(STVTheme.secondary)
                                 .frame(width: 32, height: 38).contentShape(Rectangle())
                         }
@@ -231,7 +231,7 @@ struct HomeTopEntryOrderRows: View {
                     }
 
                     Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(isDragging ? STVTheme.accent : STVTheme.tertiary)
                         .frame(width: 40, height: rowHeight)
                         .contentShape(Rectangle())
@@ -982,7 +982,7 @@ private struct DynamicSiteFeed: View {
                         withAnimation(DS.motion(.easeOut(duration: 0.28), reduce: reduceMotion)) { proxy.scrollTo("dynamic.top", anchor: .top) }
                     } label: {
                         Image(systemName: "arrow.up.to.line")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(STVTheme.text)
                             .frame(width: 48, height: 48)
                             .liquidGlass(Circle(), interactive: true)
@@ -1021,10 +1021,10 @@ private struct DynamicSiteFeed: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "line.3.horizontal.decrease")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.stv(11.5, weight: .semibold))
                                 Text(activeFilterCount > 0 ? "筛选 · \(activeFilterCount)" : "筛选")
                                 Image(systemName: filterExpanded ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 9.5, weight: .bold))
+                                    .font(.stv(9.5, weight: .bold))
                             }
                         }
                         .buttonStyle(ToneChipStyle(on: filterOn))
@@ -1072,7 +1072,7 @@ private struct DynamicSiteFeed: View {
                 ForEach(p.rows.filter { $0.type != "genre" }) { row in
                     let options = [HGFilterOption(id: "", name: "全部")] + row.items
                     HStack(spacing: 6) {
-                        Text(row.name).font(.system(size: 13)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                        Text(row.name).font(.stv(13)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                             .frame(minWidth: 36, alignment: .leading).fixedSize()
                         if row.prefersDropdown {
                             FilterDropdownPicker(rowName: row.name, options: options, selection: inlineFilterBinding(row, options), idPrefix: "home.filter.\(row.type)")
@@ -1086,7 +1086,7 @@ private struct DynamicSiteFeed: View {
                 }
                 HStack(spacing: 12) {
                     Text(activeFilterCount > 0 ? "已选 \(activeFilterCount) 项条件" : "全部筛选条件")
-                        .font(.system(size: 12.5)).foregroundStyle(STVTheme.tertiary)
+                        .font(.stv(12.5)).foregroundStyle(STVTheme.tertiary)
                     Spacer(minLength: 0)
                     if activeFilterCount > 0 {
                         Button {
@@ -1100,7 +1100,7 @@ private struct DynamicSiteFeed: View {
                                 reloadFiltered()
                             }
                         } label: {
-                            Text("重置").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                            Text("重置").font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
                         }
                         .buttonStyle(PressScale())
                     }
@@ -1108,7 +1108,7 @@ private struct DynamicSiteFeed: View {
                         DS.tick()
                         withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { filterExpanded = false }
                     } label: {
-                        Text("收起").font(.system(size: 12.5, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                        Text("收起").font(.stv(12.5, weight: .medium)).foregroundStyle(STVTheme.secondary)
                     }
                     .buttonStyle(PressScale())
                 }

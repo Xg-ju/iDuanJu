@@ -197,7 +197,7 @@ struct SourcesView: View {
                             }
                         } label: {
                             Text(item.label)
-                                .font(.system(size: 12.5, weight: on ? .semibold : .regular))
+                                .font(.stv(12.5, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 34)
@@ -238,7 +238,7 @@ struct SourcesView: View {
                             danmaku.fontScale = preset.scale
                         } label: {
                             Text(preset.label)
-                                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                .font(.stv(12, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 30)
@@ -337,10 +337,15 @@ struct SourcesView: View {
 
         private var hasCustomState: Bool {
             !gate.bottomTabOrder.isEmpty || !gate.bottomTabLabels.isEmpty
+                || !gate.bottomTabHidden.isEmpty || !gate.showMusicTab || !gate.showNovelTab
         }
 
         private func reloadItems() {
-            items = RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
+            // 列表始终展示六个主导航项（隐藏项也留在列表里，可重新打开）。
+            items = RootTabView.visibleItems(showMusic: true, showNovel: true,
+                                             order: gate.bottomTabOrder,
+                                             labels: gate.bottomTabLabels,
+                                             hidden: [])
         }
 
         var body: some View {
@@ -359,7 +364,7 @@ struct SourcesView: View {
                                         .foregroundStyle(isDragging || idx == 0 ? STVTheme.accent : STVTheme.tertiary)
                                         .frame(width: 22, alignment: .center)
                                     Image(systemName: item.symbol)
-                                        .font(.system(size: 16, weight: .semibold))
+                                        .font(.stv(16, weight: .semibold))
                                         .foregroundStyle(isDragging ? STVTheme.accent : STVTheme.secondary)
                                         .frame(width: 24, alignment: .center)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -376,13 +381,26 @@ struct SourcesView: View {
                                     }
                                     .layoutPriority(1)
                                     Spacer(minLength: 4)
+                                    Toggle("", isOn: Binding(
+                                        get: { gate.isBottomTabVisible(item.key) },
+                                        set: { on in
+                                            DS.tick()
+                                            gate.setBottomTabVisible(on, for: item.key)
+                                        }
+                                    ))
+                                    .labelsHidden()
+                                    .tint(STVTheme.accentPrimary)
+                                    .disabled(item.key == "profile")
+                                    .accessibilityLabel("在主导航显示 \(item.title)")
+                                    .accessibilityIdentifier("sources.bottomTab.visible.\(item.key)")
+
                                     Button {
                                         DS.tick()
                                         labelDraft = gate.bottomTabLabels[item.key] ?? ""
                                         renamingItem = item
                                     } label: {
                                         Image(systemName: "pencil")
-                                            .font(.system(size: 14, weight: .semibold))
+                                            .font(.stv(14, weight: .semibold))
                                             .foregroundStyle(hasCustomLabel ? STVTheme.accent : STVTheme.secondary)
                                             .frame(width: 34, height: 38)
                                             .contentShape(Rectangle())
@@ -392,7 +410,7 @@ struct SourcesView: View {
                                     .accessibilityIdentifier("sources.bottomTab.rename.\(item.key)")
 
                                     Image(systemName: "line.3.horizontal")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(.stv(15, weight: .semibold))
                                         .foregroundStyle(isDragging ? STVTheme.accent : STVTheme.tertiary)
                                         .frame(width: 40, height: rowHeight)
                                         .contentShape(Rectangle())
@@ -416,6 +434,7 @@ struct SourcesView: View {
                                 .overlay(alignment: .bottom) {
                                     if !isDragging && idx < items.count - 1 { Hairline().padding(.leading, 44) }
                                 }
+                                .opacity(gate.isBottomTabVisible(item.key) ? 1 : 0.5)
                                 .shadow(color: isDragging ? Color.black.opacity(0.24) : .clear, radius: 10, y: 4)
                                 .scaleEffect(isDragging ? 1.02 : 1.0)
                                 .offset(y: isDragging ? dragOffsetY : 0)
@@ -442,7 +461,7 @@ struct SourcesView: View {
                             .accessibilityIdentifier("sources.bottomTab.reset")
                         }
 
-                        Text("建议使用 2–4 个字的短名称（最多 \(SourceGate.bottomTabLabelMaxLength) 字），留空即可恢复默认。排序与自定义名称会自动随 WebDAV 同步到其他设备。")
+                        Text("建议使用 2–4 个字的短名称（最多 \(SourceGate.bottomTabLabelMaxLength) 字），留空恢复默认。「我的」始终保留；关闭当前项会自动跳到第一个可见项。排序、名称与显示开关会随 WebDAV 同步。")
                             .dsFont(12, relativeTo: .caption)
                             .foregroundStyle(STVTheme.tertiary)
                             .lineSpacing(3)
@@ -660,12 +679,12 @@ struct PlayerCoreLicenses: View {
     var body: some View {
         ForEach(items) { it in
             VStack(alignment: .leading, spacing: 8) {
-                Text(it.title).font(.headline).foregroundStyle(STVTheme.text)
-                Text(it.license).font(.subheadline).foregroundStyle(STVTheme.secondary)
+                Text(it.title).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
+                Text(it.license).font(.stv(15)).foregroundStyle(STVTheme.secondary)
                 ForEach(it.links, id: \.1) { l in
-                    Link(l.0, destination: URL(string: l.1)!).font(.subheadline).tint(STVTheme.accent)
+                    Link(l.0, destination: URL(string: l.1)!).font(.stv(15)).tint(STVTheme.accent)
                 }
-                Text(it.note).font(.caption).foregroundStyle(STVTheme.secondary)
+                Text(it.note).font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 Button { withAnimation(DS.panel) { open = open == it.id ? nil : it.id } } label: { MiniButtonLabel(title: open == it.id ? "收起许可证全文" : "查看许可证全文") }.buttonStyle(PressScale())
                     .accessibilityIdentifier("licenses.\(it.id)")
                 if open == it.id {
@@ -693,13 +712,13 @@ struct LicensesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("UAV-Downloader").font(.headline).foregroundStyle(STVTheme.text)
+                    Text("UAV-Downloader").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("Copyright © ALOS (github.com/Alos21750)\nLicensed under the Apache License, Version 2.0")
-                        .font(.subheadline).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(15)).foregroundStyle(STVTheme.secondary)
                     Link("github.com/Alos21750/UAV-Downloader", destination: URL(string: "https://github.com/Alos21750/UAV-Downloader")!)
-                        .font(.subheadline).tint(STVTheme.accent)
+                        .font(.stv(15)).tint(STVTheme.accent)
                     Text("i短剧 的 MissAV / Jable / SupJav / Hanime1 解析逻辑移植并改写自该项目（基于 commit de92300（2026-11-10 复查仍为最新），Python → Swift，HTML 解析改为正则）。修改内容：站点列表、详情与播放地址解析的 Swift 重写，以及与 i短剧 播放器的对接。")
-                        .font(.caption).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     Button { withAnimation(DS.panel) { expanded.toggle() } } label: { MiniButtonLabel(title: expanded ? "收起许可证全文" : "查看 Apache-2.0 全文") }.buttonStyle(PressScale())
                     if expanded {
                         Text(licenseText).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary)
@@ -710,31 +729,31 @@ struct LicensesView: View {
                 .padding(16)
                 .dsCard(18)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("yt-dlp").font(.headline).foregroundStyle(STVTheme.text)
-                    Text("The Unlicense（公共领域）").font(.subheadline).foregroundStyle(STVTheme.secondary)
+                    Text("yt-dlp").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text("The Unlicense（公共领域）").font(.stv(15)).foregroundStyle(STVTheme.secondary)
                     Link("github.com/yt-dlp/yt-dlp", destination: URL(string: "https://github.com/yt-dlp/yt-dlp")!)
-                        .font(.subheadline).tint(STVTheme.accent)
+                        .font(.stv(15)).tint(STVTheme.accent)
                     Text("Eporner / XVideos / XNXX / Pornhub 的页面结构与接口（Eporner xhr 哈希、html5player、mediaDefinitions）参考了 yt-dlp 的对应 extractor，代码为独立的 Swift 实现。")
-                        .font(.caption).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .dsCard(18)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("TDLibKit / TDLib").font(.headline).foregroundStyle(STVTheme.text)
-                    Text("TDLibKit：MIT · TDLib：Boost Software License 1.0").font(.subheadline).foregroundStyle(STVTheme.secondary)
-                    Link("github.com/Swiftgram/TDLibKit", destination: URL(string: "https://github.com/Swiftgram/TDLibKit")!).font(.subheadline).tint(STVTheme.accent)
-                    Link("github.com/tdlib/td", destination: URL(string: "https://github.com/tdlib/td")!).font(.subheadline).tint(STVTheme.accent)
-                    Text("用于频道 TDLib 登录（私有频道、频道内搜索、机器人 /start）。只使用你自己填写的 api_id / api_hash。").font(.caption).foregroundStyle(STVTheme.secondary)
+                    Text("TDLibKit / TDLib").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text("TDLibKit：MIT · TDLib：Boost Software License 1.0").font(.stv(15)).foregroundStyle(STVTheme.secondary)
+                    Link("github.com/Swiftgram/TDLibKit", destination: URL(string: "https://github.com/Swiftgram/TDLibKit")!).font(.stv(15)).tint(STVTheme.accent)
+                    Link("github.com/tdlib/td", destination: URL(string: "https://github.com/tdlib/td")!).font(.stv(15)).tint(STVTheme.accent)
+                    Text("用于频道 TDLib 登录（私有频道、频道内搜索、机器人 /start）。只使用你自己填写的 api_id / api_hash。").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .dsCard(18)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("QuickJS-ng").font(.headline).foregroundStyle(STVTheme.text)
-                    Text("MIT License · Copyright © 2017-2024 Fabrice Bellard, Charlie Gordon; © 2023-2025 Ben Noordhuis, Saúl Ibarra Corretgé").font(.subheadline).foregroundStyle(STVTheme.secondary)
-                    Link("github.com/quickjs-ng/quickjs", destination: URL(string: "https://github.com/quickjs-ng/quickjs")!).font(.subheadline).tint(STVTheme.accent)
-                    Text("插件运行时（v0.10.1，源码内置于 Packages/QuickJS，未修改；沙箱封装 idj_sandbox.c 为本应用代码）。").font(.caption).foregroundStyle(STVTheme.secondary)
+                    Text("QuickJS-ng").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text("MIT License · Copyright © 2017-2024 Fabrice Bellard, Charlie Gordon; © 2023-2025 Ben Noordhuis, Saúl Ibarra Corretgé").font(.stv(15)).foregroundStyle(STVTheme.secondary)
+                    Link("github.com/quickjs-ng/quickjs", destination: URL(string: "https://github.com/quickjs-ng/quickjs")!).font(.stv(15)).tint(STVTheme.accent)
+                    Text("插件运行时（v0.10.1，源码内置于 Packages/QuickJS，未修改；沙箱封装 idj_sandbox.c 为本应用代码）。").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     Button { withAnimation(DS.panel) { qjsExpanded.toggle() } } label: { MiniButtonLabel(title: qjsExpanded ? "收起许可证全文" : "查看 MIT 全文") }.buttonStyle(PressScale())
                     if qjsExpanded {
                         Text(Bundle.main.url(forResource: "quickjs-ng-LICENSE", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "MIT")
@@ -746,17 +765,17 @@ struct LicensesView: View {
                 .dsCard(18)
                 PlayerCoreLicenses()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("JMComic-Crawler-Python").font(.headline).foregroundStyle(STVTheme.text)
-                    Text("MIT License · Copyright © hect0x7").font(.subheadline).foregroundStyle(STVTheme.secondary)
-                    Link("github.com/hect0x7/JMComic-Crawler-Python", destination: URL(string: "https://github.com/hect0x7/JMComic-Crawler-Python")!).font(.subheadline).tint(STVTheme.accent)
-                    Text("18comic 插件的图片分段还原（get_num / decode）参考该项目公开的算法，代码为独立的 Swift/JS 实现。").font(.caption).foregroundStyle(STVTheme.secondary)
+                    Text("JMComic-Crawler-Python").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text("MIT License · Copyright © hect0x7").font(.stv(15)).foregroundStyle(STVTheme.secondary)
+                    Link("github.com/hect0x7/JMComic-Crawler-Python", destination: URL(string: "https://github.com/hect0x7/JMComic-Crawler-Python")!).font(.stv(15)).tint(STVTheme.accent)
+                    Text("18comic 插件的图片分段还原（get_num / decode）参考该项目公开的算法，代码为独立的 Swift/JS 实现。").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .dsCard(18)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("MangaDex API · 包子漫画 · Telegram 网页预览").font(.headline).foregroundStyle(STVTheme.text)
-                    Text("漫画与频道解析均为本应用独立实现；MangaDex 只请求全年龄/轻度分级内容。").font(.caption).foregroundStyle(STVTheme.secondary)
+                    Text("MangaDex API · 包子漫画 · Telegram 网页预览").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text("漫画与频道解析均为本应用独立实现；MangaDex 只请求全年龄/轻度分级内容。").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
@@ -795,7 +814,7 @@ struct SiteLogView: View {
                         .dsCard(16)
                 }
                 Text("事件（最新在下）").dsFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).padding(.top, 6)
-                if lines.isEmpty { Text("暂无记录").font(.caption).foregroundStyle(STVTheme.secondary) }
+                if lines.isEmpty { Text("暂无记录").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     Text(l).font(.caption2.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                 }

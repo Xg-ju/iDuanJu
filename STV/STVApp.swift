@@ -84,7 +84,8 @@ struct STVApp: App {
                         await WebDAVSync.shared.autoSyncIfNeeded()
                     }
                 }
-                .background(STVTheme.bg)
+                // 底色交给 RootTabView 自己的语义 Token，这里不能再画一层不透明黑，否则会盖住自定义背景图。
+                .background(Color.clear)
             }
             .ignoresSafeArea()
             .persistentSystemOverlays(statusBar.homeIndicatorAutoHidden ? .hidden : .automatic)

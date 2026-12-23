@@ -133,7 +133,7 @@ struct ActorRankList: View {
                             .onAppear { if a.id == list.last?.id { Task { await store.loadMore() } } }
                         }
                         if store.loading { DSLoading() }
-                        else if !store.hasMore { Text("已经到底了").font(.caption).foregroundStyle(STVTheme.tertiary).padding() }
+                        else if !store.hasMore { Text("已经到底了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).padding() }
                     }.padding(.horizontal, 16)
                 }
             }
@@ -197,11 +197,11 @@ private struct PodiumCell: View {
                     .overlay { Circle().strokeBorder(tint, lineWidth: 2.5) }
                     .padding(.top, 14)
                 Image(systemName: place == 1 ? "crown.fill" : "medal.fill")
-                    .font(.system(size: place == 1 ? 20 : 15)).foregroundStyle(tint)
+                    .font(.stv(place == 1 ? 20 : 15)).foregroundStyle(tint)
                     .shadow(color: .black.opacity(0.5), radius: 2)
             }
-            Text(actor.name).font(.subheadline.weight(.bold)).foregroundStyle(STVTheme.text).lineLimit(1)
-            Text(actor.score).font(.caption2.weight(.semibold)).foregroundStyle(tint).lineLimit(1)
+            Text(actor.name).font(.stv(15, weight: .bold)).foregroundStyle(STVTheme.text).lineLimit(1)
+            Text(actor.score).font(.stv(11, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
             ChangeBadge(actor: actor)
         }
         .frame(maxWidth: .infinity)
@@ -220,11 +220,11 @@ struct ChangeBadge: View {
     var body: some View {
         switch actor.change {
         case .up where actor.changeNum > 0:
-            Label("\(actor.changeNum)", systemImage: "arrowtriangle.up.fill").font(.caption2.weight(.bold)).foregroundStyle(Color(red: 1, green: 0.35, blue: 0.35))
+            Label("\(actor.changeNum)", systemImage: "arrowtriangle.up.fill").font(.stv(11, weight: .bold)).foregroundStyle(Color(red: 1, green: 0.35, blue: 0.35))
         case .down where actor.changeNum > 0:
-            Label("\(actor.changeNum)", systemImage: "arrowtriangle.down.fill").font(.caption2.weight(.bold)).foregroundStyle(Color(red: 0.35, green: 0.8, blue: 0.5))
+            Label("\(actor.changeNum)", systemImage: "arrowtriangle.down.fill").font(.stv(11, weight: .bold)).foregroundStyle(Color(red: 0.35, green: 0.8, blue: 0.5))
         default:
-            Text("—").font(.caption2.weight(.bold)).foregroundStyle(STVTheme.secondary)
+            Text("—").font(.stv(11, weight: .bold)).foregroundStyle(STVTheme.secondary)
         }
     }
 }
@@ -238,9 +238,9 @@ struct ActorRankRow: View {
             ActorAvatar(url: actor.avatar, size: 52)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(actor.name).font(.headline).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(actor.name).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     if actor.gender != .all {
-                        Text(actor.gender == .female ? "女" : "男").font(.caption2.weight(.bold))
+                        Text(actor.gender == .female ? "女" : "男").font(.stv(11, weight: .bold))
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background((actor.gender == .female ? Color.pink : STVTheme.accent).opacity(0.2), in: Capsule())
                             .foregroundStyle(actor.gender == .female ? Color.pink : STVTheme.accent)
@@ -248,10 +248,10 @@ struct ActorRankRow: View {
                     ChangeBadge(actor: actor)
                 }
                 if !actor.subTitles.isEmpty {
-                    Text(actor.subTitles.joined(separator: " · ")).font(.caption).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                    Text(actor.subTitles.joined(separator: " · ")).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 if !actor.intro.isEmpty {
-                    Text(actor.intro).font(.caption2).foregroundStyle(STVTheme.secondary.opacity(0.8)).lineLimit(1)
+                    Text(actor.intro).font(.stv(11)).foregroundStyle(STVTheme.secondary.opacity(0.8)).lineLimit(1)
                 }
             }
             Spacer(minLength: 4)

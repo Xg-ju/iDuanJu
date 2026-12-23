@@ -257,7 +257,7 @@ struct PlayerScreen: View {
                     }
                     if let run = seekRun {
                         Label("\(run.total > 0 ? "+" : "−")\(abs(run.total)) 秒", systemImage: run.total > 0 ? "forward.fill" : "backward.fill")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .font(.stv(15, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 16).padding(.vertical, 10)
                             .liquidGlassCapsule(tone: .clear, onMedia: true)
                             .position(x: run.total > 0 ? full.width * 0.75 : full.width * 0.25, y: landscape ? full.height / 2 - 70 : rect.midY - 70)
@@ -265,7 +265,7 @@ struct PlayerScreen: View {
                             .accessibilityIdentifier("player.seekRun")
                     }
                     if let osd {
-                        Text(osd).font(.subheadline.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                        Text(osd).font(.stv(15, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
                             .padding(.horizontal, 16).padding(.vertical, 10)
                             .liquidGlass(corner: 20, tone: .panel, onMedia: true)
                             .padding(.horizontal, 24)
@@ -641,19 +641,19 @@ struct PlayerScreen: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(co.detail?.title ?? series.title)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.stv(16, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if co.episodes.count > 1 {
                         Text("第 \(curIdx + 1) / \(co.episodes.count) 集")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .font(.stv(12, weight: .medium).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.56))
                     }
                 }
                 Spacer(minLength: 4)
                 Button { withAnimation(.compatSnappy) { padDrawerOpen = false } } label: {
                     Image(systemName: "sidebar.trailing")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.stv(14, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.86))
                         .frame(width: 34, height: 34)
                         .liquidGlass(Circle(), tone: .clear, interactive: true, onMedia: true)
@@ -843,14 +843,14 @@ struct PlayerScreen: View {
                     HStack(alignment: .bottom, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(mainTitle(i))
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.stv(18, weight: .bold))
                                 .foregroundStyle(PlayerPalette.ivory)
                                 .lineLimit(1)
                                 .shadow(color: .black.opacity(chrome ? 0.35 : 0.7), radius: 3)
                                 .accessibilityIdentifier("player.title")
                                 .accessibilityValue("第\(epNum)集")
                             Text(portraitSubline(i))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.stv(12, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.66))
                                 .lineLimit(1)
                                 .accessibilityIdentifier("player.episodeInfo")
@@ -994,12 +994,12 @@ struct PlayerScreen: View {
                     if let i = co.current, co.episodes.indices.contains(i) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(mainTitle(i))
-                                .font(.system(size: 16, weight: .bold)).lineLimit(1)
+                                .font(.stv(16, weight: .bold)).lineLimit(1)
                                 .accessibilityIdentifier("player.title")
                                 .accessibilityValue("第\(co.episodes[i].ep)集")
                             Group {
                                 if co.isLive { PlayerProgramLine(series: series, channel: co.episodes[i]) }
-                                else { Text(landSubline(i)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+                                else { Text(landSubline(i)).font(.stv(12)).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
                             }
                             .accessibilityIdentifier("player.episodeInfo")
                             .accessibilityValue("第\(co.episodes[i].ep)集")
@@ -1047,7 +1047,7 @@ struct PlayerScreen: View {
                     HStack(spacing: 10) {
                         Button { co.togglePause(); flashChrome() } label: {
                             Image(systemName: co.paused ? "play.fill" : "pause.fill")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.stv(15, weight: .semibold))
                                 .offset(x: co.paused ? 1 : 0)
                                 .foregroundStyle(PlayerPalette.ivory)
                                 .frame(width: 36, height: 36)
