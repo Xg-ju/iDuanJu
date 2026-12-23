@@ -16,6 +16,9 @@ final class AppBackgroundStore: ObservableObject {
     static let dimKey = "stv.bg.dim"
     /// 「浅色/深色共用一张图」：管图片的使用方式，和「启用背景」是两个独立开关。
     static let sharedKey = "stv.bg.shared"
+    /// 打开共用时被覆盖的那张图的备份属于哪个模式（"light"/"dark"）；
+    /// 备份图本体存在同目录 STVBackgroundSharedBackup.jpg，重启后仍可恢复。
+    static let sharedBackupSchemeKey = "stv.bg.sharedBackupScheme"
     static let cardOpacityKey = "stv.bg.cardOpacity"
 
     @Published private(set) var lightImage: UIImage?
@@ -36,16 +39,10 @@ final class AppBackgroundStore: ObservableObject {
         didSet { scheduleRender() }
     }
     /// 共用一张图：开=深浅都用同一张，关=各自独立。切换它只改「图片怎么用」，不动启用状态。
+    /// 这里只落盘：打开时以哪张为准、被覆盖图备份、关闭时恢复，都走
+    /// `enableShared(keeping:)` / `disableShared()`，避免开关一拨就无确认覆盖另一模式原图。
     @Published var sharedImage: Bool {
-        didSet {
-            UserDefaults.standard.set(sharedImage, forKey: Self.sharedKey)
-            guard sharedImage, let image = lightImage ?? darkImage else { return }
-            write(image, to: .light)
-            write(image, to: .dark)
-            lightImage = image
-            darkImage = image
-            refreshActive()
-        }
+        didSet { UserDefaults.standard.set(sharedImage, forKey: Self.sharedKey) }
     }
 
     /// 卡片背景不透明度（背景开启时生效）：全站卡片统一走 STVTheme.card 这一档，
@@ -83,6 +80,115 @@ final class AppBackgroundStore: ObservableObject {
         scheme == .dark ? (darkImage ?? lightImage) : (lightImage ?? darkImage)
     }
 
+    /// 该模式自己存的那张（不含兜底）。
+    func ownImage(for scheme: ColorScheme) -> UIImage? {
+        scheme == .dark ? darkImage : lightImage
+    }
+
+    /// 当前显示的是另一模式的图兜底时，返回来源模式；有自己的图或都没图时为 nil。
+    func fallbackSource(for scheme: ColorScheme) -> ColorScheme? {
+        guard ownImage(for: scheme) == nil else { return nil }
+        let other: ColorScheme = scheme == .dark ? .light : .dark
+        return ownImage(for: other) == nil ? nil : other
+    }
+
+    private static var backupURL: URL? {
+        dirURL?.appendingPathComponent("STVBackgroundSharedBackup.jpg")
+    }
+
+    /// 已备份的被覆盖图属于哪个模式；无备份为 nil。供设置页副标题说明「关闭后恢复原图」。
+    var sharedBackupScheme: ColorScheme? {
+        switch UserDefaults.standard.string(forKey: Self.sharedBackupSchemeKey) {
+        case "dark": return .dark
+        case "light": return .light
+        default: return nil
+        }
+    }
+
+    /// 打开共用（保留 `keeping` 模式的图）是否会覆盖另一模式一张不同的图。
+    /// 只有这种情形才需要先弹确认；只有一张图、或两张本就相同，打开共用不丢任何东西。
+    func sharedOverwriteNeeded(keeping scheme: ColorScheme) -> Bool {
+        let other: ColorScheme = scheme == .dark ? .light : .dark
+        guard ownImage(for: scheme) != nil, ownImage(for: other) != nil else { return false }
+        return imagesDiffer(.light, .dark)
+    }
+
+    /// 深浅两份存图是否不同：优先比磁盘文件字节（同图写两份字节一致），
+    /// 文件缺失时退回内存图重编码比较。
+    private func imagesDiffer(_ a: ColorScheme, _ b: ColorScheme) -> Bool {
+        if let ua = Self.fileURL(a), let ub = Self.fileURL(b),
+           let da = try? Data(contentsOf: ua), let db = try? Data(contentsOf: ub) {
+            return da != db
+        }
+        return ownImage(for: a)?.jpegData(compressionQuality: 0.9)
+            != ownImage(for: b)?.jpegData(compressionQuality: 0.9)
+    }
+
+    /// 打开共用：以当前编辑模式（`keeping`）的图为共用图写满两份；
+    /// 另一模式若有不同的图，先持久化备份（文件 + Defaults 记模式），关闭共用时恢复。
+    /// 当前模式没图时用另一模式的图共用，不覆盖任何东西、不留备份。
+    func enableShared(keeping scheme: ColorScheme) {
+        guard !sharedImage else { return }
+        let other: ColorScheme = scheme == .dark ? .light : .dark
+        guard let source = ownImage(for: scheme) ?? ownImage(for: other) else {
+            sharedImage = true
+            return
+        }
+        if ownImage(for: scheme) != nil, let overwritten = ownImage(for: other),
+           imagesDiffer(scheme, other) {
+            saveBackup(overwritten, scheme: other)
+        } else {
+            // 无覆盖发生：清掉可能残留的旧备份，避免日后关闭共用时复活一张过期图。
+            clearBackup()
+        }
+        write(source, to: .light)
+        write(source, to: .dark)
+        lightImage = source
+        darkImage = source
+        renderedLight = source
+        renderedDark = source
+        sharedImage = true
+        refreshActive()
+        scheduleRender()
+    }
+
+    /// 关闭共用：恢复打开共用时被覆盖的那张图（若有备份），其余保持共用图。
+    func disableShared() {
+        guard sharedImage else { return }
+        sharedImage = false
+        restoreBackupIfNeeded()
+        refreshActive()
+        scheduleRender()
+    }
+
+    private func saveBackup(_ image: UIImage, scheme: ColorScheme) {
+        guard let url = Self.backupURL else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = image.jpegData(compressionQuality: 0.9) { try? data.write(to: url, options: .atomic) }
+        UserDefaults.standard.set(scheme == .dark ? "dark" : "light", forKey: Self.sharedBackupSchemeKey)
+    }
+
+    private func clearBackup() {
+        if let url = Self.backupURL { try? FileManager.default.removeItem(at: url) }
+        UserDefaults.standard.removeObject(forKey: Self.sharedBackupSchemeKey)
+    }
+
+    /// 把备份图写回它原来的模式并清备份；备份文件损坏/丢失时只清记录，不动现有图。
+    private func restoreBackupIfNeeded() {
+        guard let scheme = sharedBackupScheme else { return }
+        defer { clearBackup() }
+        guard let url = Self.backupURL, let data = try? Data(contentsOf: url),
+              let image = UIImage(data: data) else { return }
+        write(image, to: scheme)
+        if scheme == .dark {
+            darkImage = image
+            renderedDark = image
+        } else {
+            lightImage = image
+            renderedLight = image
+        }
+    }
+
     private init() {
         let d = UserDefaults.standard
         enabled = d.object(forKey: Self.enabledKey) as? Bool ?? false
@@ -98,6 +204,9 @@ final class AppBackgroundStore: ObservableObject {
             let img = UIImage(data: data)
             if scheme == .dark { darkImage = img } else { lightImage = img }
         }
+        // 共用已关却还留着备份（关闭共用中途被杀、或备份恢复只带回了备份文件）：
+        // 把被覆盖图恢复回去，不让它永久躺在备份文件里。
+        if !sharedImage { restoreBackupIfNeeded() }
         // 自检：开关是开的、但图片读不出来（文件丢了/损坏），不能留一个「显示已开启却没背景」的假成功。
         if enabled && !hasImage {
             enabled = false
@@ -135,6 +244,9 @@ final class AppBackgroundStore: ObservableObject {
         // 原图先压到长边 1600px：既够整屏显示，又不让两张原图以几千万像素常驻内存。
         let image = Self.downscaled(image)
         let reallyShared = shared || sharedImage
+        // 共用状态下换了新图：新图就是新的共用图，旧的被覆盖备份不再恢复，清掉。
+        // 非共用时若正好重设了备份所属模式，也清掉，避免过期备份日后复活。
+        if reallyShared || sharedBackupScheme == scheme { clearBackup() }
         if reallyShared {
             write(image, to: .light)
             write(image, to: .dark)
@@ -158,7 +270,7 @@ final class AppBackgroundStore: ObservableObject {
         } else {
             renderedLight = image
         }
-        enabled = true
+        // 不自动改启用状态：关着选图只存图，是否开启由用户拨开关（设置页会 toast 说明）。
         refreshActive()
         scheduleRender()
     }
@@ -170,22 +282,32 @@ final class AppBackgroundStore: ObservableObject {
     }
 
     func removeImage(scheme: ColorScheme? = nil) {
-        if let scheme {
-            if let url = Self.fileURL(scheme) { try? FileManager.default.removeItem(at: url) }
-            if scheme == .dark { darkImage = nil } else { lightImage = nil }
-        } else {
+        // 共用状态下深浅是同一张：移除必须两份一起删（含被覆盖备份），
+        // 只删当前模式会让另一份兜底显示同一张图，画面和开关都像没删。
+        let removeAll = scheme == nil || sharedImage
+        if removeAll {
             lightImage = nil
             darkImage = nil
-            if let l = Self.fileURL(.light) { try? FileManager.default.removeItem(at: l) }
-            if let dk = Self.fileURL(.dark) { try? FileManager.default.removeItem(at: dk) }
-        }
-        if let scheme {
-            if scheme == .dark { renderedDark = nil } else { renderedLight = nil }
-        } else {
             renderedLight = nil
             renderedDark = nil
+            if let l = Self.fileURL(.light) { try? FileManager.default.removeItem(at: l) }
+            if let dk = Self.fileURL(.dark) { try? FileManager.default.removeItem(at: dk) }
+            clearBackup()
+        } else if let scheme {
+            if let url = Self.fileURL(scheme) { try? FileManager.default.removeItem(at: url) }
+            if scheme == .dark {
+                darkImage = nil
+                renderedDark = nil
+            } else {
+                lightImage = nil
+                renderedLight = nil
+            }
         }
-        if !hasImage { enabled = false }
+        if !hasImage {
+            // 没图了两个开关一起落下，画面与开关状态立即一致，不留「已开启」假象。
+            enabled = false
+            if sharedImage { sharedImage = false }
+        }
         refreshActive()
         scheduleRender()
     }
@@ -301,9 +423,60 @@ struct AppBackgroundSettingsView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var busy = false
     @State private var cropItem: BackgroundCropItem?
+    @State private var showSharedConfirm = false
+    @State private var toast: String?
+    @State private var toastIcon = "checkmark.circle.fill"
     // 只编辑当前模式的背景：浅色模式改浅色图，深色模式改深色图，不跨模式编辑。
     private var editScheme: ColorScheme { scheme }
     private var editDark: Bool { scheme == .dark }
+    private var otherDark: Bool { !editDark }
+
+    /// 共用开关不能直绑 store：打开且会覆盖另一模式不同的图时，先弹确认说明覆盖方向，
+    /// 确认后以当前编辑模式的图为共用图（被覆盖图备份，关闭时恢复）；关闭直接恢复备份。
+    private var sharedBinding: Binding<Bool> {
+        Binding(
+            get: { store.sharedImage },
+            set: { on in
+                if on {
+                    if store.sharedOverwriteNeeded(keeping: editScheme) {
+                        showSharedConfirm = true
+                    } else {
+                        store.enableShared(keeping: editScheme)
+                    }
+                } else {
+                    let backup = store.sharedBackupScheme
+                    store.disableShared()
+                    if let backup {
+                        showToast("已关闭共用，\(backup == .dark ? "深色" : "浅色")背景图已恢复原图")
+                    }
+                }
+            }
+        )
+    }
+
+    private func showToast(_ message: String, icon: String = "checkmark.circle.fill") {
+        toastIcon = icon
+        toast = message
+    }
+
+    private var removeTitle: String {
+        if store.sharedImage { return "移除共用背景图（浅色与深色一起移除）" }
+        if store.ownImage(for: editScheme) != nil {
+            return "移除\(editDark ? "深色" : "浅色")背景图"
+        }
+        // 兜底显示中：删的是来源模式那张，文案说清。
+        return "移除\(otherDark ? "深色" : "浅色")背景图（当前兜底显示）"
+    }
+
+    private var sharedSubtitle: String {
+        if store.sharedImage {
+            if let backup = store.sharedBackupScheme {
+                return "两种外观共用一张图，关闭后恢复原\(backup == .dark ? "深色" : "浅色")图"
+            }
+            return "两种外观使用同一张背景，只需选一次"
+        }
+        return "浅色和深色各用一张，按当前外观自动切换"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -323,12 +496,12 @@ struct AppBackgroundSettingsView: View {
             .tint(STVTheme.accent)
             .disabled(!store.hasImage)
 
-            Toggle(isOn: $store.sharedImage) {
+            Toggle(isOn: sharedBinding) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("浅色/深色共用一张图")
                         .font(.stv(14, weight: .medium))
                         .foregroundStyle(STVTheme.text)
-                    Text(store.sharedImage ? "两种外观使用同一张背景，只需选一次" : "浅色和深色各用一张，按当前外观自动切换")
+                    Text(sharedSubtitle)
                         .font(.stv(11))
                         .foregroundStyle(STVTheme.tertiary)
                 }
@@ -345,12 +518,22 @@ struct AppBackgroundSettingsView: View {
             }
 
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
-                Label(store.resolvedImage(for: editScheme) == nil ? "为\(editDark ? "深色" : "浅色")选一张图" : "更换\(editDark ? "深色" : "浅色")背景图", systemImage: "photo.on.rectangle.angled")
-                    .font(.stv(15, weight: .medium))
-                    .foregroundStyle(STVTheme.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(STVTheme.accent, in: Capsule())
+                Group {
+                    if busy {
+                        HStack(spacing: 8) {
+                            DSSpinner(size: 18, tint: STVTheme.onAccent)
+                            Text("正在载入…")
+                        }
+                    } else {
+                        // 文案按本模式自己的图判断：兜底显示另一模式图时，本模式仍是「选一张」。
+                        Label(store.ownImage(for: editScheme) == nil ? "为\(editDark ? "深色" : "浅色")选一张图" : "更换\(editDark ? "深色" : "浅色")背景图", systemImage: "photo.on.rectangle.angled")
+                    }
+                }
+                .font(.stv(15, weight: .medium))
+                .foregroundStyle(STVTheme.onAccent)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(STVTheme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
             // 选图不跟随「启用」置灰：第一次必须先选到图，开关才会亮，否则会卡死。
@@ -384,9 +567,16 @@ struct AppBackgroundSettingsView: View {
 
             if store.resolvedImage(for: editScheme) != nil {
                 Button(role: .destructive) {
-                    store.removeImage(scheme: editScheme)
+                    // 共用时 store 两份一起删；本模式没图、靠另一模式兜底时删来源那份，
+                    // 不留一个点了没反应的按钮。
+                    let target = store.ownImage(for: editScheme) != nil
+                        ? editScheme
+                        : (store.fallbackSource(for: editScheme) ?? editScheme)
+                    store.removeImage(scheme: target)
+                    showToast(store.hasImage ? "已移除背景图" : "已移除背景图，自定义背景已关闭",
+                              icon: "trash")
                 } label: {
-                    Text("移除\(editDark ? "深色" : "浅色")背景图")
+                    Text(removeTitle)
                         .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.accentWarm)
                         .frame(maxWidth: .infinity)
@@ -400,6 +590,9 @@ struct AppBackgroundSettingsView: View {
         .sheet(item: $cropItem) { item in
             BackgroundCropEditor(source: item.image) { cropped in
                 store.setImage(cropped, scheme: editScheme, shared: store.sharedImage)
+                if !store.enabled {
+                    showToast("裁剪已保存，背景未开启，可打开上方开关启用")
+                }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
@@ -414,13 +607,30 @@ struct AppBackgroundSettingsView: View {
                 let image = data.flatMap { UIImage(data: $0) }
                 await MainActor.run {
                     if let image {
+                        // 选图不自动开启：关着选只存图，并明确提示还没启用。
                         store.setImage(image, scheme: editScheme, shared: store.sharedImage)
+                        if store.enabled {
+                            showToast("背景图已更新")
+                        } else {
+                            showToast("已保存，背景未开启，可打开上方开关启用")
+                        }
+                    } else {
+                        showToast("图片加载失败，请换一张试试", icon: "exclamationmark.triangle.fill")
                     }
                     busy = false
                     pickerItem = nil
                 }
             }
         }
+        .alert("共用一张图？", isPresented: $showSharedConfirm) {
+            Button("以\(editDark ? "深色" : "浅色")图共用") {
+                store.enableShared(keeping: editScheme)
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将以当前\(editDark ? "深色" : "浅色")背景图作为共用图，覆盖\(otherDark ? "深色" : "浅色")背景图。被覆盖的\(otherDark ? "深色" : "浅色")图会保留备份，关闭共用时自动恢复。")
+        }
+        .dsToast($toast, icon: toastIcon, bottom: 12)
     }
 
     private var preview: some View {
@@ -436,6 +646,18 @@ struct AppBackgroundSettingsView: View {
                     .blur(radius: store.enabled ? store.blur * 0.6 : 0)
                     .overlay(Color.black.opacity(store.enabled ? store.dim : 0))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        // 本模式没图、显示的是另一模式的图兜底：角标明来源，免得以为这张就是本模式的。
+                        if let source = store.fallbackSource(for: editScheme) {
+                            Text("来自\(source == .dark ? "深色" : "浅色")模式 · 兜底显示")
+                                .font(.stv(11, weight: .medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.black.opacity(0.45), in: Capsule())
+                                .padding(8)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         Label("调整裁剪", systemImage: "crop")
                             .font(.stv(11, weight: .medium))

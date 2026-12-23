@@ -270,11 +270,10 @@ enum STVTheme {
     static let shadowSoft = rgba(light: (20, 20, 22, 0.06), dark: (0, 0, 0, 0))
     static let shadowThumb = rgba(light: (20, 20, 22, 0.10), dark: (0, 0, 0, 0))
     static let barShadow = rgba(light: (20, 20, 22, 0.12), dark: (0, 0, 0, 0.34))
-    /// Top-of-page ambient glow (subtle editorial lime/olive tint on obsidian & warm cream).
-    static let ambientWarm = [rgba(light: (79, 107, 0, 0.09), dark: (200, 245, 66, 0.14)),
-                              rgba(light: (213, 185, 110, 0.05), dark: (110, 145, 48, 0.05))]
-    static let ambientCool = [rgba(light: (79, 107, 0, 0.08), dark: (160, 210, 80, 0.12)),
-                              rgba(light: (79, 107, 0, 0.03), dark: (70, 100, 50, 0.04))]
+    /// Top-of-page ambient glow：跟随当前强调色派生（旧实现写死荧光绿，
+    /// 用户换高亮色后页顶仍泛绿光，与新色混排）。
+    static var ambientWarm: [Color] { [accent.opacity(0.13), accent.opacity(0.05)] }
+    static var ambientCool: [Color] { [accent.opacity(0.11), accent.opacity(0.04)] }
     /// Yimeng heart pink for favorites and destructive badges.
     static let favorite = rgba(light: (230, 57, 132, 1), dark: (255, 95, 168, 1))
     static let favoriteSoft = rgba(light: (230, 57, 132, 0.11), dark: (255, 95, 168, 0.17))

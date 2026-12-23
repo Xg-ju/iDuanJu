@@ -20,7 +20,8 @@ struct NovelExploreView: View {
     @State private var generation = UUID()
     @State private var controlHeight: CGFloat = 0
     @State private var adoptingID: String?
-    private let accent = STVTheme.accent
+    /// 计算属性：`let` 在视图初始化时冻结当时强调色，换色后本页不跟随。
+    private var accent: Color { STVTheme.accent }
     @ObservedObject private var sourceStore = LegadoSourceStore.shared
     @ObservedObject private var pluginStore = PluginStore.shared
     @ObservedObject private var novelStore = NovelStore.shared

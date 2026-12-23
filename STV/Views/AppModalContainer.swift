@@ -31,6 +31,9 @@ struct AppModalContainer<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     @ObservedObject private var theme = AppThemeStore.shared
+    /// 观察强调色：弹窗内切色（如自定义高亮）时标题栏「完成」等 accent 元素立即跟随，
+    /// 不依赖呈现页是否重算。
+    @ObservedObject private var accent = AppAccentStore.shared
     @Environment(\.colorScheme) private var systemScheme
 
     var body: some View {

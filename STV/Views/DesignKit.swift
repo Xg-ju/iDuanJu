@@ -209,6 +209,8 @@ private struct DSAmbient: ViewModifier {
 /// radial-gradient(130% 100% at 25% -8%, c0 0, c1 36–40 %, transparent 72 %) over the top 380 pt.
 struct AmbientGlow: View {
     var cool = false
+    /// 环境光由当前强调色派生；观察 store 保证换色后立即重绘，不残留旧色光晕。
+    @ObservedObject private var accent = AppAccentStore.shared
     var body: some View {
         GeometryReader { g in
             let w = g.size.width, h: CGFloat = 380

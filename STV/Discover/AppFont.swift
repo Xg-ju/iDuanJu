@@ -162,6 +162,14 @@ struct AppFontSettingsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var message: String?
     @State private var showImporter = false
+    /// 对比度过低、尚未应用的待确认字体颜色（拦截不落盘，确认后才写入当前模式那一份）。
+    @State private var pendingLowContrast: PendingFontColor?
+
+    private struct PendingFontColor {
+        let color: Color
+        let ratio: Double
+        let isDark: Bool
+    }
 
     /// ttf/otf/ttc/.font 都放行，避免文件置灰。
     private var importTypes: [UTType] {
@@ -236,6 +244,8 @@ struct AppFontSettingsView: View {
             }
         }
         .dsToast($message, icon: "checkmark.circle.fill", bottom: 12)
+        // 待确认颜色是按旧模式背景算的对比度；深浅切换后作废，避免确认时写进另一模式。
+        .compatOnChange(of: scheme) { _ in pendingLowContrast = nil }
     }
 
     private func fontRow(title: String, subtitle: String, id: String?) -> some View {
@@ -369,9 +379,11 @@ struct AppFontSettingsView: View {
     // MARK: 自定义字体颜色
 
     /// 字体颜色：系统取色器选色即生效，次级/三级文字按不透明度自动分层；可一键恢复主题默认。
+    /// 与当前模式页面背景对比度 < 2.5:1 的颜色先拦截不落盘，强警告确认后才应用，避免一键让全站文字消失。
     /// 「局部字体设置」入口已移除（后续新版本再做）；AppFontRoleStore 数据结构与已存偏好保留不动。
     private var fontColorCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let isAuto = text.fontColorHex(for: scheme) == nil
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("字体颜色")
                     .dsFont(15, .medium, role: .body)
@@ -383,15 +395,28 @@ struct AppFontSettingsView: View {
                     .foregroundStyle(STVTheme.tertiary)
             }
             HStack(spacing: 10) {
-                ColorPicker(selection: text.fontColorBinding(for: scheme), supportsOpacity: false) {
-                    Text("自定义取色")
-                        .dsFont(14, .medium, role: .body)
-                        .foregroundStyle(STVTheme.text)
-                }
-                .accessibilityIdentifier("font.color.picker")
+                Text("自定义取色")
+                    .dsFont(14, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
                 Spacer(minLength: 0)
+                // 跟随主题时取色圆点显示的是主题默认色（近黑/近白），加「自动」标记免得看成已选自定义色。
+                if isAuto {
+                    Text("自动")
+                        .dsFont(11, .semibold, relativeTo: .caption2, role: .body)
+                        .foregroundStyle(STVTheme.accentPrimary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(STVTheme.accentSoft, in: Capsule())
+                        .accessibilityHidden(true)
+                }
+                ColorPicker(selection: guardedFontColorBinding, supportsOpacity: false) {
+                    EmptyView()
+                }
+                .labelsHidden()
+                .accessibilityLabel(isAuto ? "自定义取色，当前跟随主题（自动）" : "自定义取色")
+                .accessibilityIdentifier("font.color.picker")
                 Button {
                     DS.tick()
+                    pendingLowContrast = nil
                     text.resetFontColor(for: scheme)
                     message = "字体颜色已恢复跟随主题"
                 } label: {
@@ -400,17 +425,191 @@ struct AppFontSettingsView: View {
                         .foregroundStyle(STVTheme.accentPrimary)
                 }
                 .buttonStyle(.plain)
-                .disabled(text.fontColorHex(for: scheme) == nil)
-                .opacity(text.fontColorHex(for: scheme) == nil ? 0.45 : 1)
+                .disabled(isAuto && pendingLowContrast == nil)
+                .opacity(isAuto && pendingLowContrast == nil ? 0.45 : 1)
                 .accessibilityIdentifier("font.color.reset")
             }
-            Text("只设置当前\(scheme == .dark ? "深色" : "浅色")模式的字体颜色，另一模式在对应外观下设置。主文字用所选颜色，说明文字自动按透明度分层。")
+            fontColorPreview
+            if let pending = pendingLowContrast {
+                lowContrastWarning(
+                    ratio: pending.ratio,
+                    swatch: pending.color,
+                    text: "这个颜色与\(scheme == .dark ? "深色" : "浅色")背景的对比度只有 \(ratioTitle(pending.ratio))，应用后全站文字几乎看不见。尚未应用，确认后才会生效。"
+                ) {
+                    Button {
+                        DS.tick()
+                        text.fontColorBinding(for: scheme).wrappedValue = pending.color
+                        pendingLowContrast = nil
+                        message = "已应用该字体颜色"
+                    } label: {
+                        Text("仍然应用")
+                            .dsFont(12, .semibold, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.favorite)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("font.color.applyAnyway")
+                    Button {
+                        DS.tick()
+                        pendingLowContrast = nil
+                    } label: {
+                        Text("取消")
+                            .dsFont(12, .semibold, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.accentPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("font.color.cancelPending")
+                }
+            } else if !isAuto, let ratio = currentContrastRatio, ratio < Self.minContrastRatio {
+                // 旧版本/备份还原带进来的低对比度颜色：给一条看得见的警告与逃生口。
+                lowContrastWarning(
+                    ratio: ratio,
+                    swatch: effectiveFontColor,
+                    text: "当前字体颜色与\(scheme == .dark ? "深色" : "浅色")背景的对比度只有 \(ratioTitle(ratio))，文字可能很难看清。"
+                ) {
+                    Button {
+                        DS.tick()
+                        text.resetFontColor(for: scheme)
+                        message = "字体颜色已恢复跟随主题"
+                    } label: {
+                        Text("恢复跟随主题")
+                            .dsFont(12, .semibold, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.accentPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("font.color.resetLowContrast")
+                }
+            }
+            Text("只设置当前\(scheme == .dark ? "深色" : "浅色")模式的字体颜色，另一模式在对应外观下设置。主文字用所选颜色，说明文字自动按透明度分层。\(STVTheme.backgroundActive ? "已开启自定义背景时，实际效果还取决于背景图。" : "")")
                 .dsFont(11, relativeTo: .caption2, role: .body)
                 .foregroundStyle(STVTheme.tertiary)
         }
         .padding(14)
         .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+    }
+
+    /// 低于此对比度（与当前模式页面背景）拦截确认；2.5:1 以下主文字已接近不可读。
+    private static let minContrastRatio = 2.5
+
+    /// 取色器绑定：对比度达标即时落盘（深浅各一份的原逻辑不变）；过低只记为待确认，不写 store。
+    private var guardedFontColorBinding: Binding<Color> {
+        Binding(
+            get: { text.fontColorBinding(for: scheme).wrappedValue },
+            set: { color in
+                if let ratio = contrastRatio(of: color), ratio < Self.minContrastRatio {
+                    pendingLowContrast = PendingFontColor(color: color, ratio: ratio, isDark: scheme == .dark)
+                } else {
+                    pendingLowContrast = nil
+                    text.fontColorBinding(for: scheme).wrappedValue = color
+                }
+            }
+        )
+    }
+
+    /// 当前实际生效的主文字色（待确认色优先预览，让用户确认前先看到效果）。
+    private var effectiveFontColor: Color {
+        if let pending = pendingLowContrast, pending.isDark == (scheme == .dark) {
+            return pending.color
+        }
+        return text.fontColorBinding(for: scheme).wrappedValue
+    }
+
+    private var currentContrastRatio: Double? {
+        contrastRatio(of: text.fontColorBinding(for: scheme).wrappedValue)
+    }
+
+    /// 三行层级示例：主/次/三级文字在当前模式页面背景上的实际效果（分层不透明度与 STVTheme 一致）。
+    private var fontColorPreview: some View {
+        let base = effectiveFontColor
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(pendingLowContrast == nil ? "效果预览" : "待确认颜色预览")
+                    .dsFont(11, .semibold, relativeTo: .caption2, role: .body)
+                    .foregroundStyle(STVTheme.tertiary)
+                Spacer(minLength: 0)
+                if text.fontColorHex(for: scheme) != nil || pendingLowContrast != nil,
+                   let ratio = contrastRatio(of: base) {
+                    Text("对比度 \(ratioTitle(ratio))")
+                        .dsFont(11, relativeTo: .caption2, role: .body)
+                        .monospacedDigit()
+                        .foregroundStyle(ratio < 4.5 ? STVTheme.accentWarm : STVTheme.tertiary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("主文字 · 标题与正文")
+                    .dsFont(15, .semibold, relativeTo: .subheadline, role: .body)
+                    .foregroundStyle(base)
+                Text("次级文字 · 说明与副标题")
+                    .dsFont(13, relativeTo: .footnote, role: .body)
+                    .foregroundStyle(base.opacity(0.72))
+                Text("三级文字 · 时间与提示")
+                    .dsFont(12, relativeTo: .caption, role: .body)
+                    .foregroundStyle(base.opacity(0.5))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(STVTheme.bgBase, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        }
+    }
+
+    /// 低对比度强警告行：文字/按钮不用 STVTheme 文字色（那正是可能看不见的颜色），改用固定可读的语义色。
+    private func lowContrastWarning<Actions: View>(
+        ratio: Double,
+        swatch: Color,
+        text warningText: String,
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.stv(14, weight: .semibold, role: .body))
+                    .foregroundStyle(STVTheme.accentWarm)
+                    .accessibilityHidden(true)
+                Circle()
+                    .fill(swatch)
+                    .frame(width: 16, height: 16)
+                    .overlay(Circle().stroke(STVTheme.cardBorder, lineWidth: 0.7))
+                    .accessibilityHidden(true)
+                Text(warningText)
+                    .dsFont(12, relativeTo: .caption, role: .body)
+                    .foregroundStyle(STVTheme.accentWarm)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 16) {
+                Spacer(minLength: 0)
+                actions()
+            }
+        }
+        .padding(12)
+        .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityIdentifier("font.color.lowContrastWarning")
+    }
+
+    private func ratioTitle(_ ratio: Double) -> String {
+        String(format: "%.1f:1", ratio)
+    }
+
+    /// WCAG 对比度：所选颜色 vs 当前模式页面背景（STVTheme.bgBase 按当前深浅解析）。
+    private func contrastRatio(of color: Color) -> Double? {
+        let trait = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        let background = UIColor(STVTheme.bgBase).resolvedColor(with: trait)
+        guard let fg = Self.relativeLuminance(UIColor(color)),
+              let bg = Self.relativeLuminance(background) else { return nil }
+        let (hi, lo) = fg >= bg ? (fg, bg) : (bg, fg)
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
+    private static func relativeLuminance(_ color: UIColor) -> Double? {
+        // 先转 sRGB：取色器的纯白/纯黑可能是灰度色空间，直接 getRed 会失败。
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let converted = color.cgColor.converted(to: space, intent: .defaultIntent, options: nil),
+              let components = converted.components, components.count >= 3 else { return nil }
+        func linear(_ c: CGFloat) -> Double {
+            let v = min(max(Double(c), 0), 1)
+            return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(components[0]) + 0.7152 * linear(components[1]) + 0.0722 * linear(components[2])
     }
 
     private func pickFile() async {

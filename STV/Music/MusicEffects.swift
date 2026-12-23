@@ -106,7 +106,7 @@ struct MusicRoutePickerButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
         v.tintColor = tint
-        v.activeTintColor = UIColor(red: 0.776, green: 0.945, blue: 0.208, alpha: 1.0)
+        v.activeTintColor = UIColor(STVTheme.accent)
         v.prioritizesVideoDevices = false
         v.setContentHuggingPriority(.required, for: .horizontal)
         v.setContentHuggingPriority(.required, for: .vertical)
@@ -114,6 +114,8 @@ struct MusicRoutePickerButton: UIViewRepresentable {
     }
     func updateUIView(_ v: AVRoutePickerView, context: Context) {
         v.tintColor = tint
+        // 换高亮色后同步刷新，否则 AirPlay 激活态仍是旧色。
+        v.activeTintColor = UIColor(STVTheme.accent)
     }
     @available(iOS 16.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: AVRoutePickerView, context: Context) -> CGSize? {

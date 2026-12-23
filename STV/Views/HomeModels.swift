@@ -219,7 +219,9 @@ final class BoardFeed: ObservableObject {
     }
     let board: BoardSpec
     @Published private(set) var state: State = .idle
-    private var loading = false
+    /// 正在请求（含 loaded-empty 点重试后的重拉）：视图据此区分「加载中骨架」与「加载完没内容」，
+    /// 否则空数组榜单的 hero 会把骨架当加载态永久闪下去。
+    @Published private(set) var isLoading = false
 
     init(_ b: BoardSpec) { board = b }
 
@@ -232,11 +234,11 @@ final class BoardFeed: ObservableObject {
     }
 
     func load(force: Bool = false) {
-        guard !loading else { return }
+        guard !isLoading else { return }
         if case .loaded = state, !force { return }
-        loading = true
+        isLoading = true
         Task {
-            defer { loading = false }
+            defer { isLoading = false }
             do { state = .loaded(try await board.fetch(HGPage(items: [], hasMore: true, nextOffset: nil), []).items) }
             catch {
                 // A failed refresh keeps what is on screen.

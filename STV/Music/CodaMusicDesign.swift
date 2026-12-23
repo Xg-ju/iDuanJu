@@ -6,12 +6,19 @@ import UIKit
 enum CodaTheme {
     /// Harmonized with iDuanJu global palette: Acid Lime (#C8F542 dark) / Olive Lime (#4F6B00 light)
     /// + Heart Pink (#FF5FA8) + Deep Obsidian (#0A0A0C) / Warm Paper (#F6F5F1).
-    static let accent = STVTheme.accent
-    static let accentDeep = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.45, green: 0.72, blue: 0.12, alpha: 1)
-            : UIColor(red: 0.22, green: 0.32, blue: 0.00, alpha: 1)
-    })
+    /// 必须是计算属性：`static let` 会在首次访问时把当时的强调色冻结，
+    /// 之后用户换高亮色，音乐页仍显示旧色，与全站新色混排。
+    static var accent: Color { STVTheme.accent }
+    /// 深一档的强调色：由当前强调色压暗派生，不再写死荧光绿。
+    static var accentDeep: Color {
+        Color(UIColor { traits in
+            let base = UIColor(STVTheme.accent).resolvedColor(with: traits)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            guard base.getRed(&r, green: &g, blue: &b, alpha: &a) else { return base }
+            let k: CGFloat = traits.userInterfaceStyle == .dark ? 0.72 : 0.62
+            return UIColor(red: r * k, green: g * k, blue: b * k, alpha: a)
+        })
+    }
     static let heart = YMTheme.heart
 
     static func onAccent(_ s: ColorScheme) -> Color {
@@ -21,8 +28,8 @@ enum CodaTheme {
     static func accentGradient(_ s: ColorScheme) -> LinearGradient {
         LinearGradient(
             colors: s == .dark
-                ? [YMTheme.lime, Color(red: 0.38, green: 0.86, blue: 0.34)]
-                : [Color(red: 0.39, green: 0.54, blue: 0.02), YMTheme.limeLight],
+                ? [accent, accentDeep]
+                : [accentDeep, accent],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )

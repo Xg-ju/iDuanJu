@@ -3,8 +3,9 @@ import SwiftUI
 /// Unified native iOS cinema player color tokens:
 /// Crisp luminous white on dark smoked glass, native brand blue (`STVTheme.accent`) only for active highlights.
 enum PlayerPalette {
-    static let signal = STVTheme.accent
-    static let signalSoft = STVTheme.accent.opacity(0.20)
+    /// 计算属性而非 `static let`：否则首次访问后冻结旧强调色，换色后播放器与全站混色。
+    static var signal: Color { STVTheme.accent }
+    static var signalSoft: Color { STVTheme.accent.opacity(0.20) }
     static let ivory = Color.white
     static let hudSurface = Color.black.opacity(0.72)
 }

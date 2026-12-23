@@ -420,6 +420,8 @@ struct HomeFeedPage: View {
     @ObservedObject private var boardCache = BoardCache.shared
     @State private var legacyChannels: [HuangguoChannel] = []
     @State private var legacyError: Error?
+    /// 旧版频道列表已成功拉过一次：拉完仍为空走空状态，而不是永久骨架。
+    @State private var legacyLoaded = false
     /// 现在的频道列表是在哪个榜单缓存版本下拉到的；版本变了就要重取。
     @State private var legacyRevision = -1
     @Environment(\.layoutMetrics) private var layout
@@ -514,6 +516,15 @@ struct HomeFeedPage: View {
     @ViewBuilder private func sections(_ boards: [BoardSpec]) -> some View {
         if case .huangguo(.legacy) = tab, legacyChannels.isEmpty {
             if let legacyError { ErrorStateView(error: legacyError) { Task { await loadLegacy() } } }
+            else if legacyLoaded {
+                DSEmptyState(
+                    "暂无频道",
+                    systemImage: "rectangle.stack",
+                    message: "旧版频道列表暂时为空，稍后重试，或切换其他榜单看看。",
+                    actionTitle: "重试"
+                ) { Task { await loadLegacy() } }
+                .padding(.top, 24)
+            }
             else { HomeCardsSkeleton(landscape: false).padding(.horizontal, gutter).padding(.top, 24) }
         } else {
             let landscape: Bool = { if case .site(let s) = tab { return s.isLongVideo } else { return false } }()
@@ -538,7 +549,12 @@ struct HomeFeedPage: View {
     }
 
     private func loadLegacy() async {
-        do { legacyChannels = try await HuangguoClient.shared.legacyChannels(); legacyError = nil } catch { legacyError = error }
+        legacyLoaded = false
+        do {
+            legacyChannels = try await HuangguoClient.shared.legacyChannels()
+            legacyError = nil
+            legacyLoaded = true
+        } catch { legacyError = error }
     }
 }
 
@@ -559,7 +575,19 @@ private struct HomeHeroSection: View {
                 PosterHero(board: board.title, picks: picks, index: $index)
                     .padding(.horizontal, gutter).padding(.top, layout.useRail ? 10 : 16)
                     .transition(.opacity)
-            } else if feed.error == nil {
+            } else if feed.error != nil {
+                // 错误态由下方首榜分区的 ErrorStateView 呈现，hero 不再叠一份。
+                EmptyView()
+            } else if case .loaded = feed.state, !feed.isLoading {
+                // 加载完是空数组：走空状态 + 重试，不再永久闪骨架（重试时 isLoading 回到骨架给反馈）。
+                DSEmptyState(
+                    "「\(board.title)」暂无内容",
+                    systemImage: "rectangle.stack",
+                    message: "这个榜单暂时没有可展示的剧集，稍后重试，或切换其他榜单看看。",
+                    actionTitle: "重试"
+                ) { feed.load(force: true) }
+                .padding(.top, layout.useRail ? 10 : 16)
+            } else {
                 ShimmerBlock(corner: layout.tier == .compact ? 22 : 24).frame(height: skelH)
                     .padding(.horizontal, gutter).padding(.top, layout.useRail ? 10 : 16)
             }
@@ -630,7 +658,26 @@ private struct HomeBoardSection: View {
                     }
                     return Array(rem.prefix(layout.tier == .compact ? 12 : 16))
                 }()
-                HomeShelf(title: board.title, note: nil, items: shown, more: board, gridOnTablet: isTabletMatrix)
+                if shown.isEmpty {
+                    // 首榜（skip > 0）的空态/全部剧集已由 hero 呈现，不再留一个空货架标题；
+                    // 其余榜单加载完为空时给一行紧凑空状态 + 重试，区分于加载骨架与错误态。
+                    if skip == 0, items.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            DSSectionHeader(title: board.title, inset: layout.pagePadding)
+                            HStack(spacing: 10) {
+                                Text(feed.isLoading ? "正在刷新…" : "暂无内容").dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
+                                Spacer(minLength: 0)
+                                Button { feed.load(force: true) } label: { MiniButtonLabel(title: "重试") }
+                                    .disabled(feed.isLoading)
+                                    .opacity(feed.isLoading ? 0.45 : 1)
+                            }
+                            .buttonStyle(PressScale())
+                            .padding(.horizontal, layout.pagePadding)
+                        }
+                    }
+                } else {
+                    HomeShelf(title: board.title, note: nil, items: shown, more: board, gridOnTablet: isTabletMatrix)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     DSSectionHeader(title: board.title, inset: layout.pagePadding)
@@ -936,14 +983,17 @@ private struct DynamicSiteFeed: View {
                     if supportsFilterPanel && filterExpanded { inlineFilterCard }
                     if let e = pager.error, pager.items.isEmpty {
                         ErrorStateView(error: e) { filterActive ? reloadFiltered() : reload(selected) }
-                    } else if pager.items.isEmpty && pager.isLoading {
+                    } else if pager.items.isEmpty && (pager.isLoading || pager.hasMore) {
+                        // hasMore 仍为 true 说明首拉还没完成（初始态），先给骨架而不是闪一下空状态；
+                        // 首拉返回空数组后 Pager 会把 hasMore 置 false，才落到下面的空状态。
                         HomeCardsSkeleton(landscape: source.isLongVideo).padding(.horizontal, layout.pagePadding)
                     } else if pager.items.isEmpty {
                         DSEmptyState(
                             filterActive ? "暂无符合条件的影片" : "该分类暂无内容",
                             systemImage: filterActive ? "line.3.horizontal.decrease.circle" : "rectangle.stack",
-                            message: filterActive ? "试试放宽地区、年份或分类筛选条件，或点「重置」查看全部。" : "请切换其他具体分类或稍后重试。"
-                        )
+                            message: filterActive ? "试试放宽地区、年份或分类筛选条件，或点「重置」查看全部。" : "请切换其他具体分类或稍后重试。",
+                            actionTitle: "重试"
+                        ) { filterActive ? reloadFiltered() : reload(selected) }
                     } else {
                         if showHero {
                             PosterHero(

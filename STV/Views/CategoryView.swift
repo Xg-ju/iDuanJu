@@ -232,6 +232,16 @@ struct CategoryView: View {
             }
             if let e = pager.error, pager.items.isEmpty {
                 ErrorStateView(error: e) { reload() }.padding(.top, 24)
+            } else if pager.items.isEmpty, !pager.isLoading, !warmingHome, !pager.hasMore {
+                // 加载完是空数组（首拉返回空后 Pager 置 hasMore=false）：空状态 + 重试，
+                // 与加载骨架、错误态区分开，不再只剩顶部的 chip。
+                DSEmptyState(
+                    "该榜单暂无内容",
+                    systemImage: "rectangle.stack",
+                    message: "这个榜单暂时没有可展示的剧集，稍后重试，或切换其他榜单看看。",
+                    actionTitle: "重试"
+                ) { reload() }
+                .padding(.top, 24)
             } else {
                 let items = pager.items
                 let topCount = layout.tier == .compact ? 3 : layout.posterCols
@@ -292,6 +302,15 @@ struct CategoryView: View {
             }
             if let e = pager.error, pager.items.isEmpty {
                 ErrorStateView(error: e) { reload() }.padding(.top, 24)
+            } else if panel != nil, pager.items.isEmpty, !pager.isLoading, !pager.hasMore {
+                // 筛选加载完无结果：空状态 + 重试（放宽条件在上方筛选面板里调）。
+                DSEmptyState(
+                    "暂无符合条件的影片",
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    message: "试试放宽题材、年份等筛选条件，或点「重置」查看全部。",
+                    actionTitle: "重试"
+                ) { reload() }
+                .padding(.top, 24)
             } else if panel != nil {
                 let items = pager.items
                 LazyVGrid(columns: cols, spacing: 16) {

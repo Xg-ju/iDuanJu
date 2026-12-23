@@ -369,29 +369,44 @@ private struct ProfileLibrary: View {
     @ObservedObject private var library = LibraryStore.shared
     @ObservedObject private var theme = AppThemeStore.shared
 
+    /// 数据模型无「已看完」标记（WatchProgress 只有集号/秒数/时长），按可推导口径判未看完：
+    /// 当前集进度 <95% 视为未看完；≥95% 时若已知总集数且还没到最后一集，仍算未看完（还有下一集），
+    /// 已到最后一集（或总集数未知、按单集/长视频算）则视为看完，不再进「继续观看」。
+    private func isUnfinished(_ p: WatchProgress) -> Bool {
+        guard p.duration > 0, p.fraction >= 0.95 else { return true }
+        return p.series.episodeCount > 0 && p.episodeNumber < p.series.episodeCount
+    }
+
     var body: some View {
         let watching = library.continueWatching
         let favorites = library.favorites
+        // 去重口径：继续观看 = 未看完的前 10 条；观看历史 = 按时间全量，但排除已在继续观看
+        // 展示的同 id 条目（继续观看关掉时不排除，历史恢复全量）。排除后为空则整行不显示，
+        // 避免两行同卡重复；「全部 · N」仍是历史总数，点进去是完整列表。
+        let continueItems = Array(watching.filter(isUnfinished).prefix(10))
+        let shownContinueIDs = theme.showHomeContinue ? Set(continueItems.map(\.id)) : []
+        let historyItems = Array(watching.filter { !shownContinueIDs.contains($0.id) }.prefix(10))
         VStack(alignment: .leading, spacing: 20) {
             // 「继续观看」「观看历史」「我的收藏」三组同级同款：标题 + 右侧入口 + 单行横滑，直接浮在背景上。
-            if theme.showHomeContinue, !watching.isEmpty {
+            if theme.showHomeContinue, !continueItems.isEmpty {
                 ProfilePosterRow(title: "继续观看") {
                     NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
                 } content: {
-                    ForEach(watching.prefix(10)) { p in
+                    ForEach(continueItems) { p in
                         WatchProgressCard(progress: p)
                     }
                 }
             }
 
-            if theme.showHomeHistory, !watching.isEmpty {
+            if theme.showHomeHistory, !historyItems.isEmpty {
                 ProfilePosterRow(title: "观看历史") {
                     NavigationLink(value: Route.history) {
                         MoreLabel(title: "全部 · \(watching.count)")
                     }.buttonStyle(.plain)
                 } content: {
-                    ForEach(watching.prefix(10)) { p in
-                        WatchProgressCard(progress: p)
+                    ForEach(historyItems) { p in
+                        // 历史行不带进度条，与继续观看在视觉上也分开。
+                        WatchProgressCard(progress: p, showProgressBar: false)
                     }
                 }
             }
@@ -442,6 +457,7 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
 /// 继续观看 / 观看历史用的小卡：竖版封面 + 进度 + 集数 + 标题，尺寸统一。
 private struct WatchProgressCard: View {
     let progress: WatchProgress
+    var showProgressBar = true
     @Environment(\.zoomNS) private var ns
 
     var body: some View {
@@ -456,7 +472,9 @@ private struct WatchProgressCard: View {
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 5) {
                             Text(progress.resumeLabel).font(.stv(11, weight: .semibold)).foregroundStyle(.white)
-                            DSProgressBar(value: progress.fraction, track: .white.opacity(0.25))
+                            if showProgressBar {
+                                DSProgressBar(value: progress.fraction, track: .white.opacity(0.25))
+                            }
                         }
                         .padding(.horizontal, 8).padding(.bottom, 8)
                     }
@@ -545,7 +563,7 @@ private struct ProfileAppearanceSection: View {
                         Text("返回顶部按钮")
                             .dsFont(16, .medium, role: .body)
                             .foregroundStyle(STVTheme.text)
-                        Text("列表下滑后在右下角显示")
+                        Text("在「我的」页下滑后在右下角显示")
                             .dsFont(12, relativeTo: .caption, role: .body)
                             .foregroundStyle(STVTheme.secondary)
                     }
@@ -558,16 +576,16 @@ private struct ProfileAppearanceSection: View {
                 .padding(.top, 2)
                 .accessibilityIdentifier("profile.scrollTop.toggle")
 
-                // 返回顶部按钮正下方一行：主页显示开关，点开弹窗分别设置三个开关。
+                // 返回顶部按钮正下方一行：页面显示开关，点开弹窗分别设置三个开关。
                 Divider().overlay(STVTheme.hairline)
                 HStack(spacing: 12) {
                     IconWell(systemName: "rectangle.3.group", size: 32, corner: 10,
                              tint: STVTheme.accent, ground: STVTheme.accentSoft)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("主页显示开关")
+                        Text("页面显示开关")
                             .dsFont(16, .medium, role: .body)
                             .foregroundStyle(STVTheme.text)
-                        Text("继续观看 / 观看历史 / 我的收藏")
+                        Text("继续观看 / 观看历史 / 我的收藏 · 已开 \(homeTogglesOnCount)/3")
                             .dsFont(12, relativeTo: .caption, role: .body)
                             .foregroundStyle(STVTheme.secondary)
                     }
@@ -585,15 +603,15 @@ private struct ProfileAppearanceSection: View {
                 .accessibilityIdentifier("profile.homeToggles.row")
                 .sheet(isPresented: $showHomeToggles) {
                     AppModalContainer(
-                        title: "主页显示开关",
+                        title: "页面显示开关",
                         cancelTitle: nil,
                         confirmTitle: "完成",
                         onConfirm: { showHomeToggles = false }
                     ) {
                         VStack(spacing: 16) {
-                            homeToggle("继续观看", isOn: $theme.showHomeContinue, id: "profile.home.continue")
-                            homeToggle("观看历史", isOn: $theme.showHomeHistory, id: "profile.home.history")
-                            homeToggle("我的收藏", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                            homeToggle("继续观看", scope: "影响首页与「我的」页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                            homeToggle("观看历史", scope: "影响「我的」页", isOn: $theme.showHomeHistory, id: "profile.home.history")
+                            homeToggle("我的收藏", scope: "影响「我的」页", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
                         }
                         .padding(16)
                     }
@@ -675,12 +693,21 @@ private struct ProfileAppearanceSection: View {
         .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
     }
 
-    private func homeToggle(_ title: String, isOn: Binding<Bool>, id: String) -> some View {
+    private var homeTogglesOnCount: Int {
+        [theme.showHomeContinue, theme.showHomeHistory, theme.showHomeFavorites].filter { $0 }.count
+    }
+
+    private func homeToggle(_ title: String, scope: String, isOn: Binding<Bool>, id: String) -> some View {
         HStack(spacing: 12) {
-            Text(title)
-                .dsFont(14, role: .body)
-                .foregroundStyle(STVTheme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .dsFont(14, role: .body)
+                    .foregroundStyle(STVTheme.text)
+                Text(scope)
+                    .dsFont(12, relativeTo: .caption, role: .body)
+                    .foregroundStyle(STVTheme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .tint(STVTheme.accentPrimary)
@@ -795,14 +822,14 @@ private struct ProfileLinks: View {
     @ObservedObject private var gate = SourceGate.shared
     /// Counts of stores that load from disk: read after the first frame instead of while 我的 is being built.
     @State private var counts = Counts()
-    private struct Counts: Equatable { var music: String?; var downloads: String?; var plugins: String? }
+    private struct Counts: Equatable { var music: String?; var downloads: String?; var sources: String?; var plugins: String? }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
             DSSection("资源管理", separatorInset: 58) {
                 DSLinkRow("下载管理", route: Route.downloads, icon: "arrow.down.circle", value: counts.downloads)
-                DSLinkRow("片源管理", route: Route.sources, icon: "square.stack.3d.down.right", value: counts.plugins ?? "插件驱动")
+                DSLinkRow("片源管理", route: Route.sources, icon: "square.stack.3d.down.right", value: counts.sources)
                 DSLinkRow("音乐与音源管理", route: Route.musicSettings, icon: "music.note.list", value: counts.music)
                 DSLinkRow("插件", route: Route.plugins, icon: "puzzlepiece.extension", value: counts.plugins)
             }
@@ -812,14 +839,19 @@ private struct ProfileLinks: View {
                 DSLinkRow("开源许可", route: Route.licenses, icon: "doc.text")
             }
         }
-        .task(id: refreshTick) {
+        // gate.revision 进 task id：片源开关变化（经 SourceGate）后回本页能刷新右侧值。
+        .task(id: "\(refreshTick)-\(gate.revision)") {
             await Task.yield()
-            let plugins = PluginStore.shared.visiblePlugins.count
+            let visible = PluginStore.shared.visiblePlugins
+            // 片源行 = 已启用的视频/短剧/直播类插件数（真实可播片源）；插件行 = 全部可见插件数（含音乐/小说/漫画与已停用）。
+            // 两行都恒给数值，0 时统一「0 源已启用」/「0 个」，不再一空白一占位文案。
+            let enabledSources = visible.filter { $0.enabled && [.video, .shortdrama, .live].contains($0.manifest.type) }.count
             let loggedInCount = MusicStore.shared.sourcePrefs.filter { $0.customCookie?.isEmpty == false }.count
             let musicSrc = MusicStore.shared.enabledOnlineSources.count + MusicStore.shared.nasConfigs.count
             counts = Counts(music: loggedInCount > 0 ? "已登录 \(loggedInCount) · \(musicSrc) 源" : "\(musicSrc) 源",
                             downloads: TGDownloads.shared.visible.isEmpty ? nil : "\(TGDownloads.shared.visible.count)",
-                            plugins: plugins > 0 ? "\(plugins) 个" : nil)
+                            sources: "\(enabledSources) 源已启用",
+                            plugins: "\(visible.count) 个")
         }
     }
 }
