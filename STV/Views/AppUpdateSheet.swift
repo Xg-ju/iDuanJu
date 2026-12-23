@@ -118,7 +118,7 @@ struct AppUpdateSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
     }
 }
 
@@ -180,7 +180,7 @@ struct AppUpdateMirrorSheet: View {
             .onAppear { draft = updater.mirrorPrefix }
         }
         .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
     }
 
     private func presetChip(_ label: String, value: String) -> some View {
@@ -269,7 +269,7 @@ struct AppReleaseListSheet: View {
         }
         .task { await reload() }
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
     }
 
     @ViewBuilder

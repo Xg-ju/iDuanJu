@@ -559,6 +559,54 @@ final class AppTextStore: ObservableObject {
     /// 供 `Font.stv` 这类非隔离上下文同步读取。
     nonisolated(unsafe) static var scale: CGFloat = 1
 
+    /// 旧版单色字体颜色键（深浅共用）；升级时迁移到下面两套后删除。
+    static let fontColorKey = "stv.text.fontColor"
+    static let fontColorLightKey = "stv.text.fontColor.light"
+    static let fontColorDarkKey = "stv.text.fontColor.dark"
+    /// 自定义字体颜色（供 STVTheme 同步读取），浅色/深色各一份；nil = 该模式跟随主题。
+    nonisolated(unsafe) static var fontColorLight: UIColor?
+    nonisolated(unsafe) static var fontColorDark: UIColor?
+    @Published var fontColorLightHex: String? {
+        didSet { Self.persistFontColor(fontColorLightHex, key: Self.fontColorLightKey); Self.refreshFontColors(light: fontColorLightHex, dark: fontColorDarkHex) }
+    }
+    @Published var fontColorDarkHex: String? {
+        didSet { Self.persistFontColor(fontColorDarkHex, key: Self.fontColorDarkKey); Self.refreshFontColors(light: fontColorLightHex, dark: fontColorDarkHex) }
+    }
+
+    private static func persistFontColor(_ hex: String?, key: String) {
+        if let hex {
+            UserDefaults.standard.set(hex, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    private static func refreshFontColors(light: String?, dark: String?) {
+        fontColorLight = light.flatMap { AppAccentStore.color(fromHex: $0) }
+        fontColorDark = dark.flatMap { AppAccentStore.color(fromHex: $0) }
+    }
+
+    /// 读两套字体颜色；旧版单色值在两套都未设置时同时迁入两套（不丢已选颜色），随后删旧键。
+    private static func loadFontColorHexes() -> (light: String?, dark: String?) {
+        let d = UserDefaults.standard
+        var light = d.string(forKey: fontColorLightKey)
+        var dark = d.string(forKey: fontColorDarkKey)
+        if light == nil, dark == nil, let legacy = d.string(forKey: fontColorKey) {
+            light = legacy
+            dark = legacy
+            d.set(legacy, forKey: fontColorLightKey)
+            d.set(legacy, forKey: fontColorDarkKey)
+        }
+        if d.string(forKey: fontColorKey) != nil {
+            d.removeObject(forKey: fontColorKey)
+        }
+        return (light, dark)
+    }
+
+    func fontColorHex(for scheme: ColorScheme) -> String? {
+        scheme == .dark ? fontColorDarkHex : fontColorLightHex
+    }
+
     @Published var scaleValue: CGFloat {
         didSet {
             let v = Self.clamp(scaleValue)
@@ -573,6 +621,10 @@ final class AppTextStore: ObservableObject {
         let v = Self.clamp(CGFloat(saved))
         self.scaleValue = v
         Self.scale = v
+        let hexes = Self.loadFontColorHexes()
+        self.fontColorLightHex = hexes.light
+        self.fontColorDarkHex = hexes.dark
+        Self.refreshFontColors(light: hexes.light, dark: hexes.dark)
     }
 
     var percentTitle: String { "\(Int((scaleValue * 100).rounded()))%" }
@@ -595,6 +647,29 @@ final class AppTextStore: ObservableObject {
         let v = Self.clamp(CGFloat(saved))
         if scaleValue != v { scaleValue = v }
         Self.scale = v
+        let hexes = Self.loadFontColorHexes()
+        if fontColorLightHex != hexes.light { fontColorLightHex = hexes.light }
+        if fontColorDarkHex != hexes.dark { fontColorDarkHex = hexes.dark }
+        Self.refreshFontColors(light: hexes.light, dark: hexes.dark)
+    }
+
+    /// 系统取色器绑定：只编辑当前模式那一份（与自定义背景同一规则），选色即落盘。
+    func fontColorBinding(for scheme: ColorScheme) -> Binding<Color> {
+        Binding(
+            get: {
+                let custom = scheme == .dark ? Self.fontColorDark : Self.fontColorLight
+                return custom.map { Color($0) } ?? STVTheme.text
+            },
+            set: { color in
+                guard let hex = AppAccentStore.hex(UIColor(color)) else { return }
+                if scheme == .dark { self.fontColorDarkHex = hex } else { self.fontColorLightHex = hex }
+            }
+        )
+    }
+
+    /// 只清当前模式那一份，另一模式的字体颜色保留。
+    func resetFontColor(for scheme: ColorScheme) {
+        if scheme == .dark { fontColorDarkHex = nil } else { fontColorLightHex = nil }
     }
 
     // MARK: 解析

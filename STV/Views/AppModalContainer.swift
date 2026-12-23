@@ -56,6 +56,8 @@ struct AppModalContainer<Content: View>: View {
         .padding(.horizontal, 10)
         .padding(.top, 8)
         .padding(.bottom, 8)
+        // 统一无小白条：所有走本容器的弹窗都不显示系统 grabber。
+        .presentationDragIndicator(.hidden)
         // 外层透明只为了让圆角外面的系统 sheet 底让开；卡片本身是不透明表面，不会透出背景图。
         .compatPresentationBackground(Color.clear)
         // 弹窗配色跟 App 内主题一致，不跟随系统深浅色乱跳。

@@ -195,11 +195,12 @@ struct RootTabView: View {
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
             let bgOn = background.enabled && background.hasImage
             let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
-            // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
-            // 否则各页仍画着不透明的底色，自定义背景就被盖住了（换字体同理）。
-            // 强调色也在这里：静态语义色（`STVTheme.accent`）只有重建内容树才会应用到全部页面，
-            // 否则已渲染的页面还留着旧颜色，看起来像「切换没生效」。
-            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")|\(accentStore.selectedID)|\(accentStore.customHex ?? "")"
+            // 注意：这里绝不能再用 .id(背景/字体/强调色) 给内容树换 identity。
+            // 旧做法把这三项编进 shellKey，任一变化整棵树被销毁重建：
+            // 正在呈现的 sheet 随 presenting 视图一起消失（选色/启用背景/换字体时弹窗自动退出），
+            // 重建瞬间底色未就绪还会整页闪黑，滚动位置与各页 @State 也全部丢失。
+            // 根视图已 @ObservedObject 观察 background/fonts/accentStore/textStore/fontRoles，
+            // 它们变化时 body 重算、子视图随之重绘，静态语义色与 .stv() 字体自然读到新值，无需换 identity。
             let playerExpanded = musicPlayer.showFullPlayer
             let clampedDrag = min(max(musicDragProgress, 0), 1)
             let rootScale: CGFloat = (!playerExpanded || reduceMotion) ? 1.0 : (0.94 + 0.06 * clampedDrag)
@@ -218,7 +219,6 @@ struct RootTabView: View {
                         customTabContainer(metrics: metrics)
                         #endif
                     }
-                    .id(shellKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(rootBg.ignoresSafeArea())
                     .tint(STVTheme.accent)

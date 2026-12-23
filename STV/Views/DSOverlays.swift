@@ -21,6 +21,8 @@ struct DSSheet<Trailing: View, Content: View, Footer: View>: View {
 
     var body: some View {
         content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // 统一无小白条（与 AppModalContainer 一致），不依赖调用方再加 dsSheetChrome。
+            .presentationDragIndicator(.hidden)
             .modifier(SheetBars(header: header, footer: footer))
             .onGlassSurface()
             .tint(STVTheme.accent)
@@ -90,7 +92,7 @@ struct DSSheetFooter<Content: View>: View {
 
 extension View {
     /// Sheet chrome shared by all sheets: detents, drag indicator, corner radius, glass background.
-    func dsSheetChrome(_ detents: Set<PresentationDetent> = [.medium, .large], indicator: Visibility = .visible) -> some View {
+    func dsSheetChrome(_ detents: Set<PresentationDetent> = [.medium, .large], indicator: Visibility = .hidden) -> some View {
         presentationDetents(detents)
             .presentationDragIndicator(indicator)
             .modifier(SheetCorner())

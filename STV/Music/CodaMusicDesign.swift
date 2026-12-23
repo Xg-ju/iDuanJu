@@ -39,7 +39,8 @@ enum CodaTheme {
     static let oceanMixPalette: [Color] = [0x00A8E8, 0x5CE1E6, 0x0A4B78, 0x48CAE4].map(rgb)
 
     static func canvas(_ s: ColorScheme) -> Color {
-        YMTheme.base(s)
+        // 自定义背景开启时让出底色，根视图背景图透上来（音乐页此前不透明画布把图盖死）。
+        STVTheme.backgroundActive ? .clear : YMTheme.base(s)
     }
 
     static func groupedCanvas(_ s: ColorScheme) -> Color {

@@ -61,6 +61,7 @@ struct CoreLoginSheet: View {
             .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("登录\(platform.name)")
             .navigationBarTitleDisplayMode(.inline)
+            .presentationDragIndicator(.hidden)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }

@@ -575,11 +575,12 @@ private struct HomeContinueSection: View {
     // Continue-watching visibility also depends on the session lock. Observe it so a
     // background relock immediately recomputes the list when the app returns.
     @ObservedObject private var sourceGate = SourceGate.shared
+    @ObservedObject private var theme = AppThemeStore.shared
 
     var body: some View {
         let _ = sourceGate.revision
         let items = Array(library.continueWatching.prefix(10))
-        if !items.isEmpty { HomeContinueRow(items: items).padding(.top, 24) }
+        if theme.showHomeContinue, !items.isEmpty { HomeContinueRow(items: items).padding(.top, 24) }
     }
 }
 

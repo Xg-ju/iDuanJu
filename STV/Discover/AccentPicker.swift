@@ -34,6 +34,7 @@ struct AccentPickerSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 preview
                 wheel
+                systemPickerRow
                 brightnessSlider
                 hexField
                 swatchGrid
@@ -50,6 +51,7 @@ struct AccentPickerSheet: View {
             .padding(16)
         }
         .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
         .onAppear(perform: load)
     }
 
@@ -61,13 +63,13 @@ struct AccentPickerSheet: View {
                 Circle().fill(currentColor)
                 Circle().strokeBorder(AppAccentStore.onColor(forHexValue: currentHex, dark: false).opacity(0.35), lineWidth: 1)
                 Image(systemName: "checkmark")
-                    .font(.system(size: 16, weight: .heavy))
+                    .font(.stv(16, weight: .heavy))
                     .foregroundStyle(AppAccentStore.onColor(forHexValue: currentHex, dark: false))
             }
             .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
                 Text(currentHex)
-                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    .font(.stv(16, weight: .semibold, design: .monospaced))
                     .foregroundStyle(STVTheme.textPrimary)
                 Text("这一颜色会立即应用到全站高亮")
                     .dsFont(11, relativeTo: .caption2, role: .body)
@@ -106,7 +108,13 @@ struct AccentPickerSheet: View {
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { value in pick(at: value.location, radius: radius) }
+                    .onChanged { value in
+                        // 圆盘在 GeometryReader 里居中，触点必须先减圆心，
+                        // 否则画布比圆盘宽时取色整体偏移（旧实现直接拿 location 当相对坐标）。
+                        pick(at: CGPoint(x: value.location.x - geo.size.width / 2,
+                                         y: value.location.y - geo.size.height / 2),
+                             radius: radius)
+                    }
             )
         }
         .frame(height: 200)
@@ -119,9 +127,10 @@ struct AccentPickerSheet: View {
         return CGSize(width: CGFloat(cos(angle) * r), height: CGFloat(sin(angle) * r))
     }
 
+    /// point 为相对圆心的偏移。
     private func pick(at point: CGPoint, radius: CGFloat) {
-        let dx = Double(point.x - radius)
-        let dy = Double(point.y - radius)
+        let dx = Double(point.x)
+        let dy = Double(point.y)
         let distance = (dx * dx + dy * dy).squareRoot()
         var angle = atan2(dy, dx) / (2 * Double.pi)
         if angle < 0 { angle += 1 }
@@ -130,12 +139,41 @@ struct AccentPickerSheet: View {
         syncHexFromHSB()
     }
 
+    // MARK: 系统取色
+
+    /// 圆盘下方增加系统取色入口：色轮/滑杆/取色器都可精细选，选完同步回圆盘与 Hex。
+    private var systemPickerRow: some View {
+        HStack(spacing: 10) {
+            ColorPicker(selection: Binding(
+                get: { currentColor },
+                set: { color in
+                    if let hex = AppAccentStore.hex(UIColor(color)) {
+                        applyHex(hex, updateField: true)
+                    }
+                }
+            ), supportsOpacity: false) {
+                Text("自定义取色")
+                    .dsFont(14, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
+            }
+            .accessibilityIdentifier("accent.picker.system")
+            Spacer(minLength: 0)
+            Text("系统色轮精细选色")
+                .dsFont(11, relativeTo: .caption2, role: .body)
+                .foregroundStyle(STVTheme.textTertiary)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 46)
+        .background(STVTheme.glassBackground, in: Capsule())
+        .overlay(Capsule().stroke(STVTheme.cardBorder, lineWidth: 0.7))
+    }
+
     // MARK: 亮度
 
     private var brightnessSlider: some View {
         HStack(spacing: 10) {
             Image(systemName: "sun.min")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textTertiary)
             Slider(value: Binding(get: { brightness },
                                   set: { value in
@@ -145,7 +183,7 @@ struct AccentPickerSheet: View {
                 .tint(currentColor)
                 .accessibilityLabel("亮度")
             Image(systemName: "sun.max")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textTertiary)
         }
     }
@@ -155,7 +193,7 @@ struct AccentPickerSheet: View {
     private var hexField: some View {
         HStack(spacing: 8) {
             TextField("#C8F542", text: $hexText)
-                .font(.system(size: 15, weight: .medium, design: .monospaced))
+                .font(.stv(15, weight: .medium, design: .monospaced))
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 12)

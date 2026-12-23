@@ -47,7 +47,7 @@ final class LocalProfileStore: ObservableObject {
 
     static let shapeKey = "avatarShape"
 
-    /// 头像框（代码框 / 预留插画框），持久化在 UserDefaults；与当前形状不兼容时自动回退。
+    /// 头像框，持久化在 UserDefaults；全部框跟随任意形状轮廓，已选框不因换形状被清掉。
     @Published var avatarFrame: AvatarFrame {
         didSet {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
@@ -318,7 +318,7 @@ final class LocalProfileStore: ObservableObject {
         let clampedCrop = crop.clamped(for: prepared.size)
 
         avatarShape = shape
-        avatarFrame = frame.supports(shape) ? frame : (shape == .circle ? .solid : .none)
+        avatarFrame = frame
 
         avatarCrop = clampedCrop
         persistCrop(clampedCrop)
@@ -450,11 +450,8 @@ struct ProfileAccountSection: View {
     var embedded = false
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var center = AchievementCenter.shared
-    @Environment(\.colorScheme) private var scheme
     @State private var editingName = false
-    @State private var editingSignature = false
     @State private var draftName = ""
-    @State private var draftSignature = ""
     @State private var showAvatar = false
     @State private var showShowcase = false
     @State private var toast: String?
@@ -482,7 +479,7 @@ struct ProfileAccountSection: View {
                 showShowcase = true
             } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.textTertiary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -507,13 +504,6 @@ struct ProfileAccountSection: View {
             }
         } message: {
             Text("昵称只存在这台设备，并随 .idjbackup 一起备份。")
-        }
-        .alert("修改个性签名", isPresented: $editingSignature) {
-            TextField("个性签名", text: $draftSignature)
-            Button("取消", role: .cancel) {}
-            Button("保存") { store.setSignature(draftSignature) }
-        } message: {
-            Text("最多 \(LocalProfileStore.signatureLimit) 字，显示在昵称下方。")
         }
         .sheet(isPresented: $showAvatar) {
             // 小窗口 / 底部卡片，不铺满全屏、不透明穿透背景。
@@ -545,13 +535,8 @@ struct ProfileAccountSection: View {
         }
     }
 
-    /// 自定义背景开着时卡片要更实、深色更压暗，否则背景图会跟文字抢。
-    private var accountGround: Color {
-        guard STVTheme.backgroundActive else { return STVTheme.bgCard }
-        return scheme == .dark
-            ? Color(red: 0.055, green: 0.055, blue: 0.062).opacity(0.90)
-            : Color(red: 0.985, green: 0.982, blue: 0.974).opacity(0.92)
-    }
+    /// 与全站卡片同一档透明度（STVTheme.card / 卡片透明度滑杆），不再单独写死 0.90/0.92。
+    private var accountGround: Color { STVTheme.bgCard }
 
     /// 第一行：昵称放大加粗 + 铅笔；天数做成轻胶囊紧贴昵称，窄屏自动折行。
     private var nameRow: some View {
@@ -613,10 +598,10 @@ struct ProfileAccountSection: View {
 
     private func statChip(icon: String, text: String, number: String, unit: String) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: icon).font(.system(size: 8.5, weight: .semibold))
-            Text(text).font(.system(size: 10))
-            Text(number).font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
-            Text(unit).font(.system(size: 10))
+            Image(systemName: icon).font(.stv(8.5, weight: .semibold))
+            Text(text).font(.stv(10))
+            Text(number).font(.stv(10.5, weight: .semibold)).monospacedDigit()
+            Text(unit).font(.stv(10))
         }
         .foregroundStyle(STVTheme.accentPrimary)
         .padding(.horizontal, 6).padding(.vertical, 2.5)
@@ -624,24 +609,18 @@ struct ProfileAccountSection: View {
         .lineLimit(1)
     }
 
-    /// 第二行：个性签名，去掉装饰引号，最多两行，无胶囊无边框，点击可编辑。
-    private var signatureLine: some View {
-        Button {
-            DS.tick()
-            draftSignature = store.signature
-            editingSignature = true
-        } label: {
-            Text(store.signature.isEmpty ? "点击添加个性签名..." : store.signature)
+    /// 第二行：个性签名只读展示（禁止编辑），最多两行；为空时整行不渲染。
+    @ViewBuilder private var signatureLine: some View {
+        if !store.signature.isEmpty {
+            Text(store.signature)
                 .dsFont(13, role: .body)
-                .foregroundStyle(store.signature.isEmpty ? STVTheme.textTertiary : STVTheme.textSecondary)
+                .foregroundStyle(STVTheme.textSecondary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .accessibilityIdentifier("profile.signature")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("profile.signature")
     }
 
     /// 第三行：`🎂 2004-01-02 摩羯座 INTP`（空格分隔，无「·」）。
@@ -658,60 +637,31 @@ struct ProfileAccountSection: View {
         (store.showBirthdayDate && store.birthdayText != nil) || (store.showZodiac && store.zodiac != nil)
     }
 
+    /// 生日 / 星座 / MBTI 只读展示（禁止编辑）：没设置就不显示，不再有「+ 添加」入口。
     @ViewBuilder private var traitItems: some View {
         if birthLineVisible {
-            Button {
-                DS.tick()
-                showShowcase = true
-            } label: {
-                HStack(spacing: 5) {
-                    Text("🎂").font(.system(size: 11))
-                    if store.showBirthdayDate, let day = store.birthdayText {
-                        Text(day).font(.system(size: 11.5, weight: .medium)).monospacedDigit()
-                    }
-                    if store.showZodiac, let zodiac = store.zodiac {
-                        Text(zodiac).font(.system(size: 11.5))
-                    }
+            HStack(spacing: 5) {
+                Text("🎂").font(.stv(11))
+                if store.showBirthdayDate, let day = store.birthdayText {
+                    Text(day).font(.stv(11.5, weight: .medium)).monospacedDigit()
                 }
+                if store.showZodiac, let zodiac = store.zodiac {
+                    Text(zodiac).font(.stv(11.5))
+                }
+            }
+            .foregroundStyle(STVTheme.textSecondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("profile.birthday")
+        }
+
+        if store.showMBTI, let mbti = store.mbti {
+            Text(mbti)
+                .font(.stv(11.5, weight: .medium))
+                .monospacedDigit()
                 .foregroundStyle(STVTheme.textSecondary)
                 .lineLimit(1)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("profile.birthday")
-        } else if store.showBirthdayDate || store.showZodiac {
-            weakTraitsButton("+ 添加生日") { showShowcase = true }
-                .accessibilityIdentifier("profile.birthday.add")
+                .accessibilityIdentifier("profile.mbti")
         }
-
-        if store.showMBTI {
-            if let mbti = store.mbti {
-                Text(mbti)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(STVTheme.textSecondary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("profile.mbti")
-            } else {
-                weakTraitsButton("+ 添加 MBTI") { showShowcase = true }
-                    .accessibilityIdentifier("profile.mbti.add")
-            }
-        }
-    }
-
-    private func weakTraitsButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button {
-            DS.tick()
-            action()
-        } label: {
-            Text(title)
-                .font(.system(size: 11))
-                .foregroundStyle(STVTheme.textTertiary)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(STVTheme.glassBackground, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: Avatar
@@ -721,12 +671,8 @@ struct ProfileAccountSection: View {
             DS.tick()
             showAvatar = true
         } label: {
-            ZStack(alignment: .bottomTrailing) {
-                AvatarView(size: 72)
-                // 小相机：半透明深色玻璃圆底 + 细描边 + 白色细线图标，强调色只做极轻点缀。
-                AvatarCameraBadge(size: 22)
-                    .offset(x: 8, y: 8)
-            }
+            // 头像右下角不再叠小相机；点头像本身进编辑页换图。
+            AvatarView(size: 72)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("编辑头像")

@@ -26,7 +26,7 @@ struct ScrollTopButtonModifier: ViewModifier {
                         }
                     } label: {
                         Image(systemName: "arrow.up")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(STVTheme.accentPrimary)
                             .frame(width: 44, height: 44)
                             .background { GlassGround() }

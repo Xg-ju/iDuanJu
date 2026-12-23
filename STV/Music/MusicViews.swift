@@ -37,6 +37,7 @@ struct MusicHomeView: View {
     @ObservedObject var accounts = PluginAccountManager.shared
     @ObservedObject var lxStore = LXMusicSourceStore.shared
     @ObservedObject var mfStore = MusicFreePluginStore.shared
+    @ObservedObject var background = AppBackgroundStore.shared
 
     @State var subTab: SubTab = .discover
     @State var chartPluginID: String? = nil
@@ -106,7 +107,9 @@ struct MusicHomeView: View {
                 .padding(.leading, -railInset)
                 .ignoresSafeArea()
 
-            if let cover = player.currentTrack?.coverURL.nilIfEmpty ?? charts.first?.coverURLs.first {
+            // 自定义背景开启时不再叠封面氛围层，背景图完整透出。
+            if !(background.enabled && background.hasImage),
+               let cover = player.currentTrack?.coverURL.nilIfEmpty ?? charts.first?.coverURLs.first {
                 MusicHomeAmbientBackdrop(coverURL: cover, isDark: scheme == .dark)
                     .equatable()
                     .padding(.leading, -railInset)
