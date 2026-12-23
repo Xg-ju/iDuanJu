@@ -294,10 +294,9 @@ struct AppBackgroundSettingsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var pickerItem: PhotosPickerItem?
     @State private var busy = false
-    @State private var editDark = false
-    @State private var didInitEditScheme = false
-
-    private var editScheme: ColorScheme { editDark ? .dark : .light }
+    // 只编辑当前模式的背景：浅色模式改浅色图，深色模式改深色图，不跨模式编辑。
+    private var editScheme: ColorScheme { scheme }
+    private var editDark: Bool { scheme == .dark }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -338,16 +337,6 @@ struct AppBackgroundSettingsView: View {
                     .foregroundStyle(STVTheme.accentWarm)
             }
 
-            if !store.sharedImage {
-                // 深色模式下也能改浅色背景（反之亦然）：选择器不跟随启用开关置灰。
-                Picker("要设置哪一套", selection: $editDark) {
-                    Text("浅色背景").tag(false)
-                    Text("深色背景").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .tint(STVTheme.accent)
-            }
-
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                 Label(store.resolvedImage(for: editScheme) == nil ? "为\(editDark ? "深色" : "浅色")选一张图" : "更换\(editDark ? "深色" : "浅色")背景图", systemImage: "photo.on.rectangle.angled")
                     .font(.stv(15, weight: .medium))
@@ -385,12 +374,6 @@ struct AppBackgroundSettingsView: View {
             }
         }
         .padding(16)
-        .onAppear {
-            if !didInitEditScheme {
-                didInitEditScheme = true
-                editDark = scheme == .dark
-            }
-        }
         .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         .onChange(of: pickerItem) { item in
