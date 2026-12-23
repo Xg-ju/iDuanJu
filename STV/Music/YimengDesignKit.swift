@@ -20,8 +20,8 @@ enum YMTheme {
             ? Color(red: 0.039, green: 0.039, blue: 0.047)
             : Color(red: 0.965, green: 0.961, blue: 0.945)
     }
-    static func fg(_ s: ColorScheme) -> Color { s == .dark ? .white : Color(white: 0.07) }
-    static func secondary(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.60) : Color.black.opacity(0.50) }
+    static func fg(_ s: ColorScheme) -> Color { STVTheme.text }
+    static func secondary(_ s: ColorScheme) -> Color { STVTheme.secondary }
     static func fill(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06) }
     static func divider(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.08) }
     static func dashBorder(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.12) }

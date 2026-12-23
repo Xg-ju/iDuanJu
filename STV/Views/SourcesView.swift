@@ -689,7 +689,7 @@ struct PlayerCoreLicenses: View {
                     .accessibilityIdentifier("licenses.\(it.id)")
                 if open == it.id {
                     ForEach(it.files, id: \.self) { f in
-                        Text(text(f)).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                        Text(text(f)).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                     }
                 }
             }
@@ -721,7 +721,7 @@ struct LicensesView: View {
                         .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     Button { withAnimation(DS.panel) { expanded.toggle() } } label: { MiniButtonLabel(title: expanded ? "收起许可证全文" : "查看 Apache-2.0 全文") }.buttonStyle(PressScale())
                     if expanded {
-                        Text(licenseText).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary)
+                        Text(licenseText).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary)
                             .textSelection(.enabled)
                     }
                 }
@@ -757,7 +757,7 @@ struct LicensesView: View {
                     Button { withAnimation(DS.panel) { qjsExpanded.toggle() } } label: { MiniButtonLabel(title: qjsExpanded ? "收起许可证全文" : "查看 MIT 全文") }.buttonStyle(PressScale())
                     if qjsExpanded {
                         Text(Bundle.main.url(forResource: "quickjs-ng-LICENSE", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "MIT")
-                            .font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                            .font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

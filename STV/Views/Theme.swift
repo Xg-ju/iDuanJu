@@ -83,12 +83,6 @@ final class AppThemeStore: ObservableObject {
         }
     }
 
-    static let scrollTopKey = "stv.theme.showScrollTopButton"
-
-    /// 列表下滑后在右下角显示「返回顶部」悬浮按钮（外观与主题里的开关）。
-    @Published var showScrollTopButton: Bool {
-        didSet { UserDefaults.standard.set(showScrollTopButton, forKey: Self.scrollTopKey) }
-    }
 
     // MARK: 主页显示开关（继续观看 / 观看历史 / 我的收藏）
     static let showContinueKey = "stv.home.showContinue"
@@ -111,7 +105,6 @@ final class AppThemeStore: ObservableObject {
         let savedAppearance = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         self.visualTheme = savedVisual
         self.appearance = savedAppearance
-        self.showScrollTopButton = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
         self.showHomeContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
         self.showHomeHistory = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
         self.showHomeFavorites = d.object(forKey: Self.showFavoritesKey) as? Bool ?? true
@@ -124,8 +117,6 @@ final class AppThemeStore: ObservableObject {
         let a = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         if visualTheme != v { visualTheme = v }
         if appearance != a { appearance = a }
-        let scrollTop = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
-        if showScrollTopButton != scrollTop { showScrollTopButton = scrollTop }
         let showContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
         if showHomeContinue != showContinue { showHomeContinue = showContinue }
         let showHistory = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
@@ -160,7 +151,15 @@ enum STVTheme {
         let store = AppBackgroundStore.shared
         return store.enabled && store.hasImage
     }
-    static var bg: Color { backgroundActive ? .clear : bgBase }
+    /// 背景生效时的页面底：不能用 `.clear`——全透明色不参与 hitTest，
+    /// 页面空白处（卡片间隙、内容下方）的触摸会穿透 ScrollView 落到窗口，
+    /// 表现为「手指放在空白处滑不动页面」。0.1% 黑肉眼不可见，但整页可命中，
+    /// 滚动手势在空白处也能起手。
+    static let bgClearButHittable = Color.black.opacity(0.001)
+    static var bg: Color { backgroundActive ? bgClearButHittable : bgBase }
+    /// 永远实底：前景字色/渐变收尾/标签底/遮罩/WebView 底等非页面底语义用它。
+    /// 背景开启时 bg 近透明，拿它当字色或遮罩会无字/露出下层（语义过载）。
+    static var bgSolid: Color { bgBase }
     /// 页面里的常态面（列表行、弹出面）。启用自定义背景时改半透明，避免整片纯白把图盖死。
     /// 卡片不透明度统一档位（用户在自定义背景里调）；surface/elevated 由它派生，不再各写各的 alpha。
     static var cardOpacity: Double { AppBackgroundStore.shared.cardOpacity }

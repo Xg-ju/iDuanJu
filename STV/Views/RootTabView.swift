@@ -194,7 +194,8 @@ struct RootTabView: View {
             let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
             let bgOn = background.enabled && background.hasImage
-            let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
+            // 近透明而非 .clear：全透明底不参与 hitTest，空白处滑动会穿透失效（见 STVTheme.bg）。
+            let rootBg: Color = bgOn ? STVTheme.bgClearButHittable : STVTheme.bgBase
             // 注意：这里绝不能再用 .id(背景/字体/强调色) 给内容树换 identity。
             // 旧做法把这三项编进 shellKey，任一变化整棵树被销毁重建：
             // 正在呈现的 sheet 随 presenting 视图一起消失（选色/启用背景/换字体时弹窗自动退出），
@@ -603,17 +604,17 @@ private struct Stack<V: View>: View {
     var onForceExpandDock: () -> Void = {}
     @ViewBuilder var content: V
     @Namespace private var ns
+    /// 观察背景店只为驱动本层重算：页面底色是静态读 `STVTheme.bg`，
+    /// 开关拨动时靠这里重渲染让各页底色立即在实底/透明间切换。
     @ObservedObject private var background = AppBackgroundStore.shared
     var body: some View {
+        let _ = background.enabled
         NavigationStack(path: $path) {
             content
-                .background {
-                    if background.enabled && background.hasImage {
-                        ClearUIKitBackdrops(active: true)
-                            .frame(width: 0, height: 0)
-                            .allowsHitTesting(false)
-                    }
-                }
+                // 常驻探针（内部观察背景店）：开关拨动即清/恢复容器底色。
+                // 旧写法只在开启时插入探针，且清底跳过呈现链 VC，
+                // 导致在设置 sheet 里启用后背景不立即显示、要切页才出现。
+                .clearBackdropsWhenBackgroundActive()
                 .environment(\.railLeadingInset, leadingRail)
                 .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)

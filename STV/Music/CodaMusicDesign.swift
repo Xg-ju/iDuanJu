@@ -47,7 +47,8 @@ enum CodaTheme {
 
     static func canvas(_ s: ColorScheme) -> Color {
         // 自定义背景开启时让出底色，根视图背景图透上来（音乐页此前不透明画布把图盖死）。
-        STVTheme.backgroundActive ? .clear : YMTheme.base(s)
+        // 同 STVTheme.bg：近透明而非全透明，否则音乐页空白处触摸穿透、滑不动。
+        STVTheme.backgroundActive ? STVTheme.bgClearButHittable : YMTheme.base(s)
     }
 
     static func groupedCanvas(_ s: ColorScheme) -> Color {
@@ -66,17 +67,11 @@ enum CodaTheme {
         s == .dark ? YMTheme.lime.opacity(0.14) : YMTheme.limeLight.opacity(0.10)
     }
 
-    static func fg(_ s: ColorScheme) -> Color {
-        s == .dark ? Color(red: 0.957, green: 0.957, blue: 0.965) : Color(red: 0.078, green: 0.078, blue: 0.086)
-    }
+    static func fg(_ s: ColorScheme) -> Color { STVTheme.text }
 
-    static func secondary(_ s: ColorScheme) -> Color {
-        s == .dark ? Color.white.opacity(0.60) : Color.black.opacity(0.52)
-    }
+    static func secondary(_ s: ColorScheme) -> Color { STVTheme.secondary }
 
-    static func tertiary(_ s: ColorScheme) -> Color {
-        s == .dark ? Color.white.opacity(0.38) : Color.black.opacity(0.34)
-    }
+    static func tertiary(_ s: ColorScheme) -> Color { STVTheme.tertiary }
 
     static func fill(_ s: ColorScheme) -> Color {
         s == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.055)

@@ -167,7 +167,7 @@ struct DSTextField: View {
         HStack(spacing: 10) {
             if let icon { Image(systemName: icon).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
             field
-                .font(mono ? .system(.subheadline, design: .monospaced) : .body)
+                .font(mono ? .stv(15, design: .monospaced) : .stv(17))
                 .foregroundStyle(STVTheme.text).tint(STVTheme.accent)
                 .focused($focused)
                 .modifier(OptionalID(id: id))

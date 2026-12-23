@@ -176,7 +176,7 @@ private struct VerifyWebView: UIViewRepresentable {
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.navigationDelegate = context.coordinator
         wv.isOpaque = false
-        wv.backgroundColor = UIColor(STVTheme.bg)
+        wv.backgroundColor = UIColor(STVTheme.bgSolid)
         if let url { wv.load(URLRequest(url: url)) }
         context.coordinator.start(wv)
         return wv

@@ -554,38 +554,16 @@ private struct ProfileAppearanceSection: View {
                     idPrefix: "profile.appearance"
                 )
 
-                // 浅/深色分段控件正下方：返回顶部按钮开关（在「自定义高亮」上面一行）。
+                // 浅/深色分段控件正下方一行：页面显示开关，点开弹窗分别设置三个开关。
                 Divider().overlay(STVTheme.hairline)
                 HStack(spacing: 12) {
-                    IconWell(systemName: "arrow.up.to.line", size: 32, corner: 10,
-                             tint: STVTheme.accent, ground: STVTheme.accentSoft)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("返回顶部按钮")
-                            .dsFont(16, .medium, role: .body)
-                            .foregroundStyle(STVTheme.text)
-                        Text("在「我的」页下滑后在右下角显示")
-                            .dsFont(12, relativeTo: .caption, role: .body)
-                            .foregroundStyle(STVTheme.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Toggle("", isOn: $theme.showScrollTopButton)
-                        .labelsHidden()
-                        .tint(STVTheme.accentPrimary)
-                        .accessibilityLabel("返回顶部按钮")
-                }
-                .padding(.top, 2)
-                .accessibilityIdentifier("profile.scrollTop.toggle")
-
-                // 返回顶部按钮正下方一行：页面显示开关，点开弹窗分别设置三个开关。
-                Divider().overlay(STVTheme.hairline)
-                HStack(spacing: 12) {
-                    IconWell(systemName: "rectangle.3.group", size: 32, corner: 10,
+                    IconWell(systemName: "eye", size: 32, corner: 10,
                              tint: STVTheme.accent, ground: STVTheme.accentSoft)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("页面显示开关")
                             .dsFont(16, .medium, role: .body)
                             .foregroundStyle(STVTheme.text)
-                        Text("继续观看 / 观看历史 / 我的收藏 · 已开 \(homeTogglesOnCount)/3")
+                        Text("继续观看 / 观看历史 / 我的收藏")
                             .dsFont(12, relativeTo: .caption, role: .body)
                             .foregroundStyle(STVTheme.secondary)
                     }
@@ -691,10 +669,6 @@ private struct ProfileAppearanceSection: View {
             }
         }
         .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
-    }
-
-    private var homeTogglesOnCount: Int {
-        [theme.showHomeContinue, theme.showHomeHistory, theme.showHomeFavorites].filter { $0 }.count
     }
 
     private func homeToggle(_ title: String, scope: String, isOn: Binding<Bool>, id: String) -> some View {

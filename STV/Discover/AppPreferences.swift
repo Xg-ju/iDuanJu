@@ -700,11 +700,18 @@ final class AppTextStore: ObservableObject {
         }
     }
 
-    /// 角色覆盖后的字体族：nil = 跟随全局字体，"system" 视为系统字体（同样交出 nil）。
-    static func family(role: FontRole?) -> String? {
-        guard let role, let override = AppFontRoleStore.override(for: role),
-              let family = override.family, family != "system" else { return nil }
-        return family
+    /// 角色字体三态：跟随全局 / 固定系统字体 / 指定字体族。
+    /// 旧实现把 "system" 和「跟随全局」都交出 nil，调用方再 ?? 全局自定义，
+    /// 导致选了系统字体实际仍用全局自定义（哨兵失效）。
+    enum FamilyResolution {
+        case inherit
+        case system
+        case custom(String)
+    }
+
+    static func familyResolution(role: FontRole?) -> FamilyResolution {
+        guard let role, let family = AppFontRoleStore.override(for: role)?.family else { return .inherit }
+        return family == "system" ? .system : .custom(family)
     }
 }
 
@@ -811,7 +818,9 @@ final class AppFontRoleStore: ObservableObject {
 
     /// 导出成 JSON 字符串，供 `.idjbackup` 存放（不依赖内部类型版本）。
     func exportJSONString() -> String? {
-        guard !overrides.isEmpty, let data = try? JSONEncoder().encode(overrides) else { return nil }
+        // 空覆盖导出空字符串：恢复时据此清空本机存量；旧备份 nil = 无此字段、保持现值。
+        guard !overrides.isEmpty else { return "" }
+        guard let data = try? JSONEncoder().encode(overrides) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 

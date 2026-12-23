@@ -535,7 +535,7 @@ struct PluginWebView: UIViewRepresentable {
         w.navigationDelegate = context.coordinator
         w.uiDelegate = context.coordinator
         w.isOpaque = false
-        w.backgroundColor = UIColor(STVTheme.bg)
+        w.backgroundColor = UIColor(STVTheme.bgSolid)
         handle?.webView = w
         w.load(URLRequest(url: url))
         context.coordinator.start(w)

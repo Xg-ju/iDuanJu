@@ -314,9 +314,9 @@ struct DramaDetailView: View {
                 .overlay(
                     LinearGradient(
                         stops: [
-                            .init(color: STVTheme.bg.opacity(0.32), location: 0),
-                            .init(color: STVTheme.bg.opacity(0.84), location: 0.58),
-                            .init(color: STVTheme.bg, location: 1),
+                            .init(color: STVTheme.bgSolid.opacity(0.32), location: 0),
+                            .init(color: STVTheme.bgSolid.opacity(0.84), location: 0.58),
+                            .init(color: STVTheme.bgSolid, location: 1),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -450,17 +450,17 @@ struct DramaDetailView: View {
                 .overlay(
                     LinearGradient(
                         stops: colorScheme == .light ? [
-                            .init(color: STVTheme.bg.opacity(0.28), location: 0),
-                            .init(color: STVTheme.bg.opacity(0.10), location: 0.26),
-                            .init(color: STVTheme.bg.opacity(0.68), location: 0.70),
-                            .init(color: STVTheme.bg.opacity(0.95), location: 0.90),
-                            .init(color: STVTheme.bg, location: 1),
+                            .init(color: STVTheme.bgSolid.opacity(0.28), location: 0),
+                            .init(color: STVTheme.bgSolid.opacity(0.10), location: 0.26),
+                            .init(color: STVTheme.bgSolid.opacity(0.68), location: 0.70),
+                            .init(color: STVTheme.bgSolid.opacity(0.95), location: 0.90),
+                            .init(color: STVTheme.bgSolid, location: 1),
                         ] : [
                             .init(color: .black.opacity(0.48), location: 0),
                             .init(color: .black.opacity(0.14), location: 0.30),
-                            .init(color: STVTheme.bg.opacity(0.68), location: 0.72),
-                            .init(color: STVTheme.bg.opacity(0.95), location: 0.90),
-                            .init(color: STVTheme.bg, location: 1),
+                            .init(color: STVTheme.bgSolid.opacity(0.68), location: 0.72),
+                            .init(color: STVTheme.bgSolid.opacity(0.95), location: 0.90),
+                            .init(color: STVTheme.bgSolid, location: 1),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -522,8 +522,8 @@ struct DramaDetailView: View {
                                 .init(color: .black.opacity(0.48), location: 0),
                                 .init(color: .black.opacity(0.08), location: 0.34),
                                 .init(color: .clear, location: 0.62),
-                                .init(color: STVTheme.bg.opacity(0.82), location: 0.90),
-                                .init(color: STVTheme.bg, location: 1),
+                                .init(color: STVTheme.bgSolid.opacity(0.82), location: 0.90),
+                                .init(color: STVTheme.bgSolid, location: 1),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -603,8 +603,8 @@ struct DramaDetailView: View {
         .padding(.vertical, 22)
         .background {
             CoverBackdrop(url: cover, fallback: series.cover).opacity(0.26)
-                .overlay(LinearGradient(stops: [.init(color: STVTheme.bg.opacity(0.18), location: 0), .init(color: STVTheme.bg.opacity(0.76), location: 0.56),
-                                               .init(color: STVTheme.bg, location: 1)], startPoint: .top, endPoint: .bottom))
+                .overlay(LinearGradient(stops: [.init(color: STVTheme.bgSolid.opacity(0.18), location: 0), .init(color: STVTheme.bgSolid.opacity(0.76), location: 0.56),
+                                               .init(color: STVTheme.bgSolid, location: 1)], startPoint: .top, endPoint: .bottom))
         }
     }
 
@@ -2426,7 +2426,7 @@ private struct DetailPlayButton: View {
         let frac = resume?.fraction ?? 0
         let useAccentFill = scheme == .light
         let bgFill: Color = useAccentFill ? STVTheme.accent : STVTheme.text
-        let fgColor: Color = useAccentFill ? STVTheme.onAccent : STVTheme.bg
+        let fgColor: Color = useAccentFill ? STVTheme.onAccent : STVTheme.bgSolid
         let progTrack: Color = useAccentFill ? Color.white.opacity(0.24) : STVTheme.accent.opacity(0.24)
         let progFill: Color = scheme == .light ? YMTheme.lime : STVTheme.accent
 
@@ -2711,7 +2711,7 @@ struct ResolveProbeHost: View {
         return e.isEmpty ? "7683440834066271256" : e
     }
     var body: some View {
-        ScrollView { Text(lines.joined(separator: "\n")).font(.system(.footnote, design: .monospaced)).padding() }
+        ScrollView { Text(lines.joined(separator: "\n")).font(.stv(13, design: .monospaced)).padding() }
             .task { await run() }
     }
     private func run() async {
@@ -2738,7 +2738,7 @@ struct RelatedProbeHost: View {
     @State private var text = "probing…"
     var body: some View {
         ScrollView {
-            Text(text).font(.system(.caption, design: .monospaced)).foregroundStyle(.white)
+            Text(text).font(.stv(12, design: .monospaced)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading).padding()
         }
         .background(Color.black)

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import PhotosUI
 import CoreImage
+import ImageIO
 
 /// 自定义背景：从相册挑一张图，铺在整个 App 底下（模糊 + 压暗可调）。
 /// 图片存在 Application Support/STVBackground.jpg，参数存 UserDefaults。
@@ -362,6 +363,20 @@ final class AppBackgroundStore: ObservableObject {
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
+    /// 从相册数据降采样读图：ImageIO 直接出长边 ≤1600 的缩略图并修正 EXIF 方向，
+    /// 不全图 decode。失败返回 nil（设置页 toast 提示换图），不用全图解码兜底冒 OOM 险。
+    static func downsampledImage(from data: Data, maxPixel: CGFloat = 1600) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixel),
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg, scale: 1, orientation: .up)
+    }
+
     /// 长边超限就等比缩小（存在磁盘上的也是缩小后的图）。
     private static func downscaled(_ image: UIImage, maxPixel: CGFloat = 1600) -> UIImage {
         let w = image.size.width * image.scale
@@ -604,7 +619,8 @@ struct AppBackgroundSettingsView: View {
             busy = true
             Task {
                 let data = try? await item.loadTransferable(type: Data.self)
-                let image = data.flatMap { UIImage(data: $0) }
+                // ImageIO 降采样直出 1600：48MP 原图全 decode 峰值约 192MB，有被杀风险。
+                let image = data.flatMap { AppBackgroundStore.downsampledImage(from: $0) }
                 await MainActor.run {
                     if let image {
                         // 选图不自动开启：关着选只存图，并明确提示还没启用。
@@ -975,16 +991,64 @@ struct ClearUIKitBackdrops: UIViewControllerRepresentable {
                 window.backgroundColor = active ? .clear : nil
             }
             // 从自身一路向上清到 window 的根控制器（内容和导航控制器都在链上）。
+            // 注意不能跳过 `presentedViewController != nil` 的 VC：用户正是在
+            // 设置 sheet 里拨开开关的，此时呈现链上的根/导航 VC 都有 presented，
+            // 跳过它们等于没清——背景要等关 sheet 后切页触发 layout 才显现，
+            // 正是「启用后不立即显示」的根因。被呈现的 sheet 是独立 VC，
+            // 不在这条 parent 链上，清呈现者底色不会动到 sheet 本身。
             var cur: UIViewController? = self
             var depth = 0
-            while let vc = cur, depth < 12 {
-                if vc.isViewLoaded, vc.presentedViewController == nil {
+            while let vc = cur, depth < 16 {
+                if vc.isViewLoaded {
                     vc.view.backgroundColor = active ? .clear : nil
                     vc.view.isOpaque = false
                 }
                 cur = vc.parent
                 depth += 1
             }
+            // 再从 window 根控制器向下扫一遍容器层：其他 tab、已 push 的页面
+            // 不在探针的 parent 链上，它们的 hosting/nav 底色不清，
+            // 就会出现「部分页面背景不显示」。只清容器类 VC（导航/Tab/分屏/
+            // SwiftUI hosting），不碰 presented 子树与系统容器，内容 VC 的
+            // 自绘底色（如播放器纯黑）不受影响。
+            if let root = view.window?.rootViewController {
+                clearContainers(root, depth: 0)
+            }
         }
+
+        private func clearContainers(_ vc: UIViewController, depth: Int) {
+            guard depth < 8 else { return }
+            let name = String(describing: type(of: vc))
+            let isContainer = vc is UINavigationController
+                || vc is UITabBarController
+                || vc is UISplitViewController
+                || name.contains("HostingController")
+            if isContainer, vc.isViewLoaded {
+                vc.view.backgroundColor = active ? .clear : nil
+                vc.view.isOpaque = false
+            }
+            for child in vc.children {
+                clearContainers(child, depth: depth + 1)
+            }
+        }
+    }
+}
+
+/// 给任意页面挂清底探针：观察背景店，开关/换图时立即重清 UIKit 容器底色，
+/// 不等切页或 layout。根 tab 与路由 push 页都挂它，覆盖「部分页面不显示」。
+struct ClearBackdropsWhenBackgroundActive: ViewModifier {
+    @ObservedObject private var store = AppBackgroundStore.shared
+    func body(content: Content) -> some View {
+        content.background {
+            ClearUIKitBackdrops(active: store.enabled && store.hasImage)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    func clearBackdropsWhenBackgroundActive() -> some View {
+        modifier(ClearBackdropsWhenBackgroundActive())
     }
 }

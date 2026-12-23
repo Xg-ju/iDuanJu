@@ -188,6 +188,8 @@ extension View {
                 case .webdav: WebDAVSyncView()
                 }
             }
+            // push 页同样清 UIKit 容器底色，否则详情等二级页背景图透不上来。
+            .clearBackdropsWhenBackgroundActive()
             .toolbar(.hidden, for: .tabBar)
         }
     }

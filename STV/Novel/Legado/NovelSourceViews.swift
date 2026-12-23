@@ -724,7 +724,7 @@ struct NovelSearchView: View {
                     .accessibilityIdentifier("search.field")
                 if !query.isEmpty {
                     Button { query = ""; suggestions = []; focused = true } label: {
-                        Image(systemName: "xmark").font(.stv(8.5, weight: .bold)).foregroundStyle(STVTheme.bg)
+                        Image(systemName: "xmark").font(.stv(8.5, weight: .bold)).foregroundStyle(STVTheme.bgSolid)
                             .frame(width: 18, height: 18).background(Circle().fill(STVTheme.tertiary))
                     }
                     .buttonStyle(PressScale()).accessibilityLabel("清除").transition(.scale.combined(with: .opacity))
@@ -1375,8 +1375,8 @@ struct NovelWebDetailView: View {
                     stops: [
                         .init(color: .black.opacity(0.34), location: 0),
                         .init(color: .black.opacity(0.08), location: 0.36),
-                        .init(color: STVTheme.bg.opacity(0.80), location: 0.78),
-                        .init(color: STVTheme.bg, location: 1),
+                        .init(color: STVTheme.bgSolid.opacity(0.80), location: 0.78),
+                        .init(color: STVTheme.bgSolid, location: 1),
                     ],
                     startPoint: .top,
                     endPoint: .bottom

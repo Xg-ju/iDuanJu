@@ -173,7 +173,7 @@ struct HongguoLoginView: View {
                     .frame(width: 1280, height: 900)
                     .allowsHitTesting(false)
 
-                    STVTheme.bg.ignoresSafeArea()
+                    STVTheme.bgSolid.ignoresSafeArea()
                 }
                 .clipped()
                 .ignoresSafeArea()
@@ -204,7 +204,7 @@ struct HongguoLoginView: View {
         }
         // The hidden login page sits behind an opaque ground, so this sheet is full height and not glass.
         .dsSheetChrome([.large])
-        .compatPresentationBackground(STVTheme.bg)
+        .compatPresentationBackground(STVTheme.bgSolid)
     }
 
     private func resetQrForRefresh() {

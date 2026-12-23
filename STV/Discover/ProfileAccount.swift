@@ -37,7 +37,7 @@ final class LocalProfileStore: ObservableObject {
             UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey)
             if avatarShape != .circle { AchievementCenter.shared.note("decor.shape") }
             if !avatarFrame.supports(avatarShape) {
-                avatarFrame = avatarShape == .circle ? .solid : .none
+                avatarFrame = avatarShape == .circle ? .pink : .none
             }
         }
     }
@@ -53,7 +53,7 @@ final class LocalProfileStore: ObservableObject {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
             if avatarFrame != .none { AchievementCenter.shared.note("decor.frame") }
             if !avatarFrame.supports(avatarShape) {
-                avatarFrame = avatarShape == .circle ? .solid : .none
+                avatarFrame = avatarShape == .circle ? .pink : .none
                 return
             }
         }

@@ -383,7 +383,7 @@ struct PluginConsentSheet: View {
                     DSSection("脚本") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("实现：\(pending.exported.joined(separator: " · "))").dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.text)
-                            Text(pending.fileHash).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                            Text(pending.fileHash).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                         }
                         .dsRow()
                     }
@@ -666,7 +666,7 @@ struct PluginLogView: View {
             LazyVStack(alignment: .leading, spacing: 6) {
                 if lines.isEmpty { DSEmptyState("暂无日志", systemImage: "text.alignleft") }
                 ForEach(Array(lines.enumerated().reversed()), id: \.offset) { _, l in
-                    Text(l).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.text).textSelection(.enabled)
+                    Text(l).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.text).textSelection(.enabled)
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 32)

@@ -278,8 +278,10 @@ enum AppBackup {
             var accentColors: [String]? = nil
             var textScale: Double? = nil
             var fontRoles: String? = nil
-            /// 「外观与主题 → 返回顶部按钮」开关（1.0.48 起）。
-            var showScrollTopButton: Bool? = nil
+            /// 自定义字体族名（1.0.52 起）：备份不带字体文件本体，只带族名；
+            /// 恢复时本机没有该族会在结果里提示需重新导入，不再静默回落。
+            var fontSelectedFamily: String? = nil
+            var fontFamilies: [String]? = nil
             /// 自定义字体颜色（浅/深各一份，1.0.50 起）：nil = 旧备份无此字段，保持本机现值；
             /// 空字符串 = 该模式跟随主题（已恢复默认），恢复时清掉本机对应颜色。
             var fontColorLight: String? = nil
@@ -367,6 +369,8 @@ enum AppBackup {
         var history: Int = 0
         var bookSources: Int = 0
         var books: Int = 0
+        /// 备份里有、本机没导入的字体族名（需用户重新导入字体文件）。
+        var missingFonts: [String] = []
 
         var toastText: String {
             var parts: [String] = []
@@ -376,7 +380,11 @@ enum AppBackup {
             if history > 0 { parts.append("历史 \(history) 条") }
             if bookSources > 0 { parts.append("书源 \(bookSources) 个") }
             if books > 0 { parts.append("书籍 \(books) 本") }
-            return parts.isEmpty ? "已恢复备份设置" : "已恢复：" + parts.joined(separator: " · ")
+            var text = parts.isEmpty ? "已恢复备份设置" : "已恢复：" + parts.joined(separator: " · ")
+            if !missingFonts.isEmpty {
+                text += "；字体 \(missingFonts.joined(separator: "、")) 本机未导入，请在自定义字体里重新导入"
+            }
+            return text
         }
     }
 
@@ -625,7 +633,7 @@ enum AppBackup {
         }
 
         let summary = await MainActor.run {
-            RestoreSummary(
+            var summary = RestoreSummary(
                 plugins: PluginStore.shared.plugins.count,
                 cmsSites: 0,
                 favorites: LibraryStore.shared.allFavorites.count,
@@ -633,6 +641,13 @@ enum AppBackup {
                 bookSources: LegadoSourceStore.shared.sources.count,
                 books: NovelStore.shared.books.count
             )
+            if let ap = decoded.archive.portable?.appearance {
+                let local = Set(AppFontStore.shared.families.map(\.id))
+                var wanted = ap.fontFamilies ?? []
+                if let selected = ap.fontSelectedFamily, !wanted.contains(selected) { wanted.append(selected) }
+                summary.missingFonts = wanted.filter { !local.contains($0) }
+            }
+            return summary
         }
         Task { await writeAutoBackupIfNeeded(force: true) }
         return summary
@@ -1250,7 +1265,8 @@ enum AppBackup {
             accentColors: AppAccentStore.shared.customColors,
             textScale: Double(AppTextStore.shared.scaleValue),
             fontRoles: AppFontRoleStore.shared.exportJSONString(),
-            showScrollTopButton: AppThemeStore.shared.showScrollTopButton,
+            fontSelectedFamily: AppFontStore.shared.selectedID,
+            fontFamilies: AppFontStore.shared.families.map(\.id),
             fontColorLight: AppTextStore.shared.fontColorLightHex ?? "",
             fontColorDark: AppTextStore.shared.fontColorDarkHex ?? "",
             cardOpacity: AppBackgroundStore.shared.cardOpacity,
@@ -1351,11 +1367,13 @@ enum AppBackup {
         if let profile = portable.profile {
             if let name = profile.nickname, !name.isEmpty { LocalProfileStore.shared.rename(name) }
             if let sig = profile.signature { LocalProfileStore.shared.setSignature(sig) }
-            if let shape = profile.avatarShape.flatMap(AvatarShape.init(rawValue:)) {
-                LocalProfileStore.shared.avatarShape = shape
+            if profile.avatarShape != nil {
+                // sanitized 做旧值映射：花朵/菱形→圆角方形，未知→圆形。
+                LocalProfileStore.shared.avatarShape = AvatarShape.sanitized(profile.avatarShape)
             }
-            if let frame = profile.avatarFrame.flatMap(AvatarFrame.init(rawValue:)) {
-                LocalProfileStore.shared.avatarFrame = frame
+            if profile.avatarFrame != nil {
+                LocalProfileStore.shared.avatarFrame = AvatarFrame.sanitized(
+                    profile.avatarFrame, shape: LocalProfileStore.shared.avatarShape)
             }
             // 生日 / MBTI / 显示开关：旧备份没有这些字段时保持本机现值。
             if let birthday = profile.birthday {
@@ -1722,14 +1740,20 @@ enum AppBackup {
             if let scale = ap.textScale, (d.object(forKey: AppTextStore.scaleKey) as? Double) != scale {
                 d.set(scale, forKey: AppTextStore.scaleKey)
             }
-            if let json = ap.fontRoles, let data = json.data(using: .utf8),
-               let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) {
-                AppFontRoleStore.persistFromBackup(map)
+            if let json = ap.fontRoles {
+                if json.isEmpty {
+                    // 新备份空覆盖 = 清空本机存量；旧备份无此字段（nil）保持现值。
+                    AppFontRoleStore.persistFromBackup([:])
+                } else if let data = json.data(using: .utf8),
+                          let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) {
+                    AppFontRoleStore.persistFromBackup(map)
+                }
             }
-            // 返回顶部按钮开关：旧备份没有这个字段就保持本机现值。
-            if let value = ap.showScrollTopButton,
-               d.object(forKey: AppThemeStore.scrollTopKey) as? Bool != value {
-                d.set(value, forKey: AppThemeStore.scrollTopKey)
+            // 自定义字体：备份只有族名没有文件。本机已导入同族就恢复选中；
+            // 没有则保持本机现值，缺失族名进 RestoreSummary 提示重新导入。
+            if let selected = ap.fontSelectedFamily,
+               AppFontStore.shared.families.contains(where: { $0.id == selected }) {
+                AppFontStore.shared.select(selected)
             }
             // 主页显示开关：同上，缺字段保持本机现值。
             if let value = ap.showHomeContinue,

@@ -66,7 +66,9 @@ final class AppFontStore: ObservableObject {
         let ext = url.pathExtension.isEmpty ? "ttf" : url.pathExtension.lowercased()
         let base = url.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: "/", with: "-")
-        let fileName = "\(base)-\(abs(base.hashValue % 100000)).\(ext)"
+        // 内容哈希做后缀：hashValue 每进程随机，重导入同文件会生成新名成孤儿、
+        // 同 base 名还会碰撞覆盖另一族。FNV-1a 分块读，跨启动稳定。
+        let fileName = "\(base)-\(Self.stableHashSuffix(of: url)).\(ext)"
         let dest = dir.appendingPathComponent(fileName)
         do {
             if FileManager.default.fileExists(atPath: dest.path) { try? FileManager.default.removeItem(at: dest) }
@@ -82,10 +84,17 @@ final class AppFontStore: ObservableObject {
             return nil
         }
         let entry = Family(id: family, fileName: fileName)
-        if !families.contains(where: { $0.id == family }) {
+        if let idx = families.firstIndex(where: { $0.id == family }) {
+            // 同族重导入（更新版/换文件）：更新登记并删旧文件，不再静默保留旧登记。
+            let old = families[idx]
+            if old.fileName != fileName {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(old.fileName))
+            }
+            families[idx] = entry
+        } else {
             families.append(entry)
-            Self.saveFamilies(families)
         }
+        Self.saveFamilies(families)
         lastError = nil
         select(entry.id)
         return entry
@@ -113,6 +122,21 @@ final class AppFontStore: ObservableObject {
     }
 
     // MARK: Persistence / registration
+
+    /// FNV-1a 64 位内容哈希（取低 40 位十六进制），分块读避免大字体整文件进内存。
+    private static func stableHashSuffix(of url: URL) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325
+        if let handle = try? FileHandle(forReadingFrom: url) {
+            defer { try? handle.close() }
+            while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+                for byte in chunk {
+                    hash ^= UInt64(byte)
+                    hash &*= 0x100000001b3
+                }
+            }
+        }
+        return String(hash & 0xffffffffff, radix: 16)
+    }
 
     private static func loadFamilies() -> [Family] {
         guard let data = UserDefaults.standard.data(forKey: familiesKey),
@@ -144,8 +168,13 @@ extension Font {
         let resolvedSize = AppTextStore.scaled(size, role: role)
         let resolvedWeight = AppTextStore.weight(weight, role: role)
         if design == .default {
-            if let roleFamily = AppTextStore.family(role: role) {
+            switch AppTextStore.familyResolution(role: role) {
+            case .custom(let roleFamily):
                 return .custom(roleFamily, size: resolvedSize).weight(resolvedWeight)
+            case .system:
+                return .system(size: resolvedSize, weight: resolvedWeight, design: design)
+            case .inherit:
+                break
             }
             if let family = AppFontStore.activeFamily {
                 return .custom(family, size: resolvedSize).weight(resolvedWeight)
@@ -159,6 +188,7 @@ extension Font {
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
     @ObservedObject private var text = AppTextStore.shared
+    @ObservedObject private var roles = AppFontRoleStore.shared
     @Environment(\.colorScheme) private var scheme
     @State private var message: String?
     @State private var showImporter = false
@@ -220,6 +250,30 @@ struct AppFontSettingsView: View {
 
             sizeCard
             fontColorCard
+
+            // 局部字体设置入口已移除，但旧存量/备份恢复的角色覆盖仍生效；
+            // 给一个清除入口，否则用户无处可清。
+            if roles.customisedCount > 0 {
+                Button(role: .destructive) {
+                    DS.tick()
+                    roles.resetAll()
+                    message = "已清除局部字体覆盖"
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "eraser")
+                        Text("清除局部字体覆盖（\(roles.customisedCount) 个角色）")
+                            .dsFont(14, .medium, relativeTo: .subheadline)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(STVTheme.accentWarm)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
 
             if let error = store.lastError {
                 Text(error)

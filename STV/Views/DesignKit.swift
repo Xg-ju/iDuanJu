@@ -86,7 +86,14 @@ private struct DSFont: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         let scaledSize = AppTextStore.scaled(size, role: role)
         let resolvedWeight = AppTextStore.weight(weight, role: role)
-        if let family = AppTextStore.family(role: role) ?? AppFontStore.activeFamily {
+        let resolvedFamily: String? = {
+            switch AppTextStore.familyResolution(role: role) {
+            case .custom(let family): return family
+            case .system: return nil
+            case .inherit: return AppFontStore.activeFamily
+            }
+        }()
+        if let family = resolvedFamily {
             content.font(.custom(family, size: scaledSize).weight(resolvedWeight))
         } else {
             content.font(.system(size: scaledSize, weight: resolvedWeight))
@@ -619,7 +626,7 @@ struct PillButtonLabel: View {
             if let icon { Image(systemName: icon).font(.stv(small ? 10.5 : 12.5, weight: .bold)) }
             Text(title).font(.stv(small ? 13 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .foregroundStyle(tone == .accent ? STVTheme.onAccent : tone == .ink ? STVTheme.bg : Color(red: 0.039, green: 0.039, blue: 0.047))
+        .foregroundStyle(tone == .accent ? STVTheme.onAccent : tone == .ink ? STVTheme.bgSolid : Color(red: 0.039, green: 0.039, blue: 0.047))
         .padding(.horizontal, small ? 14 : 22)
         .frame(maxWidth: expand ? .infinity : nil)
         .frame(height: h)
@@ -932,7 +939,7 @@ struct DSHeroTag: View {
         }
         .foregroundStyle(STVTheme.accent)
         .padding(.horizontal, 9).frame(height: 24)
-        .background(STVTheme.bg.opacity(0.84), in: Capsule())
+        .background(STVTheme.bgSolid.opacity(0.84), in: Capsule())
         .overlay(Capsule().strokeBorder(STVTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [3.5, 2.5])))
     }
 }

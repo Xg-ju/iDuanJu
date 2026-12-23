@@ -7,10 +7,10 @@ import ImageIO
 // 旧版「1:1 正方形视口 + 强制外接正方形缩放 + 硬钳制拖拽偏移 + 黑色画布底色」全部撤销，
 // 预览不再裁掉原图，裁剪框只在图片实际边界内移动/缩放，导出直接用源图 + 归一化参数重新渲染。
 
-// MARK: - 头像形状（只保留 5 种，均为单一闭合 Path）
+// MARK: - 头像形状（精简为 3 种，均为单一闭合 Path）
 
 enum AvatarShape: String, CaseIterable, Identifiable {
-    case circle, rounded, flower, heart, diamond
+    case circle, rounded, heart
 
     var id: String { rawValue }
 
@@ -18,9 +18,7 @@ enum AvatarShape: String, CaseIterable, Identifiable {
         switch self {
         case .circle: return "圆形"
         case .rounded: return "圆角方形"
-        case .flower: return "花朵形"
         case .heart: return "爱心形"
-        case .diamond: return "菱形"
         }
     }
 
@@ -28,14 +26,13 @@ enum AvatarShape: String, CaseIterable, Identifiable {
         switch self {
         case .circle: return "circle"
         case .rounded: return "app"
-        case .flower: return "camera.macro"
         case .heart: return "heart"
-        case .diamond: return "diamond"
         }
     }
 
-    /// 兼容旧版本存下的方形 / 椭圆 / 星星 / 六边形 / 八边形 / 气泡：统一回落到圆形。
+    /// 兼容旧存量：已下线的花朵 / 菱形转圆角方形；更早的方形 / 椭圆 / 星星等回落圆形。
     static func sanitized(_ raw: String?) -> AvatarShape {
+        if raw == "flower" || raw == "diamond" { return .rounded }
         guard let raw, let value = AvatarShape(rawValue: raw) else { return .circle }
         return value
     }
@@ -59,27 +56,6 @@ struct AvatarMaskShape: Shape {
             p.addRoundedRect(in: rect, cornerSize: CGSize(width: min(w, h) * 0.28, height: min(w, h) * 0.28),
                              style: .continuous)
 
-        case .flower:
-            // 6 瓣：外半径与内半径交替，用二次贝塞尔连成平滑花边。
-            let petals = 6
-            let outer = min(w, h) * 0.5
-            let inner = outer * 0.72
-            for i in 0..<(petals * 2) {
-                let angle = -CGFloat.pi / 2 + CGFloat(i) * .pi / CGFloat(petals)
-                let r = i % 2 == 0 ? outer : inner
-                let pt = CGPoint(x: cx + cos(angle) * r, y: cy + sin(angle) * r)
-                if i == 0 {
-                    p.move(to: pt)
-                } else {
-                    let prevAngle = -CGFloat.pi / 2 + CGFloat(i - 1) * .pi / CGFloat(petals)
-                    let mid = (angle + prevAngle) / 2
-                    let controlR = (r + inner) / 2 * 1.12
-                    let control = CGPoint(x: cx + cos(mid) * controlR, y: cy + sin(mid) * controlR)
-                    p.addQuadCurve(to: pt, control: control)
-                }
-            }
-            p.closeSubpath()
-
         case .heart:
             p.move(to: CGPoint(x: cx, y: rect.maxY))
             p.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.29),
@@ -96,12 +72,6 @@ struct AvatarMaskShape: Shape {
                        control2: CGPoint(x: cx + w * 0.19, y: rect.maxY - h * 0.18))
             p.closeSubpath()
 
-        case .diamond:
-            p.move(to: CGPoint(x: cx, y: rect.minY))
-            p.addLine(to: CGPoint(x: rect.maxX, y: cy))
-            p.addLine(to: CGPoint(x: cx, y: rect.maxY))
-            p.addLine(to: CGPoint(x: rect.minX, y: cy))
-            p.closeSubpath()
         }
 
         return p
@@ -114,73 +84,75 @@ struct AvatarMaskShape: Shape {
 // （AvatarFrameLayer 始终按当前 shape 的 AvatarMaskShape 画），不再有「仅某形状可用」。
 
 enum AvatarFrame: String, CaseIterable, Identifiable {
-    // 通用
-    case none, solid, dashed, double, gradient, corner
-    // 形状专属
-    case circleRing, roundedFrame, floral, heart, diamond
+    // 精简为 6 种：无框 + 彩虹 + 四色单线框，全部跟随形状轮廓。
+    case none, gradient, pink, gold, purple, blue
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .none: return "无边框"
-        case .solid: return "实线"
-        case .dashed: return "虚线"
-        case .double: return "双层"
-        case .gradient: return "渐变"
-        case .corner: return "角标"
-        case .circleRing: return "圆环框"
-        case .roundedFrame: return "圆角方框"
-        case .floral: return "花朵框"
-        case .heart: return "爱心框"
-        case .diamond: return "菱形框"
+        case .gradient: return "彩虹"
+        case .pink: return "樱花粉"
+        case .gold: return "金"
+        case .purple: return "紫"
+        case .blue: return "蓝"
         }
     }
 
     /// 全部框跟随任意形状轮廓，不再按形状筛选（保留此判断供旧调用点兼容，恒为真）。
     func supports(_ shape: AvatarShape) -> Bool { true }
 
-    /// 可选的全部框（顺序按声明）。
     static func available(for shape: AvatarShape) -> [AvatarFrame] { allCases }
 
-    /// 读持久化值：已选框一律保留（爱心形+任意框等旧数据正确显示）；
-    /// 只有旧版本已删除的框（星星框 / 六边框等）才按形状回退默认。
+    /// 读持久化值：已下线的框映射到最接近的新框（实线/虚线/花朵/爱心→樱花粉，
+    /// 双层→金，圆环→蓝，菱形→紫，角标/圆角方框→无框）；未知值回退默认。
     static func sanitized(_ raw: String?, shape: AvatarShape) -> AvatarFrame {
-        guard let raw, let value = AvatarFrame(rawValue: raw) else {
-            return shape == .circle ? .solid : .none
+        switch raw {
+        case "solid", "dashed", "floral", "heart": return .pink
+        case "double": return .gold
+        case "circleRing": return .blue
+        case "diamond": return .purple
+        case "corner", "roundedFrame": return .none
+        default:
+            guard let raw, let value = AvatarFrame(rawValue: raw) else {
+                return shape == .circle ? .pink : .none
+            }
+            return value
         }
-        return value
     }
 
-    /// 向外预留的画框空间（相对 size 的比例）：角标 / 双层 / 专属框的装饰永远不会被父视图裁掉。
+    /// 向外预留的画框空间（相对 size 的比例），装饰不会被父视图裁掉。
     var overflow: CGFloat {
         switch self {
         case .none: return 0
-        case .solid, .dashed: return 0.012
         case .gradient: return 0.035
-        case .double: return 0.045
-        case .corner: return 0.06
-        case .circleRing, .roundedFrame, .floral, .heart, .diamond: return 0.065
+        case .pink, .gold, .purple, .blue: return 0.012
         }
     }
 
-    /// 内容安全区（相对 size 的比例）：头像内容不会压住框边，也不会被框缩得过小。
+    /// 内容安全区（相对 size 的比例）。
     var contentInset: CGFloat {
         switch self {
-        case .none, .solid, .dashed: return 0
         case .gradient: return 0.012
-        case .double: return 0.02
-        case .corner: return 0.008
-        case .circleRing, .roundedFrame, .floral, .heart, .diamond: return 0.02
+        case .none, .pink, .gold, .purple, .blue: return 0
         }
     }
 
-    /// 小尺寸（列表 / 侧栏头像）自动简化装饰；42pt 的选择缩略图仍显示完整框。
+    /// 小尺寸自动简化：彩虹渐变在小头像上糊成一圈，降为樱花粉单线。
     func simplified(for size: CGFloat) -> AvatarFrame {
-        guard size < 34 else { return self }
+        guard size < 34, self == .gradient else { return self }
+        return .pink
+    }
+
+    /// 单色框颜色（彩虹/无框不用）。
+    var strokeColor: Color {
         switch self {
-        case .double, .corner, .gradient: return .solid
-        default: return self
+        case .pink: return Color(red: 0.949, green: 0.655, blue: 0.733)
+        case .gold: return STVTheme.gold
+        case .purple: return Color(red: 0.718, green: 0.616, blue: 0.925)
+        case .blue: return Color(red: 0.353, green: 0.663, blue: 0.902)
+        case .none, .gradient: return .clear
         }
     }
 }
@@ -207,65 +179,23 @@ struct AvatarFrameLayer: View {
     var inset: CGFloat = 0
 
     private var effective: AvatarFrame { frame.simplified(for: size) }
-    private var line: CGFloat { max(size * 0.018, 1) }
+    /// 描边按显示尺寸动态调细：小头像 1pt 起、大预览封顶，避免粗边压图。
+    private var line: CGFloat { min(max(size * 0.014, 1), 2.5) }
 
     var body: some View {
         Group {
             switch effective {
             case .none:
                 EmptyView()
-            case .solid:
-                AvatarMaskInRect(kind: shape, inset: inset)
-                    .stroke(STVTheme.glassBorderLine, lineWidth: line)
-            case .dashed:
-                AvatarMaskInRect(kind: shape, inset: inset)
-                    .stroke(STVTheme.accentLine,
-                            style: StrokeStyle(lineWidth: line, dash: [size * 0.08, size * 0.05]))
-            case .double:
-                ZStack {
-                    AvatarMaskInRect(kind: shape, inset: inset)
-                        .stroke(STVTheme.glassBorderLine, lineWidth: line)
-                    AvatarMaskInRect(kind: shape, inset: inset + size * 0.06)
-                        .stroke(STVTheme.accentLine, lineWidth: line)
-                }
             case .gradient:
                 AvatarMaskInRect(kind: shape, inset: inset)
                     .stroke(AngularGradient(colors: [STVTheme.accentPrimary, STVTheme.gold,
                                                      STVTheme.diamond, STVTheme.accentPrimary],
                                             center: .center),
-                            lineWidth: line * 1.7)
-            case .corner:
-                ZStack(alignment: .bottomTrailing) {
-                    AvatarMaskInRect(kind: shape, inset: inset)
-                        .stroke(STVTheme.glassBorderLine, lineWidth: line)
-                    Circle()
-                        .fill(STVTheme.accentPrimary)
-                        .frame(width: size * 0.16, height: size * 0.16)
-                        .overlay(Image(systemName: "checkmark")
-                            .font(.stv(size * 0.08, weight: .bold))
-                            .foregroundStyle(STVTheme.accentOnPrimary))
-                        .offset(x: -inset * 0.35, y: -inset * 0.35)
-                }
-            case .circleRing, .roundedFrame, .floral, .heart, .diamond:
-                // 专属框：中性外圈 + 强调内圈，不再贴着别的形状画交叉线。
-                ZStack {
-                    AvatarMaskInRect(kind: shape, inset: inset)
-                        .stroke(STVTheme.glassBorderLine, lineWidth: line)
-                    if effective == .floral {
-                        AvatarMaskInRect(kind: shape, inset: inset + line * 2)
-                            .stroke(STVTheme.accentLine,
-                                    style: StrokeStyle(lineWidth: line, dash: [size * 0.07, size * 0.045]))
-                    } else {
-                        AvatarMaskInRect(kind: shape, inset: inset + line * 2)
-                            .stroke(STVTheme.accentLine, lineWidth: line * 1.1)
-                    }
-                    if effective == AvatarFrame.heart {
-                        Image(systemName: "heart.fill")
-                            .font(.stv(size * 0.1, weight: .semibold))
-                            .foregroundStyle(STVTheme.favorite)
-                            .offset(x: size * 0.3, y: -size * 0.3)
-                    }
-                }
+                            lineWidth: line * 1.4)
+            case .pink, .gold, .purple, .blue:
+                AvatarMaskInRect(kind: shape, inset: inset)
+                    .stroke(effective.strokeColor, lineWidth: line)
             }
         }
         .frame(width: size, height: size)
@@ -1098,7 +1028,7 @@ struct AvatarEditorSheet: View {
                     .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.textSecondary)
                 Spacer(minLength: 0)
-                Text("5 种")
+                Text("\(AvatarShape.allCases.count) 种")
                     .font(.stv(10))
                     .foregroundStyle(STVTheme.textTertiary)
             }
@@ -1194,7 +1124,7 @@ struct AvatarEditorSheet: View {
                 DS.tick()
                 withAnimation(DS.motion(DS.select, reduce: false)) {
                     shape = .circle
-                    frame = .solid
+                    frame = .pink
                 }
                 toast = "已恢复默认形状与头像框"
             }

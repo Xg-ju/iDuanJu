@@ -1,10 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// 右下角「返回顶部」悬浮按钮：只在「外观与主题 → 返回顶部按钮」开启、
-/// 且列表下滑超过一屏的 60%（至少 360pt）时出现；回到顶部附近自动隐藏。
+/// 右下角「返回顶部」悬浮按钮（默认行为，无设置开关）：
+/// 列表下滑超过一屏的 60%（至少 360pt）时出现；回到顶部附近自动隐藏。
 struct ScrollTopButtonModifier: ViewModifier {
-    @ObservedObject private var theme = AppThemeStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutMetrics) private var layout
 
@@ -14,7 +13,7 @@ struct ScrollTopButtonModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottomTrailing) {
-                if theme.showScrollTopButton && visible {
+                if visible {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         guard let sv = scrollView else { return }
@@ -58,7 +57,7 @@ struct ScrollTopButtonModifier: ViewModifier {
 }
 
 extension View {
-    /// 给任意页面 ScrollView 挂上「返回顶部」悬浮按钮（开关在 外观与主题 里）。
+    /// 给任意页面 ScrollView 挂上「返回顶部」悬浮按钮（默认行为）。
     func scrollTopButton() -> some View { modifier(ScrollTopButtonModifier()) }
 }
 
