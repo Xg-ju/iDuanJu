@@ -6,6 +6,9 @@ name: build IPA (prebuilt core)
 # 内核本身没变（同一个 xcframework），只是省掉 core 那一半的编译时间。
 
 on:
+  push:
+    branches: [dev]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
     inputs:
       runner:
