@@ -181,15 +181,32 @@ enum STVTheme {
     }
     private static let textBase = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
     private static let secondaryBase = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
-    /// 主文字色：设了自定义字体颜色就用它，否则主题默认。
+    /// 自定义字体颜色（浅/深各一份）按当前模式取色；某模式没设就用该模式的主题默认色，
+    /// 次/三级在自定义色上按不透明度分层。两套都没设返回 nil，完全走主题默认。
+    private static func customText(opacity: Double,
+                                   lightBase: (Double, Double, Double, Double),
+                                   darkBase: (Double, Double, Double, Double)) -> Color? {
+        let light = AppTextStore.fontColorLight
+        let dark = AppTextStore.fontColorDark
+        guard light != nil || dark != nil else { return nil }
+        return Color(UIColor { t in
+            if t.userInterfaceStyle == .dark {
+                if let dark { return dark.withAlphaComponent(opacity) }
+                return UIColor(red: darkBase.0 / 255, green: darkBase.1 / 255, blue: darkBase.2 / 255, alpha: darkBase.3)
+            }
+            if let light { return light.withAlphaComponent(opacity) }
+            return UIColor(red: lightBase.0 / 255, green: lightBase.1 / 255, blue: lightBase.2 / 255, alpha: lightBase.3)
+        })
+    }
+    /// 主文字色：当前模式设了自定义字体颜色就用它，否则主题默认。
     static var text: Color {
-        guard let custom = AppTextStore.fontColor else { return textBase }
-        return custom
+        customText(opacity: 1,
+                   lightBase: (20, 20, 22, 1), darkBase: (244, 244, 246, 1)) ?? textBase
     }
     /// 次级文字：自定义字体颜色的 72% 不透明度，保持层级。
     static var secondary: Color {
-        guard let custom = AppTextStore.fontColor else { return secondaryBase }
-        return custom.opacity(0.72)
+        customText(opacity: 0.72,
+                   lightBase: (100, 102, 110, 1), darkBase: (154, 156, 166, 1)) ?? secondaryBase
     }
     /// 主题自带高亮色（荧光绿 / 橄榄绿）。强调色未自定义时全站都回落到它。
     static let accentBase = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
@@ -205,8 +222,8 @@ enum STVTheme {
     private static let tertiaryBase = rgba(light: (100, 102, 110, 0.68), dark: (154, 156, 166, 0.64))
     /// 三级文字：自定义字体颜色的 50% 不透明度。
     static var tertiary: Color {
-        guard let custom = AppTextStore.fontColor else { return tertiaryBase }
-        return custom.opacity(0.5)
+        customText(opacity: 0.5,
+                   lightBase: (100, 102, 110, 0.68), darkBase: (154, 156, 166, 0.64)) ?? tertiaryBase
     }
     /// Unselected control ground (chips, segmented track, round buttons).
     static let glass = rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))

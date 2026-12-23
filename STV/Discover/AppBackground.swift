@@ -124,6 +124,12 @@ final class AppBackgroundStore: ObservableObject {
 
     var hasImage: Bool { lightImage != nil || darkImage != nil }
 
+    /// 备份恢复后重读卡片透明度（其余背景参数不进备份，不在此重读）。
+    func reloadFromDefaults() {
+        let v = min(max(UserDefaults.standard.object(forKey: Self.cardOpacityKey) as? Double ?? 0.72, 0.25), 1)
+        if cardOpacity != v { cardOpacity = v }
+    }
+
     /// 给某个颜色模式设置背景图；`shared` 为真时两个模式共用同一张。
     func setImage(_ image: UIImage, scheme: ColorScheme, shared: Bool = false) {
         // 原图先压到长边 1600px：既够整屏显示，又不让两张原图以几千万像素常驻内存。

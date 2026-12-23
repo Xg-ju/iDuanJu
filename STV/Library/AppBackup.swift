@@ -280,6 +280,16 @@ enum AppBackup {
             var fontRoles: String? = nil
             /// 「外观与主题 → 返回顶部按钮」开关（1.0.48 起）。
             var showScrollTopButton: Bool? = nil
+            /// 自定义字体颜色（浅/深各一份，1.0.50 起）：nil = 旧备份无此字段，保持本机现值；
+            /// 空字符串 = 该模式跟随主题（已恢复默认），恢复时清掉本机对应颜色。
+            var fontColorLight: String? = nil
+            var fontColorDark: String? = nil
+            /// 自定义背景卡片透明度（1.0.50 起）。
+            var cardOpacity: Double? = nil
+            /// 主页显示开关（1.0.50 起）：继续观看 / 观看历史 / 我的收藏。
+            var showHomeContinue: Bool? = nil
+            var showHomeHistory: Bool? = nil
+            var showHomeFavorites: Bool? = nil
         }
         struct ContentFilterData: Codable {
             var cjk: [String]
@@ -1240,7 +1250,13 @@ enum AppBackup {
             accentColors: AppAccentStore.shared.customColors,
             textScale: Double(AppTextStore.shared.scaleValue),
             fontRoles: AppFontRoleStore.shared.exportJSONString(),
-            showScrollTopButton: AppThemeStore.shared.showScrollTopButton
+            showScrollTopButton: AppThemeStore.shared.showScrollTopButton,
+            fontColorLight: AppTextStore.shared.fontColorLightHex ?? "",
+            fontColorDark: AppTextStore.shared.fontColorDarkHex ?? "",
+            cardOpacity: AppBackgroundStore.shared.cardOpacity,
+            showHomeContinue: AppThemeStore.shared.showHomeContinue,
+            showHomeHistory: AppThemeStore.shared.showHomeHistory,
+            showHomeFavorites: AppThemeStore.shared.showHomeFavorites
         )
 
         // Generic plugin login account profiles
@@ -1714,7 +1730,43 @@ enum AppBackup {
             if let value = ap.showScrollTopButton,
                d.object(forKey: AppThemeStore.scrollTopKey) as? Bool != value {
                 d.set(value, forKey: AppThemeStore.scrollTopKey)
-                AppThemeStore.shared.reloadFromDefaults()
+            }
+            // 主页显示开关：同上，缺字段保持本机现值。
+            if let value = ap.showHomeContinue,
+               d.object(forKey: AppThemeStore.showContinueKey) as? Bool != value {
+                d.set(value, forKey: AppThemeStore.showContinueKey)
+            }
+            if let value = ap.showHomeHistory,
+               d.object(forKey: AppThemeStore.showHistoryKey) as? Bool != value {
+                d.set(value, forKey: AppThemeStore.showHistoryKey)
+            }
+            if let value = ap.showHomeFavorites,
+               d.object(forKey: AppThemeStore.showFavoritesKey) as? Bool != value {
+                d.set(value, forKey: AppThemeStore.showFavoritesKey)
+            }
+            AppThemeStore.shared.reloadFromDefaults()
+            // 自定义字体颜色（浅/深两套）：空字符串表示跟随主题，清掉本机对应颜色。
+            if let hex = ap.fontColorLight {
+                if hex.isEmpty {
+                    d.removeObject(forKey: AppTextStore.fontColorLightKey)
+                } else if d.string(forKey: AppTextStore.fontColorLightKey) != hex {
+                    d.set(hex, forKey: AppTextStore.fontColorLightKey)
+                }
+            }
+            if let hex = ap.fontColorDark {
+                if hex.isEmpty {
+                    d.removeObject(forKey: AppTextStore.fontColorDarkKey)
+                } else if d.string(forKey: AppTextStore.fontColorDarkKey) != hex {
+                    d.set(hex, forKey: AppTextStore.fontColorDarkKey)
+                }
+            }
+            // 卡片透明度：夹到合法区间再落盘。
+            if let value = ap.cardOpacity {
+                let v = min(max(value, 0.25), 1)
+                if (d.object(forKey: AppBackgroundStore.cardOpacityKey) as? Double) != v {
+                    d.set(v, forKey: AppBackgroundStore.cardOpacityKey)
+                }
+                AppBackgroundStore.shared.reloadFromDefaults()
             }
             AppAccentStore.shared.reloadFromDefaults()
             AppTextStore.shared.reloadFromDefaults()

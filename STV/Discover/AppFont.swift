@@ -159,6 +159,7 @@ extension Font {
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
     @ObservedObject private var text = AppTextStore.shared
+    @Environment(\.colorScheme) private var scheme
     @State private var message: String?
     @State private var showImporter = false
 
@@ -376,13 +377,13 @@ struct AppFontSettingsView: View {
                     .dsFont(15, .medium, role: .body)
                     .foregroundStyle(STVTheme.text)
                 Spacer(minLength: 0)
-                Text(text.fontColorHex ?? "跟随主题")
+                Text(text.fontColorHex(for: scheme) ?? "跟随主题")
                     .dsFont(12, relativeTo: .caption, role: .body)
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.tertiary)
             }
             HStack(spacing: 10) {
-                ColorPicker(selection: text.fontColorBinding, supportsOpacity: false) {
+                ColorPicker(selection: text.fontColorBinding(for: scheme), supportsOpacity: false) {
                     Text("自定义取色")
                         .dsFont(14, .medium, role: .body)
                         .foregroundStyle(STVTheme.text)
@@ -391,7 +392,7 @@ struct AppFontSettingsView: View {
                 Spacer(minLength: 0)
                 Button {
                     DS.tick()
-                    text.resetFontColor()
+                    text.resetFontColor(for: scheme)
                     message = "字体颜色已恢复跟随主题"
                 } label: {
                     Text("恢复默认")
@@ -399,11 +400,11 @@ struct AppFontSettingsView: View {
                         .foregroundStyle(STVTheme.accentPrimary)
                 }
                 .buttonStyle(.plain)
-                .disabled(text.fontColorHex == nil)
-                .opacity(text.fontColorHex == nil ? 0.45 : 1)
+                .disabled(text.fontColorHex(for: scheme) == nil)
+                .opacity(text.fontColorHex(for: scheme) == nil ? 0.45 : 1)
                 .accessibilityIdentifier("font.color.reset")
             }
-            Text("主文字用所选颜色，说明文字自动按透明度分层。")
+            Text("只设置当前\(scheme == .dark ? "深色" : "浅色")模式的字体颜色，另一模式在对应外观下设置。主文字用所选颜色，说明文字自动按透明度分层。")
                 .dsFont(11, relativeTo: .caption2, role: .body)
                 .foregroundStyle(STVTheme.tertiary)
         }
