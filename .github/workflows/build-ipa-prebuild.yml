@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - name: Checkout app
