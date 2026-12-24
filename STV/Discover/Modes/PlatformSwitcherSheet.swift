@@ -92,7 +92,8 @@ final class PlatformSwitcherCache {
 }
 
 /// 平台切换 sheet（参考 MyDouyin 切换平台弹窗）：顶部固定搜索框（按平台名过滤）
-/// + 片库 + 设置三个入口，插件市场固定在标题区；下方常用置顶 + 分组列表。
+/// + 全搜 + 设置入口，插件市场固定在标题区；下方常用置顶 + 分组列表。
+/// 收藏/历史不再汇聚成片库，回各平台页内查看。
 /// 平台再多也能搜、不用滑到底。行状态（状态灯/登录/安装）呈现后异步刷新。
 ///
 /// 两个状态不直接进入：预装插件未装 → 引导去插件市场安装（装好直接进入）；
@@ -109,7 +110,6 @@ struct PlatformSwitcherSheet: View {
     @State private var showMarket = false
     @State private var proxyFor: DiscoverPlatform?
     @State private var loginFor: DiscoverPlatform?
-    @State private var showLibrary = false
     @State private var showGlobalSearch = false
     @State private var showPlatformSettings = false
     @State private var pendingSelect: DiscoverPlatform?
@@ -176,9 +176,6 @@ struct PlatformSwitcherSheet: View {
             CoreLoginSheet(platform: platform)
                 .onDisappear { Task { await status.refresh() } }
         }
-        .sheet(isPresented: $showLibrary) {
-            PlatformLibrarySheet()
-        }
         .sheet(isPresented: $showGlobalSearch) {
             NavigationStack {
                 GlobalSearchView()
@@ -217,7 +214,7 @@ struct PlatformSwitcherSheet: View {
         .accessibilityLabel("打开插件市场，\(marketSubtitle)")
     }
 
-    // MARK: Top bar（搜索 + 片库 + 设置，固定不随列表滚动）
+    // MARK: Top bar（搜索 + 全搜 + 设置，固定不随列表滚动）
 
     private var topBar: some View {
         // 搜索独占一行：与三个入口挤一行时搜索框只剩约 90pt，输入即截断。
@@ -226,8 +223,6 @@ struct PlatformSwitcherSheet: View {
             HStack(spacing: 8) {
                 entryButton(icon: "magnifyingglass", title: "全搜",
                             id: "switcher.globalSearch") { showGlobalSearch = true }
-                entryButton(icon: "play.square.stack.fill", title: "片库",
-                            id: "switcher.library") { showLibrary = true }
                 entryButton(icon: "gearshape.fill", title: "设置",
                             id: "switcher.platformSettings") { showPlatformSettings = true }
             }
@@ -547,19 +542,6 @@ private struct PlatformSwitcherRow: View, Equatable {
         } else if needsLogin {
             Text("需登录").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
         }
-    }
-}
-
-/// 片库：阶段 D 汇聚页（各平台收藏 / 历史一页，详情走全局 routes）。
-private struct PlatformLibrarySheet: View {
-    var body: some View {
-        NavigationStack {
-            UnifiedLibraryView()
-                .background(STVTheme.bg.ignoresSafeArea())
-                .routes()
-        }
-        .dsSheetChrome([.large])
-        .accessibilityIdentifier("screen.platformLibrary")
     }
 }
 

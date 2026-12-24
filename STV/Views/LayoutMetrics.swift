@@ -13,6 +13,8 @@ struct LayoutMetrics: Equatable {
     /// iPad 侧边导航展开态（根视图由 @AppStorage 注入，持久化跨启动保留）：
     /// 展开图标+文字、收起只图标。只影响 railWidth，不影响 tier/列数。
     var sideNavExpanded: Bool = true
+    /// 侧边栏完全隐藏：栏宽归零、内容占满，只留左边缘唤出手柄。
+    var sideNavHidden: Bool = false
 
     /// 贴左全高侧边栏两档总宽（即内容区 leading inset，栏体恰好占满、不留空）：展开 / 收起。
     static let sideNavExpandedWidth: CGFloat = 212
@@ -51,6 +53,7 @@ struct LayoutMetrics: Equatable {
         var continueGridCols: Int
         var useRail: Bool
         var sideNavExpanded: Bool
+        var sideNavHidden: Bool
         var isLandscape: Bool
         var isTabletCanvas: Bool
         var widthBucket: Int
@@ -72,6 +75,7 @@ struct LayoutMetrics: Equatable {
             continueGridCols: continueGridCols,
             useRail: useRail,
             sideNavExpanded: sideNavExpanded,
+            sideNavHidden: sideNavHidden,
             isLandscape: isLandscape,
             isTabletCanvas: isTabletCanvas,
             widthBucket: Int(width / 40),
@@ -86,7 +90,7 @@ struct LayoutMetrics: Equatable {
     /// 不再落到底部/顶部胶囊）；非平板保持原 >= 840 宽屏轨，iPhone 常规宽度底部导航不变。
     /// iPad 分屏窄窗（< 600）回落底部胶囊，避免侧边挤占内容。
     var useRail: Bool { width >= 840 || (isTabletCanvas && width >= 600) }
-    var railWidth: CGFloat { sideNavExpanded ? Self.sideNavExpandedWidth : Self.sideNavCollapsedWidth }
+    var railWidth: CGFloat { sideNavHidden ? 0 : (sideNavExpanded ? Self.sideNavExpandedWidth : Self.sideNavCollapsedWidth) }
     var useTwoPageReader: Bool { width >= 840 && isLandscape }
 
     /// Horizontal page gutter: 16 phone, 24 tablet portrait/split, 28 tablet landscape.

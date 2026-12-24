@@ -63,6 +63,8 @@ struct RootTabView: View {
     @State private var scrollTopTick = Array(repeating: 0, count: 8)
     /// iPad 侧边导航展开态，持久化跨启动保留（展开图标+文字 / 收起只图标）。
     @AppStorage("stv.sidenav.expanded") private var sideNavExpanded = true
+    /// 侧边栏完全隐藏态（持久化）：只留左边缘唤出手柄，点按/右滑唤回。
+    @AppStorage("stv.sidenav.hidden") private var sideNavHidden = false
     @State private var forceExpandDock = false
     @State private var forceExpandDockTask: Task<Void, Never>?
     @State private var musicDragProgress: CGFloat = 0
@@ -147,8 +149,8 @@ struct RootTabView: View {
     /// 避免逐帧把新 metrics 环境推给整棵树重排。
     private func updateStableViewportSize(_ size: CGSize) {
         guard size.width > 1, size.height > 1 else { return }
-        let current = LayoutMetrics(width: stableViewportSize.width, height: stableViewportSize.height, sideNavExpanded: sideNavExpanded)
-        let next = LayoutMetrics(width: size.width, height: size.height, sideNavExpanded: sideNavExpanded)
+        let current = LayoutMetrics(width: stableViewportSize.width, height: stableViewportSize.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden)
+        let next = LayoutMetrics(width: size.width, height: size.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden)
         if stableViewportSize.width <= 1 || current.quantizedSignature != next.quantizedSignature {
             viewportDebounceTask?.cancel()
             viewportDebounceTask = nil
@@ -204,7 +206,7 @@ struct RootTabView: View {
                 // metrics 只认量化后的 stable 尺寸（首帧未播种时才用实时 geo 兜底）：
                 // 旋转签名变化会立即更新 stable，同档拖拽不逐帧重排。
                 let viewport = stableViewportSize.width > 1 ? stableViewportSize : geo.size
-                let metrics = LayoutMetrics(width: viewport.width, height: viewport.height, sideNavExpanded: sideNavExpanded)
+                let metrics = LayoutMetrics(width: viewport.width, height: viewport.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden)
             let navItems = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
             // 宽屏（useRail）一律走自定义侧边导航：系统 sidebarAdaptable 在 iPad 上是顶部悬浮胶囊，
             // 与侧边栏目标冲突；窄屏 iPhone 液态玻璃底部 Dock 不变。
@@ -218,7 +220,7 @@ struct RootTabView: View {
             }()
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
             // 原版导航：窄屏底部悬浮玻璃胶囊、宽屏贴左全高可收起侧边栏（展开图标+文字/收起只图标），两者互斥。
-            let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
+            let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar && !sideNavHidden
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
             // 内容层恒近透明：实底/光晕/背景图都在根层（见 body 顶部），
             // 近透明而非 .clear 保证空白处仍可命中起手滑动（见 STVTheme.bg）。
@@ -333,7 +335,7 @@ struct RootTabView: View {
                     }
                     .task { AchievementCenter.shared.appDidOpen() }
                     if !useNativeLiquidTabBar && metrics.useRail {
-                        SideNavigationBar(selection: $tab, items: navItems, searchTag: Self.searchTabId, expanded: $sideNavExpanded) { i in
+                        SideNavigationBar(selection: $tab, items: navItems, searchTag: Self.searchTabId, expanded: $sideNavExpanded, hidden: $sideNavHidden) { i in
                             handleTabReselect(i)
                         }
                         .opacity(showRail ? 1 : 0)
@@ -341,6 +343,42 @@ struct RootTabView: View {
                         .allowsHitTesting(showRail)
                         .accessibilityHidden(!showRail)
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: showRail)
+                    }
+                    if !useNativeLiquidTabBar && metrics.useRail && showNav && sideNavHidden {
+                        // 完全隐藏后只留左边缘手柄：点按或向右滑唤回侧边栏（收起态）。
+                        Button {
+                            DS.tick()
+                            withAnimation(DS.motion(DS.continuityCapsule, reduce: reduceMotion)) {
+                                sideNavHidden = false
+                                sideNavExpanded = false
+                            }
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.stv(11, weight: .bold))
+                                .foregroundStyle(STVTheme.secondary)
+                                .frame(width: 18, height: 72)
+                                .background(STVTheme.card(opacity: 0.72), in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 10, topTrailingRadius: 10, style: .continuous))
+                                .overlay(alignment: .trailing) {
+                                    Rectangle().fill(STVTheme.cardBorder).frame(width: 1)
+                                }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .gesture(
+                            DragGesture(minimumDistance: 12)
+                                .onEnded { value in
+                                    guard value.translation.width > 24 else { return }
+                                    DS.tick()
+                                    withAnimation(DS.motion(DS.continuityCapsule, reduce: reduceMotion)) {
+                                        sideNavHidden = false
+                                        sideNavExpanded = false
+                                    }
+                                }
+                        )
+                        .frame(maxHeight: .infinity, alignment: .center)
+                        .accessibilityLabel("显示导航")
+                        .accessibilityIdentifier("sidenav.edgeHandle")
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                 }
                 .clipShape(UnclippedOrRoundedShape(radius: rootCorner))
@@ -371,6 +409,7 @@ struct RootTabView: View {
             }
             .environment(\.layoutMetrics, metrics)
             .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: sideNavExpanded)
+            .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: sideNavHidden)
             .animation(DS.motion(DS.continuityExpand, reduce: reduceMotion), value: playerExpanded)
             }
         }
@@ -1437,6 +1476,8 @@ struct SideNavigationBar: View {
     let items: [RootTabView.TabItem]
     var searchTag: Int? = nil
     @Binding var expanded: Bool
+    /// 完全隐藏：收起态再点切换按钮即隐藏，只留根层左边缘手柄唤回。
+    @Binding var hidden: Bool
     var onReselect: (Int) -> Void = { _ in }
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1510,12 +1551,17 @@ struct SideNavigationBar: View {
         .ignoresSafeArea(edges: [.top, .bottom])
     }
 
-    /// 收起/展开切换：侧边栏内部底行，与导航行同高同列；展开时箭头+「收起」，收起时只箭头居中。
+    /// 收起/隐藏切换：展开→收起（只图标），收起→完全隐藏（图标也收进去，
+    /// 只留左边缘手柄唤回）。侧边栏内部底行，与导航行同高同列。
     private var toggleButton: some View {
         Button {
             DS.tick()
             withAnimation(DS.motion(DS.continuityCapsule, reduce: reduceMotion)) {
-                expanded.toggle()
+                if expanded {
+                    expanded = false
+                } else {
+                    hidden = true
+                }
             }
         } label: {
             Group {
@@ -1532,7 +1578,7 @@ struct SideNavigationBar: View {
                     }
                     .padding(.horizontal, 12)
                 } else {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.left")
                         .font(.stv(14, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
@@ -1543,7 +1589,7 @@ struct SideNavigationBar: View {
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         }
         .buttonStyle(PressScale(scale: 0.94))
-        .accessibilityLabel(expanded ? "收起导航" : "展开导航")
+        .accessibilityLabel(expanded ? "收起导航" : "隐藏导航")
         .accessibilityIdentifier("sidenav.toggle")
     }
 

@@ -4,8 +4,8 @@ import PhotosUI
 import CoreImage
 import ImageIO
 
-/// 背景图与窗口宽高比不一致时的边缘填充方式。默认模糊填充：
-/// 整图完整显示（不裁切），边缘空缺用同图的拉伸模糊版垫底。
+/// 背景图与窗口宽高比不一致时的边缘填充方式。主图恒铺满整窗（裁切），
+/// 填充层只作主图加载/旋转瞬间兜底，四周不再露纯色空白。
 enum BackgroundFillMode: String, CaseIterable, Identifiable {
     case blur, solid, gradient
     var id: String { rawValue }
@@ -510,8 +510,8 @@ final class AppBackgroundStore: ObservableObject {
 }
 
 /// 铺在最底层的背景图，只有开启并有图时才画。
-/// 显示逻辑与设置页预览一致（WYSIWYG）：整图完整显示不裁切，
-/// 与窗口宽高比不一致的边缘按填充方式垫底（模糊填充默认 / 纯色 / 渐变）。
+/// 显示逻辑与设置页预览一致（WYSIWYG）：主图铺满整窗（resizeAspectFill 裁切），
+/// 四周都应用图片；填充层（模糊/纯色/渐变）只在主图未就绪时兜底。
 /// 渲染走 UIView + CALayer：旋转/分屏时只改 layer frame，contentsGravity
 /// 由 GPU 做变换，不再让 SwiftUI 对整屏 Image 逐帧重排重绘。
 struct AppBackgroundLayer: View {
@@ -597,7 +597,9 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
             layer.addSublayer(mainLayer)
             fillLayer.contentsGravity = .resizeAspectFill
             fillLayer.masksToBounds = true
-            mainLayer.contentsGravity = .resizeAspect
+            // 铺满裁切：竖图在横屏也覆盖四周，不再只剩中间一条、两侧纯色。
+            mainLayer.contentsGravity = .resizeAspectFill
+            mainLayer.masksToBounds = true
             gradientLayer.startPoint = CGPoint(x: 0.5, y: 0)
             gradientLayer.endPoint = CGPoint(x: 0.5, y: 1)
         }
@@ -939,7 +941,7 @@ struct AppBackgroundSettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
-            Text("整图完整显示不裁切；与屏幕比例不一致的边缘按所选方式填充，预览与实际一致。")
+            Text("图片铺满整屏（超出部分裁切）；边缘填充只作加载兜底，预览与实际一致。")
                 .font(.stv(11))
                 .foregroundStyle(STVTheme.tertiary)
         }

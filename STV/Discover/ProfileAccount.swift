@@ -441,8 +441,8 @@ final class LocalProfileStore: ObservableObject {
     }
 }
 
-/// 「我的」顶部账号卡：头像 + 昵称 + 签名 + 标签行，下接佩戴徽章区（居中放大，
-/// 成就数在徽章行右侧）；统计数字与下方继续/历史/收藏及观影报告重复，不再单设统计行。
+/// 「我的」顶部账号卡：头像 + 昵称 + 签名 + 标签行，徽章在头像下方左对齐
+/// （成就入口在徽章行右侧）；统计数字与下方继续/历史/收藏重复，不再单设统计行。
 /// 卡片高度完全由内容决定，不留大片空白。
 /// 签名 / 生日 / 星座 / MBTI / 徽章行只读，编辑入口仍是右上角箭头进展示设置。
 struct ProfileAccountSection: View {
@@ -457,12 +457,11 @@ struct ProfileAccountSection: View {
     @State private var showAchievements = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             identity
-            Hairline()
             badgesSection
         }
-        // 不限宽：资料/徽章行左右缘与卡片 16pt 内边距对齐，也与下方观影报告行同宽对齐。
+        // 不限宽：资料/徽章行左右缘与卡片 16pt 内边距对齐。
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(accountGround, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
@@ -586,33 +585,19 @@ struct ProfileAccountSection: View {
         }
     }
 
-    // MARK: 佩戴徽章区（compact 档居中排；成就数在行右侧，点开成就墙）
+    // MARK: 佩戴徽章区（头像下方左对齐，无分割线、无「佩戴徽章 · 共 N 枚」说明行）
 
-    private var badgesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 说明行左右缘与卡片内边距对齐：左「佩戴徽章 · 共 N 枚」，右「成就 N ›」。
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if store.showBadgeRow {
-                Text("佩戴徽章 · 共 \(center.wornBadges.count) 枚")
-                    .font(.stv(DS.FontSize.footnote, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(STVTheme.textTertiary)
-                }
-                Spacer(minLength: 8)
-                achievementEntry
-            }
-            if store.showBadgeRow {
+    @ViewBuilder private var badgesSection: some View {
+        if store.showBadgeRow {
+            HStack(alignment: .center, spacing: 8) {
                 if center.wornBadges.isEmpty {
                     Text("还没有佩戴徽章，在展示设置里挑几枚戴上")
                         .font(.stv(12))
                         .foregroundStyle(STVTheme.textTertiary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 6)
                 } else {
-                    // 放得下就居中排，放不下才横滑（右缘渐隐提示可滑）。
+                    // 左对齐排，放不下才横滑（右缘渐隐提示可滑）。
                     ViewThatFits(in: .horizontal) {
                         medalRow
-                            .frame(maxWidth: .infinity, alignment: .center)
                         ScrollView(.horizontal, showsIndicators: false) {
                             medalRow
                                 .padding(.horizontal, 1)
@@ -627,10 +612,12 @@ struct ProfileAccountSection: View {
                     }
                     .padding(.vertical, 1)
                 }
+                Spacer(minLength: 8)
+                achievementEntry
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("profile.pinnedBadges")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("profile.pinnedBadges")
     }
 
     private var medalRow: some View {

@@ -17,7 +17,7 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 大标题宽窄一致（星星+波浪线）；宽屏靠顶部 64pt 间距避开悬浮胶囊。
+                // 大标题宽窄一致（星星+波浪线）；侧边栏模式顶部无悬浮胶囊，整体上移恢复原位。
                 DSPageTitle(title: "我的")
                     .padding(.horizontal, layout.pagePadding)
 
@@ -26,9 +26,8 @@ struct ProfileView: View {
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
-                            WatchReportSummaryCard()
                             ProfileLibrary()
-                            // 账号管理：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下方、「外观与主题」上方。
+                            // 账号管理：只留片源插件账号（平台账号回各平台页内管理）。
                             AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                             ProfileLinks(refreshTick: refreshTick)
                             versionFooter
@@ -48,7 +47,6 @@ struct ProfileView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
                         ProfileAccountSection()
-                        WatchReportSummaryCard()
                         ProfileLibrary()
                         AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                         ProfileAppearanceSection()
@@ -62,7 +60,7 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.top, layout.tier == .compact ? 8 : 64).padding(.bottom, 24)
+            .padding(.top, 8).padding(.bottom, 24)
             // 切 Tab 回来后滚回原来的位置而不是弹回顶部。
             .background(ScrollOffsetKeeper(key: "profile"))
             .compatScrollContent()
@@ -213,14 +211,14 @@ struct ProfileView: View {
 
 // Every block observes only what it shows: playback progress, plugin installs or a profile refresh re-render one block.
 
-/// 「账号管理」：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下面、「外观与主题」上面。
+/// 「账号管理」：只留片源插件账号，放在「我的收藏」下面、「外观与主题」上面。
+/// 平台账号不在「我的」页汇总，回各平台页内（抖音「我的」/各模式账号入口）管理。
 private struct AccountManagementCard: View {
     @Binding var message: String?
     @Binding var loginPluginID: String?
 
     var body: some View {
         DSSection("账号管理", separatorInset: 58) {
-            PlatformAccountsCard(rowStyle: true)
             PluginAccountsSection(message: $message, loginPluginID: $loginPluginID, rowStyle: true)
         }
     }
@@ -429,7 +427,7 @@ private struct ProfileLibrary: View {
                             .dsFont(13, relativeTo: .footnote, role: .body)
                             .foregroundStyle(STVTheme.textTertiary)
                     }
-                    .frame(width: 168, height: 123)
+                    .frame(width: DS.Poster.standard.width, height: DS.Poster.standard.height)
                     .dsCard(DS.Radius.md)
                 } else {
                     ForEach(favorites.prefix(10)) { s in
@@ -462,7 +460,7 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
     }
 }
 
-/// 继续观看 / 观看历史用的小卡：DS.Poster.small 竖版封面 + 进度 + 集数 + 标题。
+/// 继续观看 / 观看历史用的卡：DS.Poster.standard 竖版封面（恢复原 112×150 规格） + 进度 + 集数 + 标题。
 private struct WatchProgressCard: View {
     let progress: WatchProgress
     var showProgressBar = true
@@ -472,7 +470,7 @@ private struct WatchProgressCard: View {
         NavigationLink(value: Route.series(progress.series)) {
             VStack(alignment: .leading, spacing: 5) {
                 CoverView(url: progress.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                    .dsPosterFrame(DS.Poster.small)
+                    .dsPosterFrame(DS.Poster.standard)
                     .overlay {
                         LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
                             .allowsHitTesting(false)
@@ -492,7 +490,7 @@ private struct WatchProgressCard: View {
                     .font(.stv(11, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
-                    .frame(width: DS.Poster.small.width, alignment: .leading)
+                    .frame(width: DS.Poster.standard.width, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -505,7 +503,7 @@ private struct WatchProgressCard: View {
     }
 }
 
-/// 我的收藏用的小卡：同样 DS.Poster.small 竖版海报 + 标题，圆角与间距和上面两组一致。
+/// 我的收藏用的卡：同样 DS.Poster.standard 竖版海报（恢复原规格） + 标题，圆角与间距和上面两组一致。
 private struct FavoritePosterCard: View {
     let series: HGSeries
     @Environment(\.zoomNS) private var ns
@@ -514,14 +512,14 @@ private struct FavoritePosterCard: View {
         NavigationLink(value: Route.series(series)) {
             VStack(alignment: .leading, spacing: 5) {
                 CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                    .dsPosterFrame(DS.Poster.small)
+                    .dsPosterFrame(DS.Poster.standard)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(series.id, ns)
                 Text(series.title)
                     .font(.stv(11, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
-                    .frame(width: DS.Poster.small.width, alignment: .leading)
+                    .frame(width: DS.Poster.standard.width, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -530,7 +528,6 @@ private struct FavoritePosterCard: View {
 }
 
 private struct ProfileAppearanceSection: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
@@ -539,8 +536,6 @@ private struct ProfileAppearanceSection: View {
     @State private var showFonts = false
     @State private var showPalette = false
     @State private var showHomeToggles = false
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -549,91 +544,9 @@ private struct ProfileAppearanceSection: View {
                 .foregroundStyle(STVTheme.secondary)
                 .padding(.horizontal, DS.Space.xl)
 
-            VStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    ForEach(AppVisualTheme.allCases) { option in
-                        themeTile(option)
-                    }
-                }
-
-                SegmentedTabs(
-                    items: AppAppearanceMode.allCases,
-                    selection: $theme.appearance,
-                    label: \.title,
-                    idPrefix: "profile.appearance"
-                )
-
-                // 浅/深色分段控件正下方一行：页面显示开关，点开弹窗分别设置三个开关。
-                Hairline()
-                HStack(spacing: 12) {
-                    IconWell(systemName: "eye", size: 32, corner: DS.Radius.md,
-                             tint: STVTheme.accent, ground: STVTheme.accentSoft)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("页面显示开关")
-                            .dsFont(16, .medium, role: .body)
-                            .foregroundStyle(STVTheme.text)
-                        Text("继续观看 / 观看历史 / 我的收藏")
-                            .dsFont(12, relativeTo: .caption, role: .body)
-                            .foregroundStyle(STVTheme.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.stv(12, weight: .semibold))
-                        .foregroundStyle(STVTheme.tertiary)
-                }
-                .padding(.top, 2)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    DS.tick()
-                    showHomeToggles = true
-                }
-                .accessibilityIdentifier("profile.homeToggles.row")
-                .sheet(isPresented: $showHomeToggles) {
-                    AppModalContainer(
-                        title: "页面显示开关",
-                        cancelTitle: nil,
-                        confirmTitle: "完成",
-                        onConfirm: { showHomeToggles = false }
-                    ) {
-                        VStack(spacing: 16) {
-                            homeToggle("继续观看", scope: "影响首页与「我的」页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
-                            homeToggle("观看历史", scope: "影响「我的」页", isOn: $theme.showHomeHistory, id: "profile.home.history")
-                            homeToggle("我的收藏", scope: "影响「我的」页", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
-                        }
-                        .padding(16)
-                    }
-                    .presentationDetents([.medium])
-                    .presentationDragIndicator(.hidden)
-                }
-            }
-            .padding(14)
-            .dsCard(DS.Radius.xl)
-            .padding(.horizontal, DS.Space.page)
-
-            // 一张卡里按行排：自定义高亮 → 自定义背景 → 自定义字体。
+            // 顺序固定：自定义背景 → 自定义字体 → 自定义高亮 →
+            // 跟随系统/浅色/深色一行 → 页面显示开关。不再提供曜石手绘/液态玻璃选择。
             DSSection(separatorInset: 58) {
-                // 标准设置行：图标 + 标题 + 当前色小圆点 + 色名 + 箭头（不再在卡片里铺整排色点）。
-                DSRow(title: "自定义高亮", icon: "paintpalette") {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(accent.displayColor)
-                            .frame(width: 14, height: 14)
-                            .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
-                        Text(accent.title)
-                            .dsFont(14, relativeTo: .subheadline, role: .body)
-                            .foregroundStyle(STVTheme.secondary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.stv(12, weight: .semibold))
-                            .foregroundStyle(STVTheme.tertiary)
-                    }
-                }
-                .onTapGesture {
-                    DS.tick()
-                    showPalette = true
-                }
-                .accessibilityIdentifier("profile.accent.row")
-
                 DSRow("自定义背景", icon: "photo.on.rectangle.angled",
                       value: background.enabled && background.hasImage ? "已开启" : "未开启", chevron: true,
                       action: {
@@ -675,6 +588,61 @@ private struct ProfileAppearanceSection: View {
                     .presentationDragIndicator(.hidden)
                 }
 
+                // 标准设置行：图标 + 标题 + 当前色小圆点 + 色名 + 箭头。
+                DSRow(title: "自定义高亮", icon: "paintpalette") {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(accent.displayColor)
+                            .frame(width: 14, height: 14)
+                            .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                        Text(accent.title)
+                            .dsFont(14, relativeTo: .subheadline, role: .body)
+                            .foregroundStyle(STVTheme.secondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.stv(12, weight: .semibold))
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                }
+                .onTapGesture {
+                    DS.tick()
+                    showPalette = true
+                }
+                .accessibilityIdentifier("profile.accent.row")
+
+                SegmentedTabs(
+                    items: AppAppearanceMode.allCases,
+                    selection: $theme.appearance,
+                    label: \.title,
+                    idPrefix: "profile.appearance"
+                )
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                DSRow("页面显示开关", icon: "eye",
+                      subtitle: "继续观看 / 观看历史 / 我的收藏", chevron: true,
+                      action: {
+                    DS.tick()
+                    showHomeToggles = true
+                })
+                .accessibilityIdentifier("profile.homeToggles.row")
+                .sheet(isPresented: $showHomeToggles) {
+                    AppModalContainer(
+                        title: "页面显示开关",
+                        cancelTitle: nil,
+                        confirmTitle: "完成",
+                        onConfirm: { showHomeToggles = false }
+                    ) {
+                        VStack(spacing: 16) {
+                            homeToggle("继续观看", scope: "影响首页与「我的」页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                            homeToggle("观看历史", scope: "影响「我的」页", isOn: $theme.showHomeHistory, id: "profile.home.history")
+                            homeToggle("我的收藏", scope: "影响「我的」页", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                        }
+                        .padding(16)
+                    }
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.hidden)
+                }
             }
         }
         .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
@@ -698,106 +666,6 @@ private struct ProfileAppearanceSection: View {
         }
         .accessibilityIdentifier(id)
     }
-
-    private func themeTile(_ option: AppVisualTheme) -> some View {
-        let on = theme.visualTheme == option
-        let isGlass = option == .liquidGlass
-        let previewAccent: Color = STVTheme.accent
-        let previewBg: Color = scheme == .dark
-            ? Color(red: 0.08, green: 0.08, blue: 0.095)
-            : Color(red: 0.965, green: 0.955, blue: 0.925)
-
-        return Button {
-            guard !on else { return }
-            DS.tick()
-            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
-                theme.visualTheme = option
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                        .fill(previewBg)
-                        .frame(height: 52)
-                        .overlay(alignment: .topTrailing) {
-                            Circle()
-                                .fill(previewAccent.opacity(isGlass ? 0.30 : 0.20))
-                                .frame(width: 34, height: 34)
-                                .blur(radius: 8)
-                                .offset(x: 6, y: -6)
-                        }
-                        .overlay {
-                            if isGlass {
-                                HStack(spacing: 6) {
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: scheme == .dark
-                                                    ? [Color.white.opacity(0.24), Color.white.opacity(0.08)]
-                                                    : [Color.white.opacity(0.88), Color.white.opacity(0.45)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                        .overlay(Capsule().strokeBorder(Color.white.opacity(scheme == .dark ? 0.36 : 0.80), lineWidth: 0.9))
-                                        .frame(width: 44, height: 18)
-                                    YMDoodleSparkle()
-                                        .fill(previewAccent)
-                                        .frame(width: 14, height: 14)
-                                }
-                                .padding(.horizontal, 10)
-                            } else {
-                                HStack(spacing: 6) {
-                                    Capsule()
-                                        .fill(scheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.92))
-                                        .overlay(
-                                            Capsule().strokeBorder(
-                                                scheme == .dark ? Color.white.opacity(0.28) : Color.black.opacity(0.20),
-                                                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 3])
-                                            )
-                                        )
-                                        .frame(width: 44, height: 18)
-                                    YMDoodleSparkle()
-                                        .fill(previewAccent)
-                                        .frame(width: 14, height: 14)
-                                }
-                                .padding(.horizontal, 10)
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                }
-
-                HStack(spacing: 4) {
-                    Text(option.title)
-                        .font(.stv(14, weight: .bold))
-                        .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
-                    Spacer(minLength: 0)
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.stv(15, weight: .semibold))
-                        .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
-                }
-
-                Text(option.subtitle)
-                    .font(.stv(11))
-                    .foregroundStyle(STVTheme.secondary)
-                    .lineLimit(1)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .fill(on ? STVTheme.accentSoft : STVTheme.card(opacity: cardOpacity))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .strokeBorder(on ? STVTheme.accentLine : STVTheme.hairline, lineWidth: on ? 1.4 : 0.8)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        }
-        .buttonStyle(PressScale(scale: 0.97))
-        .accessibilityIdentifier("profile.theme.\(option.rawValue)")
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
 }
 
 private struct ProfileLinks: View {
@@ -811,7 +679,6 @@ private struct ProfileLinks: View {
         VStack(alignment: .leading, spacing: 18) {
             // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
             DSSection("资源管理", separatorInset: 58) {
-                DSLinkRow("片库", route: Route.library, icon: "play.square.stack.fill", value: "收藏 · 历史")
                 DSLinkRow("下载管理", route: Route.downloads, icon: "arrow.down.circle", value: counts.downloads)
                 DSLinkRow("片源管理", route: Route.sources, icon: "square.stack.3d.down.right", value: counts.sources)
                 DSLinkRow("音乐与音源管理", route: Route.musicSettings, icon: "music.note.list", value: counts.music)
