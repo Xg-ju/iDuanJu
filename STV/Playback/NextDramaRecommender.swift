@@ -170,7 +170,7 @@ struct NextDramaOverlayCard: View {
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 14) {
-                CoverView(url: pick.series.cover, corner: 12)
+                CoverView(url: pick.series.cover, corner: DS.Radius.md)
                     .frame(width: 78, height: 104)
                     .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
 
@@ -178,7 +178,7 @@ struct NextDramaOverlayCard: View {
                     Text(pick.reason)
                         .font(.stv(12, weight: .bold))
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, DS.Space.sm)
                         .padding(.vertical, 3)
                         .background(STVTheme.accentSoft, in: Capsule())
 
@@ -229,7 +229,7 @@ struct NextDramaOverlayCard: View {
                     Label("换一部", systemImage: "arrow.triangle.2.circlepath")
                         .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, DS.Space.md)
                         .frame(height: 42)
                         .background(Color.white.opacity(0.14), in: Capsule())
                 }
@@ -239,7 +239,7 @@ struct NextDramaOverlayCard: View {
                     Text("取消")
                         .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.8))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, DS.Space.md)
                         .frame(height: 42)
                         .background(Color.white.opacity(0.10), in: Capsule())
                 }

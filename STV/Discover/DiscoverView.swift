@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// 导航栏「发现」页：一个「切换平台」按钮 + 当前平台的内容。
-/// 平台是一条数据（`DiscoverPlatform`），换平台只换 `current`，页面本身不跳转，
-/// 所以从作品进详情再返回时，导航状态始终是干净的。
+/// 导航栏「发现」页：默认落地抖音全屏流（记住上次平台/频道，首次抖音/推荐），
+/// 其他平台是「切换平台」按钮 + 网格内容。平台是一条数据（`DiscoverPlatform`），
+/// 换平台只换 `current`，页面本身不跳转，导航状态始终是干净的。
 struct PlatformDiscoverView: View {
     @StateObject private var status = DiscoverStatusStore()
     @StateObject private var search = PlatformSearchModel()
-    @State private var current: String = DiscoverPlatform.all.first?.id ?? "douyin"
+    @State private var current: String = DouyinPrefs.lastPlatformId
     @State private var showLogin = false
     @State private var reloadToken = 0
     @Environment(\.layoutMetrics) private var layout
@@ -19,16 +19,37 @@ struct PlatformDiscoverView: View {
         platform.supportsCookieLogin && MyDouyinCoreBuiltin.isLinked
     }
 
+    private func switchPlatform(_ item: DiscoverPlatform) {
+        guard item.id != current else { return }
+        search.clear()
+        current = item.id
+        DouyinPrefs.lastPlatformId = item.id
+        AchievementCenter.shared.notePlatform(item.id)
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            PlatformHomeView(platform: platform,
-                             search: search,
-                             showsOwnSearch: false,
-                             reloadToken: reloadToken)
+        Group {
+            if platform.id == "douyin" {
+                // 抖音自带媒体变体顶栏（平台胶囊+频道+搜索），不再叠发现页 header。
+                DouyinFeedView(
+                    platform: platform,
+                    onSwitchPlatform: { switchPlatform($0) },
+                    onLogin: { showLogin = true },
+                    reloadToken: reloadToken
+                )
                 .id(platform.id)
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    PlatformHomeView(platform: platform,
+                                     search: search,
+                                     showsOwnSearch: false,
+                                     reloadToken: reloadToken)
+                        .id(platform.id)
+                }
+            }
         }
-        .background(STVTheme.bg.ignoresSafeArea())
+        .background((platform.id == "douyin" ? Color.black : STVTheme.bg).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task {
             AchievementCenter.shared.noteTab(RootTabView.platformsTabId)
@@ -75,11 +96,8 @@ struct PlatformDiscoverView: View {
         Menu {
             ForEach(DiscoverPlatform.all) { item in
                 Button {
-                    guard item.id != current else { return }
                     DS.tick()
-                    search.clear()
-                    current = item.id
-                    AchievementCenter.shared.notePlatform(item.id)
+                    switchPlatform(item)
                 } label: {
                     if item.id == current {
                         Label(item.name, systemImage: "checkmark")

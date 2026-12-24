@@ -1,0 +1,449 @@
+import Foundation
+import SwiftUI
+
+// MARK: - 偏好（记住上次平台/频道等）
+
+/// 发现页与抖音流的持久化偏好。键名集中在这里，避免各处散写 UserDefaults。
+enum DouyinPrefs {
+    private static let defaults = UserDefaults.standard
+
+    /// 上次停留的发现平台 id（首次为抖音）。
+    static var lastPlatformId: String {
+        get { defaults.string(forKey: "discover.lastPlatform") ?? "douyin" }
+        set { defaults.set(newValue, forKey: "discover.lastPlatform") }
+    }
+
+    /// 上次停留的抖音频道 id（首次为推荐）。
+    static var lastChannelId: String {
+        get { defaults.string(forKey: "douyin.lastChannel") ?? "recommend" }
+        set { defaults.set(newValue, forKey: "douyin.lastChannel") }
+    }
+
+    /// 播放倍速（长按临时 2x 不写这里）。
+    static var playbackRate: Float {
+        get {
+            let value = defaults.float(forKey: "douyin.playbackRate")
+            return value > 0 ? value : 1
+        }
+        set { defaults.set(newValue, forKey: "douyin.playbackRate") }
+    }
+
+    static var danmakuEnabled: Bool {
+        get { defaults.object(forKey: "douyin.danmaku") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "douyin.danmaku") }
+    }
+}
+
+/// 计数格式化：1234 → 1234，12345 → 1.2万，1.2亿。
+enum DouyinCount {
+    static func text(_ value: Int64?) -> String? {
+        guard let value, value > 0 else { return nil }
+        if value >= 100_000_000 {
+            return trim(Double(value) / 100_000_000) + "亿"
+        }
+        if value >= 10_000 {
+            return trim(Double(value) / 10_000) + "万"
+        }
+        return "\(value)"
+    }
+
+    private static func trim(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        if rounded == rounded.rounded() { return "\(Int(rounded))" }
+        return String(format: "%.1f", rounded)
+    }
+}
+
+// MARK: - 风控 / 登录提示
+
+/// 写操作被拦下时的可恢复提示：不假装成功，引导去网页/官方 App 验证或重新登录。
+struct DouyinRiskPrompt: Identifiable {
+    enum Kind { case verify, login, failed }
+    let id = UUID()
+    var kind: Kind
+    var title: String
+    var message: String
+
+    static func from(_ error: Error, actionName: String) -> DouyinRiskPrompt {
+        if let api = error as? CoreAPIError {
+            if api.isNeedVerify {
+                return DouyinRiskPrompt(
+                    kind: .verify,
+                    title: "抖音要求先完成验证",
+                    message: "\(actionName)被抖音风控拦下了，没有生效。\n请先在抖音网页版或官方 App 里刷一会儿、按提示完成验证，再回来重试。"
+                )
+            }
+            if api.isNeedLogin {
+                return DouyinRiskPrompt(
+                    kind: .login,
+                    title: "需要登录抖音",
+                    message: "\(actionName)需要登录后才能生效，登录状态可能已失效。请重新登录后再试。"
+                )
+            }
+            return DouyinRiskPrompt(kind: .failed, title: "\(actionName)失败", message: api.message)
+        }
+        if error is CoreRuntimeError {
+            return DouyinRiskPrompt(
+                kind: .failed,
+                title: "抖音内核不可用",
+                message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            )
+        }
+        return DouyinRiskPrompt(kind: .failed, title: "\(actionName)失败", message: error.localizedDescription)
+    }
+}
+
+// MARK: - 互动状态
+
+/// 一条作品的互动状态：卡片 extra 给初始计数，play 的 actions 校准，
+/// 本地乐观更新先行、内核返回后对齐、失败回滚。
+struct DouyinInteractionState: Equatable {
+    var liked: Bool?
+    var collected: Bool?
+    var followed: Bool?
+    var likeCount: Int64?
+    var collectCount: Int64?
+    var commentCount: Int64?
+    var shareCount: Int64?
+    var canLike: Bool?
+    var canCollect: Bool?
+    var canFollow: Bool?
+}
+
+@MainActor
+final class DouyinInteractionStore: ObservableObject {
+    @Published private(set) var states: [String: DouyinInteractionState] = [:]
+    /// 按作者记的关注状态：同一作者的多条作品共用。
+    @Published private(set) var authorFollowed: [String: Bool] = [:]
+    @Published var riskPrompt: DouyinRiskPrompt?
+
+    private var inFlight: Set<String> = []
+
+    func state(for card: CoreMediaCard) -> DouyinInteractionState {
+        var merged = DouyinInteractionState(
+            likeCount: card.likeCount,
+            collectCount: card.collectCount,
+            commentCount: card.commentCount,
+            shareCount: card.shareCount
+        )
+        if let stored = states[card.id] {
+            merged.liked = stored.liked
+            merged.collected = stored.collected
+            merged.followed = stored.followed
+            merged.canLike = stored.canLike
+            merged.canCollect = stored.canCollect
+            merged.canFollow = stored.canFollow
+            if let value = stored.likeCount { merged.likeCount = value }
+            if let value = stored.collectCount { merged.collectCount = value }
+            if let value = stored.commentCount { merged.commentCount = value }
+            if let value = stored.shareCount { merged.shareCount = value }
+        }
+        if merged.followed == nil, let authorId = card.authorId {
+            merged.followed = authorFollowed[authorId]
+        }
+        return merged
+    }
+
+    /// play 会话回来后用内核的 actions 校准（不覆盖正在乐观更新的开关态由调用方保证时序）。
+    func apply(actions: CorePlayActions?, card: CoreMediaCard) {
+        guard let actions else { return }
+        var state = states[card.id] ?? DouyinInteractionState()
+        if state.liked == nil { state.liked = actions.liked }
+        if state.collected == nil { state.collected = actions.collected }
+        if state.followed == nil { state.followed = actions.followed }
+        state.canLike = actions.canLike
+        state.canCollect = actions.canCollect
+        state.canFollow = actions.canFollow
+        if let value = actions.likeCount, value > 0 { state.likeCount = value }
+        if let value = actions.favoriteCount, value > 0 { state.collectCount = value }
+        if let value = actions.commentCount, value > 0 { state.commentCount = value }
+        if let value = actions.shareCount, value > 0 { state.shareCount = value }
+        states[card.id] = state
+        if let followed = actions.followed, let authorId = card.authorId, !authorId.isEmpty,
+           authorFollowed[authorId] == nil {
+            authorFollowed[authorId] = followed
+        }
+    }
+
+    func noteCommentPosted(cardId: String) {
+        var state = states[cardId] ?? DouyinInteractionState()
+        state.commentCount = (state.commentCount ?? 0) + 1
+        states[cardId] = state
+    }
+
+    // MARK: 真互动（乐观更新 + 失败回滚）
+
+    func toggleLike(mode: String, card: CoreMediaCard) {
+        let current = state(for: card)
+        let target = !(current.liked ?? false)
+        perform(mode: mode, card: card, action: "like", on: target, actionName: "点赞") { state in
+            state.liked = target
+            state.likeCount = max(0, (state.likeCount ?? card.likeCount ?? 0) + (target ? 1 : -1))
+        }
+    }
+
+    /// 双击只点赞、不取消（与抖音一致）。
+    func likeFromDoubleTap(mode: String, card: CoreMediaCard) {
+        guard state(for: card).liked != true else { return }
+        toggleLike(mode: mode, card: card)
+    }
+
+    func toggleCollect(mode: String, card: CoreMediaCard) {
+        let current = state(for: card)
+        let target = !(current.collected ?? false)
+        perform(mode: mode, card: card, action: "collect", on: target, actionName: "收藏") { state in
+            state.collected = target
+            state.collectCount = max(0, (state.collectCount ?? card.collectCount ?? 0) + (target ? 1 : -1))
+        }
+    }
+
+    func toggleFollow(mode: String, card: CoreMediaCard) {
+        let current = state(for: card)
+        let target = !(current.followed ?? false)
+        perform(mode: mode, card: card, action: "follow", on: target, actionName: "关注") { state in
+            state.followed = target
+        }
+    }
+
+    /// 不感兴趣：内核本地保存，成功后由调用方把这条从流里移除。
+    func dislike(mode: String, card: CoreMediaCard, onDone: @escaping (Bool) -> Void) {
+        Task {
+            do {
+                _ = try await CoreModeClient.shared.interact(
+                    mode: mode, id: card.id, authorId: card.authorId ?? "",
+                    action: "dislike", on: true
+                )
+                onDone(true)
+            } catch {
+                riskPrompt = DouyinRiskPrompt.from(error, actionName: "不感兴趣")
+                onDone(false)
+            }
+        }
+    }
+
+    private func perform(mode: String, card: CoreMediaCard, action: String, on: Bool,
+                         actionName: String,
+                         optimistic: (inout DouyinInteractionState) -> Void) {
+        let key = "\(card.id)|\(action)"
+        guard !inFlight.contains(key) else { return }
+        inFlight.insert(key)
+
+        let previous = states[card.id]
+        let previousFollow = card.authorId.flatMap { authorFollowed[$0] }
+        var optimisticState = state(for: card)
+        optimistic(&optimisticState)
+        states[card.id] = optimisticState
+        if action == "follow", let authorId = card.authorId, !authorId.isEmpty {
+            authorFollowed[authorId] = on
+        }
+
+        Task {
+            defer { inFlight.remove(key) }
+            do {
+                let actions = try await CoreModeClient.shared.interact(
+                    mode: mode, id: card.id, authorId: card.authorId ?? "",
+                    action: action, on: on
+                )
+                // 内核确认值对齐（计数以服务端为准；开关态以本次操作为准，
+                // 避免内核缓存的旧视频对象把刚切换的状态盖回去）。
+                var confirmed = states[card.id] ?? optimisticState
+                if let value = actions.likeCount, value > 0 { confirmed.likeCount = value }
+                if let value = actions.favoriteCount, value > 0 { confirmed.collectCount = value }
+                if let value = actions.commentCount, value > 0 { confirmed.commentCount = value }
+                if let value = actions.shareCount, value > 0 { confirmed.shareCount = value }
+                confirmed.canLike = actions.canLike
+                confirmed.canCollect = actions.canCollect
+                confirmed.canFollow = actions.canFollow
+                states[card.id] = confirmed
+            } catch {
+                // 回滚乐观更新，并把原因讲清楚（风控/登录/其他）。
+                states[card.id] = previous
+                if action == "follow", let authorId = card.authorId, !authorId.isEmpty {
+                    authorFollowed[authorId] = previousFollow
+                }
+                riskPrompt = DouyinRiskPrompt.from(error, actionName: actionName)
+            }
+        }
+    }
+}
+
+// MARK: - 频道与流数据
+
+/// 阶段 A 的抖音频道：推荐/App推荐全屏流，精选/关注/历史网格。
+/// （关注直播/直播/我的属阶段 B，不在这里开。）
+struct DouyinChannel: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let isGrid: Bool
+
+    static let all: [DouyinChannel] = [
+        DouyinChannel(id: "recommend", title: "推荐", isGrid: false),
+        DouyinChannel(id: "app", title: "App推荐", isGrid: false),
+        DouyinChannel(id: "picks", title: "精选", isGrid: true),
+        DouyinChannel(id: "follow", title: "关注", isGrid: true),
+        DouyinChannel(id: "history", title: "历史", isGrid: true)
+    ]
+
+    static func find(_ id: String) -> DouyinChannel {
+        all.first { $0.id == id } ?? all[0]
+    }
+}
+
+@MainActor
+final class DouyinFeedModel: ObservableObject {
+    enum Phase: Equatable {
+        case loading
+        case ready
+        case empty
+        /// 内核未链接/起不来：优雅降级，不空白不崩。
+        case kernelUnavailable(String)
+        case failed(message: String, needLogin: Bool)
+    }
+
+    @Published private(set) var channel: DouyinChannel
+    @Published private(set) var items: [CoreMediaCard] = []
+    @Published private(set) var phase: Phase = .loading
+    @Published private(set) var loadingMore = false
+    @Published private(set) var signedIn = false
+    /// 精选的分类筛选（内核 filters）。
+    @Published private(set) var filters: [CoreFilterOption] = []
+    @Published private(set) var selectedFilter: String = ""
+
+    let mode: String
+    private var cursor = ""
+    private var hasMore = true
+    private var didStart = false
+    private var generation = 0
+
+    init(mode: String) {
+        self.mode = mode
+        self.channel = DouyinChannel.find(DouyinPrefs.lastChannelId)
+    }
+
+    func start() {
+        guard !didStart else { return }
+        didStart = true
+        Task { await bootstrap() }
+    }
+
+    func retry() {
+        Task { await bootstrap() }
+    }
+
+    /// 登录回来后刷新登录态并重拉当前频道。
+    func refreshAfterLogin() {
+        Task {
+            await refreshAuth()
+            await load(reset: true)
+        }
+    }
+
+    func selectChannel(_ next: DouyinChannel) {
+        guard next.id != channel.id else { return }
+        channel = next
+        DouyinPrefs.lastChannelId = next.id
+        selectedFilter = ""
+        filters = []
+        Task { await load(reset: true) }
+    }
+
+    func selectFilter(_ value: String) {
+        guard value != selectedFilter else { return }
+        selectedFilter = value
+        Task { await load(reset: true) }
+    }
+
+    func loadMoreIfNeeded(currentIndex: Int) {
+        guard currentIndex >= items.count - 4, hasMore, !loadingMore, phase == .ready else { return }
+        Task { await load(reset: false) }
+    }
+
+    func loadMore() {
+        guard hasMore, !loadingMore, phase == .ready else { return }
+        Task { await load(reset: false) }
+    }
+
+    /// 从搜索/作者/网格挑中一条时插到流前面（已在流里则不动，由调用方定位）。
+    func prepend(_ card: CoreMediaCard) {
+        guard !items.contains(where: { $0.id == card.id }) else { return }
+        items.insert(card, at: 0)
+        if phase != .ready { phase = .ready }
+    }
+
+    func remove(id: String) {
+        items.removeAll { $0.id == id }
+        if items.isEmpty, phase == .ready { phase = .empty }
+    }
+
+    private func bootstrap() async {
+        guard MyDouyinCoreBuiltin.isLinked else {
+            phase = .kernelUnavailable(
+                "这个安装包没有内置抖音内核（MyDouyinCore.xcframework 未链接），抖音流暂时打不开。其他平台不受影响。"
+            )
+            return
+        }
+        do {
+            _ = try await MyDouyinCoreRuntime.shared.info()
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            phase = .kernelUnavailable(message)
+            return
+        }
+        await refreshAuth()
+        await load(reset: true)
+    }
+
+    private func refreshAuth() async {
+        if let state = (try? await CoreModeClient.shared.authState(mode)) ?? nil {
+            signedIn = state.signedIn ?? false
+        }
+    }
+
+    private func load(reset: Bool) async {
+        generation += 1
+        let gen = generation
+        if reset {
+            cursor = ""
+            hasMore = true
+            phase = .loading
+        } else {
+            guard hasMore, !loadingMore else { return }
+            loadingMore = true
+        }
+        defer { if gen == generation { loadingMore = false } }
+        do {
+            let filter = selectedFilter.isEmpty ? "" : "tab=\(selectedFilter)"
+            let page = try await CoreModeClient.shared.feed(
+                mode, channel: channel.id,
+                cursor: reset ? "" : cursor,
+                filter: filter, photos: true
+            )
+            guard gen == generation else { return }
+            if let group = page.filters?.first(where: { $0.key == "tab" }) {
+                filters = group.options ?? []
+            }
+            var fresh = page.items ?? []
+            if fresh.isEmpty { fresh = (page.shelves ?? []).flatMap { $0.items ?? [] } }
+            if reset {
+                items = fresh
+            } else {
+                let known = Set(items.map(\.id))
+                items += fresh.filter { !known.contains($0.id) }
+            }
+            cursor = page.nextCursor ?? ""
+            hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
+            phase = items.isEmpty ? .empty : .ready
+        } catch {
+            guard gen == generation else { return }
+            if error is CoreRuntimeError {
+                phase = .kernelUnavailable(
+                    (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                )
+            } else if reset || items.isEmpty {
+                let needLogin = (error as? CoreAPIError)?.isNeedLogin ?? false
+                phase = .failed(message: error.localizedDescription, needLogin: needLogin)
+            }
+            hasMore = false
+        }
+    }
+}

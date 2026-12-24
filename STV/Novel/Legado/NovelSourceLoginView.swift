@@ -51,7 +51,7 @@ struct NovelSourceLoginView: View {
                                 Button { save(); message = "已保存" } label: { PillButtonPlain(title: "保存") }.buttonStyle(PressScale(scale: 0.98))
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DS.Space.xl)
                     }
                     if !buttons.isEmpty {
                         DSSection {
@@ -65,7 +65,7 @@ struct NovelSourceLoginView: View {
                     }
                     if let message {
                         Text(message).dsFont(14, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.accent)
-                            .padding(.horizontal, 20).textSelection(.enabled)
+                            .padding(.horizontal, DS.Space.xl).textSelection(.enabled)
                     }
                 }
                 .padding(.bottom, 16)
@@ -102,12 +102,12 @@ struct NovelSourceLoginView: View {
         VStack(alignment: .leading, spacing: 4) {
             switch f.type {
             case "label":
-                Text(f.value ?? f.name).font(.stv(13)).foregroundStyle(STVTheme.secondary).padding(.horizontal, 4)
+                Text(f.value ?? f.name).font(.stv(13)).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.xs)
             case "password":
                 DSTextField(f.name, text: b, icon: "lock", secure: true)
             case "select", "toggle":
                 DSPicker(f.name, options: f.options, selection: b, style: .row) { $0 }
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             default:
                 DSTextField(f.name, text: b, icon: "person").textInputAutocapitalization(.never).autocorrectionDisabled()
             }

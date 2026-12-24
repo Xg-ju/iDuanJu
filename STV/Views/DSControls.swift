@@ -266,7 +266,7 @@ struct DSRowLabel: View {
     var chevron = false
     var body: some View {
         HStack(spacing: DS.Space.md) {
-            if let icon { IconWell(systemName: icon, size: 32, corner: 10, tint: iconTint, ground: iconGround) }
+            if let icon { IconWell(systemName: icon, size: 32, corner: DS.Radius.md, tint: iconTint, ground: iconGround) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).dsFont(16, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {

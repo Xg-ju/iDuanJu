@@ -51,7 +51,7 @@ struct PlayerDecodeSummary: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
 }
 
@@ -151,7 +151,7 @@ struct PlayerErrorCard: View {
                 button("重试", prominent: !canVerify, onRetry)
             }
         }
-        .padding(.horizontal, 22).padding(.vertical, 20)
+        .padding(.horizontal, DS.Space.xl).padding(.vertical, 20)
         .frame(maxWidth: 320)
         .playerPanel(26)
         .padding(24)
@@ -161,7 +161,7 @@ struct PlayerErrorCard: View {
         Button(action: action) {
             Text(title).font(.stv(14, weight: .semibold))
                 .foregroundStyle(prominent ? STVTheme.onAccent : .white)
-                .padding(.horizontal, 18).frame(height: 38)
+                .padding(.horizontal, DS.Space.page).frame(height: 38)
                 .background(prominent ? STVTheme.accent : Color.white.opacity(0.14), in: Capsule())
                 .contentShape(Capsule())
         }.buttonStyle(PressScale())
@@ -181,8 +181,8 @@ struct PlayerMetaRow<Trailing: View>: View {
         HStack(spacing: 8) {
             if let source {
                 Text(source).font(.stv(11, weight: .semibold))
-                    .padding(.horizontal, 7).frame(height: 20)
-                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(.horizontal, DS.Space.sm).frame(height: 20)
+                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
             }
             (Text(line).foregroundColor(.white.opacity(0.72)) + Text(lineStrong).foregroundColor(.white).fontWeight(.semibold) + Text(rest).foregroundColor(.white.opacity(0.72)))
                 .font(.stv(13)).lineLimit(1)
@@ -203,8 +203,8 @@ struct PlayerLiveBadge: View {
             Text(replay ? "回看" : "直播").font(.stv(11, weight: .bold))
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 8).frame(height: 20)
-        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(.horizontal, DS.Space.sm).frame(height: 20)
+        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
         .accessibilityIdentifier("player.live")
     }
 }
@@ -274,7 +274,7 @@ struct PlayerPortraitDock: View {
                         .foregroundStyle(episodesActive ? PlayerPalette.signal : PlayerPalette.ivory)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 13).frame(height: 38)
+                .padding(.horizontal, DS.Space.md).frame(height: 38)
                 .background(episodesActive ? PlayerPalette.signalSoft : Color.white.opacity(0.11), in: Capsule())
                 .overlay(Capsule().strokeBorder(episodesActive ? PlayerPalette.signal.opacity(0.55) : .white.opacity(0.14), lineWidth: 0.5))
                 .contentShape(Capsule())
@@ -291,14 +291,14 @@ struct PlayerPortraitDock: View {
                         Image(systemName: "calendar")
                             .font(.stv(13, weight: .medium))
                         Text("节目单")
-                            .font(.stv(12.5, weight: .semibold))
+                            .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                     } else {
                         Text(rateLabel)
-                            .font(.stv(12.5, weight: .bold, design: .monospaced).monospacedDigit())
+                            .font(.stv(DS.FontSize.chipSmall, weight: .bold, design: .monospaced).monospacedDigit())
                     }
                 }
                 .foregroundStyle((isLive ? liveGuideActive : (rateAccented || rateActive)) ? PlayerPalette.signal : PlayerPalette.ivory)
-                .padding(.horizontal, 11).frame(height: 36)
+                .padding(.horizontal, DS.Space.md).frame(height: 36)
                 .background((isLive ? liveGuideActive : (rateAccented || rateActive)) ? PlayerPalette.signalSoft : Color.white.opacity(0.10), in: Capsule())
                 .overlay(Capsule().strokeBorder((isLive ? liveGuideActive : (rateAccented || rateActive)) ? PlayerPalette.signal.opacity(0.5) : .white.opacity(0.12), lineWidth: 0.5))
                 .contentShape(Capsule())
@@ -349,6 +349,7 @@ struct PlayerActionChips: View {
     }
 }
 
+/// 媒体变体：悬浮操作 chip h36（面板内 h32），与 ToneChip 同字号/内距，材质保留 Liquid Glass clear。
 struct PlayerChip: View {
     let action: PlayerAction
     var body: some View {
@@ -359,9 +360,9 @@ struct PlayerChip: View {
                     .foregroundStyle(on ? PlayerPalette.signal : PlayerPalette.ivory)
                 (Text(action.title).foregroundColor(on ? PlayerPalette.signal : .white.opacity(0.86))
                  + Text(action.value.map { " " + $0 } ?? "").fontWeight(.semibold).foregroundColor(on ? PlayerPalette.signal : .white))
-                    .font(.stv(13)).lineLimit(1).fixedSize()
+                    .font(.stv(DS.FontSize.chip)).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 13).frame(height: 36)
+            .padding(.horizontal, 14).frame(height: 36)
             .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
             .opacity(action.dimmed ? 0.45 : 1)
             .contentShape(Capsule())
@@ -399,8 +400,8 @@ struct PlayerPopoverRow: View {
                 if selected { Image(systemName: "checkmark").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
             }
             .foregroundStyle(selected ? STVTheme.accent : .white)
-            .padding(.horizontal, 12).frame(minHeight: subtitle == nil ? rowHeight : 54)
-            .background(selected ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, DS.Space.md).frame(minHeight: subtitle == nil ? rowHeight : 54)
+            .background(selected ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: 0.98))
@@ -421,14 +422,15 @@ struct PlayerSectionTitle: View {
                 Spacer(minLength: 8)
                 if let trailing { Text(trailing).font(.stv(12)).foregroundStyle(.white.opacity(0.6)) }
             }
-            .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 6)
+            .padding(.horizontal, DS.Space.sm).padding(.top, 8).padding(.bottom, 6)
         } else {
-            Text(text).font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 8)
+            Text(text).font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, DS.Space.sm).padding(.top, 14).padding(.bottom, 8)
         }
     }
 }
 
 /// Selectable capsule used inside panels (plain fill: the panel is the glass).
+/// 媒体变体：与 ToneChip 同规格（默认 h32 / chip 字号 / h-padding 14），只换材质与 signal 色。
 struct PlayerPanelChip: View {
     let title: String
     let selected: Bool
@@ -440,10 +442,10 @@ struct PlayerPanelChip: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol { Image(systemName: symbol).font(.stv(12, weight: .semibold)) }
-                Text(title).font(.stv(13, weight: selected ? .semibold : .regular)).lineLimit(1)
+                Text(title).font(.stv(DS.FontSize.chip, weight: selected ? .bold : .medium)).lineLimit(1)
             }
             .foregroundStyle(selected ? PlayerPalette.signal : .white.opacity(0.88))
-            .padding(.horizontal, 13).frame(height: height)
+            .padding(.horizontal, 14).frame(height: height)
             .background(selected ? PlayerPalette.signalSoft : Color.white.opacity(0.08), in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? PlayerPalette.signal.opacity(0.45) : .clear, lineWidth: 0.5))
             .contentShape(Capsule())
@@ -551,11 +553,11 @@ struct SpeedPopover: View {
                         onPick(r)
                     } label: {
                         Text(Self.shortLabel(r))
-                            .font(.stv(12.5, weight: on ? .bold : .medium, design: .monospaced).monospacedDigit())
+                            .font(.stv(DS.FontSize.chipSmall, weight: on ? .bold : .medium, design: .monospaced).monospacedDigit())
                             .foregroundStyle(on ? .white : PlayerPalette.ivory.opacity(0.86))
                             .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(on ? PlayerPalette.signal : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(on ? PlayerPalette.signal : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     }
                     .buttonStyle(PressScale())
                     .accessibilityIdentifier("player.rate.\(r)")
@@ -567,7 +569,7 @@ struct SpeedPopover: View {
                 .font(.stv(11))
                 .foregroundStyle(.white.opacity(0.48))
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, DS.Space.page).padding(.vertical, 14)
     }
 
     private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -593,7 +595,7 @@ struct SpeedPopover: View {
                 Capsule()
                     .fill(Color.white.opacity(0.16))
                     .frame(height: 5)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, DS.Space.sm)
                 Capsule()
                     .fill(STVTheme.accent)
                     .frame(width: max(5, innerW * frac), height: 5)
@@ -607,7 +609,7 @@ struct SpeedPopover: View {
                         if i < count - 1 { Spacer(minLength: 0) }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, DS.Space.sm)
                 Circle()
                     .fill(.white)
                     .frame(width: 18, height: 18)
@@ -699,7 +701,7 @@ struct TrackPopover: View {
         VStack(alignment: .leading, spacing: 1) {
             PlayerSectionTitle(text: title, heading: true)
             if options.isEmpty {
-                Text(emptyText).font(.stv(14)).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, 12).frame(minHeight: 44)
+                Text(emptyText).font(.stv(14)).foregroundStyle(.white.opacity(0.7)).padding(.horizontal, DS.Space.md).frame(minHeight: 44)
             } else {
                 if allowsOff { PlayerPopoverRow(title: "关闭", selected: selected == nil) { onPick(nil) } }
                 ForEach(options) { o in
@@ -781,9 +783,9 @@ struct EpisodesPopover: View {
                     let on = i == current
                     Button { onPick(i) } label: {
                         Text(label(i)).font(.stv(style == .numbers ? 15 : 13, weight: .semibold).monospacedDigit())
-                            .lineLimit(style == .numbers ? 1 : 2).multilineTextAlignment(.center).padding(.horizontal, 4)
+                            .lineLimit(style == .numbers ? 1 : 2).multilineTextAlignment(.center).padding(.horizontal, DS.Space.xs)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color.white.opacity(on ? 0.20 : 0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .background(Color.white.opacity(on ? 0.20 : 0.08), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                             .overlay(alignment: .topTrailing) { if on { Circle().fill(STVTheme.accent).frame(width: 5, height: 5).padding(6) } }
                             .foregroundStyle(on ? STVTheme.accent : .white)
                     }
@@ -894,8 +896,8 @@ struct MoreSettingsPopover: View {
                             }
                             .foregroundStyle(PlayerPalette.ivory)
                             .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
                         .buttonStyle(PressScale())
                         .accessibilityIdentifier("player.more.quality")
@@ -908,8 +910,8 @@ struct MoreSettingsPopover: View {
                             }
                             .foregroundStyle(PlayerPalette.ivory)
                             .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
                         .buttonStyle(PressScale())
                         .accessibilityIdentifier("player.more.audio")
@@ -926,8 +928,8 @@ struct MoreSettingsPopover: View {
                         Text(danmakuSummary).font(.stv(12)).foregroundStyle(.white.opacity(0.6))
                         Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
                     }
-                    .padding(.horizontal, 12).frame(height: 46)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal, DS.Space.md).frame(height: 46)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScale())
@@ -947,9 +949,9 @@ struct MoreSettingsPopover: View {
                 Text("快捷操作").font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        PlayerPanelChip(title: "技术信息", selected: showTech, symbol: "info.circle", height: 34, action: onToggleTech)
-                        PlayerPanelChip(title: muted ? "已静音" : "静音", selected: muted, symbol: muted ? "speaker.slash.fill" : "speaker.wave.2", height: 34, action: onToggleMute)
-                        PlayerPanelChip(title: "复制剧名", selected: false, symbol: "doc.on.doc", height: 34, action: onCopyTitle)
+                        PlayerPanelChip(title: "技术信息", selected: showTech, symbol: "info.circle", height: DS.Metric.chipHeight, action: onToggleTech)
+                        PlayerPanelChip(title: muted ? "已静音" : "静音", selected: muted, symbol: muted ? "speaker.slash.fill" : "speaker.wave.2", height: DS.Metric.chipHeight, action: onToggleMute)
+                        PlayerPanelChip(title: "复制剧名", selected: false, symbol: "doc.on.doc", height: DS.Metric.chipHeight, action: onCopyTitle)
                     }
                 }
             }

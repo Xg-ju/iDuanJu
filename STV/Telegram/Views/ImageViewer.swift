@@ -38,7 +38,7 @@ struct ImageViewer: View {
                             .accessibilityIdentifier("viewer.close")
                         Spacer()
                         Text("\(index + 1) / \(items.count)").font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(.white)
-                            .padding(.horizontal, 16).frame(height: 36)
+                            .padding(.horizontal, DS.Space.page).frame(height: 36)
                             .liquidGlassCapsule(tone: .clear, onMedia: true)
                             .accessibilityIdentifier("viewer.counter")
                         Spacer()
@@ -51,12 +51,12 @@ struct ImageViewer: View {
                         } else { Color.clear.frame(width: 44, height: 44) }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 Spacer()
             }
             .opacity(drag == 0 ? 1 : 0)
         }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 30)
+        .dsToast($toast, icon: "checkmark.circle.fill")
         .statusBarHidden()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tg.viewer")

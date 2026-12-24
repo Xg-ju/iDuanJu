@@ -191,11 +191,11 @@ struct PluginsView: View {
             // Top workspace header: Health Overview + Mode Switcher + Message Banner
             Group {
                 healthStrip(allVisible: allVisible, updatableCount: updIDs.count)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 4)
                 if availableModes.count > 1 {
                     SegmentedTabs(items: availableModes, selection: $mode, label: { modeTitle($0) })
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.top, 12)
                 }
                 if let message {
@@ -346,7 +346,7 @@ struct PluginsView: View {
                     Text(batchMode ? "完成" : "批量")
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(batchMode ? STVTheme.accent : STVTheme.text)
-                        .padding(.horizontal, 11).frame(height: 36)
+                        .padding(.horizontal, DS.Space.md).frame(height: 36)
                         .background(Capsule().fill(batchMode ? STVTheme.accentSoft : STVTheme.glass))
                 }
                 .buttonStyle(PressScale())
@@ -476,18 +476,18 @@ struct PluginsView: View {
     private func metricCard(label: String, value: String, suffix: String, tint: Color, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(label).font(.stv(11.5, weight: .medium)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                Text(label).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(value).font(.stv(19, weight: .bold).monospacedDigit()).foregroundStyle(tint).lineLimit(1)
                     if !suffix.isEmpty {
-                        Text(suffix).font(.stv(11.5, weight: .medium)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                        Text(suffix).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(active ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(active ? STVTheme.accentLine : STVTheme.cardBorder, lineWidth: 1))
+            .padding(.horizontal, DS.Space.md).padding(.vertical, 10)
+            .background(active ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(active ? STVTheme.accentLine : STVTheme.cardBorder, lineWidth: 1))
         }
         .buttonStyle(PressScale(scale: 0.98))
     }
@@ -507,7 +507,7 @@ struct PluginsView: View {
             if !allVisible.isEmpty {
                 DSTextField("搜索插件名 / ID / 作者 / 订阅来源…", text: $query, icon: "magnifyingglass")
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .padding(.horizontal, 16).padding(.top, 12)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 12)
 
                 statusFilterBar(allVisible: allVisible, updatableCount: updIDs.count)
                     .padding(.top, 10)
@@ -526,31 +526,31 @@ struct PluginsView: View {
                         .buttonStyle(PressScale())
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .padding(.horizontal, 16).padding(.top, 10)
+                    .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .padding(.horizontal, DS.Space.page).padding(.top, 10)
                 }
 
                 if batchMode {
                     HStack(spacing: 10) {
                         Text("已选 \(selectedIDs.count) / 当前 \(filtered.count)")
-                            .font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.text)
+                            .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.text)
                         Spacer(minLength: 4)
                         Button("全选当前") {
                             DS.tick()
                             selectedIDs.formUnion(filtered.map(\.id))
                         }
-                        .font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.accent)
                         Button("反选") {
                             DS.tick()
                             for p in filtered {
                                 if selectedIDs.contains(p.id) { selectedIDs.remove(p.id) } else { selectedIDs.insert(p.id) }
                             }
                         }
-                        .font(.stv(12.5, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                        .font(.stv(DS.FontSize.chipSmall, weight: .medium)).foregroundStyle(STVTheme.secondary)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16).padding(.top, 10)
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .padding(.horizontal, DS.Space.page).padding(.top, 10)
                 } else if !autoExpand && activeTypes.count > 1 {
                     HStack(spacing: 12) {
                         Text("按内容频道收纳（\(activeTypes.count) 组）")
@@ -567,7 +567,7 @@ struct PluginsView: View {
                         }
                         .font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.secondary)
                     }
-                    .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 2)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 12).padding(.bottom, 2)
                 }
             }
         }
@@ -604,7 +604,7 @@ struct PluginsView: View {
                     .listRowBackground(
                         CardSlice(first: true, last: !isOpen)
                             .padding(.top, 10)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, DS.Space.page)
                     )
 
                 // Expanded Plugin Rows (EACH plugin is its own virtualized List cell!)
@@ -617,7 +617,7 @@ struct PluginsView: View {
                             .listRowSeparator(.hidden)
                             .listRowBackground(
                                 CardSlice(first: false, last: idx == bucketItems.count - 1)
-                                    .padding(.horizontal, 16)
+                                    .padding(.horizontal, DS.Space.page)
                             )
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if !batchMode {
@@ -642,10 +642,10 @@ struct PluginsView: View {
                     Spacer()
                     if missingRec.count > 1 {
                         Button("一键安装（\(missingRec.count)）") { installAllBundled(missingRec) }
-                            .font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                            .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 4)
+                .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, 4)
             }
             .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             ForEach(Array(rec.enumerated()), id: \.element.manifest.id) { i, b in
@@ -662,7 +662,7 @@ struct PluginsView: View {
                 .overlay(alignment: .top) { if i > 0 { Hairline() } }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 .listRowSeparator(.hidden)
-                .listRowBackground(CardSlice(first: i == 0, last: i == rec.count - 1).padding(.horizontal, 16))
+                .listRowBackground(CardSlice(first: i == 0, last: i == rec.count - 1).padding(.horizontal, DS.Space.page))
             }
         }
     }
@@ -693,7 +693,7 @@ struct PluginsView: View {
                         .buttonStyle(ToneChipStyle(on: statusFilter == f, small: true))
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
         .compatScrollBounceBasedOnSize(axes: .horizontal)
         .mask(FadeMask())
@@ -713,7 +713,7 @@ struct PluginsView: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    IconWell(systemName: type.iconName, size: 34, corner: 10, tint: type.tintColor, ground: type.softColor)
+                    IconWell(systemName: type.iconName, size: 34, corner: DS.Radius.md, tint: type.tintColor, ground: type.softColor)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(type.label).font(.stv(15.5, weight: .bold)).foregroundStyle(STVTheme.text)
@@ -744,7 +744,7 @@ struct PluginsView: View {
                     message = "已\(targetOn ? "启用" : "停用")全部\(type.label)插件（\(items.count) 个）"
                 } label: {
                     Text(onCount > 0 ? "全停" : "全开")
-                        .font(.stv(11.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.footnote, weight: .semibold))
                         .foregroundStyle(onCount > 0 ? STVTheme.secondary : STVTheme.accent)
                         .padding(.horizontal, 10).frame(height: 26)
                         .background(Capsule().fill(onCount > 0 ? STVTheme.glass : STVTheme.accentSoft))
@@ -784,7 +784,7 @@ struct PluginsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(p.manifest.name).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
-                                Text("v\(p.manifest.version)").font(.stv(11.5)).foregroundStyle(STVTheme.tertiary)
+                                Text("v\(p.manifest.version)").font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary)
                                 if p.manifest.adult { DSTag(text: "18+") }
                             }
                             Text("\(origin) · \(p.enabled ? "已启用" : "已停用")")
@@ -802,7 +802,7 @@ struct PluginsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(p.manifest.name).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
-                                Text("v\(p.manifest.version)").font(.stv(11.5)).foregroundStyle(STVTheme.tertiary)
+                                Text("v\(p.manifest.version)").font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary)
                                 if hasUpdate {
                                     DSStatus(text: "→ \(pendingUpdate?.manifest.version ?? subUpdate?.version ?? "新版")", tone: .accent)
                                 }
@@ -880,7 +880,7 @@ struct PluginsView: View {
                 .buttonStyle(PressScale())
                 .padding(6)
                 .dsBar(30)
-                .padding(.horizontal, 20).padding(.bottom, 10)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 10)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -898,14 +898,14 @@ struct PluginsView: View {
             if !allSubs.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.stv(13.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.chip, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("自动更新订阅源")
-                            .font(.stv(13.5, weight: .medium))
+                            .font(.stv(DS.FontSize.chip, weight: .medium))
                             .foregroundStyle(STVTheme.text)
                         Text("启动或回到前台时每 6 小时静默刷新一次")
-                            .font(.stv(11.5))
+                            .font(.stv(DS.FontSize.footnote))
                             .foregroundStyle(STVTheme.tertiary)
                     }
                     Spacer(minLength: 8)
@@ -915,13 +915,13 @@ struct PluginsView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .padding(.horizontal, 16)
+                .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 12)
 
                 DSTextField("搜索订阅源名称或域名…", text: $subQuery, icon: "magnifyingglass")
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .padding(.horizontal, 16).padding(.top, 10)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 10)
 
                 HStack(spacing: 8) {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -947,7 +947,7 @@ struct PluginsView: View {
                             let n = store.removeFailedSubscriptions()
                             message = "已清理 \(n) 个失效订阅源"
                         }
-                        .font(.stv(12.5, weight: .semibold)).foregroundStyle(DSTone.danger)
+                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(DSTone.danger)
                     }
 
                     Button {
@@ -959,7 +959,7 @@ struct PluginsView: View {
                         }
                     } label: {
                         Text(busy == "subs" ? "刷新中…" : "刷新全部")
-                            .font(.stv(12.5, weight: .semibold))
+                            .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                             .foregroundStyle(STVTheme.accent)
                             .padding(.trailing, 16)
                     }
@@ -993,7 +993,7 @@ struct PluginsView: View {
                     .padding(.horizontal, 14)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
-                    .listRowBackground(CardSlice(first: idx == 0, last: idx == list.count - 1).padding(.horizontal, 16))
+                    .listRowBackground(CardSlice(first: idx == 0, last: idx == list.count - 1).padding(.horizontal, DS.Space.page))
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             store.removeSubscription(s.url)
@@ -1028,7 +1028,7 @@ struct PluginsView: View {
                         if s.error != nil { DSStatus(text: "失败", tone: .warn) }
                     }
                     Text(s.error ?? "共 \(total) 个插件 · 已装 \(inst) · 未装 \(missing)")
-                        .font(.stv(12.5))
+                        .font(.stv(DS.FontSize.chipSmall))
                         .foregroundStyle(s.error != nil ? STVTheme.accentWarm : STVTheme.secondary)
                         .lineLimit(1)
                     Text(s.url)
@@ -1154,20 +1154,20 @@ struct PluginsView: View {
     }
 
     private func note(_ t: String) -> some View {
-        Text(t).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, 20)
+        Text(t).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xl)
     }
 
     private func banner(_ t: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "info.circle").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.accent)
-            Text(t).dsFont(13.5, relativeTo: .subheadline).foregroundStyle(STVTheme.text).textSelection(.enabled).accessibilityIdentifier("plugins.message")
+            Text(t).dsFont(DS.FontSize.chip, relativeTo: .subheadline).foregroundStyle(STVTheme.text).textSelection(.enabled).accessibilityIdentifier("plugins.message")
             Spacer(minLength: 0)
             Button { message = nil } label: { Image(systemName: "xmark").font(.stv(11, weight: .bold)).foregroundStyle(STVTheme.tertiary).frame(width: 28, height: 28).contentShape(Rectangle()) }
                 .buttonStyle(.plain).accessibilityLabel("关闭")
         }
         .padding(13)
-        .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 16)
+        .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .padding(.horizontal, DS.Space.page)
         .transition(.opacity)
     }
 }

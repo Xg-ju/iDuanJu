@@ -130,7 +130,7 @@ struct ChannelFeedView: View {
             Spacer(minLength: 0)
             tools
         }
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
+        .padding(.horizontal, DS.Space.page).padding(.top, 2).padding(.bottom, 10)
     }
 
     /// One glass capsule with the feed's four actions.
@@ -143,7 +143,7 @@ struct ChannelFeedView: View {
                 .accessibilityIdentifier("tg.refresh").accessibilityLabel("刷新")
         }
         .buttonStyle(GlassPress())
-        .padding(.horizontal, 4)
+        .padding(.horizontal, DS.Space.xs)
         .liquidGlassCapsule(interactive: true)
     }
 
@@ -154,12 +154,16 @@ struct ChannelFeedView: View {
     private var channelChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                GlassChip(title: "全部", selected: only == nil) { only = nil }
+                Button { DS.tick(); only = nil } label: { Text("全部") }
+                    .buttonStyle(ToneChipStyle(on: only == nil, neutral: true))
+                    .accessibilityAddTraits(only == nil ? .isSelected : [])
                 ForEach(store.visibleChannels) { c in
-                    GlassChip(title: c.displayName, selected: only == c.id) { only = c.id }
+                    Button { DS.tick(); only = c.id } label: { Text(c.displayName) }
+                        .buttonStyle(ToneChipStyle(on: only == c.id))
+                        .accessibilityAddTraits(only == c.id ? .isSelected : [])
                         .accessibilityIdentifier("tg.chip.\(c.id)")
                 }
-            }.padding(.horizontal, 16)
+            }.padding(.horizontal, DS.Space.page)
         }
         .compatScrollBounceBasedOnSize(axes: .horizontal)
     }
@@ -191,8 +195,8 @@ struct ChannelFeedView: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(.horizontal, 16).padding(.bottom, 8)
+            .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .padding(.horizontal, DS.Space.page).padding(.bottom, 8)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("tg.error.\(c.id)")
         }
@@ -208,7 +212,7 @@ struct ChannelFeedView: View {
                 } label: { PillButtonLabel(title: "订阅", height: 46) }
                     .buttonStyle(PressScale()).accessibilityIdentifier("tg.empty.add")
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, DS.Space.xxl)
             if !gate.showAdultChannels && store.channels.contains(where: \.isAdult) {
                 Text("预置的成人频道已隐藏：我的 → 片源管理 → 成人 Telegram 频道").dsFont(11, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary)
             }

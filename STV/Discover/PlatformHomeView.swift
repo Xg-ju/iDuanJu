@@ -181,8 +181,7 @@ struct PlatformHomeView: View {
             ErrorStateView(error: error) { reload() }
                 .padding(.top, 40)
         } else if items.isEmpty && loading {
-            ProgressView()
-                .tint(STVTheme.accent)
+            DSSpinner(tint: STVTheme.accent)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 60)
         } else if items.isEmpty {
@@ -298,7 +297,7 @@ struct PlatformMeSheet: View {
                         .font(.stv(20, weight: .semibold))
                         .foregroundStyle(STVTheme.accentOnPrimary)
                         .frame(width: 44, height: 44)
-                        .background(STVTheme.accentPrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(STVTheme.accentPrimary, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(platform.name).font(.stv(16, weight: .semibold))
                             .foregroundStyle(STVTheme.textPrimary)
@@ -312,8 +311,8 @@ struct PlatformMeSheet: View {
                     Spacer(minLength: 0)
                 }
                 .padding(14)
-                .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
 
                 Button {

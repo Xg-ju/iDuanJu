@@ -197,16 +197,16 @@ struct SourcesView: View {
                             }
                         } label: {
                             Text(item.label)
-                                .font(.stv(12.5, weight: on ? .semibold : .regular))
+                                .font(.stv(DS.FontSize.chipSmall, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 34)
                                 .background(
                                     on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                         .strokeBorder(on ? STVTheme.accent.opacity(0.55) : STVTheme.text.opacity(0.10), lineWidth: 0.8)
                                 )
                         }
@@ -244,10 +244,10 @@ struct SourcesView: View {
                                 .frame(height: 30)
                                 .background(
                                     on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated,
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                         .strokeBorder(on ? STVTheme.accent.opacity(0.55) : STVTheme.text.opacity(0.10), lineWidth: 0.8)
                                 )
                         }
@@ -311,9 +311,9 @@ struct SourcesView: View {
                             .buttonStyle(PressScale(scale: 0.98))
                         }
                         Text("新启用或新安装的插件会自动排在末尾，也可以随时在首页右上角展开面板里点击「排序」快速调整。")
-                            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, 4)
+                            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xs)
                     }
-                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 28)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 28)
                 }
                 .scrollDisabled(draggingRow)
             }
@@ -428,7 +428,7 @@ struct SourcesView: View {
                                         .fill(isDragging ? STVTheme.card : Color.clear)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                         .strokeBorder(isDragging ? STVTheme.accent.opacity(0.85) : Color.clear, lineWidth: 1.5)
                                 )
                                 .overlay(alignment: .bottom) {
@@ -445,7 +445,7 @@ struct SourcesView: View {
                             }
                         }
                         .coordinateSpace(name: "bottomTabOrderList")
-                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                         if hasCustomState {
                             Button {
@@ -465,9 +465,9 @@ struct SourcesView: View {
                             .dsFont(12, relativeTo: .caption)
                             .foregroundStyle(STVTheme.tertiary)
                             .lineSpacing(3)
-                            .padding(.horizontal, 4)
+                            .padding(.horizontal, DS.Space.xs)
                     }
-                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 28)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 28)
                 }
                 .scrollDisabled(draggingKey != nil)
             }
@@ -695,7 +695,7 @@ struct PlayerCoreLicenses: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .dsCard(18)
+            .dsCard(DS.Radius.xl)
         }
     }
 }
@@ -727,7 +727,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(18)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("yt-dlp").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("The Unlicense（公共领域）").font(.stv(15)).foregroundStyle(STVTheme.secondary)
@@ -738,7 +738,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(18)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("TDLibKit / TDLib").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("TDLibKit：MIT · TDLib：Boost Software License 1.0").font(.stv(15)).foregroundStyle(STVTheme.secondary)
@@ -748,7 +748,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(18)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("QuickJS-ng").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("MIT License · Copyright © 2017-2024 Fabrice Bellard, Charlie Gordon; © 2023-2025 Ben Noordhuis, Saúl Ibarra Corretgé").font(.stv(15)).foregroundStyle(STVTheme.secondary)
@@ -762,7 +762,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(18)
+                .dsCard(DS.Radius.xl)
                 PlayerCoreLicenses()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("JMComic-Crawler-Python").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
@@ -772,15 +772,15 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(18)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("MangaDex API · 包子漫画 · Telegram 网页预览").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("漫画与频道解析均为本应用独立实现；MangaDex 只请求全年龄/轻度分级内容。").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(18)
-            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 32)
+                .dsCard(DS.Radius.xl)
+            }.padding(.horizontal, DS.Space.page).padding(.top, 4).padding(.bottom, 32)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
         .dsNavigation("开源许可")
@@ -811,7 +811,7 @@ struct SiteLogView: View {
                 ForEach(summary, id: \.self) { s in
                     Text(s).font(.caption.monospaced()).foregroundStyle(STVTheme.text)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                        .dsCard(16)
+                        .dsCard(DS.Radius.lg)
                 }
                 Text("事件（最新在下）").dsFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).padding(.top, 6)
                 if lines.isEmpty { Text("暂无记录").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
@@ -819,7 +819,7 @@ struct SiteLogView: View {
                     Text(l).font(.caption2.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 32)
+            .padding(.horizontal, DS.Space.page).padding(.bottom, 32)
         }
         .dsNavigation("站点诊断日志") {
             DSBarButton(systemName: "doc.on.doc") {

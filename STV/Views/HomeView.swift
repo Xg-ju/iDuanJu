@@ -31,6 +31,8 @@ struct HomeView: View {
     @State private var safeSpan: VSpan?
     @State private var showChannels = false
     @State private var novelSearching = false
+    /// 随便看看（任务 B）：骰子点按=加权 / 长按=纯随机 / 首页摇一摇=加权。
+    @State private var serendipityMode: SerendipityMode?
     @State private var reorderingSources = false
     @State private var draggingSourceRow = false
     @State private var channelQuery = ""
@@ -256,6 +258,11 @@ struct HomeView: View {
         }
         .dsToast($homeToast, icon: "checkmark.circle.fill")
         .fullScreenCover(isPresented: $novelSearching) { NovelSearchView() }
+        .fullScreenCover(item: $serendipityMode) { mode in SerendipityFeedView(mode: mode) }
+        .serendipityShake(active: rootTabActive && serendipityMode == nil) {
+            DS.tick()
+            serendipityMode = .weighted
+        }
         .sheet(isPresented: $showOnboarding, onDismiss: { onboardingDone = true }) { onboardingSheet }
         .compatOnChange(of: sourceRevisionToken) { _ in refreshSources() }
         .compatOnChange(of: source) { next in
@@ -351,11 +358,15 @@ struct HomeView: View {
             if layout.useRail {
                 HStack(spacing: 12) {
                     topChannelBar()
+                    SerendipityDiceButton(
+                        onTap: { serendipityMode = .weighted },
+                        onLongPress: { serendipityMode = .pure }
+                    )
                     Button { showChannels = true } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "line.3.horizontal.decrease").font(.stv(12.5, weight: .semibold))
+                            Image(systemName: "line.3.horizontal.decrease").font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                                 .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
-                            Text(channelButtonLabel).font(.stv(13.5, weight: .semibold))
+                            Text(channelButtonLabel).font(.stv(DS.FontSize.chip, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.text)
                         .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
@@ -375,12 +386,16 @@ struct HomeView: View {
                 HStack(alignment: .center, spacing: 10) {
                     topChannelBar(horizontalPadding: 0)
                         .frame(maxWidth: .infinity)
+                    SerendipityDiceButton(
+                        onTap: { serendipityMode = .weighted },
+                        onLongPress: { serendipityMode = .pure }
+                    )
                     searchIconButton
                     Button { showChannels = true } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "line.3.horizontal.decrease").font(.stv(13, weight: .semibold))
                                 .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
-                            Text(channelButtonLabel).font(.stv(13.5, weight: .semibold))
+                            Text(channelButtonLabel).font(.stv(DS.FontSize.chip, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.text)
                         .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
@@ -785,15 +800,15 @@ struct HomeView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(value).font(.stv(18, weight: .bold, design: .monospaced)).foregroundStyle(valueColor)
                     if !suffix.isEmpty {
-                        Text(suffix).font(.stv(11.5, weight: .semibold, design: .monospaced)).foregroundStyle(STVTheme.secondary)
+                        Text(suffix).font(.stv(DS.FontSize.footnote, weight: .semibold, design: .monospaced)).foregroundStyle(STVTheme.secondary)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 11).padding(.vertical, 9)
-            .background(active ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, DS.Space.md).padding(.vertical, 9)
+            .background(active ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .strokeBorder(active ? STVTheme.accent.opacity(0.55) : STVTheme.cardBorder, lineWidth: 0.8)
             )
         }
@@ -900,14 +915,8 @@ struct HomeView: View {
                                             Button {
                                                 DS.tick()
                                                 withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { channelFilter = tab }
-                                            } label: {
-                                                Text("\(tab) \(count)")
-                                                    .font(.stv(12.5, weight: on ? .bold : .medium))
-                                                    .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
-                                                    .padding(.horizontal, 11).frame(height: 29)
-                                                    .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
-                                            }
-                                            .buttonStyle(PressScale())
+                                            } label: { Text("\(tab) \(count)") }
+                                            .buttonStyle(ToneChipStyle(on: on, neutral: tab == "全部", small: true))
                                         }
                                     }
                                 }
@@ -922,14 +931,8 @@ struct HomeView: View {
                                             expandedChannelBuckets.removeAll()
                                         }
                                     }
-                                } label: {
-                                    Text(anyCollapsed ? "全展开" : "全收起")
-                                        .font(.stv(12, weight: .semibold))
-                                        .foregroundStyle(STVTheme.secondary)
-                                        .padding(.horizontal, 10).frame(height: 29)
-                                        .background(STVTheme.glass, in: Capsule())
-                                }
-                                .buttonStyle(PressScale())
+                                } label: { Text(anyCollapsed ? "全展开" : "全收起") }
+                                .buttonStyle(ToneChipStyle(on: false, small: true))
                             }
                         }
 
@@ -945,7 +948,7 @@ struct HomeView: View {
                                     autoCreateTypeFolders()
                                 } label: {
                                     Text("一键按类型建组")
-                                        .font(.stv(11.5, weight: .semibold))
+                                        .font(.stv(DS.FontSize.footnote, weight: .semibold))
                                         .foregroundStyle(STVTheme.secondary)
                                         .padding(.horizontal, 10).frame(height: 27)
                                         .background(STVTheme.glass, in: Capsule())
@@ -961,10 +964,10 @@ struct HomeView: View {
                                 } label: {
                                     HStack(spacing: 3) {
                                         Image(systemName: "plus").font(.stv(10.5, weight: .bold))
-                                        Text("新建文件夹").font(.stv(11.5, weight: .bold))
+                                        Text("新建文件夹").font(.stv(DS.FontSize.footnote, weight: .bold))
                                     }
                                     .foregroundStyle(STVTheme.onAccent)
-                                    .padding(.horizontal, 11).frame(height: 27)
+                                    .padding(.horizontal, DS.Space.md).frame(height: 27)
                                     .background(STVTheme.accent, in: Capsule())
                                 }
                                 .buttonStyle(PressScale())
@@ -998,7 +1001,7 @@ struct HomeView: View {
                                                         .padding(.horizontal, 6).padding(.vertical, 1.5)
                                                         .background(STVTheme.glass, in: Capsule())
                                                 }
-                                                .padding(.horizontal, 11).frame(height: 32)
+                                                .padding(.horizontal, DS.Space.md).frame(height: 32)
                                                 .background(STVTheme.glass, in: Capsule())
                                             }
                                             .buttonStyle(PressScale())
@@ -1008,7 +1011,7 @@ struct HomeView: View {
                             }
                         }
                         .padding(13)
-                        .dsCard(16)
+                        .dsCard(DS.Radius.lg)
 
                         // Collapsible channel buckets
                         if activeBuckets.isEmpty {
@@ -1016,7 +1019,7 @@ struct HomeView: View {
                                 Image(systemName: "line.3.horizontal.decrease.circle")
                                     .font(.stv(26))
                                     .foregroundStyle(STVTheme.tertiary)
-                                Text("没有匹配的频道或片源")
+                                Text("没有找到匹配的频道或片源")
                                     .font(.stv(14.5, weight: .semibold))
                                     .foregroundStyle(STVTheme.secondary)
                                 Button {
@@ -1030,7 +1033,7 @@ struct HomeView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 28)
-                            .dsCard(16)
+                            .dsCard(DS.Radius.lg)
                         } else {
                             ForEach(activeBuckets, id: \.rawValue) { bucket in
                                 let items = grouped[bucket] ?? []
@@ -1051,17 +1054,17 @@ struct HomeView: View {
                                         } label: {
                                             HStack(spacing: 10) {
                                                 Image(systemName: bucket.icon)
-                                                    .font(.stv(13.5, weight: .semibold))
+                                                    .font(.stv(DS.FontSize.chip, weight: .semibold))
                                                     .foregroundStyle(bucket.tint)
                                                     .frame(width: 28, height: 28)
-                                                    .background(bucket.soft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                                    .background(bucket.soft, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                                                 Text(bucket.label)
                                                     .font(.stv(15, weight: .bold))
                                                     .foregroundStyle(STVTheme.text)
                                                 Text("\(shownCount)/\(items.count)")
-                                                    .font(.stv(11.5, weight: .semibold, design: .monospaced))
+                                                    .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .monospaced))
                                                     .foregroundStyle(STVTheme.secondary)
-                                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                                    .padding(.horizontal, DS.Space.sm).padding(.vertical, 2)
                                                     .background(STVTheme.glass, in: Capsule())
                                                 Spacer(minLength: 4)
                                             }
@@ -1079,7 +1082,7 @@ struct HomeView: View {
                                                 }
                                             } label: {
                                                 Text(targetHide ? "全收起" : "全放回")
-                                                    .font(.stv(11.5, weight: .semibold))
+                                                    .font(.stv(DS.FontSize.footnote, weight: .semibold))
                                                     .foregroundStyle(targetHide ? STVTheme.secondary : bucket.tint)
                                                     .padding(.horizontal, 10).frame(height: 26)
                                                     .background(Capsule().fill(targetHide ? STVTheme.glass : bucket.soft))
@@ -1094,7 +1097,7 @@ struct HomeView: View {
                                             .animation(DS.motion(DS.select, reduce: reduceMotion), value: isOpen)
                                             .allowsHitTesting(false)
                                     }
-                                    .padding(.horizontal, 13).padding(.vertical, 11)
+                                    .padding(.horizontal, DS.Space.md).padding(.vertical, 11)
 
                                     if isOpen {
                                         ForEach(items, id: \.id) { item in
@@ -1167,11 +1170,11 @@ struct HomeView: View {
                                                     )
                                                 }
                                             }
-                                            .padding(.horizontal, 13).padding(.vertical, 3)
+                                            .padding(.horizontal, DS.Space.md).padding(.vertical, 3)
                                         }
                                     }
                                 }
-                                .dsCard(16)
+                                .dsCard(DS.Radius.lg)
                             }
                         }
 
@@ -1184,12 +1187,12 @@ struct HomeView: View {
                                         ForEach(s.subs, id: \.self) { t in
                                             let on = s == source && (subs[s] ?? s.subs[0]) == t
                                             Button { subs[s] = t; source = s; showChannels = false } label: {
-                                                Text(t.subLabel).dsFont(13.5, on ? .semibold : .regular, relativeTo: .subheadline)
+                                                Text(t.subLabel).dsFont(DS.FontSize.chip, on ? .semibold : .regular, relativeTo: .subheadline)
                                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                                     .lineLimit(1).minimumScaleFactor(0.8)
                                                     .frame(maxWidth: .infinity, minHeight: 38)
                                                     .background(on ? STVTheme.accentSoft : STVTheme.glass,
-                                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                             }
                                             .buttonStyle(PressScale()).accessibilityAddTraits(on ? .isSelected : [])
                                             .accessibilityIdentifier("panel.\(s.label).\(t.subLabel)")
@@ -1207,17 +1210,17 @@ struct HomeView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "switch.2")
-                                        .font(.stv(13.5, weight: .semibold))
+                                        .font(.stv(DS.FontSize.chip, weight: .semibold))
                                         .foregroundStyle(STVTheme.secondary)
                                         .frame(width: 28, height: 28)
-                                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                                     Text("功能频道与导航开关")
                                         .font(.stv(15, weight: .bold))
                                         .foregroundStyle(STVTheme.text)
                                     Text("\(enabledFeatureCount)/4")
-                                        .font(.stv(11.5, weight: .semibold, design: .monospaced))
+                                        .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .monospaced))
                                         .foregroundStyle(STVTheme.secondary)
-                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .padding(.horizontal, DS.Space.sm).padding(.vertical, 2)
                                         .background(STVTheme.glass, in: Capsule())
                                     Spacer(minLength: 4)
                                     Image(systemName: "chevron.right")
@@ -1226,7 +1229,7 @@ struct HomeView: View {
                                         .rotationEffect(.degrees(featuresBucketExpanded ? 90 : 0))
                                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: featuresBucketExpanded)
                                 }
-                                .padding(.horizontal, 13).padding(.vertical, 11)
+                                .padding(.horizontal, DS.Space.md).padding(.vertical, 11)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1242,7 +1245,7 @@ struct HomeView: View {
                                 .padding(12)
                             }
                         }
-                        .dsCard(16)
+                        .dsCard(DS.Radius.lg)
                     } else {
                         // Mode 2: 顶栏排序（仅聚焦首页已显示标签的顺序整理）
                         if !importedItems.isEmpty || !gate.homeOrder.isEmpty || !hiddenItems.isEmpty {
@@ -1257,10 +1260,10 @@ struct HomeView: View {
                                         }
                                     } label: {
                                         Text(allImportedHidden ? "展开导入源" : "仅保留内置")
-                                            .dsFont(12.5, .semibold, relativeTo: .caption)
+                                            .dsFont(DS.FontSize.chipSmall, .semibold, relativeTo: .caption)
                                             .foregroundStyle(STVTheme.accent)
                                             .frame(maxWidth: .infinity, minHeight: 34)
-                                            .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                            .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                     }
                                     .buttonStyle(PressScale())
                                 }
@@ -1273,10 +1276,10 @@ struct HomeView: View {
                                         }
                                     } label: {
                                         Text("全部放回")
-                                            .dsFont(12.5, .medium, relativeTo: .caption)
+                                            .dsFont(DS.FontSize.chipSmall, .medium, relativeTo: .caption)
                                             .foregroundStyle(STVTheme.text)
                                             .frame(maxWidth: .infinity, minHeight: 34)
-                                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                     }
                                     .buttonStyle(PressScale())
                                 }
@@ -1289,10 +1292,10 @@ struct HomeView: View {
                                         }
                                     } label: {
                                         Text("默认顺序")
-                                            .dsFont(12.5, .medium, relativeTo: .caption)
+                                            .dsFont(DS.FontSize.chipSmall, .medium, relativeTo: .caption)
                                             .foregroundStyle(STVTheme.secondary)
                                             .frame(maxWidth: .infinity, minHeight: 34)
-                                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                     }
                                     .buttonStyle(PressScale())
                                     .accessibilityIdentifier("home.order.reset")
@@ -1317,7 +1320,7 @@ struct HomeView: View {
                                         .dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
                                     Spacer()
                                     Text("点击置顶或按住右侧 ≡ 拖动排序")
-                                        .dsFont(11.5, relativeTo: .caption).foregroundStyle(STVTheme.tertiary)
+                                        .dsFont(DS.FontSize.footnote, relativeTo: .caption).foregroundStyle(STVTheme.tertiary)
                                 }
                                 HomeTopEntryOrderRows(
                                     entries: filteredTopEntries,
@@ -1349,8 +1352,8 @@ struct HomeView: View {
                             }
                         } else {
                             Text("当前筛选下没有首页显示的频道")
-                                .dsFont(13.5, relativeTo: .subheadline).foregroundStyle(STVTheme.tertiary)
-                                .frame(maxWidth: .infinity).padding(.vertical, 24).dsCard(16)
+                                .dsFont(DS.FontSize.chip, relativeTo: .subheadline).foregroundStyle(STVTheme.tertiary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 24).dsCard(DS.Radius.lg)
                         }
 
                         if !hiddenItems.isEmpty {
@@ -1364,18 +1367,18 @@ struct HomeView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "eye.slash").font(.stv(13)).foregroundStyle(STVTheme.secondary)
                                     Text("另有 \(hiddenItems.count) 个已从顶栏收起（搜索仍可用），去工作台按分类管理")
-                                        .font(.stv(12.5)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                                        .font(.stv(DS.FontSize.chipSmall)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                                 }
                                 .padding(.horizontal, 14).padding(.vertical, 11)
-                                .dsCard(14)
+                                .dsCard(DS.Radius.lg)
                             }
                             .buttonStyle(PressScale(scale: 0.99))
                         }
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
+                .padding(.horizontal, DS.Space.page).padding(.top, 6).padding(.bottom, 28)
             }
             .scrollDisabled(draggingSourceRow)
             .onAppear {
@@ -1416,7 +1419,7 @@ struct HomeView: View {
                 }
                 .dsFont(15, .medium).foregroundStyle(STVTheme.secondary)
             }
-            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
+            .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, 12)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
@@ -1436,20 +1439,20 @@ struct HomeView: View {
                                     .font(.stv(16, weight: .semibold))
                                     .foregroundStyle(STVTheme.accent)
                                     .frame(width: 34, height: 34)
-                                    .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(f.title)
                                         .dsFont(14.5, .semibold)
                                         .foregroundStyle(STVTheme.text)
                                     Text(f.detail)
-                                        .dsFont(12.5, relativeTo: .footnote)
+                                        .dsFont(DS.FontSize.chipSmall, relativeTo: .footnote)
                                         .foregroundStyle(STVTheme.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer(minLength: 0)
                             }
                             .padding(12)
-                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                         }
                     }
 
@@ -1494,14 +1497,14 @@ struct HomeView: View {
                             showOnboarding = false
                         } label: {
                             Text("先自己逛逛")
-                                .dsFont(13.5, .medium)
+                                .dsFont(DS.FontSize.chip, .medium)
                                 .foregroundStyle(STVTheme.secondary)
                                 .padding(.vertical, 6)
                         }
                     }
                     .padding(.top, 4)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 28)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
             }
         }
         .dsSheetChrome([.large])
@@ -1518,11 +1521,11 @@ struct HomeView: View {
             HStack(spacing: 5) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.stv(13, weight: .semibold))
-                Text(label).dsFont(13.5, on ? .semibold : .regular, relativeTo: .subheadline)
+                Text(label).dsFont(DS.FontSize.chip, on ? .semibold : .regular, relativeTo: .subheadline)
             }
             .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(on ? STVTheme.accentSoft : STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(on ? STVTheme.accentSoft : STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         }
         .buttonStyle(PressScale())
     }

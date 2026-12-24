@@ -574,9 +574,9 @@ struct YMChartCollage: View {
     }
 
     private func coverTile(_ url: String) -> some View {
-        YMCoverImage(url: url, corner: 9)
+        YMCoverImage(url: url, corner: DS.Radius.sm)
             .frame(width: 64, height: 64)
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.85), lineWidth: 1.8))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous).stroke(Color.white.opacity(0.85), lineWidth: 1.8))
             .shadow(color: .black.opacity(0.26), radius: 5, y: 2)
     }
 }
@@ -801,6 +801,7 @@ struct YMVinylTurntable: View {
 
     var body: some View {
         ZStack {
+            // 保留字面量：媒体浮层大圆角（>DS.Radius.xxl），吸附会超 ±2pt。
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(Color.black.opacity(0.36))
                 .overlay(

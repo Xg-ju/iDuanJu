@@ -638,7 +638,7 @@ struct NovelAudioMiniPlayerBar: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(engine.chapterTitle)
-                                .font(.stv(13.5, weight: .semibold))
+                                .font(.stv(DS.FontSize.chip, weight: .semibold))
                                 .foregroundStyle(YMTheme.fg(scheme))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -654,7 +654,7 @@ struct NovelAudioMiniPlayerBar: View {
                 .buttonStyle(.plain)
 
                 if engine.isLoading {
-                    ProgressView().scaleEffect(0.8).tint(YMTheme.accent(scheme)).frame(width: 32, height: 32)
+                    DSSpinner(size: 18, tint: YMTheme.accent(scheme)).frame(width: 32, height: 32)
                 } else {
                     Button { engine.togglePlayPause() } label: {
                         Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
@@ -790,7 +790,7 @@ struct NovelMediaPlayer: View {
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.bottom, 12)
+        .padding(.horizontal, DS.Space.xl).padding(.bottom, 12)
         .background {
             ZStack {
                 LinearGradient(colors: [GeneratedBookCover.clothColors(title).0, .black], startPoint: .top, endPoint: .bottom)
@@ -829,8 +829,8 @@ struct NovelMediaPlayer: View {
 
     private var artwork: some View {
         BookArt(url: book["cover"], title: title, author: book["author"], maxPixelSize: CoverPixels.hero)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(0.45), radius: 26, y: 18))).padding(1) }
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
+            .background { RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(0.45), radius: 26, y: 18))).padding(1) }
     }
 
     /// Floating glass transport panel.
@@ -851,7 +851,7 @@ struct NovelMediaPlayer: View {
                 next: engine.hasNext ? { engine.nextChapter() } : nil
             )
         }
-        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 14)
+        .padding(.horizontal, DS.Space.xl).padding(.top, 20).padding(.bottom, 14)
         .liquidGlass(corner: 34, tone: .panel, onMedia: true)
         .onGlassSurface()
     }

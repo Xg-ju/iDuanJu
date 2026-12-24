@@ -132,20 +132,20 @@ struct NovelSourcesView: View {
                             }
                         } label: {
                             Text(managing ? "完成" : "批量管理")
-                                .font(.stv(12.5, weight: .semibold))
+                                .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                                 .foregroundStyle(managing ? STVTheme.accent : STVTheme.text)
-                                .padding(.horizontal, 12).frame(height: 28)
+                                .padding(.horizontal, DS.Space.md).frame(height: 28)
                                 .background(Capsule().fill(managing ? STVTheme.accentSoft : STVTheme.glass))
                         }
                         .buttonStyle(PressScale())
                         .accessibilityIdentifier("sources.manage")
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 4)
+                .padding(.horizontal, DS.Space.xl).padding(.top, 4)
                 if !store.sources.isEmpty || !allNovelPlugins.isEmpty {
                     DSTextField("搜索书源名 / 分组 / 域名", text: $query, icon: "magnifyingglass")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .padding(.horizontal, 16).padding(.top, 8)
+                        .padding(.horizontal, DS.Space.page).padding(.top, 8)
                 }
                 filterChips.padding(.top, 10).padding(.bottom, board.groups.count > 1 || managing ? 6 : 14)
                 if board.groups.count > 1 {
@@ -163,7 +163,7 @@ struct NovelSourcesView: View {
                         .padding(.horizontal, 14)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: i == visiblePlugins.count - 1 && !list.isEmpty ? 12 : 0, trailing: 16))
                         .listRowSeparator(.hidden)
-                        .listRowBackground(CardSlice(first: i == 0, last: i == visiblePlugins.count - 1).padding(.horizontal, 16))
+                        .listRowBackground(CardSlice(first: i == 0, last: i == visiblePlugins.count - 1).padding(.horizontal, DS.Space.page))
                 }
             }
             if store.sources.isEmpty && allNovelPlugins.isEmpty {
@@ -176,18 +176,18 @@ struct NovelSourcesView: View {
                     .padding(.horizontal, 14)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
-                    .listRowBackground(CardSlice(first: i == 0, last: i == list.count - 1).padding(.horizontal, 16))
+                    .listRowBackground(CardSlice(first: i == 0, last: i == list.count - 1).padding(.horizontal, DS.Space.page))
             }
             .onDelete { idx in store.remove(Set(idx.map { list[$0].id })) }
             if !store.sources.isEmpty {
                 Text(managing ? "点击列表项勾选，可结合上方筛选/搜索/分组一键全选或反选后批量启停、删除。" : "长按书源可调试、编辑源码或导出 JSON；右上角「批量管理」支持数千条书源批量清理。")
                     .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                    .padding(.horizontal, 30).padding(.top, 14).padding(.bottom, managing ? 110 : 40)
+                    .padding(.horizontal, DS.Space.xxxl).padding(.top, 14).padding(.bottom, managing ? 110 : 40)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             } else if !allNovelPlugins.isEmpty {
                 Text("小说插件已自动接入「搜书」与「排行榜」；如需卸载或更新，请前往「我的 → 插件」。")
                     .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                    .padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 40)
+                    .padding(.horizontal, DS.Space.xxxl).padding(.top, 14).padding(.bottom, 40)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
         }
@@ -225,7 +225,7 @@ struct NovelSourcesView: View {
         .dsAmbient(cool: true)
         .tint(STVTheme.accent)
         .toolbar(.hidden, for: .navigationBar)
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: managing ? 84 : 20)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: managing ? 84 : DS.Metric.toastBottom)
         .dsConfirm("删除所选的 \(selectedIDs.count) 个书源？", isPresented: $confirmDeleteSelected,
                    message: "删除后可随时重新导入，不影响已下载的本地书籍。", confirm: "删除") {
             let count = selectedIDs.count
@@ -282,7 +282,7 @@ struct NovelSourcesView: View {
                     .accessibilityIdentifier("sources.filter.\(f.rawValue)")
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
     }
 
@@ -307,7 +307,7 @@ struct NovelSourcesView: View {
                     .buttonStyle(PressScale())
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
     }
 
@@ -321,9 +321,9 @@ struct NovelSourcesView: View {
                     if allSelected { selectedIDs.subtract(visibleIDs) } else { selectedIDs.formUnion(visibleIDs) }
                 } label: {
                     Text(allSelected ? "取消全选当前" : "全选当前 (\(list.count))")
-                        .font(.stv(12.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 12).frame(height: 30)
+                        .padding(.horizontal, DS.Space.md).frame(height: 30)
                         .background(Capsule().fill(STVTheme.accentSoft))
                 }
                 .buttonStyle(PressScale())
@@ -336,9 +336,9 @@ struct NovelSourcesView: View {
                     }
                 } label: {
                     Text("反选")
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(DS.FontSize.chipSmall, weight: .medium))
                         .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, 12).frame(height: 30)
+                        .padding(.horizontal, DS.Space.md).frame(height: 30)
                         .background(Capsule().fill(STVTheme.glass))
                 }
                 .buttonStyle(PressScale())
@@ -349,9 +349,9 @@ struct NovelSourcesView: View {
                         selectedIDs.formUnion(store.sources.filter { !($0.isOn && $0.supported) }.map(\.id))
                     } label: {
                         Text("勾选已停用 (\(board.counts[.off] ?? 0))")
-                            .font(.stv(12.5, weight: .medium))
+                            .font(.stv(DS.FontSize.chipSmall, weight: .medium))
                             .foregroundStyle(STVTheme.secondary)
-                            .padding(.horizontal, 12).frame(height: 30)
+                            .padding(.horizontal, DS.Space.md).frame(height: 30)
                             .background(Capsule().fill(STVTheme.glass))
                     }
                     .buttonStyle(PressScale())
@@ -364,15 +364,15 @@ struct NovelSourcesView: View {
                         selectedIDs.formUnion(bad)
                     } label: {
                         Text("勾选失败 (\(board.counts[.failed] ?? 0))")
-                            .font(.stv(12.5, weight: .medium))
+                            .font(.stv(DS.FontSize.chipSmall, weight: .medium))
                             .foregroundStyle(STVTheme.accentWarm)
-                            .padding(.horizontal, 12).frame(height: 30)
+                            .padding(.horizontal, DS.Space.md).frame(height: 30)
                             .background(Capsule().fill(STVTheme.glass))
                     }
                     .buttonStyle(PressScale())
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
     }
 
@@ -386,7 +386,7 @@ struct NovelSourcesView: View {
                     store.setEnabledBatch(selectedIDs, true)
                     toast = "已批量启用 \(count) 个书源"
                 } label: {
-                    Text("启用").font(.stv(13.5, weight: .semibold))
+                    Text("启用").font(.stv(DS.FontSize.chip, weight: .semibold))
                         .foregroundStyle(count > 0 ? STVTheme.text : STVTheme.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(Capsule().fill(STVTheme.glass))
@@ -398,7 +398,7 @@ struct NovelSourcesView: View {
                     store.setEnabledBatch(selectedIDs, false)
                     toast = "已批量停用 \(count) 个书源"
                 } label: {
-                    Text("停用").font(.stv(13.5, weight: .semibold))
+                    Text("停用").font(.stv(DS.FontSize.chip, weight: .semibold))
                         .foregroundStyle(count > 0 ? STVTheme.text : STVTheme.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(Capsule().fill(STVTheme.glass))
@@ -410,7 +410,7 @@ struct NovelSourcesView: View {
                     confirmDeleteSelected = true
                 } label: {
                     Text(count > 0 ? "删除 (\(count))" : "删除")
-                        .font(.stv(13.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.chip, weight: .semibold))
                         .foregroundStyle(count > 0 ? DSTone.danger : STVTheme.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(Capsule().fill(count > 0 ? DSTone.dangerSoft : Color.clear))
@@ -421,9 +421,9 @@ struct NovelSourcesView: View {
                     DS.tick()
                     confirmClearAll = true
                 } label: {
-                    Text("清空").font(.stv(13.5, weight: .semibold))
+                    Text("清空").font(.stv(DS.FontSize.chip, weight: .semibold))
                         .foregroundStyle(DSTone.danger)
-                        .padding(.horizontal, 12).frame(minHeight: 42)
+                        .padding(.horizontal, DS.Space.md).frame(minHeight: 42)
                         .background(Capsule().fill(DSTone.dangerSoft.opacity(0.65)))
                 }
                 .buttonStyle(PressScale())
@@ -431,7 +431,7 @@ struct NovelSourcesView: View {
             }
             .padding(6)
             .dsBar(28)
-            .padding(.horizontal, 16).padding(.bottom, 10)
+            .padding(.horizontal, DS.Space.page).padding(.bottom, 10)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -657,7 +657,7 @@ struct NovelSearchView: View {
                     if activeSourceCount == 0 && groups.isEmpty {
                         empty("还没有可用的书源", "先在「书源」里导入「阅读」(Legado) 书源，或安装一个小说插件", action: ("管理书源", { manage = true }))
                     } else if total > 0 {
-                        progress.padding(.horizontal, 18).padding(.top, 10)
+                        progress.padding(.horizontal, DS.Space.page).padding(.top, 10)
                         LazyVStack(spacing: 0) {
                             ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
                                 NavigationLink(value: g) { resultRow(g, lead: i == 0) }
@@ -669,7 +669,7 @@ struct NovelSearchView: View {
                                     .transition(.opacity)
                             }
                         }
-                        .padding(.horizontal, 18).padding(.top, 4)
+                        .padding(.horizontal, DS.Space.page).padding(.top, 4)
                         if done >= total && groups.isEmpty {
                             empty("没有找到书籍", "换个关键词，或在书源配置中启用其他来源。")
                         }
@@ -728,7 +728,7 @@ struct NovelSearchView: View {
                             .frame(width: 18, height: 18).background(Circle().fill(STVTheme.tertiary))
                     }
                     .buttonStyle(PressScale()).accessibilityLabel("清除").transition(.scale.combined(with: .opacity))
-                    Button("搜索", action: run).font(.stv(13.5, weight: .semibold)).foregroundStyle(STVTheme.accent).buttonStyle(PressScale())
+                    Button("搜索", action: run).font(.stv(DS.FontSize.chip, weight: .semibold)).foregroundStyle(STVTheme.accent).buttonStyle(PressScale())
                 }
             }
             .padding(.leading, 13).padding(.trailing, 12).frame(height: 44)
@@ -739,16 +739,16 @@ struct NovelSearchView: View {
                 HStack(spacing: 4) {
                     Text("书源").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text)
                     if activeSourceCount > 0 {
-                        Text("\(activeSourceCount)").font(.stv(11.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                        Text("\(activeSourceCount)").font(.stv(DS.FontSize.footnote, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     }
                 }
-                .padding(.horizontal, 12).frame(height: 44)
+                .padding(.horizontal, DS.Space.md).frame(height: 44)
                 .contentShape(Capsule())
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(GlassPress()).accessibilityIdentifier("search.sources")
         } }
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
+        .padding(.horizontal, DS.Space.page).padding(.top, 2).padding(.bottom, 8)
     }
 
     private var suggestionList: some View {
@@ -767,11 +767,11 @@ struct NovelSearchView: View {
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.left").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                     }
-                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .padding(.horizontal, DS.Space.page).padding(.vertical, 12)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScale(scale: 0.99))
-                .overlay(alignment: .top) { if i > 0 { Hairline().padding(.horizontal, 18) } }
+                .overlay(alignment: .top) { if i > 0 { Hairline().padding(.horizontal, DS.Space.page) } }
             }
         }
     }
@@ -810,7 +810,7 @@ struct NovelSearchView: View {
                     Text("共 \(groups.count) 本 · \(total) 个书源")
                 }
                 Spacer(minLength: 8)
-                if failures > 0 { Text("\(failures) 个失败").font(.stv(11.5, weight: .medium)).foregroundStyle(STVTheme.accentWarm) }
+                if failures > 0 { Text("\(failures) 个失败").font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.accentWarm) }
             }
             .font(.stv(12)).foregroundStyle(STVTheme.secondary)
             .accessibilityElement(children: .combine).accessibilityIdentifier("search.progress")
@@ -862,7 +862,7 @@ struct NovelSearchView: View {
                 }
                 HStack(spacing: 8) {
                     Text(latest.isEmpty ? "" : latest)
-                        .font(.stv(11.5)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
+                        .font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(g.sourceCaption)
                         .font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
@@ -1076,7 +1076,7 @@ struct NovelWebDetailView: View {
                 metricsStrip.padding(.top, 4)
                 readButton(height: 52)
                     .accessibilityIdentifier("detail.read")
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                     .padding(.top, 16)
                     .compatOnFrameMaxYBelow(100, in: .named("novelDetail")) { out in
                         if actionsOut != out { actionsOut = out }
@@ -1091,7 +1091,7 @@ struct NovelWebDetailView: View {
                                     .background(Capsule().fill(STVTheme.glass))
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DS.Space.xl)
                     }
                     .compatScrollBounceBasedOnSize(axes: .horizontal)
                     .padding(.top, 16)
@@ -1113,7 +1113,7 @@ struct NovelWebDetailView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                     .padding(.top, 14)
                 }
 
@@ -1160,7 +1160,7 @@ struct NovelWebDetailView: View {
 
                     Hairline()
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xl)
                 .padding(.top, 18)
 
                 // Open hairline Preview Chapters (0 cards)
@@ -1192,7 +1192,7 @@ struct NovelWebDetailView: View {
                             .buttonStyle(PressScale(scale: 0.99))
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                 }
 
                 if let error {
@@ -1200,7 +1200,7 @@ struct NovelWebDetailView: View {
                         Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm)
                         Button { Task { await load() } } label: { MiniButtonLabel(title: "重试") }.buttonStyle(PressScale())
                     }
-                    .padding(.horizontal, 20).padding(.top, 14)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 14)
                 }
             }
             .padding(.bottom, 108)
@@ -1310,7 +1310,7 @@ struct NovelWebDetailView: View {
             }
         }
         .frame(height: 44)
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
+        .padding(.horizontal, DS.Space.page).padding(.top, 2).padding(.bottom, 8)
         .background { LiquidEdgeFade(visible: pinned) }
         .animation(.easeOut(duration: 0.2), value: pinned)
     }
@@ -1353,7 +1353,7 @@ struct NovelWebDetailView: View {
                         if barCompact { Spacer(minLength: 0) }
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 2)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 2)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -1385,7 +1385,7 @@ struct NovelWebDetailView: View {
             .allowsHitTesting(false)
 
             HStack(alignment: .bottom, spacing: 16) {
-                WebCover(url: coverURL, title: title, author: author, corner: 11)
+                WebCover(url: coverURL, title: title, author: author, corner: DS.Radius.md)
                     .frame(width: 108, height: 152)
                 VStack(alignment: .leading, spacing: 0) {
                     Button { choosingSource = true } label: {
@@ -1407,7 +1407,7 @@ struct NovelWebDetailView: View {
                 .padding(.bottom, 2)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20).padding(.bottom, 12)
+            .padding(.horizontal, DS.Space.xl).padding(.bottom, 12)
         }
         .frame(height: 304)
     }
@@ -1425,8 +1425,8 @@ struct NovelWebDetailView: View {
             )
         }
         .padding(.vertical, 13)
-        .dsCard(18)
-        .padding(.horizontal, 20)
+        .dsCard(DS.Radius.xl)
+        .padding(.horizontal, DS.Space.xl)
     }
 
     private func metricCell(value: String, unit: String, label: String) -> some View {

@@ -74,7 +74,7 @@ struct WebDAVSyncView: View {
                     }
                     .buttonStyle(PressScale(scale: 0.98))
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
 
                 if sync.isConfigured {
                     DSSection("管理") {
@@ -92,7 +92,7 @@ struct WebDAVSyncView: View {
             sync.clearConfig()
             message = "已清除 WebDAV 配置"
         }
-        .dsToast($message, icon: "checkmark.circle.fill", bottom: 16)
+        .dsToast($message, icon: "checkmark.circle.fill")
     }
 
     private var statusHeader: some View {
@@ -110,8 +110,8 @@ struct WebDAVSyncView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .dsCard(20)
-        .padding(.horizontal, 16)
+        .dsCard(DS.Radius.xl)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private var statusDetail: String {
@@ -154,7 +154,7 @@ struct WebDAVSyncView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
 
     private func runAction(_ work: @escaping () async throws -> String) {

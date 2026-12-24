@@ -52,7 +52,7 @@ struct PlayerIconCluster<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         HStack(spacing: 0) { content }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Space.xs)
             .frame(height: 40)
             .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
             .frame(height: 44)
@@ -72,7 +72,7 @@ struct PlayerGlassPill: View {
             if let trailing { Image(systemName: trailing).font(.stv(9, weight: .bold)) }
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 13).frame(height: height)
+        .padding(.horizontal, DS.Space.md).frame(height: height)
         .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
         .contentShape(Capsule())
     }
@@ -249,8 +249,8 @@ struct PlayerProgressBar: View {
         VStack(spacing: 4) {
             if let thumb, co.thumbnails.available {
                 Image(uiImage: thumb).resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: 168, height: 95).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white, lineWidth: 1.5) }
+                    .frame(width: 168, height: 95).clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).strokeBorder(.white, lineWidth: 1.5) }
                     .padding(.bottom, 4)
                     .accessibilityIdentifier("player.progress.thumb")
             }
@@ -259,9 +259,9 @@ struct PlayerProgressBar: View {
             Text(abs(delta) >= 1 ? (delta > 0 ? "+" : "−") + Fmt.clock(Int(abs(delta))) : " ")
                 .font(.stv(12, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundStyle(PlayerPalette.signal)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(PlayerPalette.hudSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+        .padding(.horizontal, DS.Space.md).padding(.vertical, 8)
+        .background(PlayerPalette.hudSurface, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.55), radius: 8, y: 4)
     }
 }
@@ -294,7 +294,7 @@ struct PlayerTimelineV3: View {
                 .accessibilityIdentifier("player.remaining")
             if let onFullscreen { PlayerFullscreenButton(action: onFullscreen).padding(.leading, 2) }
         }
-        .font(.stv(11.5, weight: .medium, design: .monospaced).monospacedDigit())
+        .font(.stv(DS.FontSize.footnote, weight: .medium, design: .monospaced).monospacedDigit())
     }
 }
 
@@ -335,7 +335,7 @@ struct PlayerSubtitleOverlay: View {
                 Spacer()
                 Text(sub).font(.stv(landscape ? 18 : 16, weight: .semibold)).foregroundStyle(.white)
                     .multilineTextAlignment(.center).shadow(color: .black, radius: 2).shadow(color: .black.opacity(0.8), radius: 4)
-                    .padding(.horizontal, 24).padding(.bottom, bottom)
+                    .padding(.horizontal, DS.Space.xxl).padding(.bottom, bottom)
                     .accessibilityIdentifier("player.subtitle")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -436,7 +436,7 @@ struct PlayerChromeShotHost: View {
                 Text("霸总的秘密助理").font(.stv(22, weight: .bold)).foregroundStyle(.white)
                 Capsule().fill(.white.opacity(0.2)).frame(height: 3)
                     .overlay(alignment: .leading) { Capsule().fill(STVTheme.accent).frame(width: 140, height: 3) }.padding(.vertical)
-            }.padding(.horizontal, 20)
+            }.padding(.horizontal, DS.Space.xl)
             if phase != .rightMenu {
                 PlayerSpeedHUD(rate: phase == .locked ? 2 : 1.5, pendingLock: phase == .locked,
                                pendingCancel: false, hasLockedRate: phase == .locked)

@@ -169,7 +169,9 @@ enum STVTheme {
     /// 表现为「手指放在空白处滑不动页面」。0.1% 黑肉眼不可见，但整页可命中，
     /// 滚动手势在空白处也能起手。
     static let bgClearButHittable = Color.black.opacity(0.001)
-    static var bg: Color { backgroundActive ? bgClearButHittable : bgBase }
+    /// 页面底恒近透明：实底 + AmbientGlow 一层在 RootTabView 全局根层，
+    /// 自定义背景开启时根层换背景图、光晕让位。各页只透出根层，不再自绘底色/光晕。
+    static var bg: Color { bgClearButHittable }
     /// 永远实底：前景字色/渐变收尾/标签底/遮罩/WebView 底等非页面底语义用它。
     /// 背景开启时 bg 近透明，拿它当字色或遮罩会无字/露出下层（语义过载）。
     static var bgSolid: Color { bgBase }
@@ -471,15 +473,3 @@ private struct LocalInterfaceStyleHost: UIViewRepresentable {
         }
     }
 }
-
-struct GlassChip: View {
-    let title: String
-    let selected: Bool
-    let action: () -> Void
-    var body: some View {
-        Button { DS.tick(); action() } label: { Text(title) }
-            .buttonStyle(ToneChipStyle(on: selected))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-

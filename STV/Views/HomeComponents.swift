@@ -49,50 +49,6 @@ extension HomeSectionHeader where Trailing == EmptyView {
     }
 }
 
-/// 首页频道 tab：选中 20pt 粗体 + 干净强调色短下划线（无手绘圈/波浪线），未选中 16.5pt 次要色。
-/// 本地实现，不改 DesignKit 的 UnderlineTabLabel（找剧/小说等页仍走它）。
-struct HomeChannelLabel: View {
-    let title: String
-    let on: Bool
-    var ink: Color = STVTheme.text
-    var inkOff: Color = STVTheme.secondary
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        // Hidden sizer + scaled overlays, same morph trick as UnderlineTabLabel so CJK never clips mid-spring.
-        Text(title)
-            .font(.stv(on ? 20 : 16.5, weight: on ? .bold : .regular))
-            .lineLimit(1)
-            .fixedSize()
-            .hidden()
-            .overlay(alignment: .bottomLeading) {
-                Text(title)
-                    .font(.stv(20, weight: .bold))
-                    .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .scaleEffect((on || reduceMotion) ? 1 : 16.5 / 20, anchor: .bottomLeading)
-                    .opacity(on ? 1 : 0)
-            }
-            .overlay(alignment: .bottomLeading) {
-                Text(title)
-                    .font(.stv(16.5, weight: .regular))
-                    .foregroundStyle(inkOff)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .scaleEffect((on && !reduceMotion) ? 20 / 16.5 : 1, anchor: .bottomLeading)
-                    .opacity(on ? 0 : 1)
-            }
-            .accessibilityLabel(title)
-            .padding(.bottom, 7)
-            .overlay(alignment: .bottomLeading) {
-                if on {
-                    Capsule().fill(STVTheme.accent).frame(width: 28, height: 3)
-                }
-            }
-            .contentShape(Rectangle())
-    }
-}
-
 /// 分类条：未选中 17pt 次要色，选中 20pt 粗体 + 品牌色短条（随选中项滑动）；点击或翻页时选中项自动滚到居中。
 struct HomeChannelBar<T: Hashable>: View {
     let items: [T]
@@ -111,7 +67,7 @@ struct HomeChannelBar<T: Hashable>: View {
                         // Do NOT wrap `selection = it` in `withAnimation`: `TabView(.page)` (`UIPageViewController`)
                         // otherwise sweeps & synchronously instantiates every intermediate page on the main thread.
                         Button { if !on { DS.tick(); selection = it } } label: {
-                            HomeChannelLabel(title: label(it), on: on, ink: ink, inkOff: STVTheme.secondary)
+                            UnderlineTabLabel(title: label(it), on: on, ink: ink, inkOff: STVTheme.secondary)
                                 .frame(minHeight: 40, alignment: .bottom)
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain).id(it).accessibilityIdentifier("home.channel.\(label(it))")
@@ -195,7 +151,7 @@ struct HomeTopChannelBar<SourceMenu: View, FolderMenu: View>: View {
     @ViewBuilder
     private func sourceTabButton(_ s: HomeSource, token: String, on: Bool) -> some View {
         let base = Button { onSelectSource(s) } label: {
-            HomeChannelLabel(title: s.label, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
+            UnderlineTabLabel(title: s.label, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
                 .frame(minHeight: 40, alignment: .bottom)
                 .contentShape(Rectangle())
         }
@@ -218,9 +174,9 @@ struct HomeTopChannelBar<SourceMenu: View, FolderMenu: View>: View {
         let base = Button { onSelectFolder(f, members) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: HomeTopEntry.sfSymbol(for: f.icon, locked: lockedNow))
-                    .font(.stv(on ? 14 : 12.5, weight: .semibold))
+                    .font(.stv(on ? 14 : DS.FontSize.chipSmall, weight: .semibold))
                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-                HomeChannelLabel(title: f.name, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
+                UnderlineTabLabel(title: f.name, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
                 Text(lockedNow ? "锁" : "\(members.count)")
                     .font(.stv(10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
@@ -319,11 +275,11 @@ struct HomeFolderEditorSheet: View {
                                         icon = item.key
                                     } label: {
                                         HStack(spacing: 5) {
-                                            Image(systemName: item.sf).font(.stv(12.5, weight: .semibold))
-                                            Text(item.label).font(.stv(12.5, weight: on ? .bold : .medium))
+                                            Image(systemName: item.sf).font(.stv(DS.FontSize.chipSmall, weight: .semibold))
+                                            Text(item.label).font(.stv(DS.FontSize.chipSmall, weight: on ? .bold : .medium))
                                         }
                                         .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
-                                        .padding(.horizontal, 11).frame(height: 32)
+                                        .padding(.horizontal, DS.Space.md).frame(height: 32)
                                         .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
                                     }
                                     .buttonStyle(PressScale())
@@ -333,7 +289,7 @@ struct HomeFolderEditorSheet: View {
                         DSToggleRow("Face ID 隐私锁定", isOn: $locked, icon: "lock.fill", subtitle: "开启后切入该文件夹需先通过生物识别验证")
                     }
                     .padding(14)
-                    .dsCard(16)
+                    .dsCard(DS.Radius.lg)
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -372,7 +328,7 @@ struct HomeFolderEditorSheet: View {
                                                 .font(.stv(15, weight: checked ? .semibold : .regular))
                                                 .foregroundStyle(STVTheme.text)
                                             Text(item.categoryTag)
-                                                .font(.stv(11.5))
+                                                .font(.stv(DS.FontSize.footnote))
                                                 .foregroundStyle(STVTheme.secondary)
                                         }
                                         Spacer()
@@ -392,7 +348,7 @@ struct HomeFolderEditorSheet: View {
                                 }
                             }
                         }
-                        .dsCard(16)
+                        .dsCard(DS.Radius.lg)
                     }
 
                     if let onDissolve, initialFolder != nil {
@@ -407,12 +363,12 @@ struct HomeFolderEditorSheet: View {
                             .font(.stv(14, weight: .semibold))
                             .foregroundStyle(DSTone.danger)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                         }
                         .buttonStyle(PressScale())
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
+                .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 24)
             }
         } footer: {
             DSSheetFooter {
@@ -559,7 +515,7 @@ struct PosterHero: View {
                 Text(title).font(.stv(14, weight: .semibold)).lineLimit(1)
             }
             .foregroundStyle(STVTheme.onAccent)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .frame(height: height)
             .background(STVTheme.accent, in: Capsule())
             .overlay(alignment: .bottomLeading) {
@@ -586,7 +542,7 @@ struct PosterHero: View {
     private func detailButton(_ s: HGSeries, height: CGFloat = 38) -> some View {
         NavigationLink(value: Route.series(s)) {
             Text("查看详情")
-                .font(.stv(13.5, weight: .semibold))
+                .font(.stv(DS.FontSize.chip, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .frame(height: height)
@@ -605,7 +561,7 @@ struct PosterHero: View {
 
         return HStack(alignment: .center, spacing: expanded ? 28 : 20) {
             NavigationLink(value: Route.series(s)) {
-                CoverView(url: s.cover, corner: 16, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
+                CoverView(url: s.cover, corner: DS.Radius.lg, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
                     .frame(width: posterW, height: posterH)
                     .overlay(alignment: .bottomTrailing) {
                         if let e = DS.episodes(s) { HomeBadge(text: e).padding(6) }
@@ -630,13 +586,13 @@ struct PosterHero: View {
                 // 集数只在封面角标出现一次，meta 只留类型与热度。
                 let meta = HomeFmt.cardMeta(s)
                 Text(meta)
-                    .font(.stv(13.5, weight: .medium))
+                    .font(.stv(DS.FontSize.chip, weight: .medium))
                     .foregroundStyle(.white.opacity(0.78))
                     .lineLimit(1)
                     .padding(.top, 8)
                 if let intro = introLine(s) {
                     Text(intro)
-                        .font(.stv(12.5))
+                        .font(.stv(DS.FontSize.chipSmall))
                         .foregroundStyle(.white.opacity(0.62))
                         .lineLimit(2)
                         .padding(.top, 4)
@@ -669,7 +625,7 @@ struct PosterHero: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 14) {
                     NavigationLink(value: Route.series(s)) {
-                        CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.wide)
+                        CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide)
                             .frame(width: 176, height: 99)
                             .continuityZoomSource(s.id, in: ns)
                             .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
@@ -700,12 +656,12 @@ struct PosterHero: View {
         } else {
             HStack(alignment: .top, spacing: 14) {
                 NavigationLink(value: Route.series(s)) {
-                    CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.poster)
+                    CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
                         .frame(width: 112, height: 112 * 4 / 3)
                         .overlay {
                             LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black.opacity(0.62), location: 1)],
                                            startPoint: .top, endPoint: .bottom)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
                         .overlay(alignment: .bottomTrailing) {
                             if let e = DS.episodes(s) {
@@ -845,7 +801,7 @@ struct HomeContinueRow: View {
                             }
                             .frame(height: 3)
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                 }
                 .buttonStyle(PressScale(scale: 0.98))
                 .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
@@ -879,7 +835,7 @@ struct HomeContinueRow: View {
 
     private func card(_ p: WatchProgress) -> some View {
         HStack(spacing: 12) {
-            CoverView(url: p.series.cover, corner: 10, maxPixelSize: CoverPixels.thumb).frame(width: 52, height: 52 * 4 / 3).continuityZoomSource(p.series.id, in: ns)
+            CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 52, height: 52 * 4 / 3).continuityZoomSource(p.series.id, in: ns)
             VStack(alignment: .leading, spacing: 0) {
                 Text(p.series.title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                 Text(line(p)).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
@@ -890,7 +846,7 @@ struct HomeContinueRow: View {
         }
         .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 10)
         .frame(width: 296)
-        .dsCard(18)
+        .dsCard(DS.Radius.xl)
     }
 
     private var playButton: some View {
@@ -957,7 +913,7 @@ struct HomeBadge: View {
     var body: some View {
         Text(text).font(.stv(10, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
             .lineLimit(1).padding(.horizontal, 5).frame(height: 17)
-            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 5))
+            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: DS.Radius.xs))
     }
 }
 

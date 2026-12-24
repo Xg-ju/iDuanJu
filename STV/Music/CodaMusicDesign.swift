@@ -46,9 +46,10 @@ enum CodaTheme {
     static let oceanMixPalette: [Color] = [0x00A8E8, 0x5CE1E6, 0x0A4B78, 0x48CAE4].map(rgb)
 
     static func canvas(_ s: ColorScheme) -> Color {
-        // 自定义背景开启时让出底色，根视图背景图透上来（音乐页此前不透明画布把图盖死）。
+        // 恒让出底色：根层实底+AmbientGlow（或自定义背景图）透上来，音乐页也有光晕。
+        // YMTheme.base 与 STVTheme.bgBase 同值，透出后底色不变。
         // 同 STVTheme.bg：近透明而非全透明，否则音乐页空白处触摸穿透、滑不动。
-        STVTheme.backgroundActive ? STVTheme.bgClearButHittable : YMTheme.base(s)
+        STVTheme.bgClearButHittable
     }
 
     static func groupedCanvas(_ s: ColorScheme) -> Color {
@@ -338,7 +339,7 @@ struct CodaSectionHeader<Trailing: View>: View {
             }
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.stv(12.5))
+                    .font(.stv(DS.FontSize.chipSmall))
                     .foregroundStyle(CodaTheme.secondary(scheme))
             }
         }
@@ -376,6 +377,7 @@ struct CodaPlayingEqualizer: View {
         let ratio: CGFloat = (active && !reduceMotion)
             ? (phase ? maxRatio : minRatio)
             : restRatio
+        // 保留字面量：均衡器细条（宽 2.5）语义圆角，不入 DS Radius 档位。
         return RoundedRectangle(cornerRadius: 1.0, style: .continuous)
             .fill(color)
             .frame(width: 2.5, height: max(3.5, height * ratio))
@@ -429,7 +431,7 @@ struct CodaQualityCapsule: View {
                 .foregroundStyle(onDark ? Color.white.opacity(0.76) : CodaTheme.accent)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, DS.Space.sm)
         .frame(height: 21)
         .background(
             Capsule()
@@ -559,14 +561,14 @@ struct CodaFeaturedCard: View {
                         .lineLimit(1)
                         .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .frame(maxHeight: .infinity, alignment: .center)
                         .offset(y: -6)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(caption)
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(DS.FontSize.chipSmall, weight: .medium))
                         .opacity(0.88)
                         .lineLimit(1)
                     if !isMix {
@@ -582,7 +584,7 @@ struct CodaFeaturedCard: View {
                         .multilineTextAlignment(.leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.bottom, 16)
             }
             .overlay(alignment: .topLeading) {
@@ -744,11 +746,11 @@ struct CodaListeningModeCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                 Text(spec.title)
-                    .font(.stv(13.5, weight: .semibold))
+                    .font(.stv(DS.FontSize.chip, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, DS.Space.md)
                     .padding(.bottom, 10)
             }
             .overlay(alignment: .topTrailing) {
@@ -911,14 +913,14 @@ struct CodaCoverFlowStage: View {
 
                     VStack(spacing: 4) {
                         ZStack {
-                            YMCoverImage(url: track.coverURL, corner: 16)
+                            YMCoverImage(url: track.coverURL, corner: DS.Radius.lg)
                                 .frame(width: side, height: side)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                         .fill(Color.black.opacity(dim))
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                         .strokeBorder(Color.white.opacity(isCenter ? 0.22 : 0.08), lineWidth: 0.7)
                                 )
                                 .overlay(alignment: .topLeading) {
@@ -930,7 +932,7 @@ struct CodaCoverFlowStage: View {
                                                 .font(.stv(10.5, weight: .bold))
                                         }
                                         .foregroundStyle(.white)
-                                        .padding(.horizontal, 8)
+                                        .padding(.horizontal, DS.Space.sm)
                                         .padding(.vertical, 4)
                                         .background(Capsule().fill(Color.black.opacity(0.42)))
                                         .padding(10)
@@ -956,7 +958,7 @@ struct CodaCoverFlowStage: View {
                         }
 
                         // Soft floor mirror reflection (signature Coda Cover Flow)
-                        YMCoverImage(url: track.coverURL, corner: 16)
+                        YMCoverImage(url: track.coverURL, corner: DS.Radius.lg)
                             .frame(width: side, height: side)
                             .scaleEffect(x: 1, y: -1)
                             .frame(width: side, height: side * 0.34, alignment: .top)

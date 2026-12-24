@@ -51,7 +51,7 @@ struct AppUpdateSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(14)
-                    .dsCard(16)
+                    .dsCard(DS.Radius.lg)
 
                     Text("下载 IPA 后可通过 TrollStore 或自签工具覆盖安装；开启「自动检测更新」关闭后仅需在「我的 → 检查更新」手动检查。")
                         .dsFont(12, relativeTo: .caption)
@@ -189,9 +189,9 @@ struct AppUpdateMirrorSheet: View {
             errorText = nil
         } label: {
             Text(label)
-                .font(.stv(12.5, weight: .semibold))
+                .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                 .foregroundStyle(draft == value ? STVTheme.accent : STVTheme.text)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.md)
                 .padding(.vertical, 7)
                 .background(draft == value ? STVTheme.accentSoft : STVTheme.glass, in: Capsule())
                 .overlay(Capsule().strokeBorder(draft == value ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1))
@@ -215,29 +215,15 @@ struct AppReleaseListSheet: View {
         NavigationStack {
             Group {
                 if loading && releases.isEmpty {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                        Text("正在拉取 iOS 版本列表…")
-                            .dsFont(13, relativeTo: .footnote)
-                            .foregroundStyle(STVTheme.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    DSLoading(label: "正在拉取 iOS 版本列表…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let errorMessage, releases.isEmpty {
-                    VStack(spacing: 14) {
-                        Text(errorMessage)
-                            .dsFont(14, relativeTo: .body)
-                            .foregroundStyle(STVTheme.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("重试") { Task { await reload() } }
-                            .buttonStyle(.borderedProminent)
-                            .tint(STVTheme.accent)
+                    DSEmptyState.error(subject: "版本列表", message: errorMessage) {
+                        Task { await reload() }
                     }
-                    .padding(24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if releases.isEmpty {
-                    Text("暂无可用的 iOS 发布版本")
-                        .dsFont(14, relativeTo: .body)
-                        .foregroundStyle(STVTheme.secondary)
+                    DSEmptyState.empty(subject: "可用的 iOS 发布版本", systemImage: "arrow.down.circle")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -332,14 +318,14 @@ struct AppReleaseListSheet: View {
             .padding(.top, 2)
         }
         .padding(14)
-        .dsCard(16)
+        .dsCard(DS.Radius.lg)
     }
 
     private func badge(_ text: String) -> some View {
         Text(text)
             .font(.stv(11, weight: .semibold))
             .foregroundStyle(STVTheme.accent)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DS.Space.sm)
             .padding(.vertical, 2)
             .background(STVTheme.accent.opacity(0.14), in: Capsule())
     }

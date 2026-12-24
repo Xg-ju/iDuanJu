@@ -47,7 +47,7 @@ struct CorePlatformDetailView: View {
                     DSEmptyState("打不开这个页面", systemImage: "exclamationmark.triangle", message: failed)
                         .padding(.top, 20)
                 } else if loading {
-                    ProgressView().tint(STVTheme.accent).frame(maxWidth: .infinity).padding(.top, 50)
+                    DSSpinner(tint: STVTheme.accent).frame(maxWidth: .infinity).padding(.top, 50)
                 } else if kind == .note {
                     noteBody
                 } else {
@@ -90,7 +90,7 @@ struct CorePlatformDetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 6)
         .padding(.bottom, 6)
         .background(.ultraThinMaterial)
@@ -99,7 +99,7 @@ struct CorePlatformDetailView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
             CoverView(url: detail?.cover.isEmpty == false ? (detail?.cover ?? "") : series.cover,
-                      corner: 12, maxPixelSize: CoverPixels.thumb)
+                      corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
                 .frame(width: kind == .note ? 108 : 92, height: kind == .note ? 144 : 124)
             VStack(alignment: .leading, spacing: 6) {
                 Text(detail?.title ?? series.title)
@@ -165,9 +165,9 @@ struct CorePlatformDetailView: View {
                                     .font(.stv(11, weight: .bold))
                                     .foregroundStyle(STVTheme.tertiary)
                             }
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, DS.Space.md)
                             .frame(height: 44)
-                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -182,7 +182,7 @@ struct CorePlatformDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             let cover = detail?.cover.isEmpty == false ? (detail?.cover ?? "") : series.cover
             if !cover.isEmpty {
-                CoverView(url: cover, corner: 16, maxPixelSize: 1400)
+                CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: 1400)
                     .frame(maxWidth: .infinity)
                     .frame(height: max(260, (layout.width - 44) * 1.2))
             }
@@ -203,7 +203,7 @@ struct CorePlatformDetailView: View {
                     ForEach(related) { item in
                         NavigationLink(value: Route.series(item)) {
                             VStack(alignment: .leading, spacing: 6) {
-                                CoverView(url: item.cover, corner: 12, maxPixelSize: CoverPixels.thumb)
+                                CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
                                     .aspectRatio(0.75, contentMode: .fill)
                                 Text(item.title)
                                     .dsFont(12, relativeTo: .caption)
@@ -290,7 +290,7 @@ struct CoreChapterReaderView: View {
                 if let failed {
                     DSEmptyState("这一章打不开", systemImage: "text.book.closed", message: failed)
                 } else if loading {
-                    ProgressView().tint(STVTheme.accent).frame(maxWidth: .infinity).padding(.top, 40)
+                    DSSpinner(tint: STVTheme.accent).frame(maxWidth: .infinity).padding(.top, 40)
                 } else if chapter?.locked == true {
                     Text("这一章需要会员或登录后才能读。")
                         .dsFont(14, relativeTo: .body)
@@ -326,7 +326,7 @@ struct CoreChapterReaderView: View {
                     .foregroundStyle(STVTheme.tertiary)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 6)
         .padding(.bottom, 6)
         .background(.ultraThinMaterial)
@@ -352,7 +352,7 @@ struct CoreChapterReaderView: View {
         if let images = chapter?.images, !images.isEmpty {
             VStack(spacing: 10) {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, img in
-                    CoverView(url: absolute(img.url), corner: 8, maxPixelSize: 1600)
+                    CoverView(url: absolute(img.url), corner: DS.Radius.sm, maxPixelSize: 1600)
                         .aspectRatio(img.ratio.map { 1 / max($0, 0.2) } ?? 1.4, contentMode: .fit)
                 }
             }

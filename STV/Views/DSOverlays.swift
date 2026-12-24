@@ -224,7 +224,7 @@ private struct DSDialogCard<Extra: View>: View {
                 }
                 extra
             }
-            .padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 18)
+            .padding(.horizontal, DS.Space.xl).padding(.top, 22).padding(.bottom, 18)
             buttons.padding(.horizontal, 14).padding(.bottom, 14)
         }
         .frame(maxWidth: 340)
@@ -342,7 +342,7 @@ private struct DSToastModifier: ViewModifier {
                         if let icon { Image(systemName: icon).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                         Text(message).dsFont(14, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text).multilineTextAlignment(.leading).lineLimit(4)
                     }
-                    .padding(.horizontal, 18).padding(.vertical, DS.Space.md)
+                    .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.md)
                     .liquidGlass(corner: DS.Radius.xxl)
                     .padding(.horizontal, DS.Space.xxl).padding(.bottom, bottom)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -362,7 +362,7 @@ private struct DSToastModifier: ViewModifier {
 
 extension View {
     /// Short feedback in a floating glass capsule; clears itself.
-    func dsToast(_ message: Binding<String?>, icon: String? = nil, bottom: CGFloat = 24) -> some View {
+    func dsToast(_ message: Binding<String?>, icon: String? = nil, bottom: CGFloat = DS.Metric.toastBottom) -> some View {
         modifier(DSToastModifier(message: message, icon: icon, bottom: bottom))
     }
 }
@@ -467,7 +467,7 @@ struct DSBusyOverlay: View {
             DSSpinner(size: 20, tint: STVTheme.accent)
             Text(label).dsFont(DS.FontSize.body, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
         }
-        .padding(.horizontal, 22).padding(.vertical, 16)
+        .padding(.horizontal, DS.Space.xl).padding(.vertical, 16)
         .liquidGlass(corner: DS.Radius.xxl)
         .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }

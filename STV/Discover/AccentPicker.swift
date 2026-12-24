@@ -42,7 +42,7 @@ struct AccentPickerSheet: View {
                     Text(errorText)
                         .dsFont(12, relativeTo: .caption, role: .body)
                         .foregroundStyle(STVTheme.danger)
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, DS.Space.xxs)
                 }
                 Text("最多 \(AppAccentStore.maxCustomColors) 个自定义色，合计 \(AppAccentStore.maxDots) 个色点。长按色点可以编辑或删除。")
                     .dsFont(11, relativeTo: .caption2, role: .body)
@@ -162,7 +162,7 @@ struct AccentPickerSheet: View {
                 .dsFont(11, relativeTo: .caption2, role: .body)
                 .foregroundStyle(STVTheme.textTertiary)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DS.Space.md)
         .frame(height: 46)
         .background(STVTheme.glassBackground, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.cardBorder, lineWidth: 0.7))
@@ -196,9 +196,9 @@ struct AccentPickerSheet: View {
                 .font(.stv(15, weight: .medium, design: .monospaced))
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.md)
                 .frame(height: 44)
-                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .onChange(of: hexText) { value in
                     errorText = nil
                     guard let normalized = AppAccentStore.normalizedHex(value) else { return }

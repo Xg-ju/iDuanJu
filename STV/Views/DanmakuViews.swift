@@ -1956,7 +1956,7 @@ struct DanmakuSettingsSheet: View {
                     Text("重置")
                         .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.88))
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, DS.Space.md)
                         .padding(.vertical, 6)
                         .background(Color.white.opacity(0.10), in: Capsule())
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8))
@@ -2023,10 +2023,10 @@ struct DanmakuSettingsSheet: View {
                                 .frame(height: 34)
                                 .background(
                                     on ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                         .strokeBorder(on ? STVTheme.accent.opacity(0.58) : Color.white.opacity(0.12), lineWidth: 0.8)
                                 )
                         }
@@ -2059,16 +2059,16 @@ struct DanmakuSettingsSheet: View {
                             settings.fontScale = preset.scale
                         } label: {
                             Text(preset.label)
-                                .font(.stv(11.5, weight: on ? .semibold : .regular))
+                                .font(.stv(DS.FontSize.footnote, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 30)
                                 .background(
                                     on ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                         .strokeBorder(on ? STVTheme.accent.opacity(0.58) : Color.white.opacity(0.12), lineWidth: 0.8)
                                 )
                         }
@@ -2096,10 +2096,10 @@ struct DanmakuSettingsSheet: View {
                                 .frame(height: 32)
                                 .background(
                                     on ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                         .strokeBorder(on ? STVTheme.accent.opacity(0.58) : Color.white.opacity(0.12), lineWidth: 0.8)
                                 )
                         }
@@ -2123,10 +2123,10 @@ struct DanmakuSettingsSheet: View {
                         .focused($inputFocused)
                         .submitLabel(.done)
                         .onSubmit { submitWord() }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, DS.Space.md)
                         .frame(height: 38)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
 
                     let canAdd = !wordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     Button { submitWord() } label: {
@@ -2137,10 +2137,10 @@ struct DanmakuSettingsSheet: View {
                             .frame(height: 38)
                             .background(
                                 canAdd ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.06),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                     .strokeBorder(canAdd ? STVTheme.accent.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 0.8)
                             )
                     }
@@ -2188,7 +2188,7 @@ struct DanmakuSettingsSheet: View {
                     .foregroundStyle(.white.opacity(0.48))
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 16)
         .environment(\.colorScheme, .dark)
     }
@@ -2225,7 +2225,7 @@ struct DanmakuSettingsSheet: View {
                     .font(.stv(12, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? STVTheme.accent : .white.opacity(0.84))
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DS.Space.md)
             .padding(.vertical, 7)
             .background(selected ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08), in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? STVTheme.accent.opacity(0.55) : Color.white.opacity(0.12), lineWidth: 0.8))

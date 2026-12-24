@@ -612,8 +612,8 @@ struct AppBackgroundSettingsView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
         }
-        .background(STVTheme.card(opacity: store.cardOpacity), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .background(STVTheme.card(opacity: store.cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             busy = true
@@ -646,12 +646,12 @@ struct AppBackgroundSettingsView: View {
         } message: {
             Text("将以当前\(editDark ? "深色" : "浅色")背景图作为共用图，覆盖\(otherDark ? "深色" : "浅色")背景图。被覆盖的\(otherDark ? "深色" : "浅色")图会保留备份，关闭共用时自动恢复。")
         }
-        .dsToast($toast, icon: toastIcon, bottom: 12)
+        .dsToast($toast, icon: toastIcon, bottom: DS.Metric.toastSheetBottom)
     }
 
     private var preview: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .fill(STVTheme.surface(opacity: store.cardOpacity))
             if let image = store.resolvedImage(for: editScheme), store.hasImage {
                 // 完整显示整张图（scaledToFit 不裁切），预览的是正在编辑的那一套。
@@ -661,14 +661,14 @@ struct AppBackgroundSettingsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .blur(radius: store.enabled ? store.blur * 0.6 : 0)
                     .overlay(Color.black.opacity(store.enabled ? store.dim : 0))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     .overlay(alignment: .topLeading) {
                         // 本模式没图、显示的是另一模式的图兜底：角标明来源，免得以为这张就是本模式的。
                         if let source = store.fallbackSource(for: editScheme) {
                             Text("来自\(source == .dark ? "深色" : "浅色")模式 · 兜底显示")
                                 .font(.stv(11, weight: .medium))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, DS.Space.sm)
                                 .padding(.vertical, 4)
                                 .background(Color.black.opacity(0.45), in: Capsule())
                                 .padding(8)
@@ -685,11 +685,11 @@ struct AppBackgroundSettingsView: View {
                                 .font(.stv(11))
                                 .foregroundStyle(STVTheme.secondary)
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, DS.Space.md)
                         .padding(.vertical, 8)
                         .background(STVTheme.card(opacity: store.cardOpacity),
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                             .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
                         .padding(8)
                         .allowsHitTesting(false)
@@ -698,12 +698,12 @@ struct AppBackgroundSettingsView: View {
                         Label("调整裁剪", systemImage: "crop")
                             .font(.stv(11, weight: .medium))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, DS.Space.sm)
                             .padding(.vertical, 4)
                             .background(Color.black.opacity(0.45), in: Capsule())
                             .padding(8)
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     .onTapGesture {
                         DS.tick()
                         cropItem = BackgroundCropItem(image: image)
@@ -823,10 +823,10 @@ struct BackgroundCropEditor: View {
             .frame(width: box.width, height: box.height)
             .clipped()
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .strokeBorder(STVTheme.cardBorder, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // 编辑区手势优先于弹窗 ScrollView 的滚动，避免拖图时整页跟着滚。
             .highPriorityGesture(editGesture(box: box))
@@ -1059,8 +1059,11 @@ struct ClearUIKitBackdrops: UIViewControllerRepresentable {
 struct ClearBackdropsWhenBackgroundActive: ViewModifier {
     @ObservedObject private var store = AppBackgroundStore.shared
     func body(content: Content) -> some View {
+        // 恒清容器底色：根层地面（实底+光晕，或自定义背景图）要透过导航容器
+        // 显示到每一页；store 观察保留，开关拨动时立即重清。
+        let _ = store.enabled
         content.background {
-            ClearUIKitBackdrops(active: store.enabled && store.hasImage)
+            ClearUIKitBackdrops(active: true)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
         }

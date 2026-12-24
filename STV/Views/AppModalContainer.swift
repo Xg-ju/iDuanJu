@@ -55,9 +55,9 @@ struct AppModalContainer<Content: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.stvCardOpacity, background.cardOpacity)
         .background(surface)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
                 .strokeBorder(STVTheme.cardBorder, lineWidth: 0.8)
         )
         .padding(.horizontal, 10)
@@ -131,7 +131,7 @@ struct AppModalSectionTitle: View {
             .font(.stv(12, weight: .semibold))
             .foregroundStyle(STVTheme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.top, 18)
             .padding(.bottom, 6)
     }
@@ -143,9 +143,9 @@ struct AppModalGroup<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         VStack(spacing: 0) { content() }
-            .background(STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
                     .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7)
             )
             .padding(.horizontal, 14)

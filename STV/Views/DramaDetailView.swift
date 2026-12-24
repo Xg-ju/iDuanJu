@@ -254,18 +254,18 @@ struct DramaDetailView: View {
                 else {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
-                            ShimmerBlock(corner: 25).frame(height: 50)
-                            ShimmerBlock(corner: 25).frame(width: 50, height: 50)
+                            ShimmerBlock(corner: DS.Radius.xxl).frame(height: 50)
+                            ShimmerBlock(corner: DS.Radius.xxl).frame(width: 50, height: 50)
                         }
                         ForEach(0..<3, id: \.self) { i in
-                            ShimmerBlock(corner: 6).frame(height: 14).frame(maxWidth: i == 2 ? 190 : .infinity)
+                            ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: i == 2 ? 190 : .infinity)
                         }
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                            ForEach(0..<12, id: \.self) { _ in ShimmerBlock(corner: 12).frame(height: 44) }
+                            ForEach(0..<12, id: \.self) { _ in ShimmerBlock(corner: DS.Radius.md).frame(height: 44) }
                         }
                         .padding(.top, 8)
                     }
-                    .padding(.horizontal, 20).padding(.top, 18)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 18)
                 }
             }
             .frame(maxWidth: layout.detailMaxWidth)
@@ -313,13 +313,13 @@ struct DramaDetailView: View {
                 HStack(alignment: .top, spacing: 34) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            CoverView(url: cover, corner: 20, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
+                            CoverView(url: cover, corner: DS.Radius.xl, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
                                 .aspectRatio(series.isLandscapeCover ? 16 / 9 : 3 / 4, contentMode: .fit)
                                 .frame(maxHeight: 430)
-                                .modifier(PosterLift(corner: 20))
+                                .modifier(PosterLift(corner: DS.Radius.xl))
                             DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
                             Text(title).dsFont(26, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text)
-                            if !heroMeta.isEmpty { Text(heroMeta).dsFont(13.5, relativeTo: .footnote).foregroundStyle(STVTheme.secondary) }
+                            if !heroMeta.isEmpty { Text(heroMeta).dsFont(DS.FontSize.chip, relativeTo: .footnote).foregroundStyle(STVTheme.secondary) }
                             DetailInlineStats(detail: d)
                             HStack(spacing: 10) {
                                 if d.blocks.isEmpty && d.nestedItems.isEmpty {
@@ -380,7 +380,7 @@ struct DramaDetailView: View {
             }
         }
         .frame(height: 44)
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
+        .padding(.horizontal, DS.Space.page).padding(.top, 2).padding(.bottom, 8)
         .background { LiquidEdgeFade(visible: pinned || titleCollapse > 0.65) }
         .animation(DS.motion(.easeOut(duration: 0.2), reduce: reduceMotion), value: pinned)
     }
@@ -403,7 +403,7 @@ struct DramaDetailView: View {
                     DetailHeart(series: series, size: 50, floating: true, id: "detail.bar.favorite")
                     if barCompact { Spacer(minLength: 0) }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 4)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 4)
                 .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
             }
         }
@@ -451,13 +451,13 @@ struct DramaDetailView: View {
                 .allowsHitTesting(false)
 
             HStack(alignment: .bottom, spacing: 16) {
-                CoverView(url: cover, corner: 14, maxPixelSize: CoverPixels.poster, fallback: series.cover, a11yID: "detail.poster")
+                CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.poster, fallback: series.cover, a11yID: "detail.poster")
                     .frame(width: 112, height: 150)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                             .strokeBorder(.white.opacity(0.18), lineWidth: 0.8)
                     )
-                    .modifier(PosterLift(corner: 14))
+                    .modifier(PosterLift(corner: DS.Radius.lg))
 
                 VStack(alignment: .leading, spacing: 7) {
                     DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
@@ -483,7 +483,7 @@ struct DramaDetailView: View {
                 .padding(.bottom, 2)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.bottom, 2)
         }
         .frame(height: 312)
@@ -537,7 +537,7 @@ struct DramaDetailView: View {
                     DetailInlineStats(detail: d)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.top, 4)
         }
     }
@@ -555,9 +555,9 @@ struct DramaDetailView: View {
 
     @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail) -> some View {
         HStack(alignment: .center, spacing: 22) {
-            CoverView(url: cover, corner: 16, maxPixelSize: CoverPixels.wide, fallback: series.cover, a11yID: "detail.poster")
+            CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide, fallback: series.cover, a11yID: "detail.poster")
                 .frame(width: 172, height: 230)
-                .modifier(PosterLift(corner: 16))
+                .modifier(PosterLift(corner: DS.Radius.lg))
 
             VStack(alignment: .leading, spacing: 10) {
                 DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
@@ -609,7 +609,7 @@ struct DramaDetailView: View {
                 }
                 if hidePlay { Spacer(minLength: 0) }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.top, 16)
             .compatOnFrameMaxYBelow(96, in: .named("detail")) { out in
                 if actionsOut != out { actionsOut = out }
@@ -637,14 +637,14 @@ struct DramaDetailView: View {
                                             .font(.stv(11, weight: .semibold))
                                             .foregroundStyle(STVTheme.tertiary)
                                         Text(t)
-                                            .font(.stv(11.5, weight: .medium))
+                                            .font(.stv(DS.FontSize.footnote, weight: .medium))
                                             .foregroundStyle(STVTheme.secondary)
                                             .lineLimit(1)
                                     }
-                                    .padding(.horizontal, 9)
+                                    .padding(.horizontal, DS.Space.sm)
                                     .frame(height: 24)
-                                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 0.6))
+                                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 0.6))
                                     .contentShape(Rectangle().inset(by: -6))
                                 }
                                 .buttonStyle(PressScale())
@@ -653,7 +653,7 @@ struct DramaDetailView: View {
                                 NavigationLink(value: Route.searchFor(name)) {
                                     HStack(spacing: 4) {
                                         Image(systemName: "person.fill").font(.stv(9.5)).foregroundStyle(STVTheme.tertiary)
-                                        Text(name).font(.stv(11.5, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                                        Text(name).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                                     }
                                     .padding(.horizontal, 10)
                                     .frame(height: 28)
@@ -665,7 +665,7 @@ struct DramaDetailView: View {
                                 .accessibilityLabel("全站搜索演员 \(name)")
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DS.Space.xl)
                     }
                     .compatScrollBounceBasedOnSize(axes: .horizontal)
                 }
@@ -747,7 +747,7 @@ struct DramaDetailView: View {
                         Image(systemName: introOpen ? "chevron.up" : "chevron.down")
                             .font(.stv(10, weight: .bold))
                     }
-                    .font(.stv(12.5, weight: .semibold))
+                    .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                     .foregroundStyle(STVTheme.accent)
                     .contentShape(Rectangle().inset(by: -8))
                 }
@@ -758,7 +758,7 @@ struct DramaDetailView: View {
         .onTapGesture { if introClamped { withAnimation(DS.motion(DS.panel, reduce: reduceMotion)) { introOpen.toggle() } } }
         // 简介限宽：宽屏/双栏下行长不超过 640pt，避免整行拉满难读。
         .frame(maxWidth: 640, alignment: .leading)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Space.xl)
         .accessibilityIdentifier("detail.intro")
     }
 
@@ -843,7 +843,7 @@ struct DramaDetailView: View {
                             .id(i)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                     .padding(.vertical, 4)
                 }
                 .compatScrollBounceBasedOnSize(axes: .horizontal)
@@ -862,7 +862,7 @@ struct DramaDetailView: View {
                 named: namedEpisodes,
                 columns: episodeCols
             )
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.top, 12)
             .id("\(lineID ?? "")-\(g)-\(ascending)")
         }
@@ -907,7 +907,7 @@ struct DramaDetailView: View {
                             cell
                         }
                     }
-                }.padding(.horizontal, 20)
+                }.padding(.horizontal, DS.Space.xl)
             }
         }
     }
@@ -917,20 +917,20 @@ struct DramaDetailView: View {
         DSSectionHeader(title: series.source.streamSectionTitle, inset: 20).padding(.bottom, 12)
         if sources.isEmpty {
             if let sourcesError {
-                Text(sourcesError).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, 20)
+                Text(sourcesError).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.xl)
                 if let t = sourcesVerify {
                     HStack(spacing: 10) {
                         Button { verifySheet = t } label: { PillButtonLabel(title: "去验证", small: true) }
                         Button { retrySources() } label: { MiniButtonLabel(title: "重试") }
                     }
                     .buttonStyle(PressScale())
-                    .padding(.horizontal, 20).padding(.top, 10)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 10)
                     .sheet(item: $verifySheet) { t in SiteVerifySheet(target: t, onDone: retrySources) }
                 }
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 52) }
-                }.padding(.horizontal, 20)
+                }.padding(.horizontal, DS.Space.xl)
             }
         } else {
             let current = SitePrefs.preferredStream[series.id] ?? sources.first?.id
@@ -952,9 +952,9 @@ struct DramaDetailView: View {
                                 .foregroundStyle(on ? STVTheme.accent.opacity(0.85) : STVTheme.secondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(on ? STVTheme.accentSoft : STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(on ? STVTheme.accentSoft : STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                 .strokeBorder(on ? STVTheme.accentLine : STVTheme.hairline, lineWidth: on ? 1.1 : 0.6)
                         }
                         .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
@@ -964,7 +964,7 @@ struct DramaDetailView: View {
                     .simultaneousGesture(TapGesture().onEnded { SitePrefs.preferredStream[series.id] = s.id })
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Space.xl)
         }
     }
 
@@ -1009,27 +1009,27 @@ struct DramaDetailView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 4)
+                .padding(.horizontal, DS.Space.xl).padding(.top, 4)
             }
         }
     }
 
     private func relatedPoster(_ s: HGSeries, current: Bool, label: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            CoverView(url: s.cover, corner: 12, maxPixelSize: CoverPixels.poster)
+            CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
                 .frame(width: 104, height: 139)
                 .continuityZoomSource(s.id, in: ns)
                 .overlay(alignment: .topLeading) {
                     if current {
                         Text("当前").font(.stv(10.5, weight: .bold)).foregroundStyle(STVTheme.onAccent)
                             .padding(.horizontal, 6).frame(height: 18)
-                            .background(STVTheme.accent, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .background(STVTheme.accent, in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
                             .padding(6)
                     }
                 }
                 .background {
                     if current {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(STVTheme.accent, lineWidth: 2).padding(-4)
+                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.accent, lineWidth: 2).padding(-4)
                     }
                 }
             Text(s.title).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
@@ -1148,7 +1148,7 @@ private struct DetailSourceBadge: View {
             }
         }
         .foregroundStyle(STVTheme.accent)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, DS.Space.sm)
         .frame(height: 22)
         .background(STVTheme.accentSoft, in: Capsule())
         .overlay(Capsule().strokeBorder(STVTheme.accentLine.opacity(0.45), lineWidth: 0.6))
@@ -1184,7 +1184,7 @@ private struct DetailSwitchSourceButton: View {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.stv(14, weight: .semibold))
                 Text("换源")
-                    .font(.stv(13.5, weight: .semibold))
+                    .font(.stv(DS.FontSize.chip, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(STVTheme.text)
@@ -1236,14 +1236,9 @@ private struct DetailSourceSwitchSheet: View {
         ) {
             Group {
                 if loading && candidates.isEmpty {
-                    VStack(spacing: 14) {
-                        ProgressView()
-                        Text("正在并发搜索「\(currentTitle)」…")
-                            .dsFont(13, relativeTo: .footnote)
-                            .foregroundStyle(STVTheme.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.vertical, 48)
+                    DSLoading(label: "正在并发搜索「\(currentTitle)」…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.vertical, 48)
                 } else if candidates.isEmpty {
                     DSEmptyState(
                         "其他片源暂无同名结果",
@@ -1266,21 +1261,21 @@ private struct DetailSourceSwitchSheet: View {
                                     onSelect(item)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        CoverView(url: item.cover, corner: 10, maxPixelSize: CoverPixels.thumb)
+                                        CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
                                             .frame(width: 54, height: 72)
                                         VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(sourceLabel(item.source))
                                                     .font(.stv(11, weight: .bold))
                                                     .foregroundStyle(STVTheme.accent)
-                                                    .padding(.horizontal, 7)
+                                                    .padding(.horizontal, DS.Space.sm)
                                                     .frame(height: 20)
                                                     .background(STVTheme.accentSoft, in: Capsule())
                                                 if extraEps > 0 {
                                                     Text("多 \(extraEps) 集")
                                                         .font(.stv(10.5, weight: .bold))
                                                         .foregroundStyle(STVTheme.onAccent)
-                                                        .padding(.horizontal, 7)
+                                                        .padding(.horizontal, DS.Space.sm)
                                                         .frame(height: 20)
                                                         .background(STVTheme.accent, in: Capsule())
                                                 } else if tier == 0 {
@@ -1310,13 +1305,13 @@ private struct DetailSourceSwitchSheet: View {
                                         }
                                         Spacer(minLength: 4)
                                         Image(systemName: "chevron.right")
-                                            .font(.stv(12.5, weight: .semibold))
+                                            .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                                             .foregroundStyle(STVTheme.tertiary)
                                     }
                                     .padding(12)
-                                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                             .strokeBorder(STVTheme.hairline, lineWidth: 0.7)
                                     )
                                     .contentShape(Rectangle())
@@ -1324,7 +1319,7 @@ private struct DetailSourceSwitchSheet: View {
                                 .buttonStyle(PressScale(scale: 0.98))
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.vertical, 10)
                     }
                 }
@@ -1422,7 +1417,7 @@ private struct DetailInlineStats: View {
                             Image(systemName: icon).font(.stv(11, weight: .bold)).foregroundStyle(m.tint)
                         }
                         Text(m.value).font(.stv(13, weight: .bold).monospacedDigit()).foregroundStyle(STVTheme.text)
-                        Text(m.unit).font(.stv(11.5)).foregroundStyle(STVTheme.secondary)
+                        Text(m.unit).font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.secondary)
                     }
                     .lineLimit(1)
                 }
@@ -1477,7 +1472,7 @@ private struct RichNestedListView: View {
                 Text(badgeText)
                     .dsFont(12, .semibold, relativeTo: .caption)
                     .foregroundStyle(STVTheme.secondary)
-                    .padding(.horizontal, 9).padding(.vertical, 3.5)
+                    .padding(.horizontal, DS.Space.sm).padding(.vertical, 3.5)
                     .background(STVTheme.glass, in: Capsule())
                 Spacer(minLength: 0)
                 Button {
@@ -1512,7 +1507,7 @@ private struct RichNestedListView: View {
                                 ZStack(alignment: .bottomTrailing) {
                                     CoverView(
                                         url: item.cover,
-                                        corner: 12,
+                                        corner: DS.Radius.md,
                                         maxPixelSize: CoverPixels.wide,
                                         fallback: item.cover
                                     )
@@ -1523,22 +1518,22 @@ private struct RichNestedListView: View {
                                             .font(.stv(10.5, weight: .semibold, design: .monospaced))
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 6).padding(.vertical, 2.5)
-                                            .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                            .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
                                             .padding(6)
                                     }
                                 }
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.6))
+                                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.6))
 
                                 Text(item.title)
-                                    .dsFont(13.5, .semibold, relativeTo: .subheadline)
+                                    .dsFont(DS.FontSize.chip, .semibold, relativeTo: .subheadline)
                                     .foregroundStyle(STVTheme.text)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
 
                                 if !meta.isEmpty {
                                     Text(meta)
-                                        .dsFont(11.5, relativeTo: .caption)
+                                        .dsFont(DS.FontSize.footnote, relativeTo: .caption)
                                         .foregroundStyle(STVTheme.secondary)
                                         .lineLimit(1)
                                 }
@@ -1555,7 +1550,7 @@ private struct RichNestedListView: View {
                         NavigationLink(value: Route.series(item)) {
                             HStack(alignment: .center, spacing: 12) {
                                 if !item.cover.isEmpty {
-                                    CoverView(url: item.cover, corner: 10, maxPixelSize: CoverPixels.wide, fallback: item.cover)
+                                    CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide, fallback: item.cover)
                                         .frame(width: 136, height: 80)
                                 }
                                 VStack(alignment: .leading, spacing: 6) {
@@ -1576,8 +1571,8 @@ private struct RichNestedListView: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(10)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressScale(scale: 0.985))
@@ -1588,9 +1583,9 @@ private struct RichNestedListView: View {
 
             if loadingMore {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    DSSpinner(size: 16)
                     Text("正在加载更多…")
-                        .dsFont(12.5, .medium, relativeTo: .caption)
+                        .dsFont(DS.FontSize.chipSmall, .medium, relativeTo: .caption)
                         .foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -1601,7 +1596,7 @@ private struct RichNestedListView: View {
                     onLoadMore()
                 } label: {
                     Text("\(loadError) · 点击重试")
-                        .dsFont(12.5, .semibold, relativeTo: .caption)
+                        .dsFont(DS.FontSize.chipSmall, .semibold, relativeTo: .caption)
                         .foregroundStyle(STVTheme.secondary)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(STVTheme.glass, in: Capsule())
@@ -1615,9 +1610,9 @@ private struct RichNestedListView: View {
                     onLoadMore()
                 } label: {
                     Text("加载更多")
-                        .dsFont(12.5, .semibold, relativeTo: .caption)
+                        .dsFont(DS.FontSize.chipSmall, .semibold, relativeTo: .caption)
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, 8)
                         .background(STVTheme.accentSoft, in: Capsule())
                 }
                 .buttonStyle(PressScale())
@@ -1632,7 +1627,7 @@ private struct RichNestedListView: View {
                     .padding(.vertical, 8)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Space.xl)
     }
 }
 
@@ -1718,11 +1713,11 @@ private struct RichDetailBlocksView: View {
                             })
                                 .id(url)
                                 .frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.6))
+                                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.6))
                             if let caption, !caption.isEmpty {
                                 Text(caption)
-                                    .dsFont(12.5, relativeTo: .caption)
+                                    .dsFont(DS.FontSize.chipSmall, relativeTo: .caption)
                                     .foregroundStyle(STVTheme.tertiary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -1746,7 +1741,7 @@ private struct RichDetailBlocksView: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Space.xl)
         .onDisappear { activeInlinePlayerID = nil }
     }
 }
@@ -1807,26 +1802,26 @@ private struct InlineBlockVideoPlayer: View {
                         }
 
                     if isBuffering {
-                        ProgressView().tint(.white).scaleEffect(1.1)
+                        DSSpinner(size: 24, tint: .white)
                     }
                     if let errorMsg {
                         VStack(spacing: 8) {
-                            Text(errorMsg).font(.stv(12.5)).foregroundStyle(.white).multilineTextAlignment(.center)
+                            Text(errorMsg).font(.stv(DS.FontSize.chipSmall)).foregroundStyle(.white).multilineTextAlignment(.center)
                             HStack(spacing: 10) {
                                 Button("重试") { startPlayback() }
                                     .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(.black)
-                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .padding(.horizontal, DS.Space.md).padding(.vertical, 6)
                                     .background(.white, in: Capsule())
                                 Button("全屏播放") { onFullscreen(currentBlock) }
                                     .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(.white)
-                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .padding(.horizontal, DS.Space.md).padding(.vertical, 6)
                                     .background(.white.opacity(0.2), in: Capsule())
                             }
                         }
                         .padding(14)
-                        .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     }
 
                     if showControls && errorMsg == nil {
@@ -1835,7 +1830,7 @@ private struct InlineBlockVideoPlayer: View {
                                 Text(meta.format.uppercased())
                                     .font(.stv(10.5, weight: .bold))
                                     .foregroundStyle(.white)
-                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .padding(.horizontal, DS.Space.sm).padding(.vertical, 3)
                                     .background(.black.opacity(0.55), in: Capsule())
                                 Spacer()
                                 Button {
@@ -1912,7 +1907,7 @@ private struct InlineBlockVideoPlayer: View {
                         startPlayback()
                     } label: {
                         ZStack {
-                            CoverView(url: posterURL, corner: 14, maxPixelSize: CoverPixels.hero)
+                            CoverView(url: posterURL, corner: DS.Radius.lg, maxPixelSize: CoverPixels.hero)
                                 .aspectRatio(16 / 9, contentMode: .fit)
                                 .frame(maxWidth: .infinity)
                             Color.black.opacity(0.28)
@@ -1928,7 +1923,7 @@ private struct InlineBlockVideoPlayer: View {
                             Text(badge)
                                 .font(.stv(10.5, weight: .bold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 8).padding(.vertical, 3.5)
+                                .padding(.horizontal, DS.Space.sm).padding(.vertical, 3.5)
                                 .background(.black.opacity(0.6), in: Capsule())
                                 .padding(10)
                         }
@@ -1939,8 +1934,8 @@ private struct InlineBlockVideoPlayer: View {
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
 
             if variants.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1956,7 +1951,7 @@ private struct InlineBlockVideoPlayer: View {
                                 Text(lineLabel(for: blk, index: idx))
                                     .font(.stv(12, weight: on ? .semibold : .medium))
                                     .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
-                                    .padding(.horizontal, 11).padding(.vertical, 5)
+                                    .padding(.horizontal, DS.Space.md).padding(.vertical, 5)
                                     .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
                             }
                             .buttonStyle(.plain)
@@ -1965,7 +1960,7 @@ private struct InlineBlockVideoPlayer: View {
                 }
             } else if let cap = meta.caption, !cap.isEmpty {
                 Text(cap)
-                    .dsFont(12.5, relativeTo: .caption)
+                    .dsFont(DS.FontSize.chipSmall, relativeTo: .caption)
                     .foregroundStyle(STVTheme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -2101,7 +2096,7 @@ private struct InlineBlockAudioPlayer: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(caption?.isEmpty == false ? caption! : "音频 · \(format.uppercased())")
-                    .dsFont(13.5, .semibold, relativeTo: .subheadline)
+                    .dsFont(DS.FontSize.chip, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
                 HStack(spacing: 8) {
@@ -2126,7 +2121,7 @@ private struct InlineBlockAudioPlayer: View {
             }
         }
         .padding(12)
-        .dsCard(16)
+        .dsCard(DS.Radius.lg)
         .compatOnChange(of: activePlayerID) { next in
             if next != blockID { teardown() }
         }
@@ -2213,7 +2208,7 @@ private struct RichBlockLightboxView: View {
                     Text("\(index + 1) / \(images.count)")
                         .font(.stv(13, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .padding(.horizontal, DS.Space.md).padding(.vertical, 6)
                         .background(.black.opacity(0.55), in: Capsule())
                 }
                 Spacer()
@@ -2227,7 +2222,7 @@ private struct RichBlockLightboxView: View {
                 .buttonStyle(PressScale())
                 .accessibilityLabel("关闭预览")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.top, 12)
         }
     }
@@ -2286,7 +2281,7 @@ private struct DetailReserveButton: View {
                         .minimumScaleFactor(0.82)
                 }
                 .foregroundStyle(reserved ? STVTheme.accent : STVTheme.onAccent)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, DS.Space.page)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .background(
@@ -2370,7 +2365,7 @@ private struct DetailPlayButton: View {
                 }
             }
             .foregroundStyle(fgColor)
-            .padding(.horizontal, 22)
+            .padding(.horizontal, DS.Space.xl)
             .frame(maxWidth: expand ? .infinity : nil)
             .frame(height: height)
             .overlay(alignment: .bottomLeading) {
@@ -2445,7 +2440,7 @@ private struct DetailHeart: View {
                         .font(.stv(15, weight: .semibold))
                         .compatSymbolReplace()
                     Text(on ? "已收藏" : "收藏")
-                        .font(.stv(13.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.chip, weight: .semibold))
                         .lineLimit(1)
                 }
                 .foregroundStyle(on ? STVTheme.favorite : STVTheme.text)
@@ -2545,7 +2540,7 @@ private struct EpisodeCells: View {
 
     private func cellLabel(_ e: HGEpisode, on: Bool, watched: Bool) -> some View {
         Text(named && !e.title.isEmpty ? e.title : "\(e.ep)")
-            .dsFont(named ? 12.5 : 15, on ? .bold : .semibold, relativeTo: .subheadline)
+            .dsFont(named ? DS.FontSize.chipSmall : 15, on ? .bold : .semibold, relativeTo: .subheadline)
             .lineLimit(named ? 2 : 1)
             .minimumScaleFactor(0.8)
             .multilineTextAlignment(.center)
@@ -2555,13 +2550,13 @@ private struct EpisodeCells: View {
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
                 on ? STVTheme.accent : (watched ? STVTheme.rail : STVTheme.glass),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .strokeBorder(on ? Color.clear : STVTheme.hairline, lineWidth: 0.6)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
     }
 }
 

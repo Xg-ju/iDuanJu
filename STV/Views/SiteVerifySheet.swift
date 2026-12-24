@@ -58,12 +58,12 @@ struct SiteVerifySheet: View {
                     Text(status).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xl)
                 .accessibilityElement(children: .combine)
                 VerifyWebView(url: URL(string: target.url)) { snap in handle(snap) }
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 1) }
-                    .padding(.horizontal, 12)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 1) }
+                    .padding(.horizontal, DS.Space.md)
             }
         } footer: {
             DSSheetFooter {

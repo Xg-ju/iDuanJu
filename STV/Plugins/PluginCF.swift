@@ -414,7 +414,7 @@ struct PluginVerifySheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 10)
                 .background(STVTheme.surface)
                 .overlay(alignment: .bottom) {

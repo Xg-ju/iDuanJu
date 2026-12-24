@@ -124,7 +124,7 @@ struct NovelHomeView: View {
                                 .accessibilityIdentifier("novel.book.\(b.title)")
                         }
                     }
-                    .padding(.horizontal, 16).padding(.top, 14)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 14)
                 }
             }
             .padding(.bottom, 108)
@@ -212,7 +212,7 @@ struct NovelHomeView: View {
                 }
                 .padding(6)
                 .dsBar(30)
-                .padding(.horizontal, 20).padding(.bottom, 10)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 10)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -245,11 +245,11 @@ struct NovelHomeView: View {
         }
 
         return HStack(spacing: 15) {
-            NovelCover(book: b, corner: 9).frame(width: 82, height: 82 / 0.71)
+            NovelCover(book: b, corner: DS.Radius.sm).frame(width: 82, height: 82 / 0.71)
             VStack(alignment: .leading, spacing: 0) {
                 // 融合：官方按音/视频/阅读分文案的 eyebrowTitle + AidenK 自定义字体
                 Text(eyebrowTitle)
-                    .font(.stv(11.5, weight: .bold))
+                    .font(.stv(DS.FontSize.footnote, weight: .bold))
                     .foregroundStyle(Color(red: 0.949, green: 0.710, blue: 0.361))
                 Text(b.title)
                     .font(.stv(19, weight: .heavy))
@@ -258,7 +258,7 @@ struct NovelHomeView: View {
                     .padding(.top, 4)
                 if !chapterTitle.isEmpty {
                     Text(chapterTitle)
-                        .font(.stv(12.5))
+                        .font(.stv(DS.FontSize.chipSmall))
                         .foregroundStyle(Color.white.opacity(0.74))
                         .lineLimit(1)
                         .padding(.top, 3)
@@ -288,7 +288,7 @@ struct NovelHomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 15)
         .background {
             ZStack {
@@ -305,10 +305,10 @@ struct NovelHomeView: View {
                 )
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-        .background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(colors.1.shadow(.drop(color: STVTheme.barShadow, radius: 14, y: 10))).padding(1) }
-        .padding(.horizontal, 16)
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        .background { RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).fill(colors.1.shadow(.drop(color: STVTheme.barShadow, radius: 14, y: 10))).padding(1) }
+        .padding(.horizontal, DS.Space.page)
     }
 
     private var quickStrip: some View {
@@ -318,7 +318,7 @@ struct NovelHomeView: View {
             quickOpen("书源", "books.vertical", id: "novel.sources") { managing = true }
             quickOpen("导入", "square.and.arrow.down", id: "novel.import") { importSheet = true }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private func quickOpen(_ title: String, _ icon: String, id: String, action: @escaping () -> Void) -> some View {
@@ -328,7 +328,7 @@ struct NovelHomeView: View {
                     .font(.stv(18, weight: .medium))
                     .foregroundStyle(STVTheme.accent)
                     .frame(width: 52, height: 52)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(STVTheme.accentSoft))
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(STVTheme.accentSoft))
                 Text(title).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.secondary)
             }
             .frame(maxWidth: .infinity)
@@ -360,7 +360,7 @@ struct NovelHomeView: View {
                         .accessibilityIdentifier("novel.group.\(group.name)")
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
         .compatScrollBounceBasedOnSize(axes: .horizontal)
         .mask(FadeMask())
@@ -384,7 +384,7 @@ struct NovelHomeView: View {
                                 Text(f.rawValue)
                                     .font(.stv(12, weight: on ? .semibold : .regular))
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-                                    .padding(.horizontal, 9).frame(height: 26)
+                                    .padding(.horizontal, DS.Space.sm).frame(height: 26)
                                     .background(Capsule().fill(on ? STVTheme.accentSoft : .clear))
                                     .contentShape(Capsule().inset(by: -8))
                             }
@@ -409,7 +409,7 @@ struct NovelHomeView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private func bookCell(_ b: NovelBook) -> some View {
@@ -425,7 +425,7 @@ struct NovelHomeView: View {
         }()
         return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                NovelCover(book: b, corner: 9, badge: badge, progress: f).aspectRatio(0.71, contentMode: .fit)
+                NovelCover(book: b, corner: DS.Radius.sm, badge: badge, progress: f).aspectRatio(0.71, contentMode: .fit)
                 if editingShelf {
                     let checked = selectedBookIDs.contains(b.id)
                     Image(systemName: checked ? "checkmark.circle.fill" : "circle")
@@ -436,8 +436,8 @@ struct NovelHomeView: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            Text(b.title).font(.stv(13.5, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
-            Text(stat).font(.stv(11.5)).foregroundStyle(STVTheme.tertiary).lineLimit(1).padding(.top, 2)
+            Text(b.title).font(.stv(DS.FontSize.chip, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 8)
+            Text(stat).font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary).lineLimit(1).padding(.top, 2)
         }
         .contentShape(Rectangle())
     }
@@ -562,7 +562,7 @@ struct NovelCover: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .frame(height: 17)
-                        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .background(Color.black.opacity(0.58), in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
                         .padding(5)
                 }
             }

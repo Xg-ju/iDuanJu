@@ -128,20 +128,14 @@ struct CategoryView: View {
                                     }
                                 }
                             } label: {
-                                HStack(spacing: 4) {
-                                    Text(currentPlugin.manifest.name).dsFont(13.5, .semibold, relativeTo: .subheadline).lineLimit(1)
-                                    Image(systemName: "chevron.down").font(.stv(9, weight: .bold))
-                                }
-                                .foregroundStyle(STVTheme.secondary)
-                                .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight)
-                                .liquidGlass(Capsule(), interactive: true)
+                                CapsuleLabel(title: currentPlugin.manifest.name, trailingIcon: "chevron.down")
                             }
                         }
                         NavigationLink(value: Route.search) { DSBarLabel(systemName: "magnifyingglass") }
                             .buttonStyle(GlassPress())
                             .accessibilityLabel("搜索")
                     }
-                    .padding(.horizontal, 20).padding(.top, 8)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 8)
                     .id("category.top")
                     Group {
                         if mode == .rank { rankContent } else { filterContent }
@@ -294,7 +288,7 @@ struct CategoryView: View {
             Group {
                 if let panel { filterPanel(panel) }
                 else if let panelError { ErrorStateView(error: panelError) { Task { await loadPanel(); reload() } } }
-                else { ShimmerBlock().frame(height: 230).padding(.horizontal, 16) }
+                else { ShimmerBlock().frame(height: 230).padding(.horizontal, DS.Space.page) }
             }
             .padding(.top, 22)
             .compatOnFrameMaxYBelow(40, in: .named("category")) { v in
@@ -364,8 +358,8 @@ struct CategoryView: View {
             summary(p)
         }
         .padding(.top, 14).padding(.leading, 14)
-        .dsCard(20)
-        .padding(.horizontal, 16)
+        .dsCard(DS.Radius.xl)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private struct Pick: Identifiable, Hashable { let type: String; let name: String; var id: String { type } }
@@ -452,7 +446,7 @@ struct CategoryView: View {
         .padding(.leading, 16).padding(.trailing, 8)
         .frame(height: 48)
         .dsBar(24)
-        .padding(.horizontal, 12).padding(.top, 2)
+        .padding(.horizontal, DS.Space.md).padding(.top, 2)
         .accessibilityIdentifier("filter.sticky")
     }
 
@@ -602,14 +596,14 @@ struct FilterDropdownPicker: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(title(for: selection))
-                        .font(.stv(13.5, weight: isAll ? .medium : .semibold))
+                        .font(.stv(DS.FontSize.chip, weight: isAll ? .medium : .semibold))
                         .lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.stv(10.5, weight: .semibold))
                         .opacity(0.75)
                 }
                 .foregroundStyle(isAll ? STVTheme.text : STVTheme.onAccent)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.md)
                 .frame(height: 30)
                 .background(Capsule().fill(isAll ? STVTheme.glass : STVTheme.accent))
                 .contentShape(Capsule())

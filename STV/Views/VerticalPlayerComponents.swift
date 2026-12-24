@@ -13,7 +13,7 @@ struct EpisodePickerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("选集 · 共\(episodes.count)集").font(.stv(17, weight: .semibold)).padding(.top, 18).padding(.horizontal, 20)
+            Text("选集 · 共\(episodes.count)集").font(.stv(17, weight: .semibold)).padding(.top, 18).padding(.horizontal, DS.Space.xl)
             if ranges.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -27,7 +27,7 @@ struct EpisodePickerSheet: View {
                                     .foregroundStyle(.white)
                             }.buttonStyle(.plain)
                         }
-                    }.padding(.horizontal, 20)
+                    }.padding(.horizontal, DS.Space.xl)
                 }
             }
             let r = ranges.indices.contains(group) ? ranges[group] : EpisodeRange(0, max(0, episodes.count - 1))
@@ -37,11 +37,11 @@ struct EpisodePickerSheet: View {
                         Button { onPick(i) } label: {
                             Text("\(episodes[i].ep)").font(.stv(15, weight: .semibold))
                                 .frame(maxWidth: .infinity, minHeight: 42)
-                                .background(current == i ? STVTheme.accent.opacity(0.17) : STVTheme.glass, in: RoundedRectangle(cornerRadius: 10))
+                                .background(current == i ? STVTheme.accent.opacity(0.17) : STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md))
                                 .foregroundStyle(current == i ? STVTheme.accent : STVTheme.text)
                         }.buttonStyle(.plain)
                     }
-                }.padding(.horizontal, 20)
+                }.padding(.horizontal, DS.Space.xl)
             }
         }
         .onAppear {

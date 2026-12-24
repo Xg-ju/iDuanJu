@@ -131,7 +131,7 @@ struct TGPostCard: View {
             }
             .foregroundStyle(STVTheme.secondary)
             .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: 0.99))
@@ -158,7 +158,7 @@ struct TGPostCard: View {
                 footer
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, DS.Space.page).padding(.vertical, 12)
         .contentShape(Rectangle())
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
@@ -167,7 +167,7 @@ struct TGPostCard: View {
 
     private var avatar: some View {
         Group {
-            if let a = channel?.avatar, !a.isEmpty { CoverView(url: a, corner: 20, maxPixelSize: CoverPixels.thumb) }
+            if let a = channel?.avatar, !a.isEmpty { CoverView(url: a, corner: DS.Radius.xl, maxPixelSize: CoverPixels.thumb) }
             else {
                 Circle().fill(STVTheme.elevated)
                     .overlay(Text(String((channel?.displayName ?? post.channel).prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
@@ -202,10 +202,10 @@ struct TGPostCard: View {
                     if !p.desc.isEmpty { Text(p.desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(3) }
                 }
                 Spacer(minLength: 0)
-                if !p.image.isEmpty { CoverView(url: p.image, corner: 8, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 54) }
+                if !p.image.isEmpty { CoverView(url: p.image, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 54) }
             }
             .padding(10)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }.buttonStyle(PressScale(scale: 0.99))
     }
@@ -219,7 +219,7 @@ struct TGPostCard: View {
                     else if let u = URL(string: b.url) { openURL(u) }
                 } label: {
                     Text(b.text).font(.stv(15)).foregroundStyle(STVTheme.text).lineLimit(1).frame(maxWidth: .infinity, minHeight: 40)
-                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         .contentShape(Rectangle())
                 }.buttonStyle(PressScale(scale: 0.98))
             }
@@ -303,7 +303,7 @@ struct TGMediaGrid: View {
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         }
         .buttonStyle(PressScale(scale: 0.98))
         .accessibilityLabel(it.kind == .photo ? "图片 \(i + 1)" : "视频 \(i + 1)")

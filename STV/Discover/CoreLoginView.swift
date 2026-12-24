@@ -24,7 +24,7 @@ struct CoreLoginSheet: View {
                     .ignoresSafeArea(edges: .bottom)
 
                 if browser.loading {
-                    ProgressView().tint(STVTheme.accent).padding(.bottom, 120)
+                    DSSpinner(tint: STVTheme.accent).padding(.bottom, 120)
                 }
 
                 VStack(spacing: 10) {
@@ -38,7 +38,7 @@ struct CoreLoginSheet: View {
                         signIn()
                     } label: {
                         HStack(spacing: 8) {
-                            if busy { ProgressView().tint(STVTheme.onAccent) }
+                            if busy { DSSpinner(tint: STVTheme.onAccent) }
                             Text(busy ? "正在导入登录…" : "我已登录，导入 \(platform.name)")
                                 .font(.stv(16, weight: .semibold))
                         }
@@ -55,7 +55,7 @@ struct CoreLoginSheet: View {
                         .foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(16)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
                 .padding(16)
             }
             .background(STVTheme.sheet.ignoresSafeArea())

@@ -99,7 +99,7 @@ struct ProfileMBTISheet: View {
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 44)
                                     .background(on ? STVTheme.accentPrimary : STVTheme.glassBackground,
-                                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -166,9 +166,9 @@ struct ProfileShowcaseSheet: View {
                 Text("改动会立刻应用到「我的」页；昵称在点「保存」后提交。个性签名、生日与 MBTI 为只读展示。全部配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, DS.Space.xxs)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
         .presentationDetents([.large])
@@ -180,7 +180,7 @@ struct ProfileShowcaseSheet: View {
         .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
         .sheet(isPresented: $showAllBadges) { AchievementsView() }
         .onAppear(perform: load)
-        .dsToast($toast, icon: "info.circle.fill", bottom: 12)
+        .dsToast($toast, icon: "info.circle.fill", bottom: DS.Metric.toastSheetBottom)
     }
 
     // MARK: 预览
@@ -241,7 +241,7 @@ struct ProfileShowcaseSheet: View {
                         .foregroundStyle(STVTheme.textPrimary)
                     Spacer(minLength: 6)
                     Text("当前上限 \(center.wornLimit) / 共 \(AchievementCenter.totalBadges) 枚")
-                        .font(.stv(11.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.footnote, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(STVTheme.textSecondary)
                 }
@@ -262,7 +262,7 @@ struct ProfileShowcaseSheet: View {
                         .multilineTextAlignment(.center)
                         .keyboardType(.numberPad)
                         .frame(width: 46, height: 32)
-                        .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                         .onSubmit { applyLimitText() }
                         .accessibilityLabel("佩戴上限数字")
                 }
@@ -271,7 +271,7 @@ struct ProfileShowcaseSheet: View {
                     .foregroundStyle(STVTheme.textTertiary)
             }
             .padding(12)
-            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -291,7 +291,7 @@ struct ProfileShowcaseSheet: View {
                 }
             }
             .padding(12)
-            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
             Button {
                 DS.tick()
@@ -336,8 +336,8 @@ struct ProfileShowcaseSheet: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
             .background(worn ? STVTheme.accentSoftBackground : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(spec.name)\(worn ? "，已佩戴" : "")")
@@ -352,7 +352,7 @@ struct ProfileShowcaseSheet: View {
                 .font(.stv(11, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
                 .frame(width: 30, height: 32)
-                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -377,13 +377,13 @@ struct ProfileShowcaseSheet: View {
             Text(title)
                 .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textSecondary)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, DS.Space.xs)
             VStack(alignment: .leading, spacing: 12) {
                 content()
             }
             .padding(12)
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
                 .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
         }
     }
@@ -422,7 +422,7 @@ struct ProfileShowcaseSheet: View {
                 .font(.stv(14))
                 .padding(10)
                 .frame(minHeight: 44)
-                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         }
     }
 

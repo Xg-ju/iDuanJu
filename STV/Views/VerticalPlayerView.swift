@@ -258,7 +258,7 @@ struct PlayerScreen: View {
                     if let run = seekRun {
                         Label("\(run.total > 0 ? "+" : "−")\(abs(run.total)) 秒", systemImage: run.total > 0 ? "forward.fill" : "backward.fill")
                             .font(.stv(15, weight: .semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
                             .liquidGlassCapsule(tone: .clear, onMedia: true)
                             .position(x: run.total > 0 ? full.width * 0.75 : full.width * 0.25, y: landscape ? full.height / 2 - 70 : rect.midY - 70)
                             .transition(.opacity).allowsHitTesting(false)
@@ -266,9 +266,9 @@ struct PlayerScreen: View {
                     }
                     if let osd {
                         Text(osd).font(.stv(15, weight: .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .liquidGlass(corner: 20, tone: .panel, onMedia: true)
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
+                            .liquidGlass(corner: DS.Radius.xl, tone: .panel, onMedia: true)
+                            .padding(.horizontal, DS.Space.xxl)
                             .position(x: full.width / 2, y: landscape ? full.height / 2 : rect.midY - 70)
                             .transition(.opacity).allowsHitTesting(false).accessibilityIdentifier("player.osd")
                     }
@@ -669,7 +669,7 @@ struct PlayerScreen: View {
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             PlayerDecodeSummary(telemetry: co.telemetry, engine: co.engineKind)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 18)
         .background {
             ZStack {
@@ -1341,7 +1341,7 @@ struct PlayerScreen: View {
                     Spacer(minLength: 0)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DS.Space.md)
             .padding(.bottom, p == .danmaku ? max(14, ins.bottom) : (max(10, ins.bottom) + 52 + 10))
             .frame(width: full.width, height: full.height)
         }

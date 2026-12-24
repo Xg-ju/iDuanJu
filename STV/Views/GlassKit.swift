@@ -265,8 +265,11 @@ final class TopBarCollapseTracker {
     private var lastReported: CGFloat?
     private var upwardAccum: CGFloat = 0
     private(set) var progress: CGFloat = 0
+    /// 内容是否已滚到顶栏底下（决定霜面是否出现；静止在顶部时无霜、光晕透出）。
+    private(set) var scrolledUnder = false
 
     func reset() {
+        scrolledUnder = false
         lastY = nil
         lastTopInset = nil
         upwardAccum = 0
@@ -289,6 +292,7 @@ final class TopBarCollapseTracker {
     func handleScroll(_ sv: UIScrollView, travel: CGFloat) -> Update? {
         let topInset = sv.adjustedContentInset.top
         let y = sv.contentOffset.y + topInset
+        scrolledUnder = y > 6
         let maxY = max(0, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height + topInset)
 
         // Ignore programmatic inset changes (e.g. layout/safeArea updates) so they never feed back as scroll deltas.
@@ -380,8 +384,14 @@ final class TopBarCollapseTracker {
 @MainActor
 final class TopBarCollapseState: ObservableObject {
     @Published private(set) var progress: CGFloat = 0
+    /// 内容滚入顶栏底下才为 true；顶栏霜面只在此刻出现，静止无霜。
+    @Published private(set) var scrolledUnder = false
     private(set) var externalResetToken: Int = 0
     private var resetObservers: [ObjectIdentifier: (CGFloat) -> Void] = [:]
+
+    func applyScrolledUnder(_ next: Bool) {
+        if scrolledUnder != next { scrolledUnder = next }
+    }
 
     func applyScrollProgress(_ next: CGFloat, animated: Bool) {
         let clamped = min(max(next, 0), 1)
@@ -426,7 +436,9 @@ final class TopBarCollapseState: ObservableObject {
 /// Lightweight UIKit observer that tracks the primary vertical `UIScrollView` inside a view subtree
 /// and drives smooth top-bar collapse without modifying `safeAreaInset` height during scrolling.
 private struct TopBarScrollCollapseObserver: UIViewRepresentable {
+    /// 恒启用：即使顶栏不折叠，也要知道内容是否滚入栏下（霜面开关）。
     let enabled: Bool
+    let collapseEnabled: Bool
     let travel: CGFloat
     let collapseState: TopBarCollapseState
 
@@ -438,11 +450,12 @@ private struct TopBarScrollCollapseObserver: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ObserverView, context: Context) {
-        view.configure(enabled: enabled, travel: travel, collapseState: collapseState)
+        view.configure(enabled: enabled, collapseEnabled: collapseEnabled, travel: travel, collapseState: collapseState)
     }
 
     final class ObserverView: UIView {
         private var enabled = true
+        private var collapseEnabled = true
         private var travel: CGFloat = 88
         private weak var collapseState: TopBarCollapseState?
         private var lastExternalResetToken: Int = -1
@@ -452,9 +465,10 @@ private struct TopBarScrollCollapseObserver: UIViewRepresentable {
         private var pendingItems: [DispatchWorkItem] = []
         private var settleWorkItem: DispatchWorkItem?
 
-        func configure(enabled: Bool, travel: CGFloat, collapseState: TopBarCollapseState) {
+        func configure(enabled: Bool, collapseEnabled: Bool, travel: CGFloat, collapseState: TopBarCollapseState) {
             let wasEnabled = self.enabled
             self.enabled = enabled
+            self.collapseEnabled = collapseEnabled
             self.travel = max(travel, 56)
             if self.collapseState !== collapseState {
                 self.collapseState?.unregisterResetObserver(self)
@@ -536,7 +550,7 @@ private struct TopBarScrollCollapseObserver: UIViewRepresentable {
         private func scheduleSettle(for sv: UIScrollView) {
             settleWorkItem?.cancel()
             let item = DispatchWorkItem { [weak self, weak sv] in
-                guard let self, self.enabled, let sv else { return }
+                guard let self, self.enabled, self.collapseEnabled, let sv else { return }
                 let active = sv.isTracking || sv.isDragging || sv.isDecelerating
                 if let update = self.tracker.settleIfNeeded(isUserInteracting: active) {
                     self.collapseState?.applyScrollProgress(update.progress, animated: update.animated)
@@ -618,6 +632,7 @@ private struct TopBarScrollCollapseObserver: UIViewRepresentable {
             offsetObs?.invalidate()
             observedScrollView = target
             let y = target.contentOffset.y + target.adjustedContentInset.top
+            collapseState?.applyScrolledUnder(y > 6)
             if y <= 12 {
                 tracker.sync(progress: 0)
                 if (collapseState?.progress ?? 0) > 0.001 {
@@ -630,7 +645,12 @@ private struct TopBarScrollCollapseObserver: UIViewRepresentable {
             }
             offsetObs = target.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
                 guard let self, self.enabled else { return }
-                if let update = self.tracker.handleScroll(sv, travel: self.travel) {
+                let update = self.tracker.handleScroll(sv, travel: self.travel)
+                let under = self.tracker.scrolledUnder
+                DispatchQueue.main.async { [weak self] in
+                    self?.collapseState?.applyScrolledUnder(under)
+                }
+                if let update, self.collapseEnabled {
                     DispatchQueue.main.async { [weak self, weak sv] in
                         guard let self else { return }
                         self.collapseState?.applyScrollProgress(update.progress, animated: update.animated)
@@ -681,7 +701,7 @@ private struct CollapsibleTopBarOverlay<Bar: View>: View {
                     )
                 }
             }
-            .background { LiquidEdgeFade(edge: .top, visible: clamped < 0.98) }
+            .background { LiquidEdgeFade(edge: .top, visible: collapseState.scrolledUnder && clamped < 0.98) }
             .offset(y: -travel * clamped)
             .opacity(clamped >= 0.99 ? 0 : 1)
             .allowsHitTesting(clamped < 0.85)
@@ -723,7 +743,7 @@ private struct CollapsibleTopBarModifier<Bar: View>: ViewModifier {
             #endif
         }
             .background {
-                TopBarScrollCollapseObserver(enabled: collapsible, travel: travel, collapseState: collapseState)
+                TopBarScrollCollapseObserver(enabled: true, collapseEnabled: collapsible, travel: travel, collapseState: collapseState)
                     .allowsHitTesting(false)
             }
             .onReceive(NotificationCenter.default.publisher(for: .stvDockDidExpand)) { _ in

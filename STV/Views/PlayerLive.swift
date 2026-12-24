@@ -137,7 +137,7 @@ struct GuidePopover: View {
             PlayerSectionTitle(text: "节目单", heading: true, trailing: channel.title)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(-3...1, id: \.self) { d in PlayerPanelChip(title: title(d), selected: d == day, height: 30) { day = d } }
+                    ForEach(-3...1, id: \.self) { d in PlayerPanelChip(title: title(d), selected: d == day, height: DS.Metric.chipHeight) { day = d } }
                 }
             }
             if let rows {
@@ -197,8 +197,8 @@ struct GuidePopover: View {
                 if onAir { Text("直播中").font(.stv(11, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.42, blue: 0.42)) }
                 else if past, replayable { Text("回看").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.accent) }
             }
-            .padding(.horizontal, 12).padding(.vertical, 7).frame(minHeight: 46)
-            .background(current ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, DS.Space.md).padding(.vertical, 7).frame(minHeight: 46)
+            .background(current ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: 0.98))
@@ -237,16 +237,16 @@ struct ChannelsPopover: View {
                         .buttonStyle(.plain).accessibilityLabel("清除")
                 }
             }
-            .padding(.horizontal, 12).frame(height: 36)
+            .padding(.horizontal, DS.Space.md).frame(height: 36)
             .background(Color.white.opacity(0.10), in: Capsule())
 
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        PlayerPanelChip(title: "全部", selected: filter == .all, height: 30) { filter = .all }
-                        PlayerPanelChip(title: "收藏", selected: filter == .favorites, symbol: "star.fill", height: 30) { filter = .favorites }
+                        PlayerPanelChip(title: "全部", selected: filter == .all, height: DS.Metric.chipHeight) { filter = .all }
+                        PlayerPanelChip(title: "收藏", selected: filter == .favorites, symbol: "star.fill", height: DS.Metric.chipHeight) { filter = .favorites }
                         ForEach(groups, id: \.self) { g in
-                            PlayerPanelChip(title: g, selected: filter == .group(g), height: 30) { filter = .group(g) }.id(g)
+                            PlayerPanelChip(title: g, selected: filter == .group(g), height: DS.Metric.chipHeight) { filter = .group(g) }.id(g)
                         }
                     }
                 }
@@ -294,7 +294,7 @@ struct ChannelsPopover: View {
                             Text(String(format: "%03d", i + 1)).font(.stv(12, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.5))
                         } else {
-                            CoverView(url: logo, corner: 6)
+                            CoverView(url: logo, corner: DS.Radius.xs)
                         }
                     }
                     .frame(width: 40, height: 28)
@@ -326,7 +326,7 @@ struct ChannelsPopover: View {
             .accessibilityLabel(favorites.contains(e.title) ? "取消收藏" : "收藏")
         }
         .padding(.leading, 10).frame(minHeight: 48)
-        .background(on ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(on ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
 
     private func refilter() {

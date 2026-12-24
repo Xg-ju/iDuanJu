@@ -36,7 +36,7 @@ struct SeasonPickerSheet: View {
                         let on = s.seriesId == currentId
                         Button { if !on { onPick(s) } } label: {
                             HStack(spacing: 12) {
-                                CoverView(url: s.cover, corner: 10, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 72)
+                                CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 72)
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         if let l = SeasonStore.label(s, in: seasons) { DSStatus(text: l, tone: on ? .accent : .muted) }
@@ -52,7 +52,7 @@ struct SeasonPickerSheet: View {
                                 Image(systemName: on ? "play.circle.fill" : "chevron.right")
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                             }
-                            .padding(.horizontal, 20).padding(.vertical, 10)
+                            .padding(.horizontal, DS.Space.xl).padding(.vertical, 10)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(DSRowPress())
@@ -124,7 +124,7 @@ struct ActorView: View {
 
                 if let intro = profile?.actor.intro, !intro.isEmpty {
                     Text(intro).font(.stv(15)).foregroundStyle(STVTheme.secondary)
-                        .textSelection(.enabled).padding(.horizontal, 20)
+                        .textSelection(.enabled).padding(.horizontal, DS.Space.xl)
                 }
 
                 if let rel = profile?.related, !rel.isEmpty {
@@ -141,14 +141,14 @@ struct ActorView: View {
                                         }.frame(width: 68)
                                     }.buttonStyle(PressScale())
                                 }
-                            }.padding(.horizontal, 16)
+                            }.padding(.horizontal, DS.Space.page)
                         }
                     }
                 }
 
                 SectionHeader(title: total > 0 ? "参演作品 · \(total)" : "参演作品")
                 if loading && works.isEmpty {
-                    VStack(spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 16) } }.padding(.horizontal, 20)
+                    VStack(spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 16) } }.padding(.horizontal, DS.Space.xl)
                 } else if let error, works.isEmpty {
                     VStack(spacing: 12) {
                         ErrorStateView(error: error) { Task { await load() } }
@@ -160,7 +160,7 @@ struct ActorView: View {
                     }
                 } else if works.isEmpty {
                     VStack(spacing: 12) {
-                        Text("暂无作品").font(.stv(15)).foregroundStyle(STVTheme.secondary)
+                        DSEmptyState.empty(subject: "作品", systemImage: "film.stack")
                         if !displayName.isEmpty {
                             NavigationLink(value: Route.searchFor(displayName, source: preferredSearchSource)) {
                                 PillButtonLabel(title: "去搜索「\(displayName)」", small: true)
@@ -168,7 +168,7 @@ struct ActorView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                 } else {
                     NumberedGrid(items: works, numbered: false).padding(.bottom, 30)
                 }

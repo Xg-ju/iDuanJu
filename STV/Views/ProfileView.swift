@@ -91,7 +91,7 @@ struct ProfileView: View {
         .sheet(isPresented: $showReleaseList) {
             AppReleaseListSheet(updater: updater)
         }
-        .dsToast($message, icon: "checkmark.circle.fill", bottom: 16)
+        .dsToast($message, icon: "checkmark.circle.fill")
     }
 
     private struct LoginTarget: Identifiable { let id: String }
@@ -152,7 +152,7 @@ struct ProfileView: View {
 
     private var versionFooter: some View {
         Text("所有数据由本机直连上游，观看记录和收藏只保存在本机。\n\(Self.versionText)")
-            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, 20)
+            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xl)
             .contentShape(Rectangle())
             .onTapGesture { AchievementCenter.shared.bump("version.tap", threshold: 7) }
     }
@@ -248,7 +248,7 @@ private struct PluginAccountsSection: View {
             .accessibilityIdentifier("profile.pluginAccounts")
         } else if loginPlugins.count == 1, let plugin = loginPlugins.first {
             accountCard(plugin)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
         } else if loginPlugins.count > 1 {
             let loggedCount = loginPlugins.filter { accounts.profile(for: $0.id) != nil }.count
             Button { showAllSheet = true } label: {
@@ -263,10 +263,10 @@ private struct PluginAccountsSection: View {
                     Image(systemName: "chevron.right").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(14)
-                .dsCard(20)
+                .dsCard(DS.Radius.xl)
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .sheet(isPresented: $showAllSheet) { pluginSheet }
         }
     }
@@ -283,7 +283,7 @@ private struct PluginAccountsSection: View {
                     Text("装一个需要登录的片源插件后，这里可以管理它的账号。")
                         .dsFont(13, relativeTo: .footnote, role: .body)
                         .foregroundStyle(STVTheme.textTertiary)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, DS.Space.xs)
                         .padding(.top, 8)
                 } else {
                     VStack(spacing: 12) {
@@ -303,7 +303,7 @@ private struct PluginAccountsSection: View {
         return HStack(spacing: 12) {
             if let prof {
                 if !prof.avatarUrl.isEmpty {
-                    CoverView(url: prof.avatarUrl, corner: 24, maxPixelSize: CoverPixels.thumb).frame(width: 48, height: 48)
+                    CoverView(url: prof.avatarUrl, corner: DS.Radius.xxl, maxPixelSize: CoverPixels.thumb).frame(width: 48, height: 48)
                 } else {
                     Circle().fill(STVTheme.accentSoft).frame(width: 48, height: 48)
                         .overlay(Text(String(prof.nickname.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.accent))
@@ -351,7 +351,7 @@ private struct PluginAccountsSection: View {
             }
         }
         .padding(14)
-        .dsCard(20)
+        .dsCard(DS.Radius.xl)
         .task(id: pid) {
             if accounts.isLoggedIn(pid) { _ = await accounts.refreshProfile(pid, pullAfter: false) }
         }
@@ -414,7 +414,7 @@ private struct ProfileLibrary: View {
                     Text("在详情页或播放页点 ♥ 收藏")
                         .dsFont(13, relativeTo: .footnote, role: .body)
                         .foregroundStyle(STVTheme.textTertiary)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .frame(height: 60, alignment: .leading)
                 } else {
                     ForEach(favorites.prefix(10)) { s in
@@ -440,7 +440,7 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
                 HStack(alignment: .top, spacing: 12) {
                     content
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
             }
             .compatScrollBounceBasedOnSize(axes: .horizontal)
         }
@@ -469,9 +469,9 @@ private struct WatchProgressCard: View {
                                 DSProgressBar(value: progress.fraction, track: .white.opacity(0.25))
                             }
                         }
-                        .padding(.horizontal, 8).padding(.bottom, 8)
+                        .padding(.horizontal, DS.Space.sm).padding(.bottom, 8)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(progress.series.id, ns)
                 Text(progress.series.title)
                     .font(.stv(12, weight: .medium))
@@ -500,7 +500,7 @@ private struct FavoritePosterCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
                     .frame(width: 112, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(series.id, ns)
                 Text(series.title)
                     .font(.stv(12, weight: .medium))
@@ -531,7 +531,7 @@ private struct ProfileAppearanceSection: View {
             Text("外观与主题")
                 .dsFont(13, .semibold, relativeTo: .footnote)
                 .foregroundStyle(STVTheme.secondary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xl)
 
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
@@ -550,7 +550,7 @@ private struct ProfileAppearanceSection: View {
                 // 浅/深色分段控件正下方一行：页面显示开关，点开弹窗分别设置三个开关。
                 Divider().overlay(STVTheme.hairline)
                 HStack(spacing: 12) {
-                    IconWell(systemName: "eye", size: 32, corner: 10,
+                    IconWell(systemName: "eye", size: 32, corner: DS.Radius.md,
                              tint: STVTheme.accent, ground: STVTheme.accentSoft)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("页面显示开关")
@@ -591,8 +591,8 @@ private struct ProfileAppearanceSection: View {
                 }
             }
             .padding(14)
-            .dsCard(20)
-            .padding(.horizontal, 16)
+            .dsCard(DS.Radius.xl)
+            .padding(.horizontal, DS.Space.page)
 
             // 一张卡里按行排：自定义高亮 → 自定义背景 → 自定义字体。
             DSSection(separatorInset: 58) {
@@ -700,7 +700,7 @@ private struct ProfileAppearanceSection: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                         .fill(previewBg)
                         .frame(height: 52)
                         .overlay(alignment: .topTrailing) {
@@ -748,7 +748,7 @@ private struct ProfileAppearanceSection: View {
                                 .padding(.horizontal, 10)
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 }
 
                 HStack(spacing: 4) {
@@ -769,14 +769,14 @@ private struct ProfileAppearanceSection: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .fill(on ? STVTheme.accentSoft : STVTheme.glass)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .strokeBorder(on ? STVTheme.accentLine : STVTheme.hairline, lineWidth: on ? 1.4 : 0.8)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         }
         .buttonStyle(PressScale(scale: 0.97))
         .accessibilityIdentifier("profile.theme.\(option.rawValue)")

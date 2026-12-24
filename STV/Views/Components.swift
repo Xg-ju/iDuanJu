@@ -2,19 +2,6 @@ import SwiftUI
 
 // MARK: Tabs
 
-/// Source strip: tone chips that keep the selected one centred.
-/// Thin alias over `ChipRow` — the one horizontal chip-row implementation.
-struct TextTabStrip<T: Hashable>: View {
-    let items: [T]
-    @Binding var selection: T
-    let label: (T) -> String
-    var floating = false
-
-    var body: some View {
-        ChipRow(items: items, selection: $selection, label: label, floating: floating)
-    }
-}
-
 /// Action chips (tap = run, optional badge / ✕ remove), not a selection row — hence not ChipRow.
 struct ChipFlow: View {
     let items: [String]
@@ -96,7 +83,7 @@ struct NumberedPosterCell: View {
                     .overlay(alignment: .topTrailing) {
                         if series.isNew {
                             Text("新剧").font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4)).padding(5)
+                                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: DS.Radius.xs)).padding(5)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
@@ -138,7 +125,7 @@ struct NumberedGrid: View {
                 ForEach(0..<(items.isEmpty ? 9 : cols.count), id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 6) {
                         ShimmerBlock().aspectRatio(landscape ? 16/10 : 3/4, contentMode: .fit)
-                        ShimmerBlock(corner: 5).frame(height: 12)
+                        ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     }
                 }
             }
@@ -188,13 +175,13 @@ struct CompactRankRow: View {
     var body: some View {
         NavigationLink(value: Route.series(series)) {
             HStack(spacing: 10) {
-                CoverView(url: series.cover, corner: 8, maxPixelSize: CoverPixels.thumb)
+                CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
                     .frame(width: 46, height: 62)
                     .zoomSource(series.id, ns)
                     .overlay(alignment: .topTrailing) {
                         Text("\(rank)").font(.stv(DS.FontSize.caption, weight: .heavy)).foregroundStyle(.white)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(rank <= 3 ? RankStyle.color(rank) : Color(red: 0.8, green: 0.15, blue: 0.25), in: RoundedRectangle(cornerRadius: 4))
+                            .padding(.horizontal, DS.Space.xs).padding(.vertical, 1)
+                            .background(rank <= 3 ? RankStyle.color(rank) : Color(red: 0.8, green: 0.15, blue: 0.25), in: RoundedRectangle(cornerRadius: DS.Radius.xs))
                     }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(series.title).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)

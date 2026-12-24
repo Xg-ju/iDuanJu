@@ -261,7 +261,7 @@ struct TGChannelPreviewView: View {
                     SearchField(text: $query, placeholder: "搜索 @\(username)", id: "tg.preview.search") {
                         Task { await loadInitial(proxy: proxy) }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 10)
+                    .padding(.horizontal, DS.Space.page).padding(.bottom, 10)
 
                     if let error { errorBanner(error) }
                     if posts.isEmpty {
@@ -325,7 +325,7 @@ struct TGChannelPreviewView: View {
         HStack(alignment: .top, spacing: 12) {
             Group {
                 if !info.avatar.isEmpty {
-                    CoverView(url: info.avatar, corner: 24, maxPixelSize: CoverPixels.thumb)
+                    CoverView(url: info.avatar, corner: DS.Radius.xxl, maxPixelSize: CoverPixels.thumb)
                 } else {
                     Circle().fill(STVTheme.elevated)
                         .overlay(Text(String(info.displayName.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
@@ -347,7 +347,7 @@ struct TGChannelPreviewView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
+        .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 12)
     }
 
     private func errorBanner(_ msg: String) -> some View {
@@ -378,8 +378,8 @@ struct TGChannelPreviewView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .padding(.horizontal, 16).padding(.bottom, 10)
+        .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .padding(.horizontal, DS.Space.page).padding(.bottom, 10)
     }
 
     private func toggleSubscribe() {
@@ -554,13 +554,13 @@ struct TGInviteSheet: View {
                             Spacer(minLength: 0)
                         }
                         .padding(14)
-                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     }
                     if let error {
                         Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(DSTone.danger)
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 16)
             }
         } footer: {
             DSSheetFooter {

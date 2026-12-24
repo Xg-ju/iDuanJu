@@ -40,7 +40,7 @@ struct HomeSourceOrderRows: View {
                     if let onHide = onHideFromHome, item.canHideFromHome {
                         Button { onHide(item) } label: {
                             Image(systemName: "eye.slash")
-                                .font(.stv(13.5, weight: .medium))
+                                .font(.stv(DS.FontSize.chip, weight: .medium))
                                 .foregroundStyle(STVTheme.secondary)
                                 .frame(width: 32, height: 38).contentShape(Rectangle())
                         }
@@ -66,7 +66,7 @@ struct HomeSourceOrderRows: View {
                         .fill(isDragging ? STVTheme.card : Color.clear)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                         .strokeBorder(isDragging ? STVTheme.accent.opacity(0.85) : Color.clear, lineWidth: 1.5)
                 )
                 .overlay(alignment: .bottom) {
@@ -82,7 +82,7 @@ struct HomeSourceOrderRows: View {
             }
         }
         .coordinateSpace(name: "homeOrderList")
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         .onDisappear { finishDrag() }
         .compatOnChange(of: sources.count) { _ in finishDrag() }
     }
@@ -187,7 +187,7 @@ struct HomeTopEntryOrderRows: View {
                     case .folder(let f, let members):
                         let lockedNow = f.locked && !isUnlocked(f)
                         Image(systemName: HomeTopEntry.sfSymbol(for: f.icon, locked: lockedNow))
-                            .font(.stv(13.5, weight: .semibold))
+                            .font(.stv(DS.FontSize.chip, weight: .semibold))
                             .foregroundStyle(STVTheme.accent)
                         Text(f.name)
                             .dsFont(15, isDragging ? .bold : .semibold, relativeTo: .body)
@@ -222,7 +222,7 @@ struct HomeTopEntryOrderRows: View {
                     if case .source(let item) = entry, let onHide = onHideSource, item.canHideFromHome {
                         Button { onHide(item) } label: {
                             Image(systemName: "eye.slash")
-                                .font(.stv(13.5, weight: .medium))
+                                .font(.stv(DS.FontSize.chip, weight: .medium))
                                 .foregroundStyle(STVTheme.secondary)
                                 .frame(width: 32, height: 38).contentShape(Rectangle())
                         }
@@ -249,7 +249,7 @@ struct HomeTopEntryOrderRows: View {
                         .fill(isDragging ? STVTheme.card : Color.clear)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                         .strokeBorder(isDragging ? STVTheme.accent.opacity(0.85) : Color.clear, lineWidth: 1.5)
                 )
                 .overlay(alignment: .bottom) {
@@ -265,7 +265,7 @@ struct HomeTopEntryOrderRows: View {
             }
         }
         .coordinateSpace(name: "homeTopOrderList")
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         .onDisappear { finishDrag() }
         .compatOnChange(of: entries.count) { _ in finishDrag() }
     }
@@ -398,14 +398,14 @@ struct HomePluginsEmptyPage: View {
                     Text("从 PC / 手机备份还原 (.idjbackup)")
                         .dsFont(14, .semibold)
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
                         .background(STVTheme.accentSoft, in: Capsule())
                 }
                 .buttonStyle(PressScale())
             }
             .frame(maxWidth: .infinity)
             .padding(.top, max(header.rest?.inset ?? 110, 110) + 48)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, DS.Space.xxl)
             .padding(.bottom, max(header.tabBar, 80) + 24)
         }
         .scrollIndicators(.hidden)
@@ -702,7 +702,7 @@ private struct HomeCardsSkeleton: View {
             ForEach(0..<(landscape ? 2 : 3), id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 8) {
                     ShimmerBlock().aspectRatio(landscape ? 16/9 : 3/4, contentMode: .fit)
-                    ShimmerBlock(corner: 5).frame(height: 12).frame(maxWidth: 90)
+                    ShimmerBlock(corner: DS.Radius.xs).frame(height: 12).frame(maxWidth: 90)
                 }
             }
         }
@@ -871,7 +871,7 @@ private struct PluginEditorialFeed: View {
                 if tabs.count > 1 {
                     Group {
                         if tabs.count > 4 {
-                            TextTabStrip(items: tabs, selection: selection, label: \.label)
+                            ChipRow(items: tabs, selection: selection, label: \.label)
                         } else {
                             SegmentedTabs(items: tabs, selection: selection, label: \.label, idPrefix: "home.sub")
                         }
@@ -1072,7 +1072,7 @@ private struct DynamicSiteFeed: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "line.3.horizontal.decrease")
-                                    .font(.stv(11.5, weight: .semibold))
+                                    .font(.stv(DS.FontSize.footnote, weight: .semibold))
                                 Text(activeFilterCount > 0 ? "筛选 · \(activeFilterCount)" : "筛选")
                                 Image(systemName: filterExpanded ? "chevron.up" : "chevron.down")
                                     .font(.stv(9.5, weight: .bold))
@@ -1137,7 +1137,7 @@ private struct DynamicSiteFeed: View {
                 }
                 HStack(spacing: 12) {
                     Text(activeFilterCount > 0 ? "已选 \(activeFilterCount) 项条件" : "全部筛选条件")
-                        .font(.stv(12.5)).foregroundStyle(STVTheme.tertiary)
+                        .font(.stv(DS.FontSize.chipSmall)).foregroundStyle(STVTheme.tertiary)
                     Spacer(minLength: 0)
                     if activeFilterCount > 0 {
                         Button {
@@ -1151,7 +1151,7 @@ private struct DynamicSiteFeed: View {
                                 reloadFiltered()
                             }
                         } label: {
-                            Text("重置").font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                            Text("重置").font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.accent)
                         }
                         .buttonStyle(PressScale())
                     }
@@ -1159,7 +1159,7 @@ private struct DynamicSiteFeed: View {
                         DS.tick()
                         withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { filterExpanded = false }
                     } label: {
-                        Text("收起").font(.stv(12.5, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                        Text("收起").font(.stv(DS.FontSize.chipSmall, weight: .medium)).foregroundStyle(STVTheme.secondary)
                     }
                     .buttonStyle(PressScale())
                 }
@@ -1169,14 +1169,14 @@ private struct DynamicSiteFeed: View {
                 .padding(.top, 4)
             }
             .padding(.top, 12).padding(.leading, 14)
-            .dsCard(18)
+            .dsCard(DS.Radius.xl)
             .padding(.horizontal, layout.pagePadding)
             .transition(.opacity.combined(with: .move(edge: .top)))
         } else if let err = filterPanelError {
             ErrorStateView(error: err) { Task { await loadInlineFilterPanel() } }
                 .padding(.horizontal, layout.pagePadding)
         } else if filterLoading {
-            ShimmerBlock().frame(height: 140).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            ShimmerBlock().frame(height: 140).clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
                 .padding(.horizontal, layout.pagePadding)
         }
     }

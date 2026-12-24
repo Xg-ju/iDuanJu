@@ -51,9 +51,9 @@ struct NovelImportSheet: View {
                     .padding(.top, 10)
                     if let result { banner(result).padding(.top, 12).transition(.move(edge: .bottom).combined(with: .opacity)) }
                     Text("App 不内置任何书源，导入的书源只保存在本机。")
-                        .font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineSpacing(6).padding(.horizontal, 4).padding(.top, 12)
+                        .font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineSpacing(6).padding(.horizontal, DS.Space.xs).padding(.top, 12)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 34)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 34)
                 .animation(DS.panel, value: result)
             }
             .compatScrollBounceBasedOnSize()
@@ -98,18 +98,18 @@ struct NovelImportSheet: View {
     }
 
     private func label(_ t: String) -> some View {
-        Text(t).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, 4).padding(.top, 12).padding(.bottom, 8)
+        Text(t).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.xs).padding(.top, 12).padding(.bottom, 8)
     }
 
     private func group<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         VStack(spacing: 0) { c() }.padding(.horizontal, 14)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
     }
 
     private func row(_ icon: String, _ title: String, _ sub: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                IconWell(systemName: icon, size: 40, corner: 12)
+                IconWell(systemName: icon, size: 40, corner: DS.Radius.md)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text)
                     Text(sub).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
@@ -134,7 +134,7 @@ struct NovelImportSheet: View {
         }
         .foregroundStyle(r.ok ? STVTheme.ok : STVTheme.accentWarm)
         .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(r.ok ? STVTheme.okSoft : STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(r.ok ? STVTheme.okSoft : STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         .accessibilityIdentifier("import.result")
     }
 

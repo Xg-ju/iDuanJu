@@ -293,7 +293,7 @@ struct SearchView: View {
                     Text("搜索")
                         .dsFont(24, .heavy, relativeTo: .title2)
                         .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.top, 2)
                         .transition(DS.transition(.move(edge: .top).combined(with: .opacity), reduce: reduceMotion))
                 }
@@ -354,7 +354,7 @@ struct SearchView: View {
                         .transition(DS.transition(.move(edge: .trailing).combined(with: .opacity), reduce: reduceMotion))
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .animation(DS.geometryMotion(DS.continuityDrawer, reduce: reduceMotion), value: searchActive)
                 .animation(DS.geometryMotion(DS.select, reduce: reduceMotion), value: query.isEmpty)
 
@@ -362,7 +362,7 @@ struct SearchView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
                             Text("@锁定片源:")
-                                .font(.stv(11.5, weight: .semibold))
+                                .font(.stv(DS.FontSize.footnote, weight: .semibold))
                                 .foregroundStyle(STVTheme.secondary)
                             ForEach(atMentionCandidates, id: \.self) { cand in
                                 Button {
@@ -372,15 +372,15 @@ struct SearchView: View {
                                     query = ""
                                 } label: {
                                     Text(displayName(for: cand))
-                                        .font(.stv(12.5, weight: .semibold))
+                                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                                         .foregroundStyle(STVTheme.accent)
-                                        .padding(.horizontal, 11).frame(height: 28)
+                                        .padding(.horizontal, DS.Space.md).frame(height: 28)
                                         .background(STVTheme.accentSoft, in: Capsule())
                                 }
                                 .buttonStyle(PressScale())
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                     }
                 }
 
@@ -482,14 +482,14 @@ struct SearchView: View {
                 SectionHeader(title: "搜索实时排行")
                 if let hotError, hot.isEmpty { ErrorStateView(error: hotError) { Task { await loadHot() } } }
                 else if hot.isEmpty {
-                    HStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().aspectRatio(0.6, contentMode: .fit) } }.padding(.horizontal, 16)
+                    HStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().aspectRatio(0.6, contentMode: .fit) } }.padding(.horizontal, DS.Space.page)
                 } else {
                     HStack(spacing: 8) {
                         ForEach(0..<min(3, hot.count), id: \.self) { i in TopRankCard(series: hot[i], rank: i + 1) }
-                    }.padding(.horizontal, 16)
+                    }.padding(.horizontal, DS.Space.page)
                     LazyVGrid(columns: layout.wideGridItems(spacing: 14), spacing: 14) {
                         ForEach(Array(hot.dropFirst(3).enumerated()), id: \.element.id) { i, s in CompactRankRow(series: s, rank: i + 4) }
-                    }.padding(.horizontal, 16)
+                    }.padding(.horizontal, DS.Space.page)
                 }
             }
         }.padding(.vertical, 8)
@@ -513,7 +513,7 @@ struct SearchView: View {
                     Text(groupSameTitle
                          ? "已聚合 \(groups.count) 部（共 \(pager.items.count) 条）"
                          : "平铺显示 · 共 \(pager.items.count) 条")
-                        .dsFont(12.5, .medium, relativeTo: .footnote)
+                        .dsFont(DS.FontSize.chipSmall, .medium, relativeTo: .footnote)
                         .foregroundStyle(STVTheme.secondary)
                     Spacer(minLength: 0)
                     Button {
@@ -534,7 +534,7 @@ struct SearchView: View {
                     .buttonStyle(PressScale())
                     .accessibilityIdentifier("search.groupToggle")
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
 
                 if groupSameTitle {
                     GroupedSearchGrid(
@@ -564,16 +564,16 @@ struct SearchView: View {
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.left").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                     }
-                    .padding(.horizontal, 16).frame(minHeight: 48)
+                    .padding(.horizontal, DS.Space.page).frame(minHeight: 48)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(DSRowPress())
                 if item.id != suggestions.last?.id { Hairline().padding(.leading, 42) }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .dsCard(18)
-        .padding(.horizontal, 16)
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .dsCard(DS.Radius.xl)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 8)
     }
 
@@ -635,13 +635,13 @@ struct SearchView: View {
                         .font(.stv(12, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                     Text("指定(\(sources.count))")
-                        .font(.stv(12.5, weight: .semibold))
+                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                         .foregroundStyle(STVTheme.text)
                     Image(systemName: "chevron.down")
                         .font(.stv(10, weight: .bold))
                         .foregroundStyle(STVTheme.secondary)
                 }
-                .padding(.horizontal, 11).frame(height: 31)
+                .padding(.horizontal, DS.Space.md).frame(height: 31)
                 .ymControlSurface(Capsule(style: .continuous), floating: true)
             }
             .buttonStyle(PressScale())
@@ -661,11 +661,11 @@ struct SearchView: View {
                         .foregroundStyle(active ? STVTheme.accent : STVTheme.secondary)
                 }
                 Text(title)
-                    .font(.stv(12.5, weight: active ? .bold : .medium))
+                    .font(.stv(DS.FontSize.chipSmall, weight: active ? .bold : .medium))
                     .foregroundStyle(active ? STVTheme.accent : STVTheme.secondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 11).frame(height: 31)
+            .padding(.horizontal, DS.Space.md).frame(height: 31)
             .background {
                 if active {
                     Capsule().fill(STVTheme.accentSoft)
@@ -913,12 +913,12 @@ private struct GroupedSearchGrid: View {
                 ForEach(0..<cols.count, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 6) {
                         ShimmerBlock().aspectRatio(landscape ? 16/10 : 3/4, contentMode: .fit)
-                        ShimmerBlock(corner: 5).frame(height: 12)
+                        ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     }
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         if !hasMore && !loading && !groups.isEmpty {
             Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
         }
@@ -960,7 +960,7 @@ private struct GroupedSearchGrid: View {
                             .padding(.horizontal, 6).padding(.vertical, 4)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .zoomSource(series.id, ns)
             Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
                 .multilineTextAlignment(.leading)
@@ -985,18 +985,18 @@ private struct SearchGroupSourcesSheet: View {
                             onSelect(item)
                         } label: {
                             HStack(spacing: 12) {
-                                CoverView(url: item.cover, corner: 8, maxPixelSize: CoverPixels.thumb)
+                                CoverView(url: item.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
                                     .frame(width: 48, height: 64)
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         Text(displayName(item.source))
-                                            .font(.stv(11.5, weight: .bold))
+                                            .font(.stv(DS.FontSize.footnote, weight: .bold))
                                             .foregroundStyle(STVTheme.accent)
-                                            .padding(.horizontal, 7).padding(.vertical, 2.5)
+                                            .padding(.horizontal, DS.Space.sm).padding(.vertical, 2.5)
                                             .background(STVTheme.accentSoft, in: Capsule())
                                         if let sub = item.subtitle, !sub.isEmpty {
                                             Text(sub)
-                                                .font(.stv(11.5, weight: .medium))
+                                                .font(.stv(DS.FontSize.footnote, weight: .medium))
                                                 .foregroundStyle(STVTheme.secondary)
                                                 .lineLimit(1)
                                         }
@@ -1019,8 +1019,8 @@ private struct SearchGroupSourcesSheet: View {
                                     .foregroundStyle(STVTheme.tertiary)
                             }
                             .padding(10)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
                         }
                         .buttonStyle(PressScale(scale: 0.99))
                     }
@@ -1089,9 +1089,9 @@ private struct SearchSourcePickerSheet: View {
                                     categoryFilter = cat
                                 } label: {
                                     Text(cat)
-                                        .font(.stv(12.5, weight: on ? .bold : .medium))
+                                        .font(.stv(DS.FontSize.chipSmall, weight: on ? .bold : .medium))
                                         .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
-                                        .padding(.horizontal, 12).frame(height: 29)
+                                        .padding(.horizontal, DS.Space.md).frame(height: 29)
                                         .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
                                 }
                                 .buttonStyle(PressScale())
@@ -1109,7 +1109,7 @@ private struct SearchSourcePickerSheet: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "globe")
                                     Text("全站智能并发搜（前 8 源）")
-                                        .font(.stv(13.5, weight: .semibold))
+                                        .font(.stv(DS.FontSize.chip, weight: .semibold))
                                     Spacer()
                                     if activeScope == .all {
                                         Image(systemName: "checkmark").foregroundStyle(STVTheme.accent)
@@ -1117,7 +1117,7 @@ private struct SearchSourcePickerSheet: View {
                                 }
                                 .foregroundStyle(activeScope == .all ? STVTheme.accent : STVTheme.text)
                                 .padding(.horizontal, 14).frame(minHeight: 42)
-                                .background(activeScope == .all ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .background(activeScope == .all ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                             }
                             .buttonStyle(PressScale(scale: 0.99))
                         }
@@ -1144,7 +1144,7 @@ private struct SearchSourcePickerSheet: View {
                                                         .font(.stv(13, weight: .semibold))
                                                         .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                                                 }
-                                                .padding(.horizontal, 12).frame(height: 34)
+                                                .padding(.horizontal, DS.Space.md).frame(height: 34)
                                                 .background(on ? STVTheme.accentSoft : STVTheme.glass, in: Capsule())
                                             }
                                             .buttonStyle(PressScale())
@@ -1191,16 +1191,16 @@ private struct SearchSourcePickerSheet: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(on ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .padding(.horizontal, DS.Space.md).padding(.vertical, 9)
+                            .background(on ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                     .strokeBorder(on ? STVTheme.accentLine : STVTheme.cardBorder, lineWidth: 0.9)
                             )
                         }
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 26)
+                .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 26)
             }
         }
         .dsSheetChrome([.medium, .large])

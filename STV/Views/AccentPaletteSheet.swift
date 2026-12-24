@@ -43,9 +43,9 @@ struct AccentPaletteSheet: View {
                 Text("选中的颜色会立即应用到全站高亮；点「取消」会恢复进入前的那一个。配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, DS.Space.xxs)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
         .presentationDetents([.large])
@@ -66,7 +66,7 @@ struct AccentPaletteSheet: View {
         } message: {
             Text("最多 8 个字；留空会回到自动生成的中文色名。")
         }
-        .dsToast($toast, icon: "info.circle.fill", bottom: 12)
+        .dsToast($toast, icon: "info.circle.fill", bottom: DS.Metric.toastSheetBottom)
     }
 
     // MARK: 顶部实时预览
@@ -114,7 +114,7 @@ struct AccentPaletteSheet: View {
                         .font(.stv(14, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.accentOnPrimary)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .frame(height: 40)
                 .background(STVTheme.accentPrimary, in: Capsule())
                 .accessibilityHidden(true)
@@ -126,7 +126,7 @@ struct AccentPaletteSheet: View {
                         .font(.stv(13, weight: .medium))
                 }
                 .foregroundStyle(STVTheme.accentPrimary)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.md)
                 .frame(height: 34)
                 .background(STVTheme.accentSoftBackground, in: Capsule())
                 .overlay(Capsule().strokeBorder(STVTheme.accentBorder, lineWidth: 1))
@@ -138,8 +138,8 @@ struct AccentPaletteSheet: View {
             previewTabs
         }
         .padding(16)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
             .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
         .animation(DS.select, value: previewKey)
     }
@@ -233,8 +233,8 @@ struct AccentPaletteSheet: View {
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 10)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
             .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
@@ -356,7 +356,7 @@ struct AccentPaletteSheet: View {
             .disabled(accent.isDefault)
             .accessibilityIdentifier("accent.palette.reset")
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, DS.Space.xxs)
     }
 
     // MARK: 底部：自定义取色一行入口
@@ -403,13 +403,13 @@ struct AccentPaletteSheet: View {
                     .font(.stv(12, weight: .semibold))
                     .foregroundStyle(STVTheme.textTertiary)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .frame(height: 58)
             .background(STVTheme.glassBackground,
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
                 .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("accent.palette.picker")

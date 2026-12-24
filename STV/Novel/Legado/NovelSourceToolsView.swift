@@ -32,7 +32,7 @@ struct NovelSourceDebugView: View {
                     }
                     .buttonStyle(PressScale()).disabled(running)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
 
                 if let statusText {
                     HStack {
@@ -45,7 +45,7 @@ struct NovelSourceDebugView: View {
                             .buttonStyle(PressScale())
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 }
 
                 ScrollView {
@@ -69,10 +69,10 @@ struct NovelSourceDebugView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 24)
+                    .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
                 }
             }
         }
@@ -140,26 +140,26 @@ struct NovelSourceCheckView: View {
                     }
                     .buttonStyle(PressScale())
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
 
                 HStack {
                     Toggle("深度校验目录与正文", isOn: $deepCheck)
                         .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                         .disabled(running)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, DS.Space.page)
 
                 if running || !results.isEmpty {
                     ProgressView(value: Double(results.count), total: Double(max(1, sources.count)))
                         .tint(STVTheme.accent)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                     HStack(spacing: 8) {
                         filterPill("全部 \(results.count)", 0)
                         filterPill("正常 \(okCount)", 1)
                         filterPill("异常 \(failCount)", 2)
                         Spacer()
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 }
 
                 if !running && !failedIDs.isEmpty {
@@ -170,7 +170,7 @@ struct NovelSourceCheckView: View {
                             .buttonStyle(PressScale())
                         Spacer()
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 }
 
                 ScrollView {
@@ -186,10 +186,10 @@ struct NovelSourceCheckView: View {
                                 Text(r.detail).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(2)
                             }
                             .padding(12)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                         }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 24)
+                    .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
                 }
             }
         }
@@ -272,11 +272,11 @@ struct NovelReplaceRulesView: View {
                         .buttonStyle(PressScale())
                     Spacer()
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
 
                 if let banner {
                     Text(banner).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, DS.Space.page)
                 }
 
                 if store.rules.isEmpty {
@@ -365,9 +365,9 @@ private struct NovelReplaceRuleEditorSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(12)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
             }
         } footer: {
             DSSheetFooter {
@@ -410,10 +410,10 @@ struct NovelSourceEditorView: View {
                     .autocorrectionDisabled()
                     .scrollContentBackground(.hidden)
                     .padding(10)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .padding(.horizontal, 16)
+                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .padding(.horizontal, DS.Space.page)
                 if let errorText {
-                    Text(errorText).font(.stv(12)).foregroundStyle(DSTone.danger).padding(.horizontal, 18)
+                    Text(errorText).font(.stv(12)).foregroundStyle(DSTone.danger).padding(.horizontal, DS.Space.page)
                 }
             }
         } footer: {
@@ -467,7 +467,7 @@ struct NovelReviewSheet: View {
                                 paraChip("第\(p)段", idx: p, count: summary.counts[p])
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                     }
                 }
 
@@ -502,10 +502,10 @@ struct NovelReviewSheet: View {
                                     }
                                 }
                                 .padding(12)
-                                .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                             }
                         }
-                        .padding(.horizontal, 16).padding(.bottom, 24)
+                        .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
                     }
                 }
             }
@@ -616,7 +616,7 @@ struct NovelDecodedImageView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
             } else if failed {
                 HStack(spacing: 8) {
                     Image(systemName: "photo.badge.exclamationmark")
@@ -626,10 +626,10 @@ struct NovelDecodedImageView: View {
                 }
                 .foregroundStyle(STVTheme.secondary)
                 .padding(14)
-                .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(STVTheme.glass).frame(height: 220)
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).fill(STVTheme.glass).frame(height: 220)
                     DSSpinner(size: 20, tint: STVTheme.accent)
                 }
             }

@@ -146,6 +146,16 @@ struct RootTabView: View {
 
     var body: some View {
         ZStack {
+            // 全局根层地面：自定义背景开启时是背景图；关闭时实底 + 一层 AmbientGlow，
+            // 全页共用（含 liquidTopBar 页），页面底恒近透明透出这一层。
+            if !(background.enabled && background.hasImage) {
+                STVTheme.bgBase.ignoresSafeArea()
+                AmbientGlow()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             AppBackgroundLayer()
             // presentation（sheet / fullScreenCover）是独立层级，根背景图透不进去；
             // 这里只在 UIKit 层给被呈现的视图垫同一张图，不参与任何页面布局计算。
@@ -193,9 +203,9 @@ struct RootTabView: View {
             // 原版导航：窄屏底部悬浮玻璃胶囊、宽屏左侧 72pt 悬浮玻璃图标轨，两者互斥。
             let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
-            let bgOn = background.enabled && background.hasImage
-            // 近透明而非 .clear：全透明底不参与 hitTest，空白处滑动会穿透失效（见 STVTheme.bg）。
-            let rootBg: Color = bgOn ? STVTheme.bgClearButHittable : STVTheme.bgBase
+            // 内容层恒近透明：实底/光晕/背景图都在根层（见 body 顶部），
+            // 近透明而非 .clear 保证空白处仍可命中起手滑动（见 STVTheme.bg）。
+            let rootBg: Color = STVTheme.bgClearButHittable
             // 注意：这里绝不能再用 .id(背景/字体/强调色) 给内容树换 identity。
             // 旧做法把这三项编进 shellKey，任一变化整棵树被销毁重建：
             // 正在呈现的 sheet 随 presenting 视图一起消失（选色/启用背景/换字体时弹窗自动退出），
@@ -241,14 +251,14 @@ struct RootTabView: View {
                                 if !metrics.useRail && novelAudio.shouldShowGlobalMiniBar && !playerExpanded {
                                     NovelAudioMiniPlayerBar()
                                         .frame(maxWidth: 440)
-                                        .padding(.horizontal, 16)
+                                        .padding(.horizontal, DS.Space.page)
                                         .padding(.bottom, showBottomBar ? 64 : 10)
                                         .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
                                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: showBottomBar)
                                 } else if !metrics.useRail && musicPlayer.shouldShowGlobalMiniBar && !playerExpanded {
                                     MusicMiniPlayerBar(playerNS: musicPlayerNS)
                                         .frame(maxWidth: 440)
-                                        .padding(.horizontal, 16)
+                                        .padding(.horizontal, DS.Space.page)
                                         .padding(.bottom, showBottomBar ? 64 : 10)
                                         .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
                                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: showBottomBar)
@@ -1240,7 +1250,7 @@ struct GlassTabBar: View {
             }
         }
         .frame(maxWidth: 440)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.bottom, -6)
     }
 
@@ -1382,7 +1392,8 @@ struct GlassNavigationRail: View {
             }
             .frame(width: 56)
             .padding(.vertical, 6)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Space.xs)
+            // 保留字面量：导航轨容器圆角（主导航规格，非页面卡片档位）。
             .ymDockSurface(RoundedRectangle(cornerRadius: 30, style: .continuous))
             .animation(DS.geometryMotion(DS.continuityCapsule, reduce: reduceMotion), value: selection)
             Spacer(minLength: 8)

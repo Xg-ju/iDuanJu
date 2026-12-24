@@ -128,7 +128,6 @@ struct NovelExploreView: View {
     private var currentSourceName: String { activeSource?.name ?? "选择书源" }
 
     @State private var searching = false
-    @Namespace private var catUnderlineNS
     private let podiumCols = Array(repeating: GridItem(.flexible(), spacing: 11, alignment: .top), count: 3)
 
     var body: some View {
@@ -188,7 +187,7 @@ struct NovelExploreView: View {
                         .accessibilityIdentifier("novel.rank.search")
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.top, 2).padding(.bottom, 6)
             if !sources.isEmpty {
                 if groups.count > 1 {
@@ -211,7 +210,7 @@ struct NovelExploreView: View {
                 categoryID = categories.first { $0.group == title && !$0.isControl && !$0.url.isEmpty }?.id ?? ""
                 Task { await resetAndLoad() }
             }), label: { $0 }, small: true, idPrefix: "novel.rank.group")
-            .padding(.horizontal, 18)
+            .padding(.horizontal, DS.Space.page)
         }
         .compatScrollBounceBasedOnSize(axes: .horizontal)
         .mask(FadeMask())
@@ -247,7 +246,7 @@ struct NovelExploreView: View {
                     ForEach(groupCategories) { cat in
                         let on = cat.id == categoryID
                         Button { withAnimation(DS.select) { select(cat) } } label: {
-                            UnderlineTabLabel(title: cat.title, on: on, small: true, ns: catUnderlineNS)
+                            UnderlineTabLabel(title: cat.title, on: on, small: true)
                         }
                         .buttonStyle(.plain)
                         .disabled(busy)
@@ -257,7 +256,7 @@ struct NovelExploreView: View {
                     }
                 }
                 .frame(height: 34)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, DS.Space.page)
             }
             .compatScrollBounceBasedOnSize(axes: .horizontal)
             .mask(FadeMask())
@@ -273,17 +272,17 @@ struct NovelExploreView: View {
                         Image(systemName: syncNote.contains("未生效") || syncNote.contains("未同步") ? "exclamationmark.icloud" : "checkmark.icloud")
                             .font(.stv(12, weight: .semibold))
                             .foregroundStyle(syncNote.contains("未生效") || syncNote.contains("未同步") ? STVTheme.accentWarm : STVTheme.accent)
-                        Text(syncNote).font(.stv(11.5)).foregroundStyle(STVTheme.secondary).lineLimit(2)
+                        Text(syncNote).font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.secondary).lineLimit(2)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 6).padding(.bottom, 6)
                 }
                 if let pid = activePluginID, !cloudRows.isEmpty {
                     cloudShelfSection(pluginID: pid)
                 }
                 if items.count >= 3 {
                     podiumView(Array(items.prefix(3)))
-                    Hairline().padding(.horizontal, 16)
+                    Hairline().padding(.horizontal, DS.Space.page)
                     ForEach(Array(items.dropFirst(3).enumerated()), id: \.element.id) { offset, item in
                         let index = offset + 3
                         NavigationLink(value: item) { bookRow(item, rank: index + 1) }
@@ -340,16 +339,16 @@ struct NovelExploreView: View {
                 let sub = [item.author, firstTag].filter { !$0.isEmpty }.joined(separator: " · ")
                 NavigationLink(value: item) {
                     VStack(alignment: .leading, spacing: 0) {
-                        WebCover(url: item.cover, title: item.name, author: item.author, corner: 9, rank: index + 1)
+                        WebCover(url: item.cover, title: item.name, author: item.author, corner: DS.Radius.sm, rank: index + 1)
                             .aspectRatio(0.71, contentMode: .fit)
                         Text(item.name)
-                            .font(.stv(13.5, weight: .bold))
+                            .font(.stv(DS.FontSize.chip, weight: .bold))
                             .foregroundStyle(STVTheme.text)
                             .lineLimit(1)
                             .padding(.top, 7)
                         if !sub.isEmpty {
                             Text(sub)
-                                .font(.stv(11.5))
+                                .font(.stv(DS.FontSize.footnote))
                                 .foregroundStyle(STVTheme.secondary)
                                 .lineLimit(1)
                                 .padding(.top, 2)
@@ -363,7 +362,7 @@ struct NovelExploreView: View {
                 .onAppear { if index == items.count - 1, hasMore, !busy, error == nil { Task { await load(generation) } } }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 6)
         .padding(.bottom, 14)
     }
@@ -384,7 +383,7 @@ struct NovelExploreView: View {
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
                 .frame(width: 24)
-            WebCover(url: item.cover, title: item.name, author: item.author, corner: 7)
+            WebCover(url: item.cover, title: item.name, author: item.author, corner: DS.Radius.sm)
                 .frame(width: 56, height: 79)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
@@ -406,7 +405,7 @@ struct NovelExploreView: View {
                 }
                 if !meta.isEmpty {
                     Text(meta)
-                        .font(.stv(11.5))
+                        .font(.stv(DS.FontSize.footnote))
                         .foregroundStyle(STVTheme.tertiary)
                         .lineLimit(1)
                         .padding(.top, 4)
@@ -414,7 +413,7 @@ struct NovelExploreView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
     }
@@ -435,16 +434,16 @@ struct NovelExploreView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "icloud.and.arrow.down").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                Text("云端书架").font(.stv(12.5, weight: .semibold)).foregroundStyle(STVTheme.secondary)
+                Text("云端书架").font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.secondary)
                 Text("\(cloudRows.count) 本待加入").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(cloudRows, id: \.id) { row in
                         Button { Task { await adoptCloudRow(row, pluginID: pluginID) } } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                WebCover(url: row.cover, title: row.title, author: row.author, corner: 8)
+                                WebCover(url: row.cover, title: row.title, author: row.author, corner: DS.Radius.sm)
                                     .frame(width: 74, height: 104)
                                 Text(row.title).font(.stv(12, weight: .semibold))
                                     .foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 74, alignment: .leading)
@@ -457,7 +456,7 @@ struct NovelExploreView: View {
                         .disabled(adoptingID != nil)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
             }
         }
         .padding(.top, 8).padding(.bottom, 12)
@@ -515,7 +514,7 @@ struct NovelExploreView: View {
                 }
             }
             .compatOnSize { controlHeight = $0.height }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
         .frame(height: min(240, controlHeight))
         .accessibilityIdentifier("novel.rank.controls")
@@ -653,15 +652,18 @@ private struct ExploreControlsLayout: Layout {
 }
 
 /// Full-cell chip: source filters are laid out by flex basis, so the chip fills the width it is given.
+/// 规格与 ToneChipStyle 统一（h32 / chip 字号 / accentSoft+accentLine 选中态），
+/// 仅保留满宽填充——ToneChipStyle 是 ButtonStyle，Menu label 场景用不了，故保留此 View 壳。
 private struct ControlChip: View {
     let title: String
     var on = false
     @Environment(\.isEnabled) private var enabled
     var body: some View {
-        Text(title).font(.stv(13, weight: on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
-            .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
-            .padding(.horizontal, 12).frame(minHeight: 34).frame(maxWidth: .infinity)
+        Text(title).font(.stv(DS.FontSize.chip, weight: on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
+            .padding(.horizontal, 14).frame(minHeight: DS.Metric.chipHeight).frame(maxWidth: .infinity)
             .background(Capsule().fill(on ? STVTheme.accentSoft : STVTheme.glass))
+            .overlay(Capsule().strokeBorder(on ? STVTheme.accentLine : STVTheme.hairline, lineWidth: on ? 1.0 : 0.8))
             .contentShape(Capsule())
             .opacity(enabled ? 1 : 0.5)
     }

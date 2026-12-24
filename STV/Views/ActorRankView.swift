@@ -120,9 +120,9 @@ struct ActorRankList: View {
                 if let e = store.error, store.actors.isEmpty {
                     ErrorStateView(error: e) { Task { await store.reload() } }
                 } else if list.isEmpty && store.loading {
-                    VStack(spacing: 12) { ForEach(0..<6, id: \.self) { _ in ShimmerBlock().frame(height: 64) } }.padding(.horizontal, 16)
+                    VStack(spacing: 12) { ForEach(0..<6, id: \.self) { _ in ShimmerBlock().frame(height: 64) } }.padding(.horizontal, DS.Space.page)
                 } else {
-                    if list.count >= 3 { podium(Array(list.prefix(3))).padding(.horizontal, 16) }
+                    if list.count >= 3 { podium(Array(list.prefix(3))).padding(.horizontal, DS.Space.page) }
                     LazyVStack(spacing: 0) {
                         ForEach(Array(list.dropFirst(list.count >= 3 ? 3 : 0).enumerated()), id: \.element.id) { i, a in
                             NavigationLink(value: Route.actor(store.celebrity(for: a))) {
@@ -134,7 +134,7 @@ struct ActorRankList: View {
                         }
                         if store.loading { DSLoading() }
                         else if !store.hasMore { Text("已经到底了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).padding() }
-                    }.padding(.horizontal, 16)
+                    }.padding(.horizontal, DS.Space.page)
                 }
             }
         }
@@ -164,7 +164,7 @@ struct ActorRankList: View {
                 )
             }
             SegmentedTabs(items: Array(HGRankedActor.Gender.allCases), selection: $gender, label: \.label, idPrefix: "actor.gender")
-        }.padding(.horizontal, 16)
+        }.padding(.horizontal, DS.Space.page)
     }
 
     private func podium(_ top: [HGRankedActor]) -> some View {
@@ -209,9 +209,9 @@ private struct PodiumCell: View {
         .padding(.top, place == 1 ? 0 : 18)
         .background(
             LinearGradient(colors: [tint.opacity(0.22), STVTheme.glass], startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tint.opacity(0.28)) }
-        .contentShape(RoundedRectangle(cornerRadius: 20))
+            in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).strokeBorder(tint.opacity(0.28)) }
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl))
     }
 }
 

@@ -555,7 +555,7 @@ struct AchievementsView: View {
                 Spacer(minLength: 0)
                 // 分子分母跟随当前筛选（全部 / 时间 / 趣味 / 隐藏），不再写死全局。
                 Text(center.progressText(for: filter))
-                    .font(.stv(11.5, weight: .semibold, design: .rounded))
+                    .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.textSecondary)
             }
@@ -564,7 +564,7 @@ struct AchievementsView: View {
                     HStack(spacing: 0) {
                         Text("距离「\(next.spec.name)」还差").font(.stv(11))
                         Text(" \(next.remaining) ")
-                            .font(.stv(11.5, weight: .semibold, design: .rounded))
+                            .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                         Text("天").font(.stv(11))
                     }
@@ -588,8 +588,8 @@ struct AchievementsView: View {
             limitRow
         }
         .padding(14)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
     /// 佩戴上限调节：1～全部徽章数量，滑杆 + 步进，显示「当前上限 X / 共 Y 枚」。
@@ -601,7 +601,7 @@ struct AchievementsView: View {
                     .foregroundStyle(STVTheme.textSecondary)
                 Spacer(minLength: 0)
                 Text(center.wornLimitText)
-                    .font(.stv(11.5, weight: .semibold, design: .rounded))
+                    .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.textPrimary)
                 stepButton("minus") { center.setWornLimit(center.wornLimit - 1) }
@@ -655,7 +655,7 @@ struct AchievementsView: View {
             Text(title)
                 .font(.stv(12, weight: active ? .semibold : .medium))
                 .foregroundStyle(active ? STVTheme.accentOnPrimary : STVTheme.textSecondary)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.md)
                 .frame(height: 30)
                 .background(active ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
                 .overlay(Capsule().stroke(active ? .clear : STVTheme.borderSubtle, lineWidth: 0.6))
@@ -703,10 +703,10 @@ struct AchievementsView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Space.xs)
             .background(STVTheme.bgCard.opacity(lit ? 1 : 0.6),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .stroke(lit ? spec.rarity.tint.opacity(0.38) : STVTheme.borderSubtle,
                         style: StrokeStyle(lineWidth: 0.7, dash: (!lit && spec.hidden) ? [3, 3] : [])))
         }
@@ -745,7 +745,7 @@ struct BadgeDetailSheet: View {
                 .font(.stv(13))
                 .foregroundStyle(STVTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, DS.Space.md)
 
             if let date {
                 Text("解锁于 \(date.formatted(date: .abbreviated, time: .omitted))")
@@ -816,7 +816,7 @@ struct PinnedBadgesRow: View {
         if !center.wornBadges.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("佩戴徽章 · 共 \(center.wornBadges.count) 枚")
-                    .font(.stv(11.5, weight: .semibold))
+                    .font(.stv(DS.FontSize.footnote, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.textTertiary)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -875,15 +875,15 @@ struct BadgeCelebrationOverlay: View {
                     Text("收下")
                         .font(.stv(14, weight: .semibold))
                         .foregroundStyle(STVTheme.accentOnPrimary)
-                        .padding(.horizontal, 26)
+                        .padding(.horizontal, DS.Space.xxl)
                         .frame(height: 40)
                         .background(STVTheme.accentPrimary, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
             .padding(22)
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.8))
+            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.8))
             .scaleEffect(shown ? 1 : (reduceMotion ? 1 : 0.9))
             .opacity(shown ? 1 : 0)
         }

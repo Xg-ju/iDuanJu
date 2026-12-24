@@ -21,7 +21,7 @@ struct TGBlockSheet: View {
                         DSTextField("关键词（以 re: 开头为正则，domain: 为域名）", text: $custom, icon: "text.badge.minus", id: "block.custom")
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                     DSSection("从这条消息提取") {
                         if suggestions.isEmpty { Text("没有可提取的词或链接").dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).dsRow() }
                         ForEach(Array(suggestions.enumerated()), id: \.element.id) { i, r in
@@ -86,7 +86,7 @@ struct TGBotSheet: View {
                     if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(DSTone.danger) }
                     ForEach(replies) { p in TGPostCard(post: p, channel: nil, actions: coordinator.actions).padding(.horizontal, -16) }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 16)
             }
         } footer: {
             DSSheetFooter {
@@ -158,7 +158,7 @@ struct TGManageView: View {
             }
             plain {
                 Text(editMode.isEditing ? "按住右侧手柄可上下拖动排序，或点击置顶（\(store.channels.count)）" : "已订阅（\(store.channels.count)）")
-                    .dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, 20).padding(.top, 8)
+                    .dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.xl).padding(.top, 8)
             }
             let channels = store.channels
             ForEach(channels) { c in
@@ -178,8 +178,8 @@ struct TGManageView: View {
                 .listRowSeparator(editMode.isEditing ? .visible : .hidden)
                 .listRowBackground(
                     editMode.isEditing
-                        ? AnyView(STVTheme.surface.padding(.horizontal, 16))
-                        : AnyView(CardSlice(first: first, last: c.id == channels.last?.id).padding(.horizontal, 16))
+                        ? AnyView(STVTheme.surface.padding(.horizontal, DS.Space.page))
+                        : AnyView(CardSlice(first: first, last: c.id == channels.last?.id).padding(.horizontal, DS.Space.page))
                 )
             }
             .onDelete { idx in idx.map { store.channels[$0] }.forEach(store.remove) }
@@ -408,8 +408,8 @@ struct TGSearchView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 14)
-                ForEach(errors, id: \.self) { Text($0).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, 16).padding(.bottom, 6) }
+                .padding(.horizontal, DS.Space.page).padding(.top, 4).padding(.bottom, 14)
+                ForEach(errors, id: \.self) { Text($0).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.page).padding(.bottom, 6) }
                 if searched && results.isEmpty && !searching { DSEmptyState("没有结果", systemImage: "magnifyingglass") }
                 ForEach(results) { p in
                     TGPostCard(post: p, channel: store.channel(p.channel), actions: coordinator.actions)
@@ -492,7 +492,7 @@ struct DownloadsView: View {
 
     private func row(_ d: TGDownload) -> some View {
         HStack(spacing: 12) {
-            CoverView(url: d.state == .done && d.kind == .photo ? (d.localURL?.absoluteString ?? d.thumb) : d.thumb, corner: 10, maxPixelSize: CoverPixels.thumb)
+            CoverView(url: d.state == .done && d.kind == .photo ? (d.localURL?.absoluteString ?? d.thumb) : d.thumb, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
                 .frame(width: 80, height: 60)
                 .overlay { if d.kind == .video { Image(systemName: "play.fill").font(.stv(13)).foregroundStyle(.white).frame(width: 30, height: 30).background(.black.opacity(0.4), in: Circle()) } }
             VStack(alignment: .leading, spacing: 5) {
@@ -676,8 +676,8 @@ struct TDChatView: View {
         let channel = TGChannel(username: title)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                SearchField(text: $q, placeholder: "搜索本频道（searchChatMessages）", onSubmit: { Task { await search() } }).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
-                if let error { Text(error).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, 16) }
+                SearchField(text: $q, placeholder: "搜索本频道（searchChatMessages）", onSubmit: { Task { await search() } }).padding(.horizontal, DS.Space.page).padding(.top, 4).padding(.bottom, 10)
+                if let error { Text(error).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.page) }
                 ForEach(posts) { p in
                     TGPostCard(post: p, channel: channel, actions: coordinator.actions)
                     Hairline().padding(.leading, 66)

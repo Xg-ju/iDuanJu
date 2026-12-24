@@ -78,7 +78,7 @@ struct LibraryListView: View {
                             Text("长按任意封面可快速删除，或点右上角「管理」批量移除")
                                 .dsFont(12, relativeTo: .caption)
                                 .foregroundStyle(STVTheme.tertiary)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, DS.Space.page)
                         }
                         LazyVGrid(columns: cols, spacing: 16) {
                             ForEach(favorites) { s in
@@ -103,7 +103,7 @@ struct LibraryListView: View {
                                 )
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: favorites.map(\.id))
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: managingFavorites)
                     }
@@ -166,8 +166,8 @@ struct LibraryListView: View {
             .buttonStyle(PressScale())
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .liquidGlass(corner: 26, tone: .panel)
-        .padding(.horizontal, 16).padding(.bottom, 12)
+        .liquidGlass(corner: DS.Radius.xxl, tone: .panel)
+        .padding(.horizontal, DS.Space.page).padding(.bottom, 12)
     }
 }
 
@@ -233,11 +233,11 @@ struct FavoriteManageCell: View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
                 .aspectRatio(landscape ? 16 / 10 : 3 / 4, contentMode: .fit)
-                .overlay { CoverView(url: series.cover, corner: 12, maxPixelSize: CoverPixels.poster) }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { CoverView(url: series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster) }
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .overlay {
                     if managing && selected {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                             .strokeBorder(STVTheme.accent, lineWidth: 2.5)
                     }
                 }
@@ -267,7 +267,7 @@ private struct HistoryRow: View {
         let p = progress
         HStack(spacing: 12) {
             HStack(spacing: 12) {
-                CoverView(url: p.series.cover, corner: 10, maxPixelSize: CoverPixels.thumb).frame(width: 64, height: 86).continuityZoomSource(p.series.id, in: ns)
+                CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 64, height: 86).continuityZoomSource(p.series.id, in: ns)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(p.series.title).dsFont(16, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
                     Text(p.series.source.isLongVideo ? Fmt.resume(p) : "看到第\(p.episodeNumber)集 · \(Fmt.duration(Int(p.seconds)))")

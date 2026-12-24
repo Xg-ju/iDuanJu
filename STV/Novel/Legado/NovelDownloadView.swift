@@ -41,7 +41,7 @@ struct NovelDownloadView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                     DSSection("离线下载", footer: "保持应用前台下载。已缓存章节可断网阅读，暂停或中断后可继续，已完成章节不会重复请求。", separatorInset: 58) {
                         DSRow("缓存后 50 章", icon: "arrow.down.circle") { loader.download(book, from: chapter, count: 50) }
                         DSRow("缓存后 200 章", icon: "arrow.down.circle") { loader.download(book, from: chapter, count: 200) }

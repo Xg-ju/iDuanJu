@@ -29,6 +29,10 @@ enum DS {
         /// Primary pill button / its small variant.
         static let pillButtonHeight: CGFloat = 48
         static let pillButtonSmallHeight: CGFloat = 32
+        /// Toast bottom offsets: page default / inside a sheet / above the mini player.
+        static let toastBottom: CGFloat = 24
+        static let toastSheetBottom: CGFloat = 12
+        static let toastMiniPlayerBottom: CGFloat = 78
     }
 
     /// Spacing ladder. `page` is the page horizontal inset; component-internal
@@ -272,36 +276,10 @@ extension View {
     func dsBar(_ radius: CGFloat) -> some View { modifier(DSBarGround(radius: radius)) }
     /// Pinned header: frosted backdrop dissolving below the bar (no hairline, no slab).
     func dsPinned(_ on: Bool) -> some View { background { LiquidEdgeFade(visible: on) } }
-    /// Page ground: ONE ambient glow layer at the page root (`.phone.amb` / `.amb-cool`),
-    /// bleeding seamlessly behind the Expanded rail. Headers float transparently on this
-    /// glow — they never paint their own solid band over it (see LiquidEdgeFade). The glow
-    /// is always present (it no longer fades out on scroll or hides in the Liquid Glass
-    /// theme), except over a custom background image, where the image is the ground and
-    /// the glow would only re-tint it.
-    func dsAmbient(cool: Bool = false) -> some View {
-        modifier(DSAmbient(cool: cool))
-    }
-}
-
-private struct DSAmbient: ViewModifier {
-    let cool: Bool
-    @Environment(\.railLeadingInset) private var railInset
-    func body(content: Content) -> some View {
-        content
-            .background(alignment: .top) {
-                if !STVTheme.backgroundActive {
-                    AmbientGlow(cool: cool)
-                        .padding(.leading, -railInset)
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
-                }
-            }
-            .background {
-                STVTheme.bg
-                    .padding(.leading, -railInset)
-                    .ignoresSafeArea()
-            }
-    }
+    /// 环境光已上移 RootTabView 全局根层（全页一层，含 liquidTopBar 页；
+    /// 自定义背景开启时让位背景图，液态玻璃/涂鸦主题一致）。此修饰器保留为
+    /// 空操作兼容存量调用点，`cool` 参数不再区分冷暖（根层统一暖光档）。
+    func dsAmbient(cool: Bool = false) -> some View { self }
 }
 
 /// radial-gradient(130% 100% at 25% -8%, c0 0, c1 36–40 %, transparent 72 %) over the top 380 pt.
@@ -333,14 +311,13 @@ struct UnderlineTabs<T: Hashable>: View {
     let label: (T) -> String
     var small = false
     var idPrefix = "tabs"
-    @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: small ? 24 : 22) {
             ForEach(items, id: \.self) { it in
                 let on = it == selection
                 Button { if !on { DS.tick(); withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { selection = it } } } label: {
-                    UnderlineTabLabel(title: label(it), on: on, small: small, ns: ns)
+                    UnderlineTabLabel(title: label(it), on: on, small: small)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("\(idPrefix).\(label(it))")
@@ -351,80 +328,51 @@ struct UnderlineTabs<T: Hashable>: View {
     }
 }
 
+/// Level-1 频道 tab 标签唯一实现（首页频道 / 找剧模式 / 小说分组共用）：
+/// 选中 20pt 粗体 + 干净强调色短下划线（28×3 胶囊），未选中 16.5pt 次要色；
+/// `small` 为同实现的小一档（18/15，下划线 24×3），给小说分组等次级频道条。
 struct UnderlineTabLabel: View {
     let title: String
     let on: Bool
     var small = false
     var ink: Color = STVTheme.text
     var inkOff: Color = STVTheme.secondary
-    let ns: Namespace.ID
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn: CGFloat = 1
     var body: some View {
-        let activeSize: CGFloat = small ? 18 : DS.FontSize.display
-        let idleSize: CGFloat = small ? 16 : 17
-        let activeWeight: Font.Weight = small ? .bold : .heavy
-        let anchor: UnitPoint = small ? .bottom : .bottomLeading
-        let align: Alignment = small ? .bottom : .bottomLeading
-
-        // Hidden sizer drives neighbor spacing while the overlaid `.fixedSize()` layers morph smoothly
-        // via `scaleEffect`, preventing CoreText from clipping CJK characters (e.g. "AI" + "剧") mid-spring.
+        let activeSize: CGFloat = small ? 18 : DS.FontSize.title
+        let idleSize: CGFloat = small ? 15 : 16.5
+        // Hidden sizer + scaled overlays: morph without CoreText clipping CJK mid-spring.
         Text(title)
-            .font(.stv(on ? activeSize : idleSize, weight: on ? activeWeight : .regular))
-            .tracking(on && !small ? 0.2 : 0)
+            .font(.stv(on ? activeSize : idleSize, weight: on ? .bold : .regular))
             .lineLimit(1)
             .fixedSize()
             .hidden()
-            .overlay(alignment: align) {
+            .overlay(alignment: .bottomLeading) {
                 Text(title)
-                    .font(.stv(activeSize, weight: activeWeight))
-                    .tracking(!small ? 0.2 : 0)
+                    .font(.stv(activeSize, weight: .bold))
                     .foregroundStyle(ink)
                     .lineLimit(1)
                     .fixedSize()
-                    .scaleEffect((on || reduceMotion) ? 1 : idleSize / activeSize, anchor: anchor)
+                    .scaleEffect((on || reduceMotion) ? 1 : idleSize / activeSize, anchor: .bottomLeading)
                     .opacity(on ? 1 : 0)
             }
-            .overlay(alignment: align) {
+            .overlay(alignment: .bottomLeading) {
                 Text(title)
                     .font(.stv(idleSize, weight: .regular))
                     .foregroundStyle(inkOff)
                     .lineLimit(1)
                     .fixedSize()
-                    .scaleEffect((on && !reduceMotion) ? activeSize / idleSize : 1, anchor: anchor)
+                    .scaleEffect((on && !reduceMotion) ? activeSize / idleSize : 1, anchor: .bottomLeading)
                     .opacity(on ? 0 : 1)
             }
             .accessibilityLabel(title)
-            .padding(.bottom, small ? 0 : 7)
-            .background {
-                if on && !small {
-                    YMScribbleCircle(seed: UInt64(abs(title.hashValue) % 89 + 11))
-                        .trim(from: 0, to: drawn)
-                        .stroke(STVTheme.accent.opacity(0.32), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                        .padding(.horizontal, -9)
-                        .padding(.top, -3)
-                        .padding(.bottom, 1)
-                }
-            }
-            .overlay(alignment: align) {
+            .padding(.bottom, 7)
+            .overlay(alignment: .bottomLeading) {
                 if on {
-                    YMScribbleUnderline()
-                        .trim(from: 0, to: drawn)
-                        .stroke(STVTheme.accent, style: StrokeStyle(lineWidth: small ? 2.6 : 3.4, lineCap: .round))
-                        .frame(width: small ? 26 : 36, height: 6)
-                        .offset(x: small ? 0 : 1, y: small ? 8 : 1)
+                    Capsule().fill(STVTheme.accent).frame(width: small ? 24 : 28, height: 3)
                 }
             }
             .contentShape(Rectangle())
-            .compatOnChange(of: on) { active in
-                guard active else { drawn = 1; return }
-                if reduceMotion {
-                    drawn = 1
-                } else {
-                    drawn = 0
-                    withAnimation(DS.motion(.easeOut(duration: 0.46), reduce: reduceMotion)) { drawn = 1 }
-                }
-            }
     }
 }
 
@@ -716,7 +664,7 @@ struct PillButtonLabel: View {
     var body: some View {
         let h = height ?? (small ? DS.Metric.pillButtonSmallHeight : DS.Metric.pillButtonHeight)
         let label = HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.stv(small ? 10.5 : 12.5, weight: .bold)) }
+            if let icon { Image(systemName: icon).font(.stv(small ? 10.5 : DS.FontSize.chipSmall, weight: .bold)) }
             Text(title).font(.stv(small ? 13 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(tone == .accent ? STVTheme.onAccent : tone == .ink ? STVTheme.bgSolid : Color(red: 0.039, green: 0.039, blue: 0.047))
@@ -740,7 +688,7 @@ struct PillButtonPlain: View {
             Text(title).font(.stv(16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(STVTheme.text)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, DS.Space.page)
         .frame(maxWidth: expand ? .infinity : nil)
         .frame(height: height)
         .background(Capsule().fill(STVTheme.glass))
@@ -1002,7 +950,7 @@ struct DSTag: View {
     let text: String
     var body: some View {
         Text(text).font(.stv(DS.FontSize.caption)).foregroundStyle(STVTheme.secondary).lineLimit(1)
-            .padding(.horizontal, 7).frame(height: 20)
+            .padding(.horizontal, DS.Space.sm).frame(height: 20)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
     }
 }
@@ -1020,7 +968,7 @@ struct DSStatus: View {
         case .accent: (STVTheme.accent, STVTheme.accentSoft)
         }
         Text(text).font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(fg).lineLimit(1)
-            .padding(.horizontal, 7).frame(height: 20)
+            .padding(.horizontal, DS.Space.sm).frame(height: 20)
             .background(bg, in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
     }
 }
@@ -1031,11 +979,11 @@ struct DSHeroTag: View {
     var trailingIcon: String? = nil
     var body: some View {
         HStack(spacing: 4) {
-            Text(text).font(.stv(11.5, weight: .semibold)).lineLimit(1)
+            Text(text).font(.stv(DS.FontSize.footnote, weight: .semibold)).lineLimit(1)
             if let trailingIcon { Image(systemName: trailingIcon).font(.stv(9, weight: .bold)) }
         }
         .foregroundStyle(STVTheme.accent)
-        .padding(.horizontal, 9).frame(height: 24)
+        .padding(.horizontal, DS.Space.sm).frame(height: 24)
         .background(STVTheme.bgSolid.opacity(0.84), in: Capsule())
         .overlay(Capsule().strokeBorder(STVTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [3.5, 2.5])))
     }
@@ -1125,7 +1073,7 @@ struct PosterRankNumeral: View {
                         .padding(1)
                 }
                 Text("\(rank)")
-                    .font(.stv(rank <= 3 ? 14 : 12.5, weight: .black, design: .rounded))
+                    .font(.stv(rank <= 3 ? 14 : DS.FontSize.chipSmall, weight: .black, design: .rounded))
                     .foregroundStyle(rank <= 3 ? accent : .white)
             }
             .frame(width: rank <= 3 ? 28 : 24, height: rank <= 3 ? 28 : 24)
@@ -1154,7 +1102,7 @@ struct PosterArt: View {
                 if series.isNew {
                     Text("新剧").font(.stv(10.5, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).frame(height: 18)
-                        .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 5)).padding(6)
+                        .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: DS.Radius.xs)).padding(6)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -1204,7 +1152,7 @@ struct RankListRow: View {
                 Text("\(rank)").font(.stv(DS.FontSize.title, weight: .heavy)).italic()
                     .foregroundStyle(STVTheme.rankColor(rank)).frame(width: 26)
                     .minimumScaleFactor(0.6).lineLimit(1)
-                CoverView(url: series.cover, corner: 9, maxPixelSize: CoverPixels.thumb).frame(width: 62, height: 84).continuityZoomSource(series.id, in: ns)
+                CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).frame(width: 62, height: 84).continuityZoomSource(series.id, in: ns)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(series.title).font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     let tags = Array((series.tags + (series.isNew ? ["新剧"] : [])).prefix(3))

@@ -220,8 +220,8 @@ struct AppFontSettingsView: View {
                     fontRow(title: family.title, subtitle: family.fileName, id: family.id)
                 }
             }
-            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
 
             Button {
                 DS.tick()
@@ -229,7 +229,7 @@ struct AppFontSettingsView: View {
             } label: {
                 HStack(spacing: 8) {
                     if store.isImporting {
-                        ProgressView().tint(STVTheme.onAccent)
+                        DSSpinner(tint: STVTheme.onAccent)
                     } else {
                         Image(systemName: "plus.circle.fill")
                     }
@@ -268,8 +268,8 @@ struct AppFontSettingsView: View {
                     .foregroundStyle(STVTheme.accentWarm)
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -297,7 +297,7 @@ struct AppFontSettingsView: View {
                 message = "打开文件失败：\(error.localizedDescription)"
             }
         }
-        .dsToast($message, icon: "checkmark.circle.fill", bottom: 12)
+        .dsToast($message, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
         // 待确认颜色是按旧模式背景算的对比度；深浅切换后作废，避免确认时写进另一模式。
         .compatOnChange(of: scheme) { _ in pendingLowContrast = nil }
     }
@@ -411,8 +411,8 @@ struct AppFontSettingsView: View {
             }
         }
         .padding(14)
-        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
     }
 
     private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
@@ -458,7 +458,7 @@ struct AppFontSettingsView: View {
                     Text("自动")
                         .dsFont(11, .semibold, relativeTo: .caption2, role: .body)
                         .foregroundStyle(STVTheme.accentPrimary)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .padding(.horizontal, DS.Space.sm).padding(.vertical, 2)
                         .background(STVTheme.accentSoft, in: Capsule())
                         .accessibilityHidden(true)
                 }
@@ -538,8 +538,8 @@ struct AppFontSettingsView: View {
                 .foregroundStyle(STVTheme.tertiary)
         }
         .padding(14)
-        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
     }
 
     /// 低于此对比度（与当前模式页面背景）拦截确认；2.5:1 以下主文字已接近不可读。
@@ -601,9 +601,9 @@ struct AppFontSettingsView: View {
                     .foregroundStyle(base.opacity(0.5))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(STVTheme.bgBase, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+            .padding(.horizontal, DS.Space.md).padding(.vertical, 10)
+            .background(STVTheme.bgBase, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         }
     }
 
@@ -636,7 +636,7 @@ struct AppFontSettingsView: View {
             }
         }
         .padding(12)
-        .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         .accessibilityIdentifier("font.color.lowContrastWarning")
     }
 

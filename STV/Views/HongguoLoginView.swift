@@ -31,7 +31,7 @@ struct HongguoLoginView: View {
                     // QR card
                     VStack(spacing: 14) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
                                 .fill(Color.white)
                                 .frame(width: 224, height: 224)
 
@@ -65,7 +65,7 @@ struct HongguoLoginView: View {
                                         }
                                         .foregroundStyle(.black)
                                         .padding(14)
-                                        .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                                     }
                                 }
                             } else {
@@ -84,7 +84,7 @@ struct HongguoLoginView: View {
                     }
                     .padding(22)
                     .frame(maxWidth: 320)
-                    .dsCard(24)
+                    .dsCard(DS.Radius.xxl)
 
                     HStack(spacing: 12) {
                         Button {
@@ -107,7 +107,7 @@ struct HongguoLoginView: View {
                             .font(.stv(12))
                             .foregroundStyle(STVTheme.accent)
                             .multilineTextAlignment(.center)
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, DS.Space.xxl)
                     }
 
                     if loggedInName == nil && qrImage != nil {
@@ -123,7 +123,7 @@ struct HongguoLoginView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xl)
                 .padding(.bottom, 32)
             }
             .background {

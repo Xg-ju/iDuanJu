@@ -187,11 +187,11 @@ struct ContentFilterSettingsView: View {
                     Text("内容过滤词表")
                         .dsFont(17, .bold, relativeTo: .headline).foregroundStyle(STVTheme.text)
                     Text("插件、黄果与漫画的结果都会按这份词表过滤：标题或标签命中任意一个词，该条结果直接丢弃。词表随本机保存，改完立即生效，不需要重启。")
-                        .dsFont(12.5, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineSpacing(3)
+                        .dsFont(DS.FontSize.chipSmall, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineSpacing(3)
                     Text("清空任意一组即等于关闭该组过滤；离线安装到新设备时本词表不会随备份迁移。")
                         .dsFont(12, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary).lineSpacing(3)
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(20)
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(DS.Radius.xl)
 
                 editor(title: "未成年相关 · 中文", note: "命中标题 / 标签的简体、繁体、日文词。每行一个。",
                        text: $cjkText, count: pendingCJK.count, height: 220)
@@ -222,12 +222,12 @@ struct ContentFilterSettingsView: View {
                 .padding(.top, 2)
 
                 if let toast {
-                    Text(toast).dsFont(12.5, relativeTo: .caption).foregroundStyle(STVTheme.accent)
+                    Text(toast).dsFont(DS.FontSize.chipSmall, relativeTo: .caption).foregroundStyle(STVTheme.accent)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 36)
+            .padding(.horizontal, DS.Space.page).padding(.top, 6).padding(.bottom, 36)
         }
         .scrollDismissesKeyboard(.interactively)
         .onAppear(perform: reload)
@@ -244,7 +244,7 @@ struct ContentFilterSettingsView: View {
             DSTextEditor(placeholder: "每行一个词", text: text, mono: true)
                 .frame(height: height)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(18)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(DS.Radius.xl)
     }
 
     private func reload() {

@@ -602,7 +602,7 @@ struct AvatarCropCanvas: View {
                 Image(systemName: "person.crop.circle.badge.plus")
                     .font(.stv(32, weight: .light))
                     .foregroundStyle(STVTheme.textTertiary)
-                Text("还没有头像")
+                Text("暂无头像")
                     .font(.stv(13, weight: .medium))
                     .foregroundStyle(STVTheme.textSecondary)
                 Text("点右下角相机，从相册选一张")
@@ -840,20 +840,20 @@ struct AvatarEditorSheet: View {
                     .frame(maxWidth: 520)
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .accessibilityIdentifier("profile.avatar.editor.preview")
                 zoomRow
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 10)
                 transformRow
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 2)
                 VStack(spacing: 12) {
                     shapeSection(cropped)
                     frameSection(cropped)
                     resetSection
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 12)
                 .padding(.bottom, 8)
             }
@@ -883,7 +883,7 @@ struct AvatarEditorSheet: View {
                 }
             }
         }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
         .onDisappear { stopZoomRepeat() }
         .alert("无法读取这张图片", isPresented: Binding(get: { errorText != nil },
                                                   set: { if !$0 { errorText = nil } })) {
@@ -1072,12 +1072,12 @@ struct AvatarEditorSheet: View {
                     }
                 }
                 .padding(.vertical, 2)
-                .padding(.horizontal, 2)
+                .padding(.horizontal, DS.Space.xxs)
             }
         }
         .padding(12)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
@@ -1116,12 +1116,12 @@ struct AvatarEditorSheet: View {
                     }
                 }
                 .padding(.vertical, 2)
-                .padding(.horizontal, 2)
+                .padding(.horizontal, DS.Space.xxs)
             }
         }
         .padding(12)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
@@ -1229,15 +1229,15 @@ private struct ShapeThumb: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .fill(selected ? STVTheme.accentSoft : STVTheme.glass)
             AvatarTile(image: image, shape: shape, frame: .none, size: 40)
         }
         .frame(width: 56, height: 56)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
                     lineWidth: selected ? 1.6 : 0.7))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
 }
 
@@ -1250,14 +1250,14 @@ private struct FrameThumb: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .fill(selected ? STVTheme.accentSoft : STVTheme.glass)
             AvatarTile(image: image, shape: shape, frame: frame, size: 50)
         }
         .frame(width: 64, height: 64)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
                     lineWidth: selected ? 1.6 : 0.7))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
 }

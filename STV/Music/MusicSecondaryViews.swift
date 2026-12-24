@@ -39,7 +39,7 @@ struct MusicSettingsView: View {
                         .font(.stv(16, weight: .bold))
                         .foregroundStyle(YMTheme.fg(scheme))
                     Text("App 保持纯净，不内置第三方在线音乐平台。支持通过外部音乐插件（.idjplugin）、MusicFree 插件（.js / 订阅）、洛雪自定义音源（.js）以及个人 NAS（Navidrome / Emby / 飞牛音乐）自由扩展，所有凭证与曲库均保存在本机。")
-                        .font(.stv(12.5))
+                        .font(.stv(DS.FontSize.chipSmall))
                         .foregroundStyle(YMTheme.secondary(scheme))
                         .lineSpacing(3)
                 }
@@ -54,7 +54,7 @@ struct MusicSettingsView: View {
                         Spacer()
                         Button { Router.push(.plugins) } label: {
                             Label("插件管理", systemImage: "puzzlepiece.extension")
-                                .font(.stv(12.5, weight: .bold))
+                                .font(.stv(DS.FontSize.chipSmall, weight: .bold))
                                 .foregroundStyle(YMTheme.accent(scheme))
                         }
                         .buttonStyle(.plain)
@@ -76,7 +76,7 @@ struct MusicSettingsView: View {
                                             ? "洛雪 .js 仅解析音频直链；前往「插件管理」导入音乐目录插件（.idjplugin）即可开启搜歌、榜单并联动下方洛雪音源"
                                             : "前往「插件管理」导入 .idjplugin 或添加订阅，支持搜歌、榜单、歌词与通用扫码登录"
                                     )
-                                        .font(.stv(11.5))
+                                        .font(.stv(DS.FontSize.footnote))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                         .lineSpacing(2)
                                 }
@@ -147,7 +147,7 @@ struct MusicSettingsView: View {
                                             .disabled(isSyncing)
                                             .font(.stv(12, weight: .semibold))
                                             .foregroundStyle(YMTheme.fg(scheme))
-                                            .padding(.horizontal, 11).frame(height: 28)
+                                            .padding(.horizontal, DS.Space.md).frame(height: 28)
                                             .background(Capsule().fill(YMTheme.fill(scheme)))
                                             .buttonStyle(.plain)
 
@@ -159,7 +159,7 @@ struct MusicSettingsView: View {
                                             }
                                             .font(.stv(12, weight: .semibold))
                                             .foregroundStyle(YMTheme.secondary(scheme))
-                                            .padding(.horizontal, 11).frame(height: 28)
+                                            .padding(.horizontal, DS.Space.md).frame(height: 28)
                                             .background(Capsule().fill(YMTheme.fill(scheme)))
                                             .buttonStyle(.plain)
                                         }
@@ -169,7 +169,7 @@ struct MusicSettingsView: View {
                                         }
                                         .font(.stv(12, weight: .bold))
                                         .foregroundStyle(scheme == .dark ? .black : .white)
-                                        .padding(.horizontal, 13).frame(height: 28)
+                                        .padding(.horizontal, DS.Space.md).frame(height: 28)
                                         .background(Capsule().fill(YMTheme.fg(scheme)))
                                         .buttonStyle(.plain)
                                     }
@@ -186,7 +186,7 @@ struct MusicSettingsView: View {
                                 .font(.stv(14, weight: .semibold))
                                 .foregroundStyle(YMTheme.fg(scheme))
                             Text("优先匹配个人 NAS 原声，再在已安装的音乐插件间自动补全")
-                                .font(.stv(11.5))
+                                .font(.stv(DS.FontSize.footnote))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                         }
                         Spacer()
@@ -212,7 +212,7 @@ struct MusicSettingsView: View {
                                     .font(.stv(14.5, weight: .semibold))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("11 种预设曲线 · 低音增强 · 人声清晰 · 防削波峰值限制器")
-                                    .font(.stv(11.5))
+                                    .font(.stv(DS.FontSize.footnote))
                                     .foregroundStyle(YMTheme.secondary(scheme))
                             }
                             Spacer()
@@ -252,7 +252,7 @@ struct MusicSettingsView: View {
                                             }
                                         }
                                         Text(q.detail)
-                                            .font(.stv(11.5))
+                                            .font(.stv(DS.FontSize.footnote))
                                             .foregroundStyle(YMTheme.secondary(scheme))
                                     }
                                     Spacer()
@@ -279,9 +279,9 @@ struct MusicSettingsView: View {
                             showImportMF = true
                         } label: {
                             Label("导入", systemImage: "plus")
-                                .font(.stv(12.5, weight: .bold))
+                                .font(.stv(DS.FontSize.chipSmall, weight: .bold))
                                 .foregroundStyle(scheme == .dark ? .black : .white)
-                                .padding(.horizontal, 12).frame(height: 30)
+                                .padding(.horizontal, DS.Space.md).frame(height: 30)
                                 .background(Capsule().fill(YMTheme.fg(scheme)))
                         }
                         .buttonStyle(.plain)
@@ -293,7 +293,7 @@ struct MusicSettingsView: View {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("订阅 · \(sub.name)")
-                                        .font(.stv(13.5, weight: .bold))
+                                        .font(.stv(DS.FontSize.chip, weight: .bold))
                                         .foregroundStyle(YMTheme.fg(scheme))
                                         .lineLimit(1)
                                     Text("共 \(sub.pluginCount) 个插件 · \(sub.url)")
@@ -313,7 +313,7 @@ struct MusicSettingsView: View {
                                     }
                                 } label: {
                                     Image(systemName: "arrow.clockwise")
-                                        .font(.stv(12.5, weight: .semibold))
+                                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                         .frame(width: 28, height: 28)
                                         .background(Circle().fill(YMTheme.fill(scheme)))
@@ -324,7 +324,7 @@ struct MusicSettingsView: View {
                                     showToast("已移除订阅")
                                 } label: {
                                     Image(systemName: "trash")
-                                        .font(.stv(12.5))
+                                        .font(.stv(DS.FontSize.chipSmall))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                 }
                                 .buttonStyle(.plain)
@@ -345,7 +345,7 @@ struct MusicSettingsView: View {
                                         .font(.stv(14, weight: .semibold))
                                         .foregroundStyle(YMTheme.fg(scheme))
                                     Text("支持单文件 .js 与 plugins.json 订阅，装完即可直接搜歌、看榜、播歌并联动洛雪音源")
-                                        .font(.stv(11.5))
+                                        .font(.stv(DS.FontSize.footnote))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                         .multilineTextAlignment(.leading)
                                 }
@@ -373,7 +373,7 @@ struct MusicSettingsView: View {
                                                 .background(Capsule().fill(YMTheme.accent(scheme).opacity(0.14)))
                                         }
                                         Text(cfg.author.isEmpty ? "MusicFree 社区插件" : cfg.author)
-                                            .font(.stv(11.5))
+                                            .font(.stv(DS.FontSize.footnote))
                                             .foregroundStyle(YMTheme.secondary(scheme))
                                             .lineLimit(1)
                                     }
@@ -432,7 +432,7 @@ struct MusicSettingsView: View {
                                             Text(badge)
                                                 .font(.stv(10.5, weight: .semibold))
                                                 .foregroundStyle(YMTheme.secondary(scheme))
-                                                .padding(.horizontal, 7).padding(.vertical, 2.5)
+                                                .padding(.horizontal, DS.Space.sm).padding(.vertical, 2.5)
                                                 .background(Capsule().fill(YMTheme.fill(scheme)))
                                         }
                                     }
@@ -453,9 +453,9 @@ struct MusicSettingsView: View {
                             showImportLX = true
                         } label: {
                             Label("导入", systemImage: "plus")
-                                .font(.stv(12.5, weight: .bold))
+                                .font(.stv(DS.FontSize.chipSmall, weight: .bold))
                                 .foregroundStyle(scheme == .dark ? .black : .white)
-                                .padding(.horizontal, 12).frame(height: 30)
+                                .padding(.horizontal, DS.Space.md).frame(height: 30)
                                 .background(Capsule().fill(YMTheme.fg(scheme)))
                         }
                         .buttonStyle(.plain)
@@ -473,7 +473,7 @@ struct MusicSettingsView: View {
                                         .font(.stv(14, weight: .semibold))
                                         .foregroundStyle(YMTheme.fg(scheme))
                                     Text("支持链接、剪贴板或本地 .js 文件，未登录或仅试听时自动补全完整直链与无损")
-                                        .font(.stv(11.5))
+                                        .font(.stv(DS.FontSize.footnote))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                         .multilineTextAlignment(.leading)
                                 }
@@ -491,7 +491,7 @@ struct MusicSettingsView: View {
                                     .font(.stv(14, weight: .semibold))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("关闭时仅在官方直连失败或仅返 30 秒试听时自动启用洛雪源")
-                                    .font(.stv(11.5))
+                                    .font(.stv(DS.FontSize.footnote))
                                     .foregroundStyle(YMTheme.secondary(scheme))
                             }
                             Spacer()
@@ -519,7 +519,7 @@ struct MusicSettingsView: View {
                                         }
                                         let metaLine = [cfg.author.isEmpty ? nil : cfg.author, cfg.qualitySummary].compactMap { $0 }.joined(separator: " · ")
                                         Text(metaLine)
-                                            .font(.stv(11.5))
+                                            .font(.stv(DS.FontSize.footnote))
                                             .foregroundStyle(YMTheme.secondary(scheme))
                                             .lineLimit(1)
                                     }
@@ -577,7 +577,7 @@ struct MusicSettingsView: View {
                                             Text(badge)
                                                 .font(.stv(10.5, weight: .semibold))
                                                 .foregroundStyle(YMTheme.secondary(scheme))
-                                                .padding(.horizontal, 7).padding(.vertical, 2.5)
+                                                .padding(.horizontal, DS.Space.sm).padding(.vertical, 2.5)
                                                 .background(Capsule().fill(YMTheme.fill(scheme)))
                                         }
                                     }
@@ -598,9 +598,9 @@ struct MusicSettingsView: View {
                             showAddNAS = true
                         } label: {
                             Label("添加", systemImage: "plus")
-                                .font(.stv(12.5, weight: .bold))
+                                .font(.stv(DS.FontSize.chipSmall, weight: .bold))
                                 .foregroundStyle(scheme == .dark ? .black : .white)
-                                .padding(.horizontal, 12).frame(height: 30)
+                                .padding(.horizontal, DS.Space.md).frame(height: 30)
                                 .background(Capsule().fill(YMTheme.fg(scheme)))
                         }
                         .buttonStyle(.plain)
@@ -617,7 +617,7 @@ struct MusicSettingsView: View {
                                         .font(.stv(14, weight: .semibold))
                                         .foregroundStyle(YMTheme.fg(scheme))
                                     Text("手机直连家中 FLAC / ALAC 原流，无需中转服务器")
-                                        .font(.stv(11.5))
+                                        .font(.stv(DS.FontSize.footnote))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                 }
                                 Spacer()
@@ -637,7 +637,7 @@ struct MusicSettingsView: View {
                                         .font(.stv(14.5, weight: .bold))
                                         .foregroundStyle(YMTheme.fg(scheme))
                                     Text(cfg.serverURL)
-                                        .font(.stv(11.5))
+                                        .font(.stv(DS.FontSize.footnote))
                                         .foregroundStyle(YMTheme.secondary(scheme))
                                         .lineLimit(1)
                                 }
@@ -683,7 +683,7 @@ struct MusicSettingsView: View {
                                             .font(.stv(14.5, weight: .bold))
                                             .foregroundStyle(selected ? YMTheme.accent(scheme) : YMTheme.fg(scheme))
                                         Text(p.detail)
-                                            .font(.stv(11.5))
+                                            .font(.stv(DS.FontSize.footnote))
                                             .foregroundStyle(YMTheme.secondary(scheme))
                                             .multilineTextAlignment(.leading)
                                     }
@@ -695,7 +695,7 @@ struct MusicSettingsView: View {
                                 }
                                 .padding(12)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                         .fill(selected ? YMTheme.accent(scheme).opacity(0.12) : YMTheme.fill(scheme).opacity(0.45))
                                 )
                             }
@@ -716,7 +716,7 @@ struct MusicSettingsView: View {
                                     .font(.stv(14, weight: .semibold))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("外语/独立歌曲缺词时直连 LRCLIB 补齐")
-                                    .font(.stv(11.5))
+                                    .font(.stv(DS.FontSize.footnote))
                                     .foregroundStyle(YMTheme.secondary(scheme))
                             }
                             Spacer()
@@ -731,7 +731,7 @@ struct MusicSettingsView: View {
                                     .font(.stv(14, weight: .semibold))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("已缓存 \(store.cachedCount) 首 · \(store.formattedCacheSize)（上限 \(store.settings.maxCacheMB) MB）")
-                                    .font(.stv(11.5))
+                                    .font(.stv(DS.FontSize.footnote))
                                     .foregroundStyle(YMTheme.secondary(scheme))
                             }
                             Spacer()
@@ -739,9 +739,9 @@ struct MusicSettingsView: View {
                                 store.clearAudioCache()
                                 showToast("已清空离线音乐缓存")
                             }
-                            .font(.stv(12.5, weight: .bold))
+                            .font(.stv(DS.FontSize.chipSmall, weight: .bold))
                             .foregroundStyle(YMTheme.heart)
-                            .padding(.horizontal, 12).frame(height: 30)
+                            .padding(.horizontal, DS.Space.md).frame(height: 30)
                             .background(Capsule().fill(YMTheme.heart.opacity(0.14)))
                             .buttonStyle(.plain)
                         }
@@ -757,7 +757,7 @@ struct MusicSettingsView: View {
         .scrollIndicators(.hidden)
         .background(YMTheme.base(scheme).ignoresSafeArea())
         .dsNavigation("音乐与音源管理")
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? 78 : 18)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? DS.Metric.toastMiniPlayerBottom : DS.Metric.toastBottom)
         .sheet(isPresented: Binding(get: { loginPluginID != nil }, set: { if !$0 { loginPluginID = nil } })) {
             if let pid = loginPluginID {
                 if let kind = MusicSourceKind.fromPluginID(pid) {
@@ -801,7 +801,7 @@ struct MusicSettingsView: View {
                 .foregroundStyle(YMTheme.fg(scheme))
             if let subtitle {
                 Text(subtitle)
-                    .font(.stv(11.5))
+                    .font(.stv(DS.FontSize.footnote))
                     .foregroundStyle(YMTheme.secondary(scheme))
             }
         }
@@ -888,21 +888,21 @@ private struct MusicImportLXSheet: View {
                         .buttonStyle(.plain).disabled(busy)
                     }
                     .padding(.horizontal, 14)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                     if let errorMsg {
                         Text(errorMsg)
-                            .font(.stv(12.5))
+                            .font(.stv(DS.FontSize.chipSmall))
                             .foregroundStyle(DSTone.danger)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     }
 
                     Text("说明：洛雪音乐源（LX Music 自定义音源）是符合 globalThis.lx 规范的社区 JS 解析脚本。本软件不内置第三方音源，导入后仅在本机 QuickJS 沙箱中执行，禁止访问局域网/本机地址。")
                         .font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineSpacing(4)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 28)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
             }
         }
         .dsSheetChrome([.medium, .large])
@@ -983,16 +983,16 @@ struct MusicImportMFSheet: View {
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .font(.stv(14))
-                            .padding(.horizontal, 12).frame(height: 44)
-                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .padding(.horizontal, DS.Space.md).frame(height: 44)
+                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         Button {
                             if let clip = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !clip.isEmpty {
                                 urlText = clip
                             }
                         } label: {
-                            Text("粘贴").font(.stv(13.5, weight: .semibold))
-                                .padding(.horizontal, 12).frame(height: 44)
-                                .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Text("粘贴").font(.stv(DS.FontSize.chip, weight: .semibold))
+                                .padding(.horizontal, DS.Space.md).frame(height: 44)
+                                .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
                         .buttonStyle(PressScale())
                     }
@@ -1040,21 +1040,21 @@ struct MusicImportMFSheet: View {
                         .buttonStyle(.plain).disabled(busy)
                     }
                     .padding(.horizontal, 14)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                     if let errorMsg {
                         Text(errorMsg)
-                            .font(.stv(12.5))
+                            .font(.stv(DS.FontSize.chipSmall))
                             .foregroundStyle(DSTone.danger)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(DSTone.dangerSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     }
 
                     Text("说明：兼容社区 MusicFree（CommonJS module.exports）插件与 plugins.json 订阅，内置 axios / cheerio / crypto-js / dayjs / he / qs / big-integer 沙箱运行时，禁止访问局域网与本机地址。")
                         .font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineSpacing(4)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 28)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
             }
         }
         .dsSheetChrome([.medium, .large])

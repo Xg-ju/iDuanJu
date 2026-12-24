@@ -194,7 +194,7 @@ struct CodaSystemVolumeBar: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "speaker.fill")
-                .font(.stv(11.5, weight: .semibold))
+                .font(.stv(DS.FontSize.footnote, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 14)
 
@@ -228,7 +228,7 @@ struct CodaSystemVolumeBar: View {
             #endif
 
             Image(systemName: "speaker.wave.3.fill")
-                .font(.stv(11.5, weight: .semibold))
+                .font(.stv(DS.FontSize.footnote, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 16)
         }
@@ -612,10 +612,10 @@ struct MusicEffectsSheet: View {
                                 .font(.stv(12))
                                 .foregroundStyle(YMTheme.accent(scheme))
                             Text(fx.statusNote ?? "基于 10 段参量均衡 + 低频搁架 + 人声增强 + 峰值限制器实时处理，边下边播无需重新缓冲。")
-                                .font(.stv(11.5))
+                                .font(.stv(DS.FontSize.footnote))
                                 .foregroundStyle(YMTheme.secondary(scheme))
                         }
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, DS.Space.xs)
                     }
 
                     // 11 Presets Carousel (ported directly from Yimeng)
@@ -655,7 +655,7 @@ struct MusicEffectsSheet: View {
                                             Text(p.name)
                                                 .font(.stv(13, weight: selected ? .semibold : .regular))
                                         }
-                                        .padding(.horizontal, 13)
+                                        .padding(.horizontal, DS.Space.md)
                                         .frame(height: 32)
                                         .foregroundStyle(selected ? (scheme == .dark ? Color.black : Color.white) : YMTheme.fg(scheme))
                                         .background(Capsule().fill(selected ? YMTheme.fg(scheme) : YMTheme.fill(scheme)))

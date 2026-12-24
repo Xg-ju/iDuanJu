@@ -81,7 +81,7 @@ struct PluginSubscriptionDetailView: View {
                             Spacer(minLength: 0)
                         }
                         Text(sub.url)
-                            .font(.stv(11.5, design: .monospaced))
+                            .font(.stv(DS.FontSize.footnote, design: .monospaced))
                             .foregroundStyle(STVTheme.tertiary)
                             .textSelection(.enabled)
                         if actionable.count > 1 {
@@ -90,7 +90,7 @@ struct PluginSubscriptionDetailView: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "square.and.arrow.down.on.square").font(.stv(13, weight: .semibold))
-                                    Text("安装 / 更新当前筛选（\(actionable.count)）").font(.stv(13.5, weight: .semibold))
+                                    Text("安装 / 更新当前筛选（\(actionable.count)）").font(.stv(DS.FontSize.chip, weight: .semibold))
                                 }
                                 .foregroundStyle(STVTheme.onAccent)
                                 .frame(maxWidth: .infinity, minHeight: 38)
@@ -102,13 +102,13 @@ struct PluginSubscriptionDetailView: View {
                         }
                     }
                     .padding(14)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 1))
-                    .padding(.horizontal, 16).padding(.top, 6)
+                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 1))
+                    .padding(.horizontal, DS.Space.page).padding(.top, 6)
 
                     DSTextField("在当前订阅中搜索插件…", text: $query, icon: "magnifyingglass")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .padding(.horizontal, 16).padding(.top, 10)
+                        .padding(.horizontal, DS.Space.page).padding(.top, 10)
 
                     if presentTypes.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -125,7 +125,7 @@ struct PluginSubscriptionDetailView: View {
                                         .buttonStyle(ToneChipStyle(on: selectedType == t.rawValue, small: true))
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, DS.Space.page)
                         }
                         .compatScrollBounceBasedOnSize(axes: .horizontal)
                         .mask(FadeMask())
@@ -141,7 +141,7 @@ struct PluginSubscriptionDetailView: View {
                                     .buttonStyle(ToneChipStyle(on: stateFilter == st, small: true))
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                     }
                     .compatScrollBounceBasedOnSize(axes: .horizontal)
                     .padding(.top, 8).padding(.bottom, 8)
@@ -161,7 +161,7 @@ struct PluginSubscriptionDetailView: View {
                             .padding(.horizontal, 14)
                             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                             .listRowSeparator(.hidden)
-                            .listRowBackground(CardSlice(first: idx == 0, last: idx == rows.count - 1).padding(.horizontal, 16))
+                            .listRowBackground(CardSlice(first: idx == 0, last: idx == rows.count - 1).padding(.horizontal, DS.Space.page))
                     }
                 }
             } else {
@@ -242,18 +242,18 @@ struct PluginSubscriptionDetailView: View {
         let targetURL = resolvedSubManifestURL(e.manifest, base: subURL)
 
         return HStack(spacing: 12) {
-            IconWell(systemName: pType.iconName, size: 32, corner: 9, tint: pType.tintColor, ground: pType.softColor)
+            IconWell(systemName: pType.iconName, size: 32, corner: DS.Radius.sm, tint: pType.tintColor, ground: pType.softColor)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(e.name).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                     if let ver = e.version {
-                        Text("v\(ver)").font(.stv(11.5)).foregroundStyle(STVTheme.tertiary)
+                        Text("v\(ver)").font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary)
                     }
                     if e.adult ?? true { DSTag(text: "18+") }
                 }
                 if let fromOther {
                     Text("已由「\(fromOther)」安装 v\(inst?.manifest.version ?? "")")
-                        .font(.stv(11.5)).foregroundStyle(STVTheme.accentWarm).lineLimit(1)
+                        .font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.accentWarm).lineLimit(1)
                 } else if let desc = e.description, !desc.isEmpty {
                     Text(desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
@@ -355,7 +355,7 @@ struct PluginConsentSheet: View {
                         line(pending.signedBy == nil ? "未签名（无法确认作者身份）" : "已验证作者签名", pending.signedBy == nil ? "exclamationmark.shield" : "checkmark.shield",
                              pending.signedBy == nil ? STVTheme.accentWarm : STVTheme.ok)
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                     if let diff = pending.diff, pending.isUpdate {
                         DSSection("更新：从 v\(pending.existing?.manifest.version ?? "?") 到 v\(m.version) 的权限变化") {
                             if diff.isEmpty { line("权限没有变化", "checkmark.circle", STVTheme.secondary).dsRow() }
@@ -450,10 +450,10 @@ struct PluginBatchConsentSheet: View {
                     }
                     if !batch.failed.isEmpty {
                         Text("以下插件校验失败，将跳过：\n" + batch.failed.joined(separator: "\n"))
-                            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, 20)
+                            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.xl)
                     }
                     Text("每个插件只能访问上面列出的域名，运行在独立沙箱里：没有 eval、不能访问本机 / 局域网地址，也读不到其他插件的数据。")
-                        .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, 20)
+                        .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xl)
                 }
                 .padding(.bottom, 20)
             }
@@ -477,7 +477,7 @@ struct PasteSheet: View {
         DSSheet("粘贴插件", subtitle: "支持 .idjplugin、M3U 频道列表或插件 / 订阅链接", onClose: { done(nil) }) {
             DSTextEditor(placeholder: "粘贴 .idjplugin、M3U 频道列表或插件 / 订阅链接", text: $text, mono: true)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xl)
         } footer: {
             DSSheetFooter {
                 Button { text = UIPasteboard.general.string ?? "" } label: { PillButtonPlain(title: "从剪贴板") }
@@ -530,7 +530,7 @@ struct PluginDetailView: View {
                         if let prof = accounts.profile(for: id) {
                             HStack(spacing: 12) {
                                 if !prof.avatarUrl.isEmpty {
-                                    CoverView(url: prof.avatarUrl, corner: 20, maxPixelSize: CoverPixels.thumb).frame(width: 40, height: 40)
+                                    CoverView(url: prof.avatarUrl, corner: DS.Radius.xl, maxPixelSize: CoverPixels.thumb).frame(width: 40, height: 40)
                                 } else {
                                     Circle().fill(STVTheme.accentSoft).frame(width: 40, height: 40)
                                         .overlay(Text(String(prof.nickname.prefix(1))).font(.stv(15, weight: .bold)).foregroundStyle(STVTheme.accent))
@@ -669,7 +669,7 @@ struct PluginLogView: View {
                     Text(l).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.text).textSelection(.enabled)
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 32)
+            .padding(.horizontal, DS.Space.page).padding(.bottom, 32)
         }
         .dsNavigation("运行日志") {
             HStack(spacing: 4) {
@@ -812,8 +812,8 @@ struct PluginLoginSheet: View {
                     .font(.stv(13, design: .monospaced))
                     .frame(height: 150)
                     .padding(8)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 0.6))
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 0.6))
                 Button {
                     Task { await submitManualCookie() }
                 } label: {
@@ -866,7 +866,7 @@ struct PluginLoginSheet: View {
             ScrollView {
                 VStack(spacing: 18) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
                             .fill(Color.white)
                             .frame(width: 236, height: 236)
                             .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
@@ -897,7 +897,7 @@ struct PluginLoginSheet: View {
                         .dsFont(14, .medium, relativeTo: .subheadline)
                         .foregroundStyle(errorText != nil ? DSTone.danger : STVTheme.secondary)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, DS.Space.xxl)
 
                     HStack(spacing: 12) {
                         if let img = qrImage, !expired {

@@ -34,10 +34,10 @@ struct MangaHomeView: View {
                 if let src = source, let prov = activeProvider {
                     SearchField(text: $query, placeholder: "搜索\(src.label)", onSubmit: { searching = query.isEmpty ? nil : query; reload() },
                                 onCancel: searching == nil ? nil : { query = ""; searching = nil; reload() })
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                     if searching == nil { categoryRow(prov) }
                     if searching == nil { MangaContinueRow() }
-                    if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, 16) }
+                    if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.page) }
                     LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 16) {
                         ForEach(items) { m in
                             NavigationLink(value: Route.manga(m)) { MangaCell(item: m) }.buttonStyle(PressScale(scale: 0.97))
@@ -46,14 +46,14 @@ struct MangaHomeView: View {
                         }
                         if loading && items.isEmpty {
                             ForEach(0..<9, id: \.self) { _ in
-                                VStack(alignment: .leading, spacing: 6) { ShimmerBlock(corner: 10).aspectRatio(3 / 4, contentMode: .fit); ShimmerBlock(corner: 5).frame(height: 12) }
+                                VStack(alignment: .leading, spacing: 6) { ShimmerBlock(corner: DS.Radius.md).aspectRatio(3 / 4, contentMode: .fit); ShimmerBlock(corner: DS.Radius.xs).frame(height: 12) }
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     if loading && !items.isEmpty { DSLoading() }
                     if !loading && items.isEmpty && error == nil { DSEmptyState("没有找到漫画", systemImage: "book.closed") }
-                    Text("来源：\(src.note)").dsFont(11, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary).padding(.horizontal, 16)
+                    Text("来源：\(src.note)").dsFont(11, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary).padding(.horizontal, DS.Space.page)
                 } else if let prov = MangaFixtures.provider {
                     categoryRow(prov)
                     LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 16) {
@@ -62,7 +62,7 @@ struct MangaHomeView: View {
                                 .accessibilityIdentifier("manga.cell.\(m.mangaId)")
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 } else {
                     MangaContinueRow()
                     VStack(spacing: 18) {
@@ -84,7 +84,7 @@ struct MangaHomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 36)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, DS.Space.xxl)
                 }
             }
             .padding(.top, 4).padding(.bottom, 24)
@@ -149,7 +149,9 @@ struct MangaHomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(sources) { s in
-                        GlassChip(title: s.label, selected: s == source) { if s != source { category = nil; items = []; source = s } }
+                        Button { DS.tick(); if s != source { category = nil; items = []; source = s } } label: { Text(s.label) }
+                            .buttonStyle(ToneChipStyle(on: s == source))
+                            .accessibilityAddTraits(s == source ? .isSelected : [])
                             .accessibilityIdentifier("manga.source.\(s.rawValue)")
                     }
                 }
@@ -167,8 +169,13 @@ struct MangaHomeView: View {
         let cats = provider.categories
         return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 8) {
-                ForEach(cats) { c in GlassChip(title: c.title, selected: c.id == (category ?? cats.first)?.id) { category = c } }
-            }.padding(.horizontal, 16)
+                ForEach(cats) { c in
+                    let on = c.id == (category ?? cats.first)?.id
+                    Button { DS.tick(); category = c } label: { Text(c.title) }
+                        .buttonStyle(ToneChipStyle(on: on))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }.padding(.horizontal, DS.Space.page)
         }
         .frame(height: 34)
         .compatScrollBounceBasedOnSize(axes: .horizontal)
@@ -232,7 +239,7 @@ private struct MangaContinueRow: View {
                             ZStack(alignment: .topTrailing) {
                                 NavigationLink(value: Route.manga(p.item)) {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: 10, maxPixelSize: CoverPixels.poster).frame(width: 84, height: 112)
+                                        CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster).frame(width: 84, height: 112)
                                             .zoomSource("manga:" + p.item.id, ns)
                                         Text(p.item.title).font(.stv(12, weight: .medium)).lineLimit(1).foregroundStyle(STVTheme.text)
                                         Text(p.chapterTitle).font(.stv(11)).lineLimit(1).foregroundStyle(STVTheme.secondary)
@@ -268,7 +275,7 @@ private struct MangaContinueRow: View {
                                 }
                             }
                         }
-                    }.padding(.horizontal, 16)
+                    }.padding(.horizontal, DS.Space.page)
                 }
                 .compatScrollBounceBasedOnSize(axes: .horizontal)
             }
@@ -288,11 +295,11 @@ struct MangaCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Color.clear.aspectRatio(3 / 4, contentMode: .fit)
-                .overlay { CoverView(url: item.cover, headers: item.source.provider.imageHeaders, corner: 12, maxPixelSize: CoverPixels.poster) }
+                .overlay { CoverView(url: item.cover, headers: item.source.provider.imageHeaders, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster) }
                 .zoomSource("manga:" + item.id, ns)
             Text(item.title).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 3)
             Text(item.tags.prefix(2).joined(separator: " · ").isEmpty ? item.author : item.tags.prefix(2).joined(separator: " · "))
-                .font(.stv(11.5)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                .font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -320,7 +327,7 @@ struct MangaLibraryView: View {
                         LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 16) {
                             ForEach(favorites) { m in NavigationLink(value: Route.manga(m)) { MangaCell(item: m) }.buttonStyle(PressScale(scale: 0.97)) }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                     }
                 }
                 if !recent.isEmpty {
@@ -337,12 +344,12 @@ struct MangaLibraryView: View {
                                 HStack(spacing: 12) {
                                     NavigationLink(value: Route.manga(p.item)) {
                                         HStack(spacing: 12) {
-                                            CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: 8, maxPixelSize: CoverPixels.thumb)
+                                            CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
                                                 .frame(width: 48, height: 64)
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Text(p.item.title).dsFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                                                 Text(p.pageCount > 0 ? "\(p.chapterTitle) · 第 \(p.page + 1)/\(p.pageCount) 页" : p.chapterTitle)
-                                                    .dsFont(12.5, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                                                    .dsFont(DS.FontSize.chipSmall, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).lineLimit(1)
                                             }
                                             Spacer(minLength: 0)
                                         }
@@ -373,9 +380,9 @@ struct MangaLibraryView: View {
                                 }
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .dsCard(16)
-                        .padding(.horizontal, 16)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .dsCard(DS.Radius.lg)
+                        .padding(.horizontal, DS.Space.page)
                     }
                 }
                 if !offline.isEmpty {
@@ -426,9 +433,9 @@ struct MangaDetailView: View {
                     Text(d.desc).dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).lineSpacing(4).lineLimit(descOpen ? nil : 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle()).onTapGesture { withAnimation(DS.panel) { descOpen.toggle() } }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DS.Space.xl)
                 }
-                if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, 20) }
+                if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.xl) }
                 if let d = detail {
                     DSSectionHeader(title: "章节", note: "共 \(d.chapters.count) 话", inset: 20) { DSOrderToggle(ascending: $ascending) }
                     let list = ascending ? d.chapters : d.chapters.reversed()
@@ -438,7 +445,7 @@ struct MangaDetailView: View {
                             Hairline()
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Space.xl)
                 } else if error == nil {
                     DSLoading().padding(.top, 24)
                 }
@@ -455,8 +462,8 @@ struct MangaDetailView: View {
 
     private var hero: some View {
         HStack(alignment: .bottom, spacing: 16) {
-            CoverView(url: detail?.item.cover ?? item.cover, headers: provider.imageHeaders, corner: 14, maxPixelSize: CoverPixels.poster, fallback: item.cover).frame(width: 116, height: 155)
-                .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(0.28), radius: 12, y: 8))).padding(1) }
+            CoverView(url: detail?.item.cover ?? item.cover, headers: provider.imageHeaders, corner: DS.Radius.lg, maxPixelSize: CoverPixels.poster, fallback: item.cover).frame(width: 116, height: 155)
+                .background { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(0.28), radius: 12, y: 8))).padding(1) }
             VStack(alignment: .leading, spacing: 7) {
                 DSStatus(text: item.source.label, tone: .accent)
                 Text(detail?.item.title ?? item.title).dsFont(22, .heavy, relativeTo: .title2).foregroundStyle(STVTheme.text).lineLimit(3)
@@ -466,7 +473,7 @@ struct MangaDetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20).padding(.top, 8)
+        .padding(.horizontal, DS.Space.xl).padding(.top, 8)
     }
 
     private var actions: some View {
@@ -489,7 +496,7 @@ struct MangaDetailView: View {
                 .buttonStyle(GlassPress()).accessibilityLabel(on ? "取消收藏" : "收藏").accessibilityIdentifier("manga.favorite")
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Space.xl)
     }
 
     @ViewBuilder private func readButton(_ d: MangaDetail) -> some View {
@@ -574,7 +581,7 @@ struct MangaReaderView: View {
             if pages.isEmpty {
                 if let error {
                     VStack(spacing: 14) {
-                        Text(error).dsFont(14, relativeTo: .subheadline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.horizontal, 32)
+                        Text(error).dsFont(14, relativeTo: .subheadline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.horizontal, DS.Space.xxxl)
                         Button { Task { await load() } } label: { PillButtonLabel(title: "重试", tone: .white, small: true) }.buttonStyle(PressScale())
                     }
                 }
@@ -587,7 +594,7 @@ struct MangaReaderView: View {
                     Text(bannerText)
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, 9)
                         .background(.black.opacity(0.75), in: Capsule())
                         .padding(.bottom, chrome ? 92 : 34)
                 }
@@ -764,7 +771,7 @@ struct MangaReaderView: View {
                     Text("上一话：\(chapters[index - 1].title)")
                         .font(.stv(13, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
-                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, 8)
                 }
                 .buttonStyle(PressScale())
             }
@@ -783,7 +790,7 @@ struct MangaReaderView: View {
                         Text(chapter.title).font(.stv(11)).lineLimit(1).opacity(0.75)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 16).frame(height: 44)
+                    .padding(.horizontal, DS.Space.page).frame(height: 44)
                     .liquidGlassCapsule(tone: .clear, onMedia: true)
                     Spacer(minLength: 0)
                     LiquidGlassIconButton(
@@ -803,7 +810,7 @@ struct MangaReaderView: View {
             .padding(.horizontal, 14)
             Spacer()
             ReaderMusicMiniBar()
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .frame(maxWidth: 520)
                 .padding(.bottom, 8)
             HStack(spacing: 4) {
@@ -814,7 +821,7 @@ struct MangaReaderView: View {
                 transport("list.bullet", "目录", enabled: chapters.count > 1) { showChapterList = true }
                 transport("forward.end.fill", "下一话", enabled: index + 1 < chapters.count) { goToChapter(index + 1) }
             }
-            .padding(.horizontal, 8).frame(height: 52)
+            .padding(.horizontal, DS.Space.sm).frame(height: 52)
             .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
             .padding(.bottom, 10)
         }
@@ -832,7 +839,7 @@ struct MangaReaderView: View {
                     Spacer()
                     DSOrderToggle(ascending: $chapterListAscending)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Space.xl)
                 .padding(.bottom, 10)
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -851,11 +858,11 @@ struct MangaReaderView: View {
                                         Spacer()
                                         if isCurrent {
                                             Text("阅读中")
-                                                .font(.stv(11.5, weight: .semibold))
+                                                .font(.stv(DS.FontSize.footnote, weight: .semibold))
                                                 .foregroundStyle(STVTheme.accent)
                                         }
                                     }
-                                    .padding(.horizontal, 20)
+                                    .padding(.horizontal, DS.Space.xl)
                                     .frame(height: 46)
                                     .contentShape(Rectangle())
                                 }

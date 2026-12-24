@@ -471,9 +471,9 @@ struct ProfileAccountSection: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(accountGround, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(accountGround, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
                 .strokeBorder(STVTheme.cardBorder, lineWidth: 0.8)
         }
         .overlay(alignment: .topTrailing) {
@@ -494,7 +494,7 @@ struct ProfileAccountSection: View {
             .accessibilityLabel("个人资料与展示设置")
             .accessibilityIdentifier("profile.accountCard.edit")
         }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         // 和设置卡片同一套外部边距：宽度与首页 / 发现 / 找剧一致，左缘贴住「我的」标题。
         .padding(.horizontal, embedded ? 0 : 16)
         .accessibilityIdentifier("profile.accountCard")
@@ -516,7 +516,7 @@ struct ProfileAccountSection: View {
         .sheet(isPresented: $showShowcase) {
             ProfileShowcaseSheet()
         }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
     }
 
     // MARK: 资料区（头像左、信息右、顶部对齐）
@@ -569,7 +569,7 @@ struct ProfileAccountSection: View {
                 .font(.stv(10, weight: .bold))
                 .foregroundStyle(STVTheme.textSecondary)
                 .frame(width: 22, height: 22)
-                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -651,7 +651,7 @@ struct ProfileAccountSection: View {
         content()
             .foregroundStyle(STVTheme.textSecondary)
             .lineLimit(1)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DS.Space.sm)
             .padding(.vertical, 4)
             .background(STVTheme.glassBackground, in: Capsule())
             .overlay(Capsule().strokeBorder(STVTheme.borderSubtle, lineWidth: 0.6))
@@ -776,7 +776,7 @@ struct TagsEditorSheet: View {
                         TextField(editing == nil ? "新标签（1～12 字）" : "修改标签", text: $draft)
                             .font(.stv(15))
                             .foregroundStyle(STVTheme.textPrimary)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, DS.Space.md)
                             .frame(height: 42)
                             .background(STVTheme.glassBackground, in: Capsule())
                             .onSubmit { commit() }
@@ -795,10 +795,10 @@ struct TagsEditorSheet: View {
                     }
 
                     if store.tags.isEmpty {
-                        Text("还没有标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
+                        Text("暂无标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
                             .font(.stv(12))
                             .foregroundStyle(STVTheme.textTertiary)
-                            .padding(.horizontal, 4)
+                            .padding(.horizontal, DS.Space.xs)
                     } else {
                         VStack(spacing: 0) {
                             ForEach(store.tags, id: \.self) { tag in
@@ -834,8 +834,8 @@ struct TagsEditorSheet: View {
                                 }
                             }
                         }
-                        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
                     }
                 }
                 .padding(16)
@@ -847,7 +847,7 @@ struct TagsEditorSheet: View {
                 ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
             }
         }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
     }
 
     private func commit() {
@@ -930,13 +930,13 @@ struct PlatformAccountsCard: View {
                     .foregroundStyle(STVTheme.tertiary)
             }
             .padding(14)
-            .dsCard(20)
+            .dsCard(DS.Radius.xl)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .task { await refreshAuth() }
         .sheet(isPresented: $showManage) { manageSheet }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
         .accessibilityIdentifier("profile.platformAccounts")
     }
 
@@ -1003,8 +1003,8 @@ struct PlatformAccountsCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

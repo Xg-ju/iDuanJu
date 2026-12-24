@@ -35,14 +35,14 @@ struct MusicArtistDetailView: View {
                                     .foregroundStyle(CodaTheme.fg(scheme))
                                 HStack(spacing: 8) {
                                     Text(ref.source.label)
-                                        .font(.stv(11.5, weight: .semibold))
+                                        .font(.stv(DS.FontSize.footnote, weight: .semibold))
                                         .foregroundStyle(CodaTheme.accent)
-                                        .padding(.horizontal, 8)
+                                        .padding(.horizontal, DS.Space.sm)
                                         .padding(.vertical, 3)
                                         .background(Capsule().fill(CodaTheme.accent.opacity(0.12)))
                                     if let d = detail {
                                         Text("\(d.hotSongs.count) 首热门 · \(d.albums.count) 张专辑")
-                                            .font(.stv(13.5))
+                                            .font(.stv(DS.FontSize.chip))
                                             .foregroundStyle(CodaTheme.secondary(scheme))
                                     }
                                 }
@@ -83,25 +83,25 @@ struct MusicArtistDetailView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(bio)
-                                .font(.stv(13.5))
+                                .font(.stv(DS.FontSize.chip))
                                 .foregroundStyle(CodaTheme.secondary(scheme))
                                 .lineLimit(bioExpanded ? nil : 3)
                                 .multilineTextAlignment(.leading)
                                 .lineSpacing(3)
                             Text(bioExpanded ? "收起简介" : "展开全部简介")
-                                .font(.stv(12.5, weight: .semibold))
+                                .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
                                 .foregroundStyle(CodaTheme.accent)
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                        .background(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, pad)
                 }
 
                 if loading {
-                    HStack { Spacer(); ProgressView().tint(CodaTheme.accent); Spacer() }
+                    HStack { Spacer(); DSSpinner(tint: CodaTheme.accent); Spacer() }
                         .padding(.vertical, 40)
                 } else if let d = detail {
                     // Coda Signature 2-Column Compact Hot Songs Grid on Wide/iPad, 1-Col on Phone
@@ -152,14 +152,14 @@ struct MusicArtistDetailView: View {
                                             coverURL: al.coverURL
                                         ))) {
                                             VStack(alignment: .leading, spacing: 7) {
-                                                YMCoverImage(url: al.coverURL, corner: 16)
+                                                YMCoverImage(url: al.coverURL, corner: DS.Radius.lg)
                                                     .frame(width: cardSide, height: cardSide)
                                                     .overlay(
-                                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.5)
                                                     )
                                                 Text(al.name)
-                                                    .font(.stv(13.5, weight: .semibold))
+                                                    .font(.stv(DS.FontSize.chip, weight: .semibold))
                                                     .foregroundStyle(CodaTheme.fg(scheme))
                                                     .lineLimit(2)
                                                 Text([al.yearText, al.trackCount > 0 ? "\(al.trackCount) 首" : nil].compactMap { $0 }.joined(separator: " · "))
@@ -286,7 +286,7 @@ struct MusicAlbumDetailView: View {
                 Group {
                     if isWide {
                         HStack(alignment: .bottom, spacing: 24) {
-                            YMCoverImage(url: cover, corner: 18)
+                            YMCoverImage(url: cover, corner: DS.Radius.xl)
                                 .frame(width: 210, height: 210)
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 20, y: 10)
                             VStack(alignment: .leading, spacing: 8) {
@@ -306,7 +306,7 @@ struct MusicAlbumDetailView: View {
                         }
                     } else {
                         VStack(spacing: 16) {
-                            YMCoverImage(url: cover, corner: 16)
+                            YMCoverImage(url: cover, corner: DS.Radius.lg)
                                 .frame(width: 224, height: 224)
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 22, y: 10)
                             VStack(spacing: 6) {
@@ -317,7 +317,7 @@ struct MusicAlbumDetailView: View {
                                 artistLink
                                 if !meta.isEmpty {
                                     Text(meta)
-                                        .font(.stv(12.5))
+                                        .font(.stv(DS.FontSize.chipSmall))
                                         .foregroundStyle(CodaTheme.secondary(scheme))
                                 }
                             }
@@ -329,7 +329,7 @@ struct MusicAlbumDetailView: View {
                 .padding(.horizontal, pad)
 
                 if loading {
-                    HStack { Spacer(); ProgressView().tint(CodaTheme.accent); Spacer() }
+                    HStack { Spacer(); DSSpinner(tint: CodaTheme.accent); Spacer() }
                         .padding(.vertical, 40)
                 } else if !filteredTracks.isEmpty {
                     LazyVStack(spacing: 0) {
@@ -351,7 +351,7 @@ struct MusicAlbumDetailView: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                        .background(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
                         .padding(.horizontal, pad)
                     }
                 } else {
@@ -367,7 +367,7 @@ struct MusicAlbumDetailView: View {
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())
         .dsNavigation(ref.name)
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? 78 : 18)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? DS.Metric.toastMiniPlayerBottom : DS.Metric.toastBottom)
         .task(id: ref.id) {
             loading = true
             detail = await MusicProviderHub.shared.fetchAlbumDetail(ref: ref)
@@ -521,7 +521,7 @@ struct MusicTrackListView: View {
                 // Header + Primary Actions
                 HStack(alignment: .center, spacing: 14) {
                     if let cover = displayTracks.first?.coverURL, !cover.isEmpty {
-                        YMCoverImage(url: cover, corner: 16)
+                        YMCoverImage(url: cover, corner: DS.Radius.lg)
                             .frame(width: layout.useRail ? 116 : 84, height: layout.useRail ? 116 : 84)
                             .shadow(color: .black.opacity(scheme == .dark ? 0.30 : 0.12), radius: 12, y: 6)
                     }
@@ -531,7 +531,7 @@ struct MusicTrackListView: View {
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .lineLimit(2)
                         Text("\(sourceLabel) · \(effectiveSubtitle)")
-                            .font(.stv(12.5))
+                            .font(.stv(DS.FontSize.chipSmall))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                             .lineLimit(1)
                     }
@@ -614,9 +614,9 @@ struct MusicTrackListView: View {
 
                 if loadingRemote && displayTracks.isEmpty {
                     HStack(spacing: 10) {
-                        ProgressView().tint(CodaTheme.accent)
+                        DSSpinner(tint: CodaTheme.accent)
                         Text("正在直连拉取歌单曲目…")
-                            .font(.stv(13.5))
+                            .font(.stv(DS.FontSize.chip))
                             .foregroundStyle(CodaTheme.secondary(scheme))
                     }
                     .frame(maxWidth: .infinity)
@@ -627,7 +627,7 @@ struct MusicTrackListView: View {
                             ? (isLocalPlaylist ? "这个本地歌单还没有歌曲" : "该歌单暂未拉取到可播放曲目，可下拉刷新重试")
                             : "未找到匹配「\(filterText)」的歌曲"
                     )
-                        .font(.stv(13.5))
+                        .font(.stv(DS.FontSize.chip))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
@@ -658,7 +658,7 @@ struct MusicTrackListView: View {
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())
         .dsNavigation(effectiveTitle)
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? 78 : 18)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? DS.Metric.toastMiniPlayerBottom : DS.Metric.toastBottom)
         .alert("重命名歌单", isPresented: $showRenameAlert) {
             TextField("歌单名称", text: $renameDraft)
             Button("取消", role: .cancel) { renameDraft = "" }
@@ -790,13 +790,13 @@ struct MusicDailyRecView: View {
                                 Text("私人日推")
                                     .font(.stv(10.5, weight: .bold))
                                     .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
+                                    .padding(.horizontal, DS.Space.sm)
                                     .padding(.vertical, 3)
                                     .background(Capsule().fill(Color.white.opacity(0.24)))
                             }
                         }
                         Text(subtitleText)
-                            .font(.stv(13.5))
+                            .font(.stv(DS.FontSize.chip))
                             .foregroundStyle(.white.opacity(0.90))
                         Text("根据你的听歌口味每日清晨更新")
                             .font(.stv(12))
@@ -837,7 +837,7 @@ struct MusicDailyRecView: View {
                         Label("随机重排", systemImage: "shuffle")
                             .font(.stv(14.5, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, DS.Space.page)
                             .frame(height: 48)
                             .background(Capsule().fill(CodaTheme.fill(scheme)))
                     }
@@ -863,11 +863,11 @@ struct MusicDailyRecView: View {
                 .padding(.horizontal, pad)
 
                 if loading && tracks.isEmpty {
-                    HStack { Spacer(); ProgressView().tint(CodaTheme.accent); Spacer() }
+                    HStack { Spacer(); DSSpinner(tint: CodaTheme.accent); Spacer() }
                         .padding(.vertical, 48)
                 } else if tracks.isEmpty {
                     Text("暂未拉取到推荐曲目，请检查网络连接后重试")
-                        .font(.stv(13.5))
+                        .font(.stv(DS.FontSize.chip))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 44)
@@ -898,7 +898,7 @@ struct MusicDailyRecView: View {
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())
         .dsNavigation("每日推荐")
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? 78 : 18)
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? DS.Metric.toastMiniPlayerBottom : DS.Metric.toastBottom)
         .task {
             if tracks.isEmpty && !initialTracks.isEmpty {
                 tracks = initialTracks
