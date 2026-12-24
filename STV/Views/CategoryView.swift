@@ -116,6 +116,8 @@ struct CategoryView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    DSPageTitle(title: "找剧")
+                        .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 6)
                     HStack(alignment: .center, spacing: 10) {
                         UnderlineTabs(items: Mode.allCases, selection: $mode, label: \.rawValue, idPrefix: "category.mode")
                         Spacer(minLength: 0)

@@ -151,7 +151,7 @@ struct ActorRankList: View {
     private func header(plugins: [InstalledPlugin]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                if showsTitle { Text("剧星榜").dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text) }
+                if showsTitle { DSSectionHeader(title: "剧星榜", inset: 0) }
                 Spacer()
                 if !store.rankDate.isEmpty { Text("统计截至 \(store.rankDate)").dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary) }
             }

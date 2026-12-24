@@ -802,9 +802,13 @@ struct MusicSettingsView: View {
 
     private func sectionTitle(_ title: String, subtitle: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.stv(15, weight: .bold))
-                .foregroundStyle(YMTheme.fg(scheme))
+            HStack(spacing: 5) {
+                YMDoodleSparkle().fill(STVTheme.accent).frame(width: 10, height: 10)
+                    .rotationEffect(.degrees(-10)).accessibilityHidden(true)
+                Text(title)
+                    .font(.stv(15, weight: .bold))
+                    .foregroundStyle(YMTheme.fg(scheme))
+            }
             if let subtitle {
                 Text(subtitle)
                     .font(.stv(DS.FontSize.footnote))

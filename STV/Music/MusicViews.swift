@@ -335,11 +335,19 @@ struct MusicHomeView: View {
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(subTab.rawValue)
-                        .font(.stv(mainContentWidth >= 960 ? 28 : 24, weight: .bold))
-                        .foregroundStyle(CodaTheme.fg(scheme))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 6) {
+                        Text(subTab.rawValue)
+                            .font(.stv(mainContentWidth >= 960 ? 28 : 24, weight: .bold))
+                            .foregroundStyle(CodaTheme.fg(scheme))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .overlay(alignment: .bottomLeading) {
+                                YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2, speed: 1.8, active: false)
+                                    .frame(width: 52, height: 6).offset(y: 5)
+                            }
+                        YMDoodleSparkle().fill(STVTheme.accent).frame(width: 13, height: 13)
+                            .rotationEffect(.degrees(12)).accessibilityHidden(true)
+                    }
                     if !catalogSources.isEmpty && mainContentWidth >= 980 {
                         HStack(spacing: 4) {
                             Circle()
@@ -480,9 +488,17 @@ struct MusicHomeView: View {
                     .buttonStyle(PressScale(scale: 0.92))
                 }
 
-                Text(subTab.rawValue)
-                    .font(.stv(isShortViewport ? 24 : 28, weight: .bold))
-                    .foregroundStyle(CodaTheme.fg(scheme))
+                HStack(spacing: 6) {
+                    Text(subTab.rawValue)
+                        .font(.stv(isShortViewport ? 24 : 28, weight: .bold))
+                        .foregroundStyle(CodaTheme.fg(scheme))
+                        .overlay(alignment: .bottomLeading) {
+                            YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2, speed: 1.8, active: false)
+                                .frame(width: 52, height: 6).offset(y: 5)
+                        }
+                    YMDoodleSparkle().fill(STVTheme.accent).frame(width: 13, height: 13)
+                        .rotationEffect(.degrees(12)).accessibilityHidden(true)
+                }
 
                 Spacer(minLength: 8)
 

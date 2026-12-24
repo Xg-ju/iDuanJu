@@ -327,10 +327,17 @@ struct CodaSectionHeader<Trailing: View>: View {
 
     private var titleContent: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
+                YMDoodleSparkle().fill(STVTheme.accent).frame(width: 11, height: 11)
+                    .rotationEffect(.degrees(-10)).accessibilityHidden(true)
                 Text(title)
                     .font(.stv(21, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
+                    .overlay(alignment: .bottomLeading) {
+                        YMScribbleUnderline()
+                            .stroke(STVTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                            .frame(width: 24, height: 4).offset(y: 4)
+                    }
                 if showChevron {
                     Image(systemName: "chevron.right")
                         .font(.stv(14, weight: .bold))

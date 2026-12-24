@@ -25,21 +25,14 @@ enum HomeFmt {
     }
 }
 
-/// 首页分区标题：纯粗体，无星星/波浪线装饰（不改 DesignKit 的 DSSectionHeader，其他页仍走它）。
+/// 首页分区标题：与全站统一走 DSSectionHeader（星星+手绘下划线）。
 struct HomeSectionHeader<Trailing: View>: View {
     let title: String
     var note: String? = nil
     var inset: CGFloat = 16
     @ViewBuilder var trailing: Trailing
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.stv(19, weight: .bold)).foregroundStyle(STVTheme.text)
-                .accessibilityAddTraits(.isHeader)
-            if let note { Text(note).font(.stv(13)).foregroundStyle(STVTheme.secondary) }
-            Spacer(minLength: 0)
-            trailing
-        }
-        .padding(.horizontal, inset)
+        DSSectionHeader(title: title, note: note, inset: inset) { trailing }
     }
 }
 
@@ -559,6 +552,22 @@ struct PosterHero: View {
         .buttonStyle(PressScale(scale: 0.96))
     }
 
+    /// Hero 手绘装饰：榜单名旁四角星 + 封面手绘框（旧样式恢复）。
+    private func kickerRow(_ rank: Int, size: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            YMDoodleSparkle().fill(STVTheme.accent).frame(width: size - 1, height: size - 1)
+                .rotationEffect(.degrees(-10)).accessibilityHidden(true)
+            Text(kicker(rank)).font(.stv(size, weight: .heavy)).tracking(0.6)
+                .foregroundStyle(STVTheme.accent).lineLimit(1)
+        }
+    }
+
+    private func wobblyCover(_ s: HGSeries) -> some View {
+        YMWobblyFrame(seed: UInt64(abs(s.id.hashValue) % 97 + 11), inset: -2)
+            .stroke(Color.white.opacity(0.45), lineWidth: 1.35)
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     /// 平板 hero：封面贴左，右侧榜单名/片名/meta/简介 + 播放/详情/收藏，不再中间留空。
     private func tabletPage(_ s: HGSeries, rank: Int) -> some View {
         let fav = library.isFavorite(s)
@@ -574,16 +583,14 @@ struct PosterHero: View {
                         if let e = DS.episodes(s) { HomeBadge(text: e).padding(6) }
                     }
                     .shadow(color: .black.opacity(0.42), radius: 18, y: 10)
+                    .overlay { wobblyCover(s) }
                     .continuityZoomSource(s.id, in: ns)
                     .accessibilityIdentifier("home.hero.cover")
             }
             .buttonStyle(PressScale(scale: 0.98))
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(kicker(rank))
-                    .font(.stv(12, weight: .heavy)).tracking(0.6)
-                    .foregroundStyle(STVTheme.accent)
-                    .lineLimit(1)
+                kickerRow(rank, size: 12)
                 Text(s.title)
                     .font(.stv(expanded ? 28 : 23, weight: .bold))
                     .foregroundStyle(.white)
@@ -634,14 +641,14 @@ struct PosterHero: View {
                     NavigationLink(value: Route.series(s)) {
                         CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide)
                             .frame(width: 176, height: 99)
+                            .overlay { wobblyCover(s) }
                             .continuityZoomSource(s.id, in: ns)
                             .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
                             .accessibilityIdentifier("home.hero.cover")
                     }
                     .buttonStyle(PressScale(scale: 0.98))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
-                            .foregroundStyle(STVTheme.accent).lineLimit(1)
+                        kickerRow(rank, size: 11)
                         Text(s.title).font(.stv(16, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         if let intro = introLine(s) {
@@ -670,6 +677,7 @@ struct PosterHero: View {
                                            startPoint: .top, endPoint: .bottom)
                                 .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
+                        .overlay { wobblyCover(s) }
                         .overlay(alignment: .bottomTrailing) {
                             if let e = DS.episodes(s) {
                                 Text(e).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).padding(.trailing, 8).padding(.bottom, 7)
@@ -688,8 +696,7 @@ struct PosterHero: View {
 
     private func info(_ s: HGSeries, rank: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(kicker(rank)).font(.stv(11, weight: .heavy)).tracking(0.6)
-                .foregroundStyle(STVTheme.accent).lineLimit(1)
+            kickerRow(rank, size: 11)
             Text(s.title).font(.stv(20, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)

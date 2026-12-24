@@ -95,6 +95,11 @@ struct NovelHomeView: View {
         let shelf = store.shelf, books = filtered(shelf)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if !embedded {
+                    DSPageTitle(title: "小说")
+                        .padding(.horizontal, DS.Space.page)
+                        .padding(.top, 8)
+                }
                 if let b = shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first {
                     continueHero(b).padding(.top, 8).transition(.opacity)
                 }
@@ -371,11 +376,7 @@ struct NovelHomeView: View {
 
     private var shelfHeader: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text("我的书架").dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
-            if !store.books.isEmpty {
-                Text("\(store.books.count) 本").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
-            }
-            Spacer(minLength: 0)
+            DSSectionHeader(title: "我的书架", note: store.books.isEmpty ? nil : "\(store.books.count) 本", inset: 0)
             if busy {
                 HStack(spacing: 6) {
                     DSSpinner(size: 16)

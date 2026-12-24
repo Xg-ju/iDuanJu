@@ -175,8 +175,17 @@ struct NovelExploreView: View {
             LiquidGlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     DSBackButton { dismiss() }
-                    Text("小说榜单").dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1).minimumScaleFactor(0.8)
-                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 6) {
+                        Text("小说榜单").dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1).minimumScaleFactor(0.8)
+                            .accessibilityAddTraits(.isHeader)
+                            .overlay(alignment: .bottomLeading) {
+                                YMCrayonWave(waves: 3)
+                                    .stroke(STVTheme.accent.opacity(0.75), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                                    .frame(width: 56, height: 5).offset(y: 4)
+                            }
+                        YMDoodleSparkle().fill(STVTheme.accent).frame(width: 12, height: 12)
+                            .rotationEffect(.degrees(12)).accessibilityHidden(true)
+                    }
                     Spacer(minLength: 4)
                     if !sources.isEmpty {
                         Button { choosingSource = true } label: {

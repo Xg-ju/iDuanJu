@@ -329,7 +329,7 @@ struct UnderlineTabs<T: Hashable>: View {
 }
 
 /// Level-1 频道 tab 标签唯一实现（首页频道 / 找剧模式 / 小说分组共用）：
-/// 选中 20pt 粗体 + 干净强调色短下划线（28×3 胶囊），未选中 16.5pt 次要色；
+/// 选中 20pt 粗体 + 手绘波浪下划线（28×5 蜡笔波），未选中 16.5pt 次要色；
 /// `small` 为同实现的小一档（18/15，下划线 24×3），给小说分组等次级频道条。
 struct UnderlineTabLabel: View {
     let title: String
@@ -369,7 +369,10 @@ struct UnderlineTabLabel: View {
             .padding(.bottom, 7)
             .overlay(alignment: .bottomLeading) {
                 if on {
-                    Capsule().fill(STVTheme.accent).frame(width: small ? 24 : 28, height: 3)
+                    YMCrayonWave(waves: 2)
+                        .stroke(STVTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                        .frame(width: small ? 24 : 28, height: 5)
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
@@ -926,6 +929,29 @@ struct DSSectionHeader<Trailing: View>: View {
 
 extension DSSectionHeader where Trailing == EmptyView {
     init(title: String, note: String? = nil, inset: CGFloat = 16) { self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView() }
+}
+
+/// 各 tab 页大标题唯一实现（「我的」旧样式）：32pt heavy + 右上四角星 + 粉色波浪线，
+/// 宽屏/窄屏一致。沉浸式顶栏（首页频道条 / 发现抖音流）无大标题，不套此组件。
+struct DSPageTitle: View {
+    let title: String
+    var ink: Color = STVTheme.text
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 7) {
+                Text(title).dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(ink)
+                    .accessibilityAddTraits(.isHeader)
+                YMDoodleSparkle()
+                    .fill(STVTheme.accent)
+                    .frame(width: 15, height: 15)
+                    .rotationEffect(.degrees(12))
+                    .accessibilityHidden(true)
+            }
+            YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
+                .frame(width: 62, height: 8)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 /// "全部 ›" link label (`.more`).

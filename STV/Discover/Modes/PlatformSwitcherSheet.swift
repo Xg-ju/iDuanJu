@@ -353,6 +353,8 @@ struct PlatformSwitcherSheet: View {
             Image(systemName: symbol).font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.accent)
             Text(title).font(.stv(13, weight: .bold)).foregroundStyle(STVTheme.text)
+            YMDoodleSparkle().fill(STVTheme.accent).frame(width: 9, height: 9)
+                .rotationEffect(.degrees(12)).accessibilityHidden(true)
         }
         .accessibilityAddTraits(.isHeader)
     }

@@ -201,7 +201,7 @@ struct DouyinSlideView: View {
                     }
                 }
                 // 页码点抬到信息区（作者/标题/音乐）上方，不与底部文案重叠。
-                .padding(.bottom, bottomInset + 118)
+                .padding(.bottom, bottomContentInset + 102)
                 .allowsHitTesting(false)
             }
             Text("\(photoIndex + 1)/\(photos.count)")
@@ -293,6 +293,24 @@ struct DouyinSlideView: View {
         }
     }
 
+    // MARK: 底部排版（参考抖音官方）
+    //
+    // 平板主导航在顶部胶囊/侧边，屏幕底部没有 Dock：进度细线贴屏幕最底边，
+    // 文案/音乐行/操作栏在其上方留白（距底 28），不跟随 safeArea 抬高
+    // （旧版 bottomInset 含底部留白预留时整组被顶得过高，进度条悬在音乐行下）。
+    // 手机底部有悬浮 Dock：进度线贴 Dock 上沿（官方贴 tab bar 上沿同理），
+    // 文案组在 Dock 上方 12。
+
+    /// 进度线距屏幕底边的距离。
+    private var progressBottom: CGFloat {
+        layout.isTabletCanvas ? 0 : bottomInset
+    }
+
+    /// 文案/音乐行/操作栏底边距屏幕底边的距离（进度线上方留白）。
+    private var bottomContentInset: CGFloat {
+        layout.isTabletCanvas ? 28 : bottomInset + 12
+    }
+
     // MARK: 进度条（可拖 seek；直播/图文隐藏）
 
     @ViewBuilder
@@ -303,15 +321,16 @@ struct DouyinSlideView: View {
                 GeometryReader { geo in
                     let fraction = scrubFraction ?? currentFraction
                     ZStack(alignment: .bottomLeading) {
-                        Capsule().fill(.white.opacity(0.22))
-                            .frame(height: scrubFraction == nil ? 2.5 : 5)
-                        Capsule().fill(.white.opacity(0.95))
+                        // 官方样式：全宽贴边细线，无圆角内缩；拖动时变粗并出圆点。
+                        Rectangle().fill(.white.opacity(0.25))
+                            .frame(height: scrubFraction == nil ? 2 : 4)
+                        Rectangle().fill(.white.opacity(0.95))
                             .frame(width: max(0, geo.size.width * CGFloat(fraction)),
-                                   height: scrubFraction == nil ? 2.5 : 5)
+                                   height: scrubFraction == nil ? 2 : 4)
                         if scrubFraction != nil {
                             Circle().fill(.white)
                                 .frame(width: 13, height: 13)
-                                .offset(x: max(0, geo.size.width * CGFloat(fraction) - 6.5), y: 4)
+                                .offset(x: max(0, geo.size.width * CGFloat(fraction) - 6.5), y: 4.5)
                         }
                     }
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -329,8 +348,8 @@ struct DouyinSlideView: View {
                     )
                 }
             }
-            .frame(height: 26) // 触摸热区，视觉线贴底
-            .padding(.bottom, bottomInset + 2)
+            .frame(height: 28) // 触摸热区向上延伸，视觉细线贴底边
+            .padding(.bottom, progressBottom)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .overlay(alignment: .bottom) {
                 if let scrubFraction {
@@ -340,7 +359,7 @@ struct DouyinSlideView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(.black.opacity(0.55), in: Capsule())
-                        .padding(.bottom, bottomInset + 34)
+                        .padding(.bottom, progressBottom + 36)
                         .allowsHitTesting(false)
                 }
             }
@@ -437,7 +456,7 @@ struct DouyinSlideView: View {
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(.leading, 12)
-        .padding(.bottom, bottomInset + 112)
+        .padding(.bottom, bottomContentInset + 96)
         .accessibilityLabel(danmakuPrefs.enabled ? "关闭弹幕" : "开启弹幕")
         .accessibilityIdentifier("douyin.danmakuToggle")
     }
@@ -485,7 +504,7 @@ struct DouyinSlideView: View {
         .frame(width: 58)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, 8)
-        .padding(.bottom, bottomInset + 16)
+        .padding(.bottom, bottomContentInset)
     }
 
     private var avatarButton: some View {
@@ -774,7 +793,7 @@ struct DouyinSlideView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 12)
         .padding(.trailing, 78) // 给右操作栏让位
-        .padding(.bottom, bottomInset + 16)
+        .padding(.bottom, bottomContentInset)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 

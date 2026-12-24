@@ -17,13 +17,9 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // iPad 顶部悬浮胶囊会压住大标题：宽屏去掉重复标题、给足顶部间距；
-                // 手机保留纯粗体标题（不带波浪线 / 星星装饰）。
-                if layout.tier == .compact {
-                    Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.horizontal, layout.pagePadding)
-                }
+                // 大标题宽窄一致（星星+波浪线）；宽屏靠顶部 64pt 间距避开悬浮胶囊。
+                DSPageTitle(title: "我的")
+                    .padding(.horizontal, layout.pagePadding)
 
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
