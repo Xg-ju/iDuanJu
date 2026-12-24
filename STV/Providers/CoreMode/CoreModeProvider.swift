@@ -34,6 +34,12 @@ struct CoreModeProvider: SiteProvider {
             SiteCategory(id: "live", title: "直播", path: "live"),
             SiteCategory(id: "mine", title: "我的", path: "mine")
         ],
+        // TVBox 内核频道 discover/library/disk/live/sources；通用页只铺
+        // shelves/grid 两种，disk/live/sources 由片源管理页承担。
+        "tvbox": [
+            SiteCategory(id: "discover", title: "发现", path: "discover"),
+            SiteCategory(id: "library", title: "片库", path: "library")
+        ],
         "renren": [
             SiteCategory(id: "home", title: "精选", path: "home"),
             SiteCategory(id: "filter", title: "片库", path: "filter"),

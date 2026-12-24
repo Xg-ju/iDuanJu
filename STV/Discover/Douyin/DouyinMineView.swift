@@ -9,6 +9,7 @@ import SwiftUI
 struct DouyinMineView: View {
     let mode: String
     let bottomPad: CGFloat
+    var topPad: CGFloat = 64
     /// 登录/切换账号回来后递增，触发重拉。
     var reloadToken: Int = 0
     @ObservedObject var authStore: DouyinAuthStore
@@ -28,6 +29,17 @@ struct DouyinMineView: View {
     @State private var failure: Failure?
     @State private var openingMixId: String?
     @State private var generation = 0
+    /// 合集打开失败单独显形（横幅），不占用 failure、不堵分页。
+    @State private var mixFailure: String?
+    @State private var loadMoreFailure: String?
+    /// 各 tab 内容缓存：切回已看过的 tab 即显，不空白不延迟重拉。
+    @State private var tabCache: [String: TabCache] = [:]
+
+    private struct TabCache {
+        var items: [CoreMediaCard]
+        var cursor: String
+        var hasMore: Bool
+    }
     @Environment(\.layoutMetrics) private var layout
 
     /// 与内核 dyMineFilter 同构的兜底（内核 filters 回来后覆盖）。
@@ -58,15 +70,40 @@ struct DouyinMineView: View {
                     expiredBanner
                 }
                 tabBar
+                if let mixFailure {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.stv(12, weight: .semibold))
+                        Text(mixFailure)
+                            .font(.stv(12.5, weight: .medium))
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Button {
+                            self.mixFailure = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("关闭提示")
+                    }
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(Color(red: 1.0, green: 0.23, blue: 0.36).opacity(0.82),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 16)
+                }
                 content
             }
-            .padding(.top, 64)
+            .padding(.top, topPad)
             .padding(.bottom, bottomPad)
         }
         .scrollIndicators(.hidden)
         .refreshable { await load(reset: true) }
         .task { await load(reset: true) }
         .onChange(of: reloadToken) { _ in
+            tabCache = [:] // 换账号后旧缓存不能再用
+            mixFailure = nil
             Task { await load(reset: true) }
         }
         .accessibilityIdentifier("douyin.mine")
@@ -76,15 +113,11 @@ struct DouyinMineView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: authStore.activeAccount?.avatar ?? "")) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.stv(40))
-                        .foregroundStyle(.white.opacity(0.45))
-                }
+            DouyinRemoteImage(rawURL: authStore.activeAccount?.avatar, contentMode: .fill,
+                              maxPixelSize: CoverPixels.thumb) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.stv(40))
+                    .foregroundStyle(.white.opacity(0.45))
             }
             .frame(width: 52, height: 52)
             .clipShape(Circle())
@@ -187,8 +220,22 @@ struct DouyinMineView: View {
                     Button {
                         guard tab.value != selectedTab else { return }
                         DS.tick()
+                        // 先存当前 tab，再恢复目标 tab 缓存即显；无缓存才清列表转圈，
+                        // 不把旧 tab 内容顶在新 tab 标题下，也不空白干等。
+                        tabCache[selectedTab] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
                         selectedTab = tab.value
-                        Task { await load(reset: true) }
+                        failure = nil
+                        loadMoreFailure = nil
+                        if let cached = tabCache[tab.value], !cached.items.isEmpty {
+                            items = cached.items
+                            cursor = cached.cursor
+                            hasMore = cached.hasMore
+                            loading = false
+                        } else {
+                            items = []
+                            loading = true
+                            Task { await load(reset: true) }
+                        }
                     } label: {
                         Text(tab.label)
                             .font(.stv(13, weight: active ? .semibold : .regular))
@@ -330,13 +377,9 @@ struct DouyinMineView: View {
                         onPickAuthor(card)
                     } label: {
                         HStack(spacing: 12) {
-                            AsyncImage(url: URL(string: card.cover ?? "")) { phase in
-                                switch phase {
-                                case .success(let image):
-                                    image.resizable().scaledToFill()
-                                default:
-                                    Circle().fill(Color(white: 0.2))
-                                }
+                            DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+                                              maxPixelSize: CoverPixels.thumb) {
+                                Circle().fill(Color(white: 0.2))
                             }
                             .frame(width: 48, height: 48)
                             .clipShape(Circle())
@@ -384,23 +427,17 @@ struct DouyinMineView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
                 .onAppear {
-                    if card.id == items.last?.id { loadMore() }
+                    if card.id == items.suffix(8).first?.id { loadMore() }
                 }
             }
-            if loadingMore {
-                ProgressView().tint(.white).padding(.vertical, 10)
-            }
+            loadMoreFooter
         }
     }
 
     /// 喜欢/收藏/合集/稍后再看/作品：视频网格，点入全屏流定位。
     private var videoGrid: some View {
         VStack(spacing: 12) {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                               count: layout.isTabletCanvas ? 4 : 3),
-                spacing: 14
-            ) {
+            LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
                 ForEach(items, id: \.id) { card in
                     Button {
                         DS.tick()
@@ -417,14 +454,42 @@ struct DouyinMineView: View {
                     }
                     .buttonStyle(.plain)
                     .onAppear {
-                        if card.id == items.last?.id { loadMore() }
+                        if card.id == items.suffix(8).first?.id { loadMore() }
                     }
                 }
             }
             .padding(.horizontal, 12)
-            if loadingMore {
-                ProgressView().tint(.white).padding(.vertical, 6)
+            loadMoreFooter
+        }
+    }
+
+    @ViewBuilder
+    private var loadMoreFooter: some View {
+        if loadingMore {
+            ProgressView().tint(.white).padding(.vertical, 10)
+        } else if let loadMoreFailure {
+            VStack(spacing: 8) {
+                Text("加载更多失败：\(loadMoreFailure)")
+                    .font(.stv(12.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Button {
+                    DS.tick()
+                    self.loadMoreFailure = nil
+                    loadMore()
+                } label: {
+                    Text("重试加载")
+                        .font(.stv(13, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
         }
     }
 
@@ -455,12 +520,12 @@ struct DouyinMineView: View {
                     authStore.noteSuccess()
                     onPickVideo(first, episodes)
                 } else {
-                    failure = Failure(message: "这个合集暂时没有可播放的作品。",
-                                      needLogin: false, needVerify: false)
+                    mixFailure = "这个合集暂时没有可播放的作品。"
                 }
             } catch {
                 authStore.note(error: error)
-                failure = makeFailure(error)
+                // 合集失败显形为横幅，不写 failure（旧版既看不见又堵死分页）。
+                mixFailure = "合集打开失败：\(error.localizedDescription)"
             }
         }
     }
@@ -468,7 +533,7 @@ struct DouyinMineView: View {
     // MARK: 加载
 
     private func loadMore() {
-        guard hasMore, !loading, !loadingMore, failure == nil else { return }
+        guard hasMore, !loading, !loadingMore else { return }
         Task { await load(reset: false) }
     }
 
@@ -480,9 +545,11 @@ struct DouyinMineView: View {
             hasMore = true
             loading = true
             failure = nil
+            loadMoreFailure = nil
         } else {
             guard hasMore, !loadingMore else { return }
             loadingMore = true
+            loadMoreFailure = nil
         }
         defer {
             if gen == generation {
@@ -511,6 +578,8 @@ struct DouyinMineView: View {
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
             failure = nil
+            loadMoreFailure = nil
+            tabCache[selectedTab] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
             authStore.noteSuccess()
         } catch {
             guard gen == generation else { return }
@@ -518,8 +587,10 @@ struct DouyinMineView: View {
             if reset || items.isEmpty {
                 failure = makeFailure(error)
                 items = reset ? [] : items
+                hasMore = false
+            } else {
+                loadMoreFailure = error.localizedDescription // 保留游标可重试
             }
-            hasMore = false
         }
     }
 

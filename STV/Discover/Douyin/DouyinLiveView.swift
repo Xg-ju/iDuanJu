@@ -12,6 +12,7 @@ struct DouyinLiveGridView: View {
     let channelId: String
     let channelTitle: String
     let bottomPad: CGFloat
+    var topPad: CGFloat = 64
     var reloadToken: Int = 0
     @ObservedObject var authStore: DouyinAuthStore
     var onPickLive: (CoreMediaCard) -> Void
@@ -24,6 +25,7 @@ struct DouyinLiveGridView: View {
     @State private var loading = true
     @State private var loadingMore = false
     @State private var failure: Failure?
+    @State private var loadMoreFailure: String?
     @State private var generation = 0
     @Environment(\.layoutMetrics) private var layout
 
@@ -41,7 +43,7 @@ struct DouyinLiveGridView: View {
                 }
                 content
             }
-            .padding(.top, 64)
+            .padding(.top, topPad)
             .padding(.bottom, bottomPad)
         }
         .scrollIndicators(.hidden)
@@ -102,11 +104,7 @@ struct DouyinLiveGridView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 60)
         } else {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                               count: layout.isTabletCanvas ? 3 : 2),
-                spacing: 14
-            ) {
+            LazyVGrid(columns: layout.wideGridItems(spacing: 10), spacing: 14) {
                 ForEach(items, id: \.id) { card in
                     Button {
                         DS.tick()
@@ -116,7 +114,7 @@ struct DouyinLiveGridView: View {
                     }
                     .buttonStyle(.plain)
                     .onAppear {
-                        if card.id == items.last?.id { loadMore() }
+                        if card.id == items.suffix(8).first?.id { loadMore() }
                     }
                 }
             }
@@ -125,6 +123,28 @@ struct DouyinLiveGridView: View {
                 ProgressView().tint(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
+            } else if let loadMoreFailure {
+                VStack(spacing: 8) {
+                    Text("加载更多失败：\(loadMoreFailure)")
+                        .font(.stv(12.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .multilineTextAlignment(.center)
+                    Button {
+                        DS.tick()
+                        self.loadMoreFailure = nil
+                        loadMore()
+                    } label: {
+                        Text("重试加载")
+                            .font(.stv(13, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(.white, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
             }
         }
     }
@@ -193,7 +213,7 @@ struct DouyinLiveGridView: View {
     }
 
     private func loadMore() {
-        guard hasMore, !loading, !loadingMore, failure == nil else { return }
+        guard hasMore, !loading, !loadingMore else { return }
         Task { await load(reset: false) }
     }
 
@@ -205,9 +225,11 @@ struct DouyinLiveGridView: View {
             hasMore = true
             loading = true
             failure = nil
+            loadMoreFailure = nil
         } else {
             guard hasMore, !loadingMore else { return }
             loadingMore = true
+            loadMoreFailure = nil
         }
         defer {
             if gen == generation {
@@ -230,6 +252,7 @@ struct DouyinLiveGridView: View {
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !(page.items ?? []).isEmpty
             failure = nil
+            loadMoreFailure = nil
             if channelId == "follow_live" { authStore.noteSuccess() }
         } catch {
             guard gen == generation else { return }
@@ -241,8 +264,10 @@ struct DouyinLiveGridView: View {
                     needLogin: api?.isNeedLogin ?? false,
                     needVerify: api?.isNeedVerify ?? false)
                 if reset { items = [] }
+                hasMore = false
+            } else {
+                loadMoreFailure = error.localizedDescription // 保留游标可重试
             }
-            hasMore = false
         }
     }
 }
@@ -362,7 +387,7 @@ struct DouyinLiveRoomView: View {
     @State private var followBusy = false
     @State private var draft = ""
     @State private var sending = false
-    @State private var danmakuVisible = true
+    @ObservedObject private var danmakuPrefs = DouyinDanmakuPrefs.shared
     @State private var paused = false
     @State private var toast: String?
     @State private var riskPrompt: DouyinRiskPrompt?
@@ -400,7 +425,7 @@ struct DouyinLiveRoomView: View {
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 0)
-                if danmakuVisible {
+                if danmakuPrefs.enabled {
                     chatList
                 }
                 inputBar
@@ -439,21 +464,25 @@ struct DouyinLiveRoomView: View {
     @ViewBuilder
     private var videoLayer: some View {
         ZStack {
-            if let cover = session?.cover ?? card.cover, let url = URL(string: cover) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        Color.black
-                    }
+            DouyinRemoteImage(rawURL: session?.cover ?? card.cover, contentMode: .fill,
+                              maxPixelSize: CoverPixels.hero) {
+                Color.black
+            }
+            .ignoresSafeArea()
+            .clipped()
+            if let player = pool.entry(card.id)?.player {
+                GeometryReader { geo in
+                    DouyinVideoSurface(
+                        player: player,
+                        gravity: DouyinVideoGravity.resolve(
+                            videoAspect: session?.aspectRatio,
+                            isVertical: session?.isVertical ?? card.isVertical,
+                            isLive: true,
+                            containerSize: geo.size
+                        )
+                    )
                 }
                 .ignoresSafeArea()
-                .clipped()
-            }
-            if let player = pool.entry(card.id)?.player {
-                DouyinVideoSurface(player: player, gravity: .resizeAspectFill)
-                    .ignoresSafeArea()
             }
             LinearGradient(
                 colors: [.black.opacity(0.45), .clear, .clear, .black.opacity(0.55)],
@@ -515,13 +544,7 @@ struct DouyinLiveRoomView: View {
 
     private func togglePause() {
         guard pool.entry(card.id)?.player != nil else { return }
-        if paused {
-            pool.resume(id: card.id)
-            paused = false
-        } else {
-            pool.pause(id: card.id)
-            paused = true
-        }
+        paused = pool.toggleUserPause(id: card.id)
     }
 
     private func retryPlay() {
@@ -537,13 +560,9 @@ struct DouyinLiveRoomView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            AsyncImage(url: URL(string: session?.authorAvatar ?? card.authorAvatar ?? "")) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Circle().fill(Color(white: 0.25))
-                }
+            DouyinRemoteImage(rawURL: session?.authorAvatar ?? card.authorAvatar,
+                              contentMode: .fill, maxPixelSize: CoverPixels.thumb) {
+                Circle().fill(Color(white: 0.25))
             }
             .frame(width: 38, height: 38)
             .clipShape(Circle())
@@ -592,9 +611,9 @@ struct DouyinLiveRoomView: View {
 
             Button {
                 DS.tick()
-                danmakuVisible.toggle()
+                danmakuPrefs.enabled.toggle()
             } label: {
-                Image(systemName: danmakuVisible ? "text.bubble.fill" : "text.bubble")
+                Image(systemName: danmakuPrefs.enabled ? "text.bubble.fill" : "text.bubble")
                     .font(.stv(14, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 38, height: 38)
@@ -602,7 +621,7 @@ struct DouyinLiveRoomView: View {
                     .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.6))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(danmakuVisible ? "隐藏弹幕" : "显示弹幕")
+            .accessibilityLabel(danmakuPrefs.enabled ? "隐藏弹幕" : "显示弹幕")
 
             Button {
                 DS.tick()

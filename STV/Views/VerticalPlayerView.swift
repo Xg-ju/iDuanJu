@@ -212,7 +212,7 @@ struct PlayerScreen: View {
                             .contentShape(Rectangle()).onTapGesture { closePanel() }
                             .accessibilityIdentifier("player.scrim")
                     }
-                    if co.finaleEnded, let pick = nextDramaPick, !inPiP {
+                    if co.finaleEnded, let pick = nextDramaPick, !inPiP, !locked {
                         NextDramaOverlayCard(
                             pick: pick,
                             paused: panel != nil,
@@ -236,13 +236,22 @@ struct PlayerScreen: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                     if inPiP {
+                        // PiP placeholder keeps an explicit way out (back) next to
+                        // returning to the player; panels never render over it.
+                        PlayerIconButton(symbol: "chevron.left", label: "返回") { exitPlayer() }
+                            .position(x: max(ins.leading, 16) + 22, y: ins.top + 30)
                         Button { co.togglePiP() } label: { PlayerGlassPill(title: "返回播放器", symbol: "pip.exit", height: 46) }
                         .buttonStyle(PressScale())
                         .position(x: full.width / 2, y: full.height / 2)
                     } else {
                         if locked {
                             if controlsVisible { lockOnly(full, ins: ins).transition(.opacity) }
-                        } else if co.isLive, controlsVisible, !centerSuppressed, co.current != nil, co.readyIndex == co.current, !scrubbing, panel == nil {
+                        } else if (co.isLive && controlsVisible && !centerSuppressed
+                                    || co.paused && !controlsVisible)
+                                    && co.current != nil, co.readyIndex == co.current, !scrubbing, panel == nil {
+                            // Live keeps centre controls with chrome; a paused VOD
+                            // keeps a centre play button even after chrome hides,
+                            // so hiding controls never strands playback.
                             PlayerCenterControls(co: co, onInteract: flashChrome, spacing: landscape ? 72 : 44)
                                 .position(x: landscape ? full.width / 2 : rect.midX, y: landscape ? full.height / 2 : rect.midY)
                                 .transition(.opacity)
@@ -252,7 +261,7 @@ struct PlayerScreen: View {
                             controls(full, ins: ins, chrome: controlsVisible && !locked, interactive: !locked && !speedMode)
                         }
                     }
-                    if let p = panel, !locked {
+                    if let p = panel, !locked, !inPiP {
                         popover(p, full: full, ins: ins)
                     }
                     if let run = seekRun {
@@ -769,6 +778,7 @@ struct PlayerScreen: View {
                                 onVerify: { verifyTarget = co.verifyTargets[i] },
                                 onLines: { toggle(.quality) },
                                 onRetry: { co.retry(i) })
+                    .allowsHitTesting(!locked && !co.pipActive)
             } else if i == co.current, showLoadingSpinner,
                       !(co.isLive && controlsVisible && !centerSuppressed && co.readyIndex == i && !scrubbing && panel == nil) {
                 let loadingText: String = {
@@ -816,6 +826,7 @@ struct PlayerScreen: View {
                     PlayerIconButton(symbol: "chevron.left", label: "返回") { exitPlayer() }
                     Spacer()
                     PlayerIconCluster {
+                        PlayerAirPlayButton(co: co) { showOSD($0) }
                         PlayerClusterIcon(symbol: "pip.enter", label: "画中画") { co.togglePiP() }
                             .disabled(!co.pipPossible).opacity(co.pipPossible ? 1 : 0.5)
                             .accessibilityIdentifier("player.pip")
@@ -837,7 +848,7 @@ struct PlayerScreen: View {
             if let i = co.current, co.episodes.indices.contains(i) {
                 let e = co.episodes[i]
                 let epNum = displayEp(i)
-                let epBadge = co.episodes.count > 1 ? "第 \(epNum)/\(co.episodes.count) 集" : "选集"
+                let epBadge = co.channelList ? "频道" : (co.episodes.count > 1 ? "第 \(epNum)/\(co.episodes.count) 集" : "选集")
                 VStack(alignment: .leading, spacing: 8) {
                     // Single airy title + inline skip-intro row (no redundant stacked metadata bars crowding the bottom)
                     HStack(alignment: .bottom, spacing: 10) {
@@ -873,6 +884,39 @@ struct PlayerScreen: View {
                             .opacity(panel != nil ? 0.35 : 1)
                             .shadow(color: .black.opacity(chrome ? 0 : 0.6), radius: 2)
                             .allowsHitTesting(interactive && co.readyIndex == i)
+                    }
+
+                    if co.replay != nil {
+                        // Portrait replay is VOD-shaped (timeline + rate), but it
+                        // must keep explicit exits back to live / the guide,
+                        // like the landscape action list does.
+                        HStack(spacing: 8) {
+                            Button { co.backToLive(); flashChrome() } label: {
+                                Label("返回直播", systemImage: "dot.radiowaves.left.and.right")
+                                    .font(.stv(13, weight: .semibold))
+                                    .foregroundStyle(PlayerPalette.signal)
+                                    .padding(.horizontal, DS.Space.md).frame(height: 36)
+                                    .background(PlayerPalette.signalSoft, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(PlayerPalette.signal.opacity(0.5), lineWidth: 0.5))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(PressScale())
+                            .accessibilityIdentifier("player.backToLive")
+                            Button { toggle(.guide) } label: {
+                                Label("节目单", systemImage: "calendar")
+                                    .font(.stv(13, weight: .semibold))
+                                    .foregroundStyle(panel == .guide ? PlayerPalette.signal : PlayerPalette.ivory)
+                                    .padding(.horizontal, DS.Space.md).frame(height: 36)
+                                    .background(Color.white.opacity(0.10), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(PressScale())
+                            .accessibilityIdentifier("player.guide")
+                            Spacer(minLength: 0)
+                        }
+                        .opacity(dim)
+                        .modifier(ChromeFade(on: chrome))
                     }
 
                     PlayerPortraitDock(
@@ -1019,6 +1063,7 @@ struct PlayerScreen: View {
                             })
                         }
                         PlayerIconCluster {
+                            PlayerAirPlayButton(co: co) { showOSD($0) }
                             if co.channelList, suppliedDetail == nil { favoriteIcon }
                             PlayerClusterIcon(symbol: "lock.open", label: "锁屏") { locked = true; panel = nil; flashChrome() }
                                 .accessibilityIdentifier("player.lock")
@@ -1060,7 +1105,10 @@ struct PlayerScreen: View {
                         .accessibilityIdentifier("player.playPause")
                         if co.channelList { PlayerLiveBadge(replay: co.replay != nil) } else { skipIntroButton }
                         Spacer(minLength: 8)
-                        PlayerActionChips(actions: actions(i))
+                        // Small landscape phones (SE/mini): labelled chips plus
+                        // notch insets overflow the bar, so drop to icon+value.
+                        PlayerActionChips(actions: actions(i),
+                                          compact: !layoutMetrics.isTabletCanvas && full.width < 820)
                     }
                     .opacity(dim).modifier(ChromeFade(on: chrome))
                 }
@@ -1108,7 +1156,7 @@ struct PlayerScreen: View {
                 danmakuSummary: danmaku.summary,
                 prebufferInfo: info,
                 qualityLabel: co.lines.count > 1 ? "线路 · \(lineName.isEmpty ? "默认" : lineName)" : (qualityTag.map { "画质 · \($0)" } ?? "画质与线路"),
-                onOpenQuality: { withAnimation(DS.panel) { panel = .quality }; flashChrome() },
+                onOpenQuality: { toggle(.quality) },
                 onOpenAudio: { withAnimation(DS.panel) { panel = .audio }; flashChrome() },
                 onClose: { closePanel() },
                 onOpenDanmaku: { withAnimation(DS.panel) { panel = .danmaku }; flashChrome() },
@@ -1313,7 +1361,7 @@ struct PlayerScreen: View {
             return landscape ? (p == .episodes ? min(300, full.height - 60) : full.height - 44 - 110)
                              : min(p == .episodes ? 392 : 440, full.height * 0.52)
         }()
-        let body = popoverContent(p)
+        let body = popoverContent(p, width: width)
             .frame(width: width)
             .frame(maxHeight: maxH, alignment: .top)
             .fixedSize(horizontal: false, vertical: !scrolls(p))
@@ -1347,7 +1395,7 @@ struct PlayerScreen: View {
         }
     }
 
-    @ViewBuilder private func popoverContent(_ p: PlayerPanel) -> some View {
+    @ViewBuilder private func popoverContent(_ p: PlayerPanel, width: CGFloat = 0) -> some View {
         let i = co.current ?? 0
         switch p {
         case .rates:
@@ -1360,6 +1408,7 @@ struct PlayerScreen: View {
                 QualityPopover(streams: co.streams[i] ?? [], chosen: co.chosen[i], sources: sourceRows,
                                streamsTitle: co.isLive ? "线路" : longForm ? series.source.streamSectionTitle : "画质",
                                lines: co.lines, lineIndex: co.lineIndex,
+                               ready: co.readyIndex == i,
                                onLine: { idx in co.selectLine(idx); closePanel() }) { s in
                     co.choose(s, for: i); closePanel()
                 }
@@ -1367,16 +1416,16 @@ struct PlayerScreen: View {
         case .audio:
             VStack(alignment: .leading, spacing: 0) {
                 TrackPopover(title: "音轨", options: co.audioOptions, selected: co.audioSelected, allowsOff: false,
-                             emptyText: "当前视频只有一条音轨") { o in if let o { co.selectAudio(o) }; closePanel() }
+                             emptyText: co.readyIndex == i ? "当前视频只有一条音轨" : "音轨解析中，开始播放后可选") { o in if let o { co.selectAudio(o) }; closePanel() }
                 do {
                     Rectangle().fill(.white.opacity(0.10)).frame(height: 1).padding(.horizontal, 14)
                     TrackPopover(title: "字幕", options: co.subtitleOptions, selected: co.subtitleSelected, allowsOff: true,
-                                 emptyText: "当前视频没有可选字幕") { o in co.selectSubtitle(o); closePanel() }
+                                 emptyText: co.readyIndex == i ? "当前视频没有可选字幕" : "字幕解析中，开始播放后可选") { o in co.selectSubtitle(o); closePanel() }
                 }
             }
         case .subtitles:
             TrackPopover(title: "字幕", options: co.subtitleOptions, selected: co.subtitleSelected, allowsOff: true,
-                         emptyText: "当前视频没有可选字幕") { o in co.selectSubtitle(o); closePanel() }
+                         emptyText: co.readyIndex == i ? "当前视频没有可选字幕" : "字幕解析中，开始播放后可选") { o in co.selectSubtitle(o); closePanel() }
         case .guide:
             if co.episodes.indices.contains(i) {
                 GuidePopover(series: series, channel: co.episodes[i], replaying: co.replay,
@@ -1394,6 +1443,7 @@ struct PlayerScreen: View {
                                 style: co.lines.count > 1 ? .titles : (longForm ? .rows : .numbers),
                                 lines: co.lines, lineIndex: co.lineIndex,
                                 dateLine: series.onlineTime > 0 ? Self.date(series.onlineTime) : nil,
+                                containerWidth: width,
                                 onPick: { idx in closePanel(); co.select(idx) },
                                 onSeason: { id in
                                     guard id != series.seriesId, let s = seasons.first(where: { $0.seriesId == id }) else { return }
@@ -1424,23 +1474,24 @@ struct PlayerScreen: View {
     }
 
     /// 播放源 rows: the current source, plus the same title on the other short-drama source (红果 ⇄ 黄果).
-    private var sourceRows: [(title: String, detail: String, current: Bool, action: () -> Void)] {
+    private var sourceRows: [(title: String, detail: String, current: Bool, enabled: Bool, action: () -> Void)] {
         // 红果 ⇄ 黄果 only while 黄果 is switched on in 片源管理 (18+).
         guard series.source == .huangguo || (series.source == .hongguo && SourceGate.shared.showHuangguo) else { return [] }
-        var rows: [(title: String, detail: String, current: Bool, action: () -> Void)] = [(series.source.label, "当前", true, {})]
+        var rows: [(title: String, detail: String, current: Bool, enabled: Bool, action: () -> Void)] = [(series.source.label, "当前", true, false, {})]
         for s in altSources.prefix(2) {
-            rows.append((s.source.label, "备用", false, { panel = nil; onSwitchSeries(s) }))
+            rows.append((s.source.label, "备用", false, true, { panel = nil; onSwitchSeries(s) }))
         }
         if altSources.isEmpty {
             let other: DramaSource = series.source == .hongguo ? .huangguo : .hongguo
-            rows.append((other.label, altSearched == true ? "无同名剧集" : "查找中…", false, {}))
+            // Searching / not-found rows are status, not tappable actions.
+            rows.append((other.label, altSearched == true ? "无同名剧集" : "查找中…", false, false, {}))
         }
         return rows
     }
 
     private func findAltSources() async {
         let title = co.detail?.title ?? series.title
-        guard !title.isEmpty else { return }
+        guard !title.isEmpty else { altSearched = true; return }
         func norm(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "").lowercased() }
         var found: [HGSeries] = []
         if series.source == .hongguo {

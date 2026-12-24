@@ -26,6 +26,7 @@ struct PlatformDiscoverView: View {
         current = item.id
         DouyinPrefs.lastPlatformId = item.id
         PlatformRecents.note(item.id)
+        PlatformSwitcherCache.shared.warm()
         AchievementCenter.shared.notePlatform(item.id)
     }
 
@@ -45,6 +46,11 @@ struct PlatformDiscoverView: View {
                     header
                     if status.isLinked && !status.isInstalled(platform) {
                         notInstalledGuide
+                    } else if platform.id == "tvbox" {
+                        // TVBox：无源引导 / 片源管理 / 通用网格（源走内核原生解析）。
+                        TVBoxHomeView(platform: platform, search: search,
+                                      reloadToken: reloadToken)
+                            .id(platform.id)
                     } else if platform.id == "live" {
                         LiveHubHomeView()
                             .id(platform.id)
@@ -73,6 +79,7 @@ struct PlatformDiscoverView: View {
         .task {
             AchievementCenter.shared.noteTab(RootTabView.platformsTabId)
             AchievementCenter.shared.notePlatform(current)
+            PlatformSwitcherCache.shared.warm() // 切换弹窗预计算，点开即呈现
             await status.refresh()
         }
         .sheet(isPresented: $showLogin) {
@@ -89,7 +96,8 @@ struct PlatformDiscoverView: View {
             PluginMarketplaceSheet(
                 focusID: platform.mode,
                 onInstalled: { _ in reloadToken += 1 },
-                onOpen: { switchPlatform($0) }
+                onOpen: { switchPlatform($0) },
+                onChanged: { reloadToken += 1 }
             )
         }
         .accessibilityIdentifier("screen.discover")

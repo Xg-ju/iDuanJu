@@ -441,6 +441,13 @@ struct PosterHero: View {
         // Shadow of a plain shape behind the card: radius stays inside horizontal pagePadding so the pager never clips it.
         .background { RoundedRectangle(cornerRadius: corner, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(isTablet ? 0.20 : 0.22), radius: isTablet ? 14 : 15, y: isTablet ? 8 : 14))).padding(1) }
         // Auto-advance only when visible on screen and foregrounded; off-screen sources stay completely idle.
+        // picks 变少（刷新/切分类）时 index 可能越界，TabView 会整块空白到自动轮播为止；立即夹回。
+        .compatOnChange(of: picks.count) { count in
+            if index >= count { index = max(0, count - 1) }
+        }
+        .onAppear {
+            if index >= picks.count { index = max(0, picks.count - 1) }
+        }
         .task(id: "\(picks.count)-\(index)-\(canAutoAdvance)") {
             guard canAutoAdvance else { return }
             try? await Task.sleep(for: .seconds(6))
@@ -929,7 +936,10 @@ struct BoardListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let e = pager.error, pager.items.isEmpty { ErrorStateView(error: e) { reload() } }
-                else { NumberedGrid(items: pager.items, numbered: board.isRank, hasMore: pager.hasMore, loading: pager.isLoading) { pager.loadMore() } }
+                else {
+                    NumberedGrid(items: pager.items, numbered: board.isRank, hasMore: pager.hasMore, loading: pager.isLoading) { pager.loadMore() }
+                    if let e = pager.error { PagerErrorFooter(error: e) { pager.retry() } }
+                }
             }.padding(.vertical, 8)
         }
         .accessibilityIdentifier("screen.board")

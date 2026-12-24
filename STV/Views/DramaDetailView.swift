@@ -92,6 +92,9 @@ struct DramaDetailView: View {
     @State private var lightboxImageURL: String? = nil
     @State private var nestedLoadingMore = false
     @State private var nestedLoadError: String? = nil
+    /// 换源/切线路竞态保护：慢请求回来时若已不是当前一代，直接丢弃。
+    @State private var loadGeneration = 0
+    @State private var sourcesGeneration = 0
     @Environment(\.zoomNS) private var ns
 
     @State private var detailPinned = false
@@ -241,7 +244,8 @@ struct DramaDetailView: View {
             if series.source.isLongVideo, d.episodes.count <= 1 {
                 await loadSources(d)
             }
-            seasons = await SeasonStore.seasons(for: d, series: series)
+            let loaded = await SeasonStore.seasons(for: d, series: series)
+            if detail?.seriesId == d.seriesId { seasons = loaded }
         }
     }
 
@@ -853,7 +857,16 @@ struct DramaDetailView: View {
             .padding(.top, 8)
         }
 
-        if !list.isEmpty, ranges.indices.contains(g) {
+        if list.isEmpty {
+            // 无集数显形 + 可重试，不再只剩一个「选集」标题。
+            VStack(alignment: .leading, spacing: 10) {
+                Text("暂无集数").dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
+                Button { Task { await load() } } label: { PillButtonLabel(title: "重新加载", small: true) }
+                    .buttonStyle(PressScale())
+            }
+            .padding(.horizontal, DS.Space.xl)
+            .padding(.top, 12)
+        } else if ranges.indices.contains(g) {
             DetailEpisodeGrid(
                 series: series,
                 episodes: list,
@@ -918,15 +931,18 @@ struct DramaDetailView: View {
         if sources.isEmpty {
             if let sourcesError {
                 Text(sourcesError).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.xl)
-                if let t = sourcesVerify {
-                    HStack(spacing: 10) {
+                // 失败一律给重试（此前只有需要验证时才有按钮，普通失败是死胡同）。
+                HStack(spacing: 10) {
+                    if let t = sourcesVerify {
                         Button { verifySheet = t } label: { PillButtonLabel(title: "去验证", small: true) }
                         Button { retrySources() } label: { MiniButtonLabel(title: "重试") }
+                    } else {
+                        Button { retrySources() } label: { PillButtonLabel(title: "重试", small: true) }
                     }
-                    .buttonStyle(PressScale())
-                    .padding(.horizontal, DS.Space.xl).padding(.top, 10)
-                    .sheet(item: $verifySheet) { t in SiteVerifySheet(target: t, onDone: retrySources) }
                 }
+                .buttonStyle(PressScale())
+                .padding(.horizontal, DS.Space.xl).padding(.top, 10)
+                .sheet(item: $verifySheet) { t in SiteVerifySheet(target: t, onDone: retrySources) }
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 52) }
@@ -978,13 +994,28 @@ struct DramaDetailView: View {
     }
 
     private func loadSources(_ d: HGSeriesDetail) async {
-        guard let ep = episodes(d).first else { return }
+        sourcesGeneration += 1
+        let gen = sourcesGeneration
+        let target = series
+        let targetLineID = lineID
+        guard let ep = episodes(d).first else {
+            // 无集数不再永久骨架：显形说明 + 重试（retrySources 会重新走这里）。
+            sources = []
+            sourcesError = "暂无集数，无法解析播放源"
+            sourcesVerify = nil
+            return
+        }
         do {
-            let r = try await Catalog.resolve(series, ep)
+            let r = try await Catalog.resolve(target, ep)
+            guard gen == sourcesGeneration, series.id == target.id, lineID == targetLineID else { return }
             sources = r.streams
             sourcesError = r.streams.isEmpty ? (r.err ?? "暂无可用播放源") : nil
             sourcesVerify = nil
-        } catch { sourcesError = error.localizedDescription; sourcesVerify = error.verifyTarget }
+        } catch {
+            guard gen == sourcesGeneration, series.id == target.id, lineID == targetLineID else { return }
+            sourcesError = error.localizedDescription
+            sourcesVerify = error.verifyTarget
+        }
     }
 
     /// `系列` shelf: 104 pt posters, the current season ringed in accent with a 当前 badge.
@@ -1076,6 +1107,8 @@ struct DramaDetailView: View {
             )
         }
         showSwitchSource = false
+        loadGeneration += 1
+        sourcesGeneration += 1
         activeSeriesOverride = target
         detail = nil
         error = nil
@@ -1094,17 +1127,23 @@ struct DramaDetailView: View {
     private func load() async {
         nestedLoadingMore = false
         nestedLoadError = nil
+        loadGeneration += 1
+        let gen = loadGeneration
+        let target = series
         do {
-            let d = try await Catalog.detail(series)
+            let d = try await Catalog.detail(target)
+            guard gen == loadGeneration, series.id == target.id else { return }
             detail = d
             error = nil
             settle()
-            if Catalog.effectiveSource(for: series.source) == .hongguo {
-                let i = LibraryStore.shared.progress(for: series)?.episodeIndex ?? 0
+            if Catalog.effectiveSource(for: target.source) == .hongguo {
+                let i = LibraryStore.shared.progress(for: target)?.episodeIndex ?? 0
                 if d.episodes.indices.contains(i) { HongguoClient.shared.prefetch(vids: [d.episodes[i].vid]) }
-                if let e = await Catalog.enriched(series, d), detail?.seriesId == e.seriesId { detail = e }
+                if let e = await Catalog.enriched(target, d), gen == loadGeneration, detail?.seriesId == e.seriesId { detail = e }
             }
-        } catch { self.error = error }
+        } catch {
+            if gen == loadGeneration, series.id == target.id { self.error = error }
+        }
     }
 
     private func loadMoreNested() {

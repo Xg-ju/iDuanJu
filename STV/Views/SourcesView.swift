@@ -44,10 +44,9 @@ struct SourcesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if gate.lockEnabled && !gate.unlocked {
-                    DSEmptyState("18+ 片源已锁定", systemImage: "lock.fill", message: "验证后才显示隐藏的片源。", actionTitle: "用 Face ID 解锁") { Task { await gate.unlock() } }
-                        .padding(.top, 60)
-                } else {
+                // 锁只锁 18+ 片源内容本身：排序/播放/弹幕/隐私（含关锁开关）始终可达，
+                // 此前一锁整页设置都进不去、连关锁都点不到。
+                let locked = gate.lockEnabled && !gate.unlocked
                     DSSection("首页展示与排序", separatorInset: 58) {
                         DSRow("首页来源排序", icon: "arrow.up.arrow.down", subtitle: homeOrderSummary, value: gate.homeOrder.isEmpty ? "默认" : "自定义", chevron: true) {
                             showHomeOrder = true
@@ -66,6 +65,14 @@ struct SourcesView: View {
                         DSLinkRow("插件管理", route: Route.plugins, icon: "puzzlepiece.extension", subtitle: "导入 .idjplugin 插件、订阅与账号登录")
                             .accessibilityIdentifier("sources.plugins")
                     }
+                    if locked {
+                        DSSection("18+ 片源（已锁定）", separatorInset: 58) {
+                            DSRow("用 Face ID 解锁", icon: "lock.fill", subtitle: "验证后才显示隐藏的片源；其余设置不受影响", chevron: true) {
+                                Task { await gate.unlock() }
+                            }
+                            .accessibilityIdentifier("sources.unlock")
+                        }
+                    } else {
                     let adultPlugins = pluginStore.plugins.filter { $0.manifest.adult && [.video, .shortdrama, .live].contains($0.manifest.type) }
                     let adultTotal = adultPlugins.count
                     let adultEnabledCount = adultPlugins.filter(\.enabled).count
@@ -97,10 +104,10 @@ struct SourcesView: View {
                         DSToggleRow("成人漫画源", isOn: Binding(get: { gate.adultManga }, set: { gate.setAdultManga($0) }), icon: "book.closed",
                                     subtitle: "控制你自行安装的成人漫画插件；插件结果一律过滤未成年人相关标签")
                     }
+                    }
                     playback
                     danmakuPreferences
                     privacy
-                }
             }
             .padding(.top, 4).padding(.bottom, 32)
         }

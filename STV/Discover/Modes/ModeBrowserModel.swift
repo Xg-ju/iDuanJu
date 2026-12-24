@@ -52,6 +52,36 @@ final class ModeBrowserModel: ObservableObject {
         self.channels = spec.fallbackChannels
         self.channelId = spec.defaultChannel
         self.filterSelection = spec.defaultFilters[spec.defaultChannel] ?? [:]
+        // Seed from the last known state so cards show 已收藏/已追剧 on entry,
+        // not only after toggling in this session. Feed data re-seeds below.
+        self.collectedIds = Self.loadCollectedIds(mode: spec.mode)
+    }
+
+    private static func collectedDefaultsKey(mode: String) -> String { "stv.mode.collected.\(mode)" }
+
+    private static func loadCollectedIds(mode: String) -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: collectedDefaultsKey(mode: mode)) ?? [])
+    }
+
+    private func persistCollectedIds() {
+        UserDefaults.standard.set(Array(collectedIds).sorted(),
+                                  forKey: Self.collectedDefaultsKey(mode: spec.mode))
+    }
+
+    /// Merge kernel-reported collect state from a batch of cards. Cards in
+    /// the collect channel / collect shelves are collected by definition.
+    private func seedCollected(from cards: [CoreMediaCard], assumeCollected: Bool = false) {
+        var changed = false
+        for card in cards {
+            if assumeCollected || card.seededCollected == true {
+                if collectedIds.insert(card.id).inserted { changed = true }
+            } else if card.seededCollected == false, collectedIds.contains(card.id) {
+                // Kernel explicitly says not collected: trust it over local seed.
+                collectedIds.remove(card.id)
+                changed = true
+            }
+        }
+        if changed { persistCollectedIds() }
     }
 
     var signedIn: Bool { auth?.signedIn ?? false }
@@ -225,6 +255,17 @@ final class ModeBrowserModel: ObservableObject {
             }
         }
         let incoming = page.items ?? []
+        // 红果「追剧」channel items are collected by definition; shelves
+        // named 收藏/追剧 likewise. Everything else seeds from card state.
+        seedCollected(from: incoming, assumeCollected: channelId == "track")
+        if !append {
+            if let hero { seedCollected(from: [hero]) }
+            for shelf in shelves {
+                let title = shelf.title ?? ""
+                seedCollected(from: shelf.items ?? [],
+                              assumeCollected: title.contains("收藏") || title.contains("追剧"))
+            }
+        }
         items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
         nextCursor = page.nextCursor ?? ""
         hasMore = (page.hasMore ?? false) && !nextCursor.isEmpty && !incoming.isEmpty
@@ -237,6 +278,7 @@ final class ModeBrowserModel: ObservableObject {
         hero = nil
         filters = []
         let incoming = sections.flatMap { $0.items ?? [] }
+        seedCollected(from: incoming)
         items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
         searchCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
         hasMore = !searchCursor.isEmpty && !incoming.isEmpty
@@ -290,6 +332,7 @@ final class ModeBrowserModel: ObservableObject {
                 collectedIds.remove(card.id)
                 toast = "已取消\(spec.collectLabel)"
             }
+            persistCollectedIds()
         } catch {
             toast = Self.interactMessage(error, platform: platform)
         }
@@ -302,6 +345,7 @@ final class ModeBrowserModel: ObservableObject {
                 mode: spec.mode, id: card.id, authorId: card.authorId ?? "",
                 action: "collect", on: on, folderId: folder.id)
             if on { collectedIds.insert(card.id) } else { collectedIds.remove(card.id) }
+            persistCollectedIds()
             toast = on ? "已收藏到「\(folder.title ?? "收藏夹")」" : "已移出「\(folder.title ?? "收藏夹")」"
         } catch {
             toast = Self.interactMessage(error, platform: platform)
@@ -311,6 +355,7 @@ final class ModeBrowserModel: ObservableObject {
     /// 新建收藏夹且内核已收录时的本地状态回填。
     func noteCollected(_ card: CoreMediaCard, folderTitle: String?) {
         collectedIds.insert(card.id)
+        persistCollectedIds()
         toast = "已收藏到「\(folderTitle ?? "收藏夹")」"
     }
 

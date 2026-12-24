@@ -194,6 +194,9 @@ struct SearchView: View {
     /// 搜索发现 picks for the current seed (shuffled once, not per body).
     @State private var discover: [String] = []
     @State private var editingHistory = false
+    /// 多源部分失败的提示（全失败走 pager.error 整页错误，不再伪装成无结果）。
+    @State private var searchNotice: String?
+    @State private var searchGeneration = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -504,6 +507,17 @@ struct SearchView: View {
 
     @ViewBuilder private var results: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let searchNotice, pager.error == nil {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle").font(.stv(13, weight: .semibold))
+                    Text(searchNotice).font(.stv(13)).lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button { run() } label: { MiniButtonLabel(title: "重试") }.buttonStyle(PressScale())
+                }
+                .foregroundStyle(STVTheme.secondary)
+                .padding(.horizontal, DS.Space.page)
+                .accessibilityIdentifier("search.notice")
+            }
             if let e = pager.error, pager.items.isEmpty { ErrorStateView(error: e) { run() } }
             else if !pager.isLoading && pager.items.isEmpty {
                 DSEmptyState("无搜索结果", systemImage: "magnifyingglass", message: "没有找到与“\(submitted)”相关的内容")
@@ -550,6 +564,9 @@ struct SearchView: View {
                 }
             } else {
                 NumberedGrid(items: pager.items, numbered: false, hasMore: pager.hasMore, loading: pager.isLoading) { pager.loadMore() }
+            }
+            if let e = pager.error, !pager.items.isEmpty {
+                PagerErrorFooter(error: e) { pager.retry() }
             }
         }.padding(.vertical, 8)
     }
@@ -728,8 +745,16 @@ struct SearchView: View {
         return HGPage(items: [], hasMore: false)
     }
 
+    /// 文件夹范围失效（文件夹已删 / 组内无可用片源）时的可见错误，绝不静默改搜无关源。
+    private struct SearchScopeError: LocalizedError {
+        var errorDescription: String? { "所选文件夹已不存在或组内没有可用片源，请切换搜索范围后重试" }
+    }
+
     private func run() {
         let q = submitted; guard !q.isEmpty else { return }
+        searchGeneration += 1
+        let gen = searchGeneration
+        searchNotice = nil
         final class PageBox: @unchecked Sendable { var next = 1 }
         let pageBox = PageBox()
 
@@ -738,18 +763,25 @@ struct SearchView: View {
             pager.reset { prev, seen in
                 let p = seen.isEmpty ? 1 : pageBox.next
                 let res = try await searchOneSource(currentSource, keyword: q, page: p, cursor: seen.isEmpty ? nil : prev.nextCursor)
+                // 成功后才推进页码：失败重试仍拉同一页，不跳页。
                 pageBox.next = p + 1
                 return res
             }
 
         case .folder(let fid):
-            let folderKeys = Set(gate.homeFolders.first(where: { $0.id == fid })?.sourceKeys ?? [])
+            let folder = gate.homeFolders.first(where: { $0.id == fid })
+            let folderKeys = Set(folder?.sourceKeys ?? [])
             let targets = gate.searchSources.filter { folderKeys.contains("site:" + $0.rawValue) }
-            let effectiveTargets = targets.isEmpty ? Array(gate.searchSources.prefix(6)) : targets
+            guard folder != nil, !targets.isEmpty else {
+                // 此前静默改搜前 6 个无关源，结果与所选范围毫无关系。
+                pager.reset { _, _ in throw SearchScopeError() }
+                return
+            }
             pager.reset { _, seen in
                 let p = seen.isEmpty ? 1 : pageBox.next
+                let res = try await searchConcurrent(sources: targets, keyword: q, page: p, generation: gen)
                 pageBox.next = p + 1
-                return await searchConcurrent(sources: effectiveTargets, keyword: q, page: p)
+                return res
             }
 
         case .all:
@@ -759,41 +791,65 @@ struct SearchView: View {
                 if pa != pb { return pa }
                 return false
             }
-            let targets = Array(ordered.prefix(8))
+            // 「全站并发」搜全部片源（并发数在 searchConcurrent 内限流），不再只搜前 8 个。
             pager.reset { _, seen in
                 let p = seen.isEmpty ? 1 : pageBox.next
+                let res = try await searchConcurrent(sources: ordered, keyword: q, page: p, generation: gen)
                 pageBox.next = p + 1
-                return await searchConcurrent(sources: targets, keyword: q, page: p)
+                return res
             }
         }
     }
 
-    private func searchConcurrent(sources: [DramaSource], keyword: String, page: Int) async -> HGPage {
-        await withTaskGroup(of: (Int, HGPage?).self) { group in
-            for (idx, src) in sources.enumerated() {
-                group.addTask {
-                    let res = try? await self.searchOneSource(src, keyword: keyword, page: page, cursor: nil)
-                    return (idx, res)
+    /// 多源并发搜索：最多 8 个源同时请求；全部失败抛错（上层显示错误+重试），
+    /// 部分失败保留结果并给出提示，不再把失败伪装成「无结果」。
+    private func searchConcurrent(sources: [DramaSource], keyword: String, page: Int, generation: Int) async throws -> HGPage {
+        let outcome: (buckets: [(Int, HGPage)], failures: Int, firstError: Error?) =
+            await withTaskGroup(of: (Int, Result<HGPage, Error>).self) { group in
+                var iterator = Array(sources.enumerated()).makeIterator()
+                func enqueue() {
+                    guard let (idx, src) = iterator.next() else { return }
+                    group.addTask {
+                        do { return (idx, .success(try await self.searchOneSource(src, keyword: keyword, page: page, cursor: nil))) }
+                        catch { return (idx, .failure(error)) }
+                    }
                 }
-            }
-            var buckets: [(Int, HGPage)] = []
-            for await (idx, pageRes) in group {
-                if let pageRes, !pageRes.items.isEmpty {
-                    buckets.append((idx, pageRes))
+                for _ in 0..<min(8, sources.count) { enqueue() }
+                var buckets: [(Int, HGPage)] = []
+                var failures = 0
+                var firstError: Error?
+                for await (idx, result) in group {
+                    switch result {
+                    case .success(let pageRes):
+                        if !pageRes.items.isEmpty { buckets.append((idx, pageRes)) }
+                    case .failure(let error):
+                        failures += 1
+                        if firstError == nil { firstError = error }
+                    }
+                    enqueue()
                 }
+                return (buckets, failures, firstError)
             }
-            buckets.sort { $0.0 < $1.0 }
-            var merged: [HGSeries] = []
-            var seen = Set<String>()
-            var anyMore = false
-            for (_, b) in buckets {
-                if b.hasMore { anyMore = true }
-                for item in b.items where seen.insert(item.id).inserted {
-                    merged.append(item)
-                }
-            }
-            return HGPage(items: merged, hasMore: anyMore && !merged.isEmpty)
+        if !sources.isEmpty, outcome.failures == sources.count {
+            throw outcome.firstError ?? SearchScopeError()
         }
+        if outcome.failures > 0, generation == searchGeneration {
+            searchNotice = "有 \(outcome.failures)/\(sources.count) 个片源搜索失败，结果可能不完整"
+        } else if generation == searchGeneration {
+            searchNotice = nil
+        }
+        var buckets = outcome.buckets
+        buckets.sort { $0.0 < $1.0 }
+        var merged: [HGSeries] = []
+        var seen = Set<String>()
+        var anyMore = false
+        for (_, b) in buckets {
+            if b.hasMore { anyMore = true }
+            for item in b.items where seen.insert(item.id).inserted {
+                merged.append(item)
+            }
+        }
+        return HGPage(items: merged, hasMore: anyMore && !merged.isEmpty)
     }
     private func loadHot() async {
         let vodCandidates = PluginStore.shared.visiblePlugins.filter { $0.enabled && [.video, .shortdrama].contains($0.manifest.type) }

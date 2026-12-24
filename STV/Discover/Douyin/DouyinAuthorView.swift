@@ -13,15 +13,9 @@ struct DouyinGridCard: View {
                     .fill(Color(white: 0.14))
                     .aspectRatio(3.0 / 4.0, contentMode: .fit)
                     .overlay {
-                        if let cover = card.cover, let url = URL(string: cover) {
-                            AsyncImage(url: url) { phase in
-                                switch phase {
-                                case .success(let image):
-                                    image.resizable().scaledToFill()
-                                default:
-                                    Color.clear
-                                }
-                            }
+                        DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+                                          maxPixelSize: CoverPixels.poster) {
+                            Color.clear
                         }
                     }
                     .clipped()
@@ -91,12 +85,11 @@ struct DouyinAuthorView: View {
     @State private var loading = true
     @State private var loadingMore = false
     @State private var failed: String?
+    @State private var loadMoreFailure: String?
+    @State private var liveShelf: [CoreMediaCard] = []
     @Environment(\.layoutMetrics) private var layout
 
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 10),
-              count: layout.isTabletCanvas ? 4 : 3)
-    }
+    private var columns: [GridItem] { layout.posterGridItems(spacing: 10) }
 
     private var displayName: String {
         let name = hero?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -169,6 +162,25 @@ struct DouyinAuthorView: View {
                 Spacer(minLength: 0)
                 followButton
             }
+
+            if let live = liveShelf.first {
+                Button {
+                    DS.tick()
+                    onPick(live, [live])
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.stv(12, weight: .bold))
+                        Text("正在直播 · 进入直播间")
+                            .font(.stv(13, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.top, 4)
     }
@@ -188,10 +200,15 @@ struct DouyinAuthorView: View {
         Button {
             DS.tick()
             // 用作者卡本身走 interact：id=user:{secUID}，内核从 authorId 解关注对象。
-            let card = hero ?? CoreMediaCard(
+            // hero 自带关注态先播种进 store，否则已关注者第一次点会被当成去关注。
+            if let heroFollowed = hero?.extra?["followed"]?.boolValue {
+                store.seedFollowed(authorId: authorId, followed: heroFollowed)
+            }
+            var card = hero ?? CoreMediaCard(
                 source: mode, id: "user:\(authorId)", title: displayName,
                 author: displayName, authorId: authorId
             )
+            if (card.authorId ?? "").isEmpty { card.authorId = authorId }
             store.toggleFollow(mode: mode, card: card)
         } label: {
             Text(followed ? "已关注" : "关注")
@@ -210,20 +227,9 @@ struct DouyinAuthorView: View {
     }
 
     private var avatarView: some View {
-        Group {
-            let raw = hero?.cover ?? authorAvatar
-            if let raw, let url = URL(string: raw.hasPrefix("//") ? "https:" + raw : raw) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        avatarFallback
-                    }
-                }
-            } else {
-                avatarFallback
-            }
+        DouyinRemoteImage(rawURL: hero?.cover ?? authorAvatar, contentMode: .fill,
+                          maxPixelSize: CoverPixels.thumb) {
+            avatarFallback
         }
         .frame(width: 64, height: 64)
         .clipShape(Circle())
@@ -285,7 +291,7 @@ struct DouyinAuthorView: View {
                     }
                     .buttonStyle(.plain)
                     .onAppear {
-                        if card.id == items.last?.id {
+                        if card.id == items.suffix(8).first?.id {
                             Task { await load(reset: false) }
                         }
                     }
@@ -296,6 +302,27 @@ struct DouyinAuthorView: View {
                     .tint(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
+            } else if let loadMoreFailure {
+                VStack(spacing: 8) {
+                    Text("加载更多失败：\(loadMoreFailure)")
+                        .font(.stv(12.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .multilineTextAlignment(.center)
+                    Button {
+                        DS.tick()
+                        Task { await load(reset: false) }
+                    } label: {
+                        Text("重试加载")
+                            .font(.stv(13, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(.white, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
             }
         }
     }
@@ -309,6 +336,7 @@ struct DouyinAuthorView: View {
         } else {
             guard hasMore, !loadingMore else { return }
             loadingMore = true
+            loadMoreFailure = nil
         }
         defer {
             loading = false
@@ -319,8 +347,14 @@ struct DouyinAuthorView: View {
                 mode, channel: "author:\(authorId)",
                 cursor: reset ? "" : cursor, photos: true
             )
-            if let heroCard = page.hero { hero = heroCard }
-            // 正在直播的 shelf 不混进作品网格（阶段 B 直播间再接）。
+            if let heroCard = page.hero {
+                hero = heroCard
+                if let heroFollowed = heroCard.extra?["followed"]?.boolValue {
+                    store.seedFollowed(authorId: authorId, followed: heroFollowed)
+                }
+            }
+            // 正在直播的 shelf 单独给入口，不混进作品网格也不丢弃。
+            liveShelf = (page.shelves ?? []).flatMap { $0.items ?? [] }.filter(\.isLiveCard)
             let fresh = page.items ?? []
             if reset {
                 items = fresh
@@ -330,11 +364,14 @@ struct DouyinAuthorView: View {
             }
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
+            loadMoreFailure = nil
         } catch {
             if reset || items.isEmpty {
                 failed = error.localizedDescription
+                hasMore = false
+            } else {
+                loadMoreFailure = error.localizedDescription // 保留游标可重试
             }
-            hasMore = false
         }
     }
 

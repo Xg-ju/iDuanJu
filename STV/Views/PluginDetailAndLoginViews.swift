@@ -642,8 +642,26 @@ struct PluginDetailView: View {
         case "secret":
             HStack(spacing: 10) {
                 DSTextField(s.name + (PluginSecrets.get(id, s.key) == nil ? "" : "（已保存）"), text: Binding(get: { secretDrafts[s.key] ?? "" }, set: { secretDrafts[s.key] = $0 }), secure: true)
-                Button { store.setSetting(id, s.key, secretDrafts[s.key] ?? ""); secretDrafts[s.key] = nil; message = "已保存到钥匙串（插件只看到占位符）" } label: { MiniButtonLabel(title: "保存") }
+                Button {
+                    let draft = (secretDrafts[s.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    // 空保存不删已存密钥（此前会静默清除还提示已保存）；删除走右侧「清除」。
+                    if draft.isEmpty {
+                        message = PluginSecrets.get(id, s.key) == nil ? "未输入，未保存任何内容" : "未输入新值，已保存的密钥保持不变"
+                    } else {
+                        store.setSetting(id, s.key, draft)
+                        secretDrafts[s.key] = nil
+                        message = "已保存到钥匙串（插件只看到占位符）"
+                    }
+                } label: { MiniButtonLabel(title: "保存") }
                     .buttonStyle(PressScale())
+                if PluginSecrets.get(id, s.key) != nil {
+                    Button {
+                        store.setSetting(id, s.key, "")
+                        secretDrafts[s.key] = nil
+                        message = "已清除保存的密钥"
+                    } label: { MiniButtonLabel(title: "清除", tint: DSTone.danger, ground: DSTone.dangerSoft) }
+                        .buttonStyle(PressScale())
+                }
             }
             .dsRow()
         default:

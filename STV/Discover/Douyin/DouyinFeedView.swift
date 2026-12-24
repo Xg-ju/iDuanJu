@@ -34,6 +34,12 @@ struct DouyinFeedView: View {
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.rootTabActive) private var rootTabActive
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.usesNativeLiquidTabBar) private var usesNativeLiquidTabBar
+    /// 「我的」/直播页访问过后常驻挂载，切频道不销毁重建（旧版每次切回都空白重拉）。
+    @State private var visitedMine = false
+    @State private var visitedLive = false
+    @State private var lastLiveChannelId = "live"
+    @State private var lastLiveChannelTitle = "直播"
 
     struct AuthorTarget: Identifiable {
         var authorId: String
@@ -63,22 +69,49 @@ struct DouyinFeedView: View {
     private var visibleItems: [CoreMediaCard] { override?.items ?? model.items }
     private var isGridChannel: Bool { override == nil && model.channel.isGrid }
     private var playbackAllowed: Bool {
+        // 评论打开、平台切换弹窗打开时同样暂停，不续播出声。
         rootTabActive && scenePhase == .active && authorTarget == nil && !showSearch
-            && liveCard == nil && !showAccounts
+            && liveCard == nil && !showAccounts && commentsCard == nil && !showSwitcher
     }
 
-    /// 底部导航仍保留（唯一出口），信息区/行动轨按底栏高度上移。
-    private var bottomPad: CGFloat {
-        layout.isTabletCanvas ? 122 : 114
+    /// iPad 液态玻璃主导航是顶部悬浮胶囊：顶栏给它留位，不与频道行重叠。
+    private var topNavReserve: CGFloat {
+        (usesNativeLiquidTabBar && layout.isTabletCanvas) ? 54 : 0
     }
+
+    /// 顶栏底（弹幕区起点）：状态栏下方留位 + 顶栏高。
+    private var danmakuTopInset: CGFloat { topNavReserve + 56 }
 
     var body: some View {
         GeometryReader { geo in
+            // 底部 inset 读真实 safeArea（含主导航 Dock/指示条/rail 模式），不写死：
+            // Dock 收缩展开、iPad rail 无底栏时信息区都跟随真实高度。
+            let bottomPad = geo.safeAreaInsets.bottom
+            let fullSize = CGSize(width: geo.size.width,
+                                  height: geo.size.height + geo.safeAreaInsets.bottom)
             ZStack(alignment: .top) {
                 Color.black
-                content(size: geo.size)
+                content(size: fullSize, bottomPad: bottomPad)
                 topBar
-                    .padding(.top, 8)
+                    .padding(.top, 8 + topNavReserve)
+                if model.loadMoreFailure != nil, override == nil,
+                   model.channel.kind == .feed {
+                    Button {
+                        DS.tick()
+                        model.retryLoadMore()
+                    } label: {
+                        Text("加载更多失败 · 点按重试")
+                            .font(.stv(12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(.black.opacity(0.68), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 0.7))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, bottomPad + 128)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                }
                 if let toast {
                     Text(toast)
                         .font(.stv(12, weight: .semibold))
@@ -86,16 +119,18 @@ struct DouyinFeedView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(.black.opacity(0.62), in: Capsule())
-                        .padding(.bottom, bottomPad + 56)
+                        .padding(.bottom, bottomPad + 72)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity)
                         .allowsHitTesting(false)
                 }
             }
+            // 只让内容层忽略底部安全区：GeometryReader 本身仍读得到真实 bottom inset。
+            .ignoresSafeArea(edges: .bottom)
             .sheet(item: $commentsCard) { card in
                 DouyinCommentsView(mode: platform.mode, card: card, store: store) {
                     commentsCard = nil
-                    onLogin()
+                    presentAfterDismiss { onLogin() }
                 }
             }
             .sheet(item: $authorTarget) { target in
@@ -107,11 +142,15 @@ struct DouyinFeedView: View {
                     store: store,
                     onPick: { card, items in
                         authorTarget = nil
-                        openOverride(items: items, startAt: card, title: target.name)
+                        if card.isLiveCard {
+                            presentAfterDismiss { liveCard = card }
+                        } else {
+                            openOverride(items: items, startAt: card, title: target.name)
+                        }
                     },
                     onLogin: {
                         authorTarget = nil
-                        onLogin()
+                        presentAfterDismiss { onLogin() }
                     }
                 )
             }
@@ -120,9 +159,12 @@ struct DouyinFeedView: View {
                     mode: platform.mode,
                     onLogin: {
                         showAccounts = false
-                        onLogin()
+                        presentAfterDismiss { onLogin() }
                     },
                     onChanged: {
+                        // 切账号：互动状态清零防串号，播放池与列表一并重拉。
+                        store.resetForAccountChange()
+                        pool.teardownAll()
                         accountToken += 1
                         model.refreshAfterLogin()
                         Task { await authStore.refresh(mode: platform.mode) }
@@ -140,7 +182,7 @@ struct DouyinFeedView: View {
                     authStore: authStore,
                     onLogin: {
                         liveCard = nil
-                        onLogin()
+                        presentAfterDismiss { onLogin() }
                     },
                     onClose: { liveCard = nil }
                 )
@@ -152,19 +194,18 @@ struct DouyinFeedView: View {
                     onPickVideo: { card, items in
                         showSearch = false
                         if card.isLiveCard {
-                            liveCard = card
+                            presentAfterDismiss { liveCard = card }
                         } else {
                             openOverride(items: items, startAt: card, title: "搜索")
                         }
                     },
                     onPickAuthor: { target in
                         showSearch = false
-                        authorTarget = target
+                        presentAfterDismiss { authorTarget = target }
                     }
                 )
             }
         }
-        .ignoresSafeArea(edges: .bottom)
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -174,16 +215,35 @@ struct DouyinFeedView: View {
             pool.onFinished = { card in
                 reportHistory(card: card, finished: true)
             }
+            if model.channel.kind == .mine { visitedMine = true }
+            if model.channel.kind == .live {
+                visitedLive = true
+                lastLiveChannelId = model.channel.id
+                lastLiveChannelTitle = model.channel.title
+            }
+            PlatformSwitcherCache.shared.warm()
             model.start()
             await authStore.refresh(mode: platform.mode)
         }
         .onChange(of: reloadToken) { _ in
+            // 重新登录可能换了账号：互动状态清零再重拉。
+            store.resetForAccountChange()
+            pool.teardownAll()
             model.refreshAfterLogin()
             Task { await authStore.refresh(mode: platform.mode) }
         }
         .onChange(of: model.channel.id) { _ in
+            if model.channel.kind == .mine { visitedMine = true }
+            if model.channel.kind == .live {
+                visitedLive = true
+                lastLiveChannelId = model.channel.id
+                lastLiveChannelTitle = model.channel.title
+            }
             resetPager()
             pool.teardownAll()
+        }
+        .onChange(of: store.transientNotice) { notice in
+            if let notice { flash(notice.text) }
         }
         .onChange(of: model.items) { _ in
             syncPlayback()
@@ -212,37 +272,59 @@ struct DouyinFeedView: View {
     // MARK: 内容区
 
     @ViewBuilder
-    private func content(size: CGSize) -> some View {
+    private func content(size: CGSize, bottomPad: CGFloat) -> some View {
+        ZStack {
+            // 「我的」/直播常驻层：访问过就挂着，切走只隐藏，切回即显不空白不重拉。
+            if visitedMine {
+                DouyinMineView(
+                    mode: platform.mode,
+                    bottomPad: bottomPad + 16,
+                    topPad: 64 + topNavReserve,
+                    reloadToken: reloadToken + accountToken,
+                    authStore: authStore,
+                    onPickVideo: { card, items in
+                        openOverride(items: items, startAt: card, title: "我的")
+                    },
+                    onPickAuthor: { card in openAuthor(card: card) },
+                    onPickLive: { card in liveCard = card },
+                    onLogin: onLogin,
+                    onAccounts: { showAccounts = true }
+                )
+                .frame(width: size.width, height: size.height)
+                .opacity(model.channel.kind == .mine && override == nil ? 1 : 0)
+                .allowsHitTesting(model.channel.kind == .mine && override == nil)
+                .accessibilityHidden(!(model.channel.kind == .mine && override == nil))
+            }
+            if visitedLive {
+                DouyinLiveGridView(
+                    mode: platform.mode,
+                    channelId: lastLiveChannelId,
+                    channelTitle: lastLiveChannelTitle,
+                    bottomPad: bottomPad + 16,
+                    topPad: 64 + topNavReserve,
+                    reloadToken: reloadToken + accountToken,
+                    authStore: authStore,
+                    onPickLive: { card in liveCard = card },
+                    onLogin: onLogin,
+                    onAccounts: { showAccounts = true }
+                )
+                .frame(width: size.width, height: size.height)
+                .opacity(model.channel.kind == .live && override == nil ? 1 : 0)
+                .allowsHitTesting(model.channel.kind == .live && override == nil)
+                .accessibilityHidden(!(model.channel.kind == .live && override == nil))
+            }
+            mainContent(size: size, bottomPad: bottomPad)
+        }
+    }
+
+    @ViewBuilder
+    private func mainContent(size: CGSize, bottomPad: CGFloat) -> some View {
         if override != nil {
-            pager(size: size)
-        } else if model.channel.kind == .mine {
-            DouyinMineView(
-                mode: platform.mode,
-                bottomPad: bottomPad,
-                reloadToken: reloadToken + accountToken,
-                authStore: authStore,
-                onPickVideo: { card, items in
-                    openOverride(items: items, startAt: card, title: "我的")
-                },
-                onPickAuthor: { card in openAuthor(card: card) },
-                onPickLive: { card in liveCard = card },
-                onLogin: onLogin,
-                onAccounts: { showAccounts = true }
-            )
-            .frame(width: size.width, height: size.height)
-        } else if model.channel.kind == .live {
-            DouyinLiveGridView(
-                mode: platform.mode,
-                channelId: model.channel.id,
-                channelTitle: model.channel.title,
-                bottomPad: bottomPad,
-                reloadToken: reloadToken + accountToken,
-                authStore: authStore,
-                onPickLive: { card in liveCard = card },
-                onLogin: onLogin,
-                onAccounts: { showAccounts = true }
-            )
-            .frame(width: size.width, height: size.height)
+            pager(size: size, bottomPad: bottomPad)
+        } else if model.channel.kind == .mine || model.channel.kind == .live {
+            // 常驻层在下层显示，这里不盖黑块。
+            Color.clear.frame(width: size.width, height: size.height)
+                .allowsHitTesting(false)
         } else {
             switch model.phase {
             case .loading:
@@ -281,9 +363,9 @@ struct DouyinFeedView: View {
                 .frame(width: size.width, height: size.height)
             case .ready:
                 if isGridChannel {
-                    gridContent
+                    gridContent(bottomPad: bottomPad)
                 } else {
-                    pager(size: size)
+                    pager(size: size, bottomPad: bottomPad)
                 }
             }
         }
@@ -320,7 +402,7 @@ struct DouyinFeedView: View {
 
     // MARK: 网格频道（精选/关注/历史）
 
-    private var gridContent: some View {
+    private func gridContent(bottomPad: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if !model.filters.isEmpty {
@@ -331,44 +413,68 @@ struct DouyinFeedView: View {
                 } else if !model.signedIn {
                     loginBanner
                 }
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                   count: layout.isTabletCanvas ? 4 : 3),
-                    spacing: 14
-                ) {
-                    ForEach(model.items, id: \.id) { card in
+                LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
+                    ForEach(Array(model.items.enumerated()), id: \.element.id) { pair in
                         Button {
                             DS.tick()
-                            if card.isLiveCard {
-                                liveCard = card
+                            if pair.element.isLiveCard {
+                                liveCard = pair.element
                             } else {
-                                openOverride(items: model.items, startAt: card,
+                                openOverride(items: model.items, startAt: pair.element,
                                              title: model.channel.title)
                             }
                         } label: {
-                            DouyinGridCard(card: card)
+                            DouyinGridCard(card: pair.element)
                         }
                         .buttonStyle(.plain)
                         .onAppear {
-                            if card.id == model.items.last?.id {
+                            if pair.offset >= model.items.count - 8 {
                                 model.loadMore()
                             }
                         }
                     }
                 }
                 .padding(.horizontal, 12)
-                if model.loadingMore {
-                    ProgressView()
-                        .tint(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                }
+                loadMoreFooter
             }
-            .padding(.top, 64)
-            .padding(.bottom, bottomPad)
+            .padding(.top, 64 + topNavReserve)
+            .padding(.bottom, bottomPad + 16)
         }
         .scrollIndicators(.hidden)
         .refreshable { model.retry() }
+    }
+
+    /// 分页失败显形重试（网格底部 / 全屏流浮层共用文案）。
+    @ViewBuilder
+    private var loadMoreFooter: some View {
+        if model.loadingMore {
+            ProgressView()
+                .tint(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+        } else if let failure = model.loadMoreFailure {
+            VStack(spacing: 8) {
+                Text("加载更多失败：\(failure)")
+                    .font(.stv(12.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Button {
+                    DS.tick()
+                    model.retryLoadMore()
+                } label: {
+                    Text("重试加载")
+                        .font(.stv(13, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+        }
     }
 
     private var filterBar: some View {
@@ -449,7 +555,7 @@ struct DouyinFeedView: View {
     // MARK: 全屏分页
 
     @ViewBuilder
-    private func pager(size: CGSize) -> some View {
+    private func pager(size: CGSize, bottomPad: CGFloat) -> some View {
         if visibleItems.isEmpty {
             stateView(symbol: "film.stack", title: "没有内容",
                       message: "这组内容已经看完了。", actionTitle: "返回") {
@@ -457,19 +563,19 @@ struct DouyinFeedView: View {
             }
             .frame(width: size.width, height: size.height)
         } else if #available(iOS 17.0, *) {
-            nativePager(size: size)
+            nativePager(size: size, bottomPad: bottomPad)
         } else {
-            legacyPager(size: size)
+            legacyPager(size: size, bottomPad: bottomPad)
         }
     }
 
     /// iOS 17+ 原生分页；页高用容器自身高度，避免吸附错位（1.0.54 骨架经验）。
     @available(iOS 17.0, *)
-    private func nativePager(size: CGSize) -> some View {
+    private func nativePager(size: CGSize, bottomPad: CGFloat) -> some View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(visibleItems, id: \.id) { card in
-                    slideView(card: card)
+                    slideView(card: card, bottomPad: bottomPad)
                         .containerRelativeFrame(.vertical, alignment: .top)
                         .containerRelativeFrame(.horizontal)
                         .id(card.id)
@@ -493,11 +599,11 @@ struct DouyinFeedView: View {
     }
 
     /// iOS 16 兜底：手算 offset 吸附。
-    private func legacyPager(size: CGSize) -> some View {
+    private func legacyPager(size: CGSize, bottomPad: CGFloat) -> some View {
         let height = max(size.height, 1)
         return ZStack {
             ForEach(visibleIndices, id: \.self) { i in
-                slideView(card: visibleItems[i])
+                slideView(card: visibleItems[i], bottomPad: bottomPad)
                     .frame(width: size.width, height: size.height)
                     .offset(y: CGFloat(i - index) * height + dragOffset)
             }
@@ -539,17 +645,19 @@ struct DouyinFeedView: View {
         return Array(max(0, safe - 1)...min(count - 1, safe + 1))
     }
 
-    private func slideView(card: CoreMediaCard) -> some View {
+    private func slideView(card: CoreMediaCard, bottomPad: CGFloat) -> some View {
         let isCurrent = visibleItems.indices.contains(index) && visibleItems[index].id == card.id
         return DouyinSlideView(
             card: card,
             mode: platform.mode,
             active: isCurrent && playbackAllowed,
             bottomInset: bottomPad,
+            topInset: danmakuTopInset,
             store: store,
             pool: pool,
             onOpenComments: { commentsCard = card },
             onOpenAuthor: { openAuthor(card: card) },
+            onOpenLive: { liveCard = card },
             onSearch: { keyword in
                 searchKeyword = keyword
                 showSearch = true
@@ -587,7 +695,7 @@ struct DouyinFeedView: View {
                 } else {
                     platformMenu
                     channelTabs
-                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity)
                 }
                 Button {
                     DS.tick()
@@ -640,6 +748,7 @@ struct DouyinFeedView: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
+        .onAppear { PlatformSwitcherCache.shared.warm() }
         .accessibilityIdentifier("douyin.switchPlatform")
         .sheet(isPresented: $showSwitcher) {
             PlatformSwitcherSheet(currentID: platform.id) { item in
@@ -678,8 +787,10 @@ struct DouyinFeedView: View {
                 }
             }
             .padding(.horizontal, 2)
+            .frame(minWidth: layout.isTabletCanvas ? 560 : max(0, layout.width - 188),
+                   alignment: .center)
         }
-        .frame(maxWidth: layout.isTabletCanvas ? CGFloat(560) : nil)
+        .frame(maxWidth: layout.isTabletCanvas ? CGFloat(640) : nil)
         .onAppear {
             proxy.scrollTo(model.channel.id, anchor: .center)
         }
@@ -696,12 +807,23 @@ struct DouyinFeedView: View {
     private func syncPlayback() {
         guard !isGridChannel, visibleItems.indices.contains(index) else { return }
         let current = visibleItems[index]
-        pool.prepare(card: current)
-        // 相邻预取：下一条优先，再下一条与上一条。
+        pool.prepare(card: current, level: .full)
+        // 预取分级：下一条全缓冲，再下一条只取会话不拉流，上一条全缓冲（回滑即播）。
+        if visibleItems.indices.contains(index + 1) {
+            pool.prepare(card: visibleItems[index + 1], level: .full)
+        }
+        if visibleItems.indices.contains(index + 2) {
+            pool.prepare(card: visibleItems[index + 2], level: .sessionOnly)
+        }
+        if visibleItems.indices.contains(index - 1) {
+            pool.prepare(card: visibleItems[index - 1], level: .full)
+        }
+        // 相邻封面预取进共享缓存，滑到新条不现拉。
         for offset in [1, 2, -1] {
             let at = index + offset
-            if visibleItems.indices.contains(at) {
-                pool.prepare(card: visibleItems[at])
+            if visibleItems.indices.contains(at), let cover = visibleItems[at].cover,
+               let normalized = DouyinRemoteImage<EmptyView>.normalize(cover) {
+                Task { _ = try? await CoverStore.shared.image(url: normalized, maxPixelSize: CoverPixels.hero) }
             }
         }
         let keep = Set((index - 1...index + 2).compactMap {
@@ -802,11 +924,21 @@ struct DouyinFeedView: View {
         }
     }
 
+    @State private var toastToken = 0
+
     private func flash(_ text: String) {
+        toastToken += 1
+        let token = toastToken
         withAnimation(.easeOut(duration: 0.18)) { toast = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            guard toastToken == token else { return } // 旧定时器不清新 toast
             withAnimation(.easeIn(duration: 0.2)) { toast = nil }
         }
+    }
+
+    /// 链式 sheet：先关当前、等退场后再开下一个，同 tick 关开会被系统吞掉。
+    private func presentAfterDismiss(_ action: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: action)
     }
 
     private func riskAlert(_ prompt: DouyinRiskPrompt) -> Alert {
@@ -1002,13 +1134,9 @@ private struct DouyinSearchSheet: View {
                         ))
                     } label: {
                         HStack(spacing: 12) {
-                            AsyncImage(url: URL(string: user.cover ?? "")) { phase in
-                                switch phase {
-                                case .success(let image):
-                                    image.resizable().scaledToFill()
-                                default:
-                                    Circle().fill(Color(white: 0.2))
-                                }
+                            DouyinRemoteImage(rawURL: user.cover, contentMode: .fill,
+                                              maxPixelSize: CoverPixels.thumb) {
+                                Circle().fill(Color(white: 0.2))
                             }
                             .frame(width: 46, height: 46)
                             .clipShape(Circle())
@@ -1034,11 +1162,7 @@ private struct DouyinSearchSheet: View {
                     .buttonStyle(.plain)
                 }
                 if !videos.isEmpty {
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                       count: layout.isTabletCanvas ? 4 : 3),
-                        spacing: 14
-                    ) {
+                    LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
                         ForEach(videos, id: \.id) { card in
                             Button {
                                 DS.tick()

@@ -190,8 +190,8 @@ extension View {
                 case .webdav: WebDAVSyncView()
                 }
             }
-            // push 页同样清 UIKit 容器底色，否则详情等二级页背景图透不上来。
-            .clearBackdropsWhenBackgroundActive()
+            // 不再每路由页挂清底探针：根 tab 的探针一次扫描整棵容器树（含已 push 页的
+            // hosting/nav 容器），push/pop 由根探针的生命周期触发重扫。
             .toolbar(.hidden, for: .tabBar)
         }
     }

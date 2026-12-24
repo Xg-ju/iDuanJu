@@ -77,8 +77,19 @@ final class XimalayaPlayerEngine: ObservableObject {
     }
 
     func resume() {
+        // After a load/playback failure the old item is dead: pressing play
+        // must re-resolve the stream (keeping position), not replay a
+        // failed AVPlayerItem.
+        if errorMessage != nil, album != nil {
+            let pos = positionSec
+            Task { await loadCurrent(resumeFromKernel: false, resumeAt: pos > 1 ? pos : nil) }
+            return
+        }
         guard let player else {
-            if album != nil { Task { await loadCurrent(resumeFromKernel: false) } }
+            if album != nil {
+                let pos = positionSec
+                Task { await loadCurrent(resumeFromKernel: false, resumeAt: pos > 1 ? pos : nil) }
+            }
             return
         }
         AppAudioArbiter.shared.claim(.ximalayaAudio)
@@ -185,13 +196,19 @@ final class XimalayaPlayerEngine: ObservableObject {
 
     // MARK: - 加载
 
-    private func loadCurrent(resumeFromKernel: Bool) async {
+    private func loadCurrent(resumeFromKernel: Bool, resumeAt overrideResumeAt: Double? = nil) async {
         guard let album else { return }
         generation += 1
         let gen = generation
         isLoading = true
         errorMessage = nil
+        // Stop the previous episode up front: if resolving the new one
+        // fails, the old audio must not keep playing under the new title.
+        teardownPlayer()
+        isPlaying = false
+        positionSec = overrideResumeAt ?? 0
         let episode = currentEpisode
+        durationSec = Double(episode?.durationSec ?? 0)
         do {
             let fetched = try await CoreModeClient.shared.liveAudioPlay(
                 "ximalaya", id: album.id,
@@ -214,13 +231,15 @@ final class XimalayaPlayerEngine: ObservableObject {
                 throw ProviderError.upstream("内核没给出音频地址")
             }
             durationSec = Double(fetched.durationSec ?? episode?.durationSec ?? 0)
-            let resumeAt = resumeFromKernel ? Double(fetched.resumePositionSec ?? 0) : 0
+            let resumeAt = overrideResumeAt ?? (resumeFromKernel ? Double(fetched.resumePositionSec ?? 0) : 0)
             startPlayer(url: url, headers: fetched.headers ?? [:], resumeAt: resumeAt)
             lastReportAt = Date()
         } catch {
             guard gen == generation else { return }
+            teardownPlayer()
             errorMessage = liveAudioErrorText(error)
             isPlaying = false
+            updateNowPlaying()
         }
         if gen == generation { isLoading = false }
     }
@@ -276,9 +295,11 @@ final class XimalayaPlayerEngine: ObservableObject {
         statusCancellable = item.publisher(for: \.status)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in
-                guard let self, status == .failed else { return }
+                guard let self, status == .failed,
+                      self.player?.currentItem === item else { return }
                 self.isPlaying = false
                 self.errorMessage = "音频加载失败，点播放重试"
+                self.updateNowPlaying()
             }
         fetchArtworkIfNeeded()
         updateNowPlaying()
@@ -288,17 +309,25 @@ final class XimalayaPlayerEngine: ObservableObject {
         reportProgress(finished: true)
         if sleepRemainingSec == -1 {
             setSleepTimer(minutes: nil)
-            pause()
+            resetToStart()
             return
         }
         if hasNext {
             currentIndex += 1
             Task { await loadCurrent(resumeFromKernel: false) }
         } else {
-            isPlaying = false
-            positionSec = durationSec
-            updateNowPlaying()
+            resetToStart()
         }
+    }
+
+    /// Terminal finish: rewind to 0 so the progress bar / lock screen don't
+    /// sit at the end and pressing play restarts the episode.
+    private func resetToStart() {
+        player?.pause()
+        player?.seek(to: .zero)
+        isPlaying = false
+        positionSec = 0
+        updateNowPlaying()
     }
 
     private func teardownPlayer() {

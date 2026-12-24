@@ -781,8 +781,14 @@ struct MusicSettingsView: View {
                 showToast("已保存 \(cfg.kind.label) 直连配置")
                 Task {
                     let tracks = await MusicProviderHub.shared.fetchNASTracks(config: cfg)
-                    store.setNASTracks(tracks)
-                    if !tracks.isEmpty { showToast("已直连 \(cfg.name)：加载 \(tracks.count) 首曲目") }
+                    // 必须带 configId：无参版会把全部 NAS 曲目替换成这一个源的（抹掉已有源）。
+                    // 拉取为空多半是连接失败，不覆盖该源已有曲目。
+                    if tracks.isEmpty {
+                        showToast("已保存配置，但未能直连 \(cfg.name)，已有曲目保持不变")
+                    } else {
+                        store.setNASTracks(tracks, for: cfg.id)
+                        showToast("已直连 \(cfg.name)：加载 \(tracks.count) 首曲目")
+                    }
                 }
             }
         }

@@ -83,6 +83,8 @@ struct PluginsView: View {
     @State private var batchMode = false
     @State private var selectedIDs: Set<String> = []
     @State private var confirmBatchUninstall = false
+    /// 左滑 / 长按单个卸载的待确认插件；非 nil 时弹确认框，确认前不删任何数据。
+    @State private var pendingUninstall: InstalledPlugin?
     @State private var activePluginID: String?
     @State private var activeSubURL: String?
 
@@ -185,6 +187,9 @@ struct PluginsView: View {
         let filtered = filteredPlugins
         let updIDs = updatableIDs
         let grouped = Dictionary(grouping: filtered, by: { $0.manifest.type })
+        // 批量动作只认当前筛选下看得见的已选项，残留选择绝不带进卸载/启停（五节12）。
+        let batchVisibleIDs = selectedIDs.intersection(Set(filtered.map(\.id)))
+        let batchVisibleNames = filtered.filter { batchVisibleIDs.contains($0.id) }.map(\.manifest.name)
         let activeTypes = PluginType.workbenchOrder.filter { !(grouped[$0] ?? []).isEmpty }
         let autoExpand = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || statusFilter != .all
 
@@ -255,16 +260,33 @@ struct PluginsView: View {
             message = "已清理 \(n) 个失效订阅源"
         }
         .dsConfirm(
-            "卸载所选的 \(selectedIDs.count) 个插件？",
+            "卸载所选的 \(batchVisibleIDs.count) 个插件？",
             isPresented: $confirmBatchUninstall,
-            message: "将同时清理它们的独立 Cookie 与私有存储，可在订阅源中重新安装。",
+            message: batchUninstallMessage(names: batchVisibleNames),
             confirm: "卸载"
         ) {
-            let ids = selectedIDs
-            store.uninstallBatch(ids)
+            let ids = batchVisibleIDs
             selectedIDs.removeAll()
             batchMode = false
+            guard !ids.isEmpty else { return }
+            store.uninstallBatch(ids)
             message = "已批量卸载 \(ids.count) 个插件"
+        }
+        .dsConfirm(
+            "卸载「\(pendingUninstall?.manifest.name ?? "")」？",
+            isPresented: Binding(get: { pendingUninstall != nil }, set: { if !$0 { pendingUninstall = nil } }),
+            message: "将删除该插件的脚本、设置与密钥、Cookie 登录态和私有存储，此操作不可恢复。之后可在订阅源中重新安装，但这些数据不会回来。",
+            confirm: "卸载"
+        ) {
+            guard let p = pendingUninstall else { return }
+            pendingUninstall = nil
+            selectedIDs.remove(p.id)
+            guard store.plugin(p.id) != nil else {
+                message = "「\(p.manifest.name)」已不存在"
+                return
+            }
+            store.uninstall(p.id)
+            message = "已卸载 \(p.manifest.name)"
         }
         .sheet(item: $pending) { p in
             PluginConsentSheet(pending: p) { ok in
@@ -318,6 +340,11 @@ struct PluginsView: View {
                 selectedIDs.removeAll()
             }
         }
+        // 筛选/搜索/可见集一变就修剪已选：被筛掉的插件不留在选择里，
+        // 避免批量卸载删掉当前看不见的插件（五节12）。修剪掉的不会因改回筛选而恢复。
+        .compatOnChange(of: query) { _ in pruneSelectionToFiltered() }
+        .compatOnChange(of: statusFilter) { _ in pruneSelectionToFiltered() }
+        .compatOnChange(of: store.visiblePlugins.map(\.id)) { _ in pruneSelectionToFiltered() }
         #if DEBUG
         .task { if ProcessInfo.processInfo.environment["STV_PLUGIN_CONSENT_DEMO"] == "1", pending == nil { pending = DebugPlugins.demoPending(update: true) } }
         #endif
@@ -333,6 +360,19 @@ struct PluginsView: View {
             let grouped = Dictionary(grouping: all, by: { $0.manifest.type })
             expandedTypes = Set(grouped.compactMap { type, list in list.count <= 8 ? type : nil })
         }
+    }
+
+    /// 把批量已选修剪到当前筛选结果内（五节12）。
+    private func pruneSelectionToFiltered() {
+        guard !selectedIDs.isEmpty else { return }
+        selectedIDs.formIntersection(Set(filteredPlugins.map(\.id)))
+    }
+
+    /// 批量卸载确认文案：点名要删的插件（最多列 6 个），写清删什么与不可恢复。
+    private func batchUninstallMessage(names: [String]) -> String {
+        let listed = names.prefix(6).joined(separator: "、")
+        let scope = names.count > 6 ? "\(listed) 等 \(names.count) 个插件" : listed
+        return "将卸载：\(scope)。同时删除它们的脚本、设置与密钥、Cookie 登录态和私有存储，此操作不可恢复。之后可在订阅源中重新安装，但这些数据不会回来。"
     }
 
     private func modeTitle(_ m: Mode) -> String {
@@ -630,11 +670,16 @@ struct PluginsView: View {
                                 CardSlice(first: false, last: idx == bucketItems.count - 1)
                                     .padding(.horizontal, DS.Space.page)
                             )
+                            // 长按与左滑都只打开确认框，确认前不删（批量模式左滑收起，走底部批量栏）。
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    pendingUninstall = p
+                                } label: { Label("卸载插件", systemImage: "trash") }
+                            }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if !batchMode {
                                     Button(role: .destructive) {
-                                        store.uninstall(p.id)
-                                        message = "已卸载 \(p.manifest.name)"
+                                        pendingUninstall = p
                                     } label: { Label("卸载", systemImage: "trash") }
                                 }
                             }
@@ -852,10 +897,12 @@ struct PluginsView: View {
     @ViewBuilder private func batchActionBar(_ filtered: [InstalledPlugin]) -> some View {
         ZStack {
             if batchMode {
-                let emptySel = selectedIDs.isEmpty
+                // 只对当前筛选下看得见的已选项动手（五节12 的第二道防线）。
+                let visibleIDs = selectedIDs.intersection(Set(filtered.map(\.id)))
+                let emptySel = visibleIDs.isEmpty
                 HStack(spacing: 8) {
                     Button {
-                        let ids = selectedIDs
+                        let ids = visibleIDs
                         store.setEnabledBatch(ids, true)
                         selectedIDs.removeAll()
                         batchMode = false
@@ -867,7 +914,7 @@ struct PluginsView: View {
                     }
                     .disabled(emptySel)
                     Button {
-                        let ids = selectedIDs
+                        let ids = visibleIDs
                         store.setEnabledBatch(ids, false)
                         selectedIDs.removeAll()
                         batchMode = false
@@ -879,7 +926,7 @@ struct PluginsView: View {
                     }
                     .disabled(emptySel)
                     Button { confirmBatchUninstall = true } label: {
-                        Text(emptySel ? "卸载" : "卸载 (\(selectedIDs.count))")
+                        Text(emptySel ? "卸载" : "卸载 (\(visibleIDs.count))")
                             .font(.stv(14, weight: .semibold))
                             .foregroundStyle(emptySel ? STVTheme.tertiary : DSTone.danger)
                             .frame(maxWidth: .infinity, minHeight: 42)

@@ -43,31 +43,20 @@ struct LiveAudioKernelGate: View {
     }
 }
 
-/// 封面图：内核给的 cover 已是本机图片代理地址（带 token），AsyncImage 直连即可。
+/// 封面图：走全站共享缓存组件（内存+磁盘+降采样），不再 AsyncImage 原图直连。
+/// 内核给的 cover 是本机图片代理地址（带 token），URL 含 token 时磁盘缓存按 URL 区分，
+/// token 轮换只会多一份缓存文件，由 CoverStore 的 300MB 上限回收。
 struct LiveAudioCover: View {
     let url: String?
     var symbol: String = "photo"
     var cornerRadius: CGFloat = DS.Radius.md
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                STVTheme.glass
-                if let url, let parsed = URL(string: url), !url.isEmpty {
-                    AsyncImage(url: parsed) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            placeholder
-                        }
-                    }
-                } else {
-                    placeholder
-                }
+        ZStack {
+            STVTheme.glass
+            SharedRemoteImage(url: url, corner: cornerRadius) { _ in
+                placeholder
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }

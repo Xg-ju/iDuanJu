@@ -1,28 +1,39 @@
 import AVFoundation
 import SwiftUI
 
-/// 全屏流的一屏：视频/图文 + 右行动轨竖胶囊 + 底部作者文案。
+/// 全屏流的一屏：视频/图文 + 右侧裸排操作栏 + 底部作者文案。
 /// 互动全部走 `DouyinInteractionStore` 的真接口（乐观更新+回滚），
-/// 分享只做系统 ShareLink（不做私信/分享给好友）。
+/// 分享只做系统 ShareLink（不做私信/分享给好友，文案就叫「分享」）。
+/// 操作栏/信息区只依赖卡片数据即时渲染，不等 play 会话回来才出现。
 struct DouyinSlideView: View {
     let card: CoreMediaCard
     let mode: String
     /// 是否当前播放条（已含 tab 活跃/弹窗等外层条件）。
     let active: Bool
+    /// 底部真实安全区（主导航 Dock/指示条高度），由父级按 safeArea 传入，不写死。
     let bottomInset: CGFloat
+    /// 弹幕区起点（顶栏底），避开顶栏与 iPad 顶部主导航胶囊。
+    var topInset: CGFloat = 116
     @ObservedObject var store: DouyinInteractionStore
     @ObservedObject var pool: DouyinPlayerPool
+    @ObservedObject private var danmakuPrefs = DouyinDanmakuPrefs.shared
     var onOpenComments: () -> Void
     var onOpenAuthor: () -> Void
+    var onOpenLive: () -> Void = {}
     var onSearch: (String) -> Void
     var onDislike: () -> Void
     var onToast: (String) -> Void
 
     @State private var heartPop = false
-    @State private var pausedByUser = false
     @State private var photoIndex = 0
     @State private var danmakuItems: [CoreDanmakuItem] = []
     @State private var danmakuLoadedFor: String?
+    @State private var scrubFraction: Double?
+    // 单击立即暂停、双击点赞纠正用的序列状态。
+    @State private var lastTapAt: Date?
+    @State private var pausedBeforeTapSequence = false
+    @State private var tapSequenceActive = false
+    @State private var ignoreSingleUntil: Date?
 
     private var entry: DouyinPlayerPool.Entry? { pool.entry(card.id) }
     private var session: CorePlaySession? { entry?.session }
@@ -30,6 +41,7 @@ struct DouyinSlideView: View {
     private var photos: [CoreSessionPhoto] { session?.photos ?? [] }
     private var isPhotos: Bool { card.isPhotosPost || !photos.isEmpty }
     private var isLive: Bool { card.isLiveCard || session?.isLive == true }
+    private var userPaused: Bool { pool.isUserPaused(card.id) }
 
     private var authorText: String {
         let name = (session?.author ?? card.author ?? "")
@@ -42,12 +54,6 @@ struct DouyinSlideView: View {
         return text.isEmpty ? "无标题" : text
     }
 
-    private var avatarURL: URL? {
-        let raw = session?.authorAvatar ?? card.authorAvatar
-        guard let raw, !raw.isEmpty else { return nil }
-        return URL(string: raw.hasPrefix("//") ? "https:" + raw : raw)
-    }
-
     var body: some View {
         ZStack {
             Color.black
@@ -55,8 +61,13 @@ struct DouyinSlideView: View {
             mediaLayer
             topFade
             bottomFade
-            if active, DouyinPrefs.danmakuEnabled, !danmakuItems.isEmpty {
-                DouyinDanmakuOverlay(items: danmakuItems, time: pool.activeTime)
+            if active, danmakuPrefs.enabled, !danmakuItems.isEmpty, !isLive, !isPhotos {
+                DouyinDanmakuOverlay(
+                    items: danmakuItems,
+                    player: entry?.player,
+                    topInset: topInset + 8,
+                    paused: userPaused
+                )
             }
             if !isPhotos {
                 tapLayer
@@ -71,11 +82,12 @@ struct DouyinSlideView: View {
                     .padding(.vertical, 6)
                     .background(.black.opacity(0.5), in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 64)
+                    .padding(.top, topInset + 8)
                     .allowsHitTesting(false)
             }
             interactionRail
             infoBlock
+            danmakuButton
             if heartPop {
                 Image(systemName: "heart.fill")
                     .font(.stv(92, weight: .bold))
@@ -88,10 +100,10 @@ struct DouyinSlideView: View {
         .clipped()
         .onChange(of: active) { isActive in
             if isActive {
-                pausedByUser = false
                 pool.resume(id: card.id)
             } else {
-                pausedByUser = false
+                pool.holdRate = nil
+                scrubFraction = nil
             }
         }
         .task(id: danmakuTaskKey) {
@@ -104,34 +116,41 @@ struct DouyinSlideView: View {
 
     // MARK: 媒体层
 
+    @Environment(\.layoutMetrics) private var layout
+
+    private var containerSize: CGSize { CGSize(width: layout.width, height: layout.height) }
+
+    private var videoGravity: AVLayerVideoGravity {
+        DouyinVideoGravity.resolve(
+            videoAspect: videoAspect,
+            isVertical: session?.isVertical ?? card.isVertical,
+            isLive: isLive,
+            containerSize: containerSize
+        )
+    }
+
     @ViewBuilder
     private var mediaLayer: some View {
         if isPhotos, !photos.isEmpty {
             photosPager
         } else if let player = entry?.player {
-            GeometryReader { geo in
-                DouyinVideoSurface(player: player, gravity: videoGravity)
-                    .offset(y: fitBias(in: geo.size))
-            }
-            .allowsHitTesting(false)
+            DouyinVideoSurface(player: player, gravity: videoGravity)
+                .offset(y: fitBias)
+                .allowsHitTesting(false)
         }
     }
 
-    private var videoGravity: AVLayerVideoGravity {
-        let vertical = session?.isVertical ?? card.isVertical ?? true
-        return vertical ? .resizeAspectFill : .resizeAspect
-    }
-
-    /// 横视频完整画面时视觉重心偏上（上留边 38%），与 1.0.54 骨架一致。
-    private func fitBias(in container: CGSize) -> CGFloat {
+    /// 完整画面（fit）时视觉重心偏上（上留边 38%），与原版一致；铺满时不偏移。
+    private var fitBias: CGFloat {
         guard entry?.player != nil, videoGravity == .resizeAspect else { return 0 }
+        let container = containerSize
         guard container.height > container.width, container.width > 1 else { return 0 }
         guard let aspect = videoAspect, aspect > 0 else { return 0 }
-        let screenAspect = container.width / container.height
-        let fittedHeight = aspect > screenAspect ? container.width / aspect : container.height
-        let slack = container.height - fittedHeight
+        let screenAspect = Double(container.width / container.height)
+        let fittedHeight = aspect > screenAspect ? Double(container.width) / aspect : Double(container.height)
+        let slack = Double(container.height) - fittedHeight
         guard slack > 2 else { return 0 }
-        return slack * (0.38 - 0.5)
+        return CGFloat(slack * (0.38 - 0.5))
     }
 
     private var videoAspect: Double? {
@@ -146,17 +165,23 @@ struct DouyinSlideView: View {
         return Double(raw)
     }
 
-    /// 图文帖横滑：整屏图片 + 页码点；双击点赞挂在图片上（不挡横滑）。
+    /// 图文帖横滑：整屏图片完整显示（fit 不裁）+ 页码点在底部信息上方；
+    /// 图片走共享缓存并带会话 headers（旧版 AsyncImage 无 headers/无缓存，常白屏）。
     private var photosPager: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $photoIndex) {
                 ForEach(Array(photos.enumerated()), id: \.offset) { pair in
-                    AsyncImage(url: URL(string: pair.element.url)) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit()
-                        default:
+                    DouyinRemoteImage(
+                        rawURL: pair.element.url,
+                        headers: session?.headers ?? [:],
+                        contentMode: .fit,
+                        maxPixelSize: 1600
+                    ) {
+                        VStack(spacing: 8) {
                             ProgressView().tint(.white)
+                            Text("图片加载中")
+                                .font(.stv(12, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.7))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -175,7 +200,8 @@ struct DouyinSlideView: View {
                             .frame(width: index == photoIndex ? 14 : 5, height: 5)
                     }
                 }
-                .padding(.bottom, bottomInset + 86)
+                // 页码点抬到信息区（作者/标题/音乐）上方，不与底部文案重叠。
+                .padding(.bottom, bottomInset + 118)
                 .allowsHitTesting(false)
             }
             Text("\(photoIndex + 1)/\(photos.count)")
@@ -185,92 +211,151 @@ struct DouyinSlideView: View {
                 .padding(.vertical, 3)
                 .background(.black.opacity(0.45), in: Capsule())
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, 58)
+                .padding(.top, topInset + 6)
                 .padding(.trailing, 12)
                 .allowsHitTesting(false)
         }
     }
 
+    @ViewBuilder
     private var coverPlaceholder: some View {
-        GeometryReader { geo in
-            Group {
-                if let cover = card.cover, let url = URL(string: cover) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            LinearGradient(
-                                colors: [Color(white: 0.16), Color(white: 0.05)],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        }
-                    }
-                } else {
-                    LinearGradient(
-                        colors: [Color(white: 0.16), Color(white: 0.05)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
+        if entry?.player == nil {
+            // 会话未到：封面即时铺底（共享缓存），按钮/信息不等待。
+            DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+                              maxPixelSize: CoverPixels.hero) {
+                LinearGradient(colors: [Color(white: 0.16), Color(white: 0.05)],
+                               startPoint: .top, endPoint: .bottom)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            // 横视频留边时封面模糊铺底并压暗（宁暗勿亮），不做死黑。
-            .scaleEffect(entry?.player == nil ? 1 : 1.14)
-            .blur(radius: entry?.player == nil ? 0 : 26, opaque: true)
-            .saturation(entry?.player == nil ? 1 : 0.9)
-            .brightness(entry?.player == nil ? 0 : -0.34)
+            .allowsHitTesting(false)
+        } else if videoGravity == .resizeAspect {
+            // fit 留边：预渲染模糊封面铺底并压暗（CoverBackdrop 一次模糊缓存，
+            // 不再每屏常驻全屏高斯模糊与解码抢 GPU）。
+            ZStack {
+                CoverBackdrop(url: card.cover ?? "")
+                Color.black.opacity(0.38)
+            }
+            .allowsHitTesting(false)
         }
-        .allowsHitTesting(false)
     }
 
-    /// 点击层压在互动栏下面：双击点赞、单击暂停、长按 2x。
+    // MARK: 手势（单击立即暂停 / 双击点赞 / 长按 2x）
+
     private var tapLayer: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) { doubleTapLike() }
-            .onTapGesture {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                    guard !heartPop, active else { return }
-                    pausedByUser.toggle()
-                    if pausedByUser {
-                        pool.pause(id: card.id)
-                    } else {
-                        pool.resume(id: card.id)
-                    }
-                }
-            }
-            .onLongPressGesture(minimumDuration: 0.45, pressing: { pressing in
+        DouyinTapLayer(
+            onSingleTap: { handleSingleTap() },
+            onDoubleTap: { handleDoubleTap() },
+            onHoldChanged: { holding in
                 guard active else { return }
-                pool.holdRate = pressing ? 2 : nil
-            }, perform: {})
+                pool.holdRate = holding ? 2 : nil
+            }
+        )
+    }
+
+    private func handleSingleTap() {
+        guard active else { return }
+        let now = Date()
+        if let ignoreSingleUntil, now < ignoreSingleUntil { return }
+        if tapSequenceActive, let lastTapAt, now.timeIntervalSince(lastTapAt) < 0.35 {
+            // 第二击：这是双击的第一半，纠正单击先行的暂停切换，保持原播放态。
+            pool.setUserPaused(id: card.id, paused: pausedBeforeTapSequence)
+            tapSequenceActive = false
+            self.lastTapAt = nil
+            return
+        }
+        pausedBeforeTapSequence = userPaused
+        pool.toggleUserPause(id: card.id) // 立即暂停/恢复，不等双击判读
+        tapSequenceActive = true
+        lastTapAt = now
+    }
+
+    private func handleDoubleTap() {
+        guard active else { return }
+        if tapSequenceActive {
+            // 双击先于第二击单击回调到达时同样纠正，并吞掉随后的单击。
+            pool.setUserPaused(id: card.id, paused: pausedBeforeTapSequence)
+            tapSequenceActive = false
+            lastTapAt = nil
+            ignoreSingleUntil = Date().addingTimeInterval(0.4)
+        }
+        doubleTapLike()
     }
 
     private func doubleTapLike() {
+        // 直播卡双击不做假爱心：真入口在信息区「进入直播间」。
+        guard !isLive else { return }
         DS.tick()
-        if !isLive {
-            store.likeFromDoubleTap(mode: mode, card: card)
-        }
+        store.likeFromDoubleTap(mode: mode, card: card)
         withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) { heartPop = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.62) {
             withAnimation(.easeOut(duration: 0.24)) { heartPop = false }
         }
     }
 
+    // MARK: 进度条（可拖 seek；直播/图文隐藏）
+
+    @ViewBuilder
     private var progressBar: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.2))
-                Capsule()
-                    .fill(.white.opacity(0.9))
-                    .frame(width: max(0, geo.size.width * CGFloat(pool.progress[card.id] ?? 0)))
+        if !isLive, !isPhotos, entry?.player != nil {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                    paused: !active || (userPaused && scrubFraction == nil))) { _ in
+                GeometryReader { geo in
+                    let fraction = scrubFraction ?? currentFraction
+                    ZStack(alignment: .bottomLeading) {
+                        Capsule().fill(.white.opacity(0.22))
+                            .frame(height: scrubFraction == nil ? 2.5 : 5)
+                        Capsule().fill(.white.opacity(0.95))
+                            .frame(width: max(0, geo.size.width * CGFloat(fraction)),
+                                   height: scrubFraction == nil ? 2.5 : 5)
+                        if scrubFraction != nil {
+                            Circle().fill(.white)
+                                .frame(width: 13, height: 13)
+                                .offset(x: max(0, geo.size.width * CGFloat(fraction) - 6.5), y: 4)
+                        }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                scrubFraction = max(0, min(1, Double(value.location.x / max(geo.size.width, 1))))
+                            }
+                            .onEnded { value in
+                                let target = max(0, min(1, Double(value.location.x / max(geo.size.width, 1))))
+                                pool.seek(id: card.id, fraction: target)
+                                scrubFraction = nil
+                            }
+                    )
+                }
+            }
+            .frame(height: 26) // 触摸热区，视觉线贴底
+            .padding(.bottom, bottomInset + 2)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .overlay(alignment: .bottom) {
+                if let scrubFraction {
+                    Text("\(timeText(scrubFraction * pool.duration(of: card.id))) / \(timeText(pool.duration(of: card.id)))")
+                        .font(.stv(12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.55), in: Capsule())
+                        .padding(.bottom, bottomInset + 34)
+                        .allowsHitTesting(false)
+                }
             }
         }
-        .frame(height: 2)
-        .padding(.bottom, max(6, bottomInset - 4))
-        .frame(maxHeight: .infinity, alignment: .bottom)
-        .allowsHitTesting(false)
-        .opacity(entry?.player == nil || isLive ? 0 : 1)
+    }
+
+    private var currentFraction: Double {
+        let total = pool.duration(of: card.id)
+        guard total > 0 else { return 0 }
+        return max(0, min(1, pool.currentTime(of: card.id) / total))
+    }
+
+    private func timeText(_ seconds: Double) -> String {
+        let value = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", value / 60, value % 60)
     }
 
     private var topFade: some View {
@@ -314,9 +399,10 @@ struct DouyinSlideView: View {
                 }
                 .buttonStyle(.plain)
             }
-        } else if pool.isLoading(card.id) {
+        } else if pool.isLoading(card.id), active {
             ProgressView().tint(.white)
-        } else if pausedByUser, active {
+                .allowsHitTesting(false)
+        } else if userPaused, active, !isPhotos {
             Image(systemName: "play.fill")
                 .font(.stv(42, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.82))
@@ -325,43 +411,81 @@ struct DouyinSlideView: View {
         }
     }
 
-    // MARK: 右行动轨（竖胶囊宽 48，媒体变体材质）
+    // MARK: 左下「弹」开关（一键开关，与更多菜单/直播间同一状态源）
+
+    private var danmakuButton: some View {
+        Button {
+            DS.tick()
+            danmakuPrefs.toggle()
+            onToast(danmakuPrefs.enabled ? "弹幕已开启" : "弹幕已关闭")
+        } label: {
+            ZStack {
+                Circle().fill(.black.opacity(0.38))
+                Circle().stroke(.white.opacity(0.35), lineWidth: 0.8)
+                Text("弹")
+                    .font(.stv(15, weight: .bold))
+                    .foregroundStyle(.white.opacity(danmakuPrefs.enabled ? 0.96 : 0.45))
+                if !danmakuPrefs.enabled {
+                    Capsule().fill(.white.opacity(0.75))
+                        .frame(width: 26, height: 1.8)
+                        .rotationEffect(.degrees(-38))
+                }
+            }
+            .frame(width: 38, height: 38)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .padding(.leading, 12)
+        .padding(.bottom, bottomInset + 112)
+        .accessibilityLabel(danmakuPrefs.enabled ? "关闭弹幕" : "开启弹幕")
+        .accessibilityIdentifier("douyin.danmakuToggle")
+    }
+
+    // MARK: 右操作栏（裸排无胶囊：图标 31 / 计数 12 / 头像 44）
 
     private var interactionRail: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 16) {
             avatarButton
-            railButton(symbol: state.liked == true ? "heart.fill" : "heart",
-                       tint: state.liked == true ? STVTheme.accent : .white,
-                       count: state.likeCount,
-                       label: "点赞") {
-                guard !isLive else { onToast("直播间点赞暂未接入"); return }
-                store.toggleLike(mode: mode, card: card)
-            }
-            railButton(symbol: "ellipsis.bubble.fill",
-                       tint: .white,
-                       count: state.commentCount,
-                       label: "评论") {
-                guard !isLive else { onToast("直播评论暂未接入"); return }
-                onOpenComments()
-            }
-            railButton(symbol: state.collected == true ? "star.fill" : "star",
-                       tint: state.collected == true ? STVTheme.accentWarm : .white,
-                       count: state.collectCount,
-                       label: "收藏") {
-                guard !isLive else { onToast("直播间收藏暂未接入"); return }
-                store.toggleCollect(mode: mode, card: card)
+            if isLive {
+                railButton(symbol: "dot.radiowaves.left.and.right",
+                           tint: Color(red: 1.0, green: 0.23, blue: 0.36),
+                           count: nil, label: "进入直播间", caption: "进直播间") {
+                    onOpenLive()
+                }
+                railButton(symbol: "ellipsis.bubble.fill",
+                           tint: .white,
+                           count: state.commentCount,
+                           label: "进直播间评论") {
+                    onOpenLive()
+                }
+            } else {
+                railButton(symbol: state.liked == true ? "heart.fill" : "heart",
+                           tint: state.liked == true ? STVTheme.accent : .white,
+                           count: state.likeCount,
+                           label: "点赞") {
+                    store.toggleLike(mode: mode, card: card)
+                }
+                railButton(symbol: "ellipsis.bubble.fill",
+                           tint: .white,
+                           count: state.commentCount,
+                           label: "评论") {
+                    onOpenComments()
+                }
+                railButton(symbol: state.collected == true ? "star.fill" : "star",
+                           tint: state.collected == true ? STVTheme.accentWarm : .white,
+                           count: state.collectCount,
+                           label: "收藏") {
+                    store.toggleCollect(mode: mode, card: card)
+                }
             }
             shareButton
             moreMenu
         }
-        .padding(.vertical, 10)
-        .frame(width: 48)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.7))
-        .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+        .frame(width: 58)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, 12)
-        .padding(.bottom, bottomInset)
+        .padding(.trailing, 8)
+        .padding(.bottom, bottomInset + 16)
     }
 
     private var avatarButton: some View {
@@ -370,21 +494,11 @@ struct DouyinSlideView: View {
                 DS.tick()
                 onOpenAuthor()
             } label: {
-                Group {
-                    if let avatarURL {
-                        AsyncImage(url: avatarURL) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            default:
-                                avatarFallback
-                            }
-                        }
-                    } else {
-                        avatarFallback
-                    }
+                DouyinRemoteImage(rawURL: session?.authorAvatar ?? card.authorAvatar,
+                                  contentMode: .fill, maxPixelSize: CoverPixels.thumb) {
+                    avatarFallback
                 }
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
                 .clipShape(Circle())
                 .overlay(Circle().stroke(.white.opacity(0.94), lineWidth: 1.6))
             }
@@ -397,18 +511,21 @@ struct DouyinSlideView: View {
                     store.toggleFollow(mode: mode, card: card)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.stv(9, weight: .black))
+                        .font(.stv(10, weight: .black))
                         .foregroundStyle(.white)
-                        .frame(width: 17, height: 17)
+                        .frame(width: 18, height: 18)
                         .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Circle())
                         .overlay(Circle().stroke(.black.opacity(0.55), lineWidth: 1.4))
+                        // 关注态未知时先占位显示（不延迟出现），但不可点，避免误取消。
+                        .opacity(state.followed == nil ? 0.55 : 1)
                 }
                 .buttonStyle(.plain)
-                .offset(y: 8)
+                .disabled(state.followed == nil)
+                .offset(y: 9)
                 .accessibilityLabel("关注\(authorText)")
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 9)
     }
 
     private var avatarFallback: some View {
@@ -418,31 +535,38 @@ struct DouyinSlideView: View {
                 startPoint: .top, endPoint: .bottom
             ))
             Text(String(authorText.prefix(1)))
-                .font(.stv(16, weight: .bold))
+                .font(.stv(18, weight: .bold))
                 .foregroundStyle(.black.opacity(0.62))
         }
     }
 
     private func railButton(symbol: String, tint: Color, count: Int64?,
-                            label: String, action: @escaping () -> Void) -> some View {
+                            label: String, caption: String? = nil,
+                            action: @escaping () -> Void) -> some View {
         Button {
             DS.tick()
             action()
         } label: {
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Image(systemName: symbol)
-                    .font(.stv(26, weight: .regular))
+                    .font(.stv(31, weight: .regular))
                     .foregroundStyle(tint)
-                    .frame(width: 34, height: 30)
-                if let text = DouyinCount.text(count) {
+                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                    .frame(width: 44, height: 36)
+                if let text = DouyinCount.text(count) ?? caption {
                     Text(text)
-                        .font(.stv(10.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
-                        .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                        .font(.stv(12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.94))
+                        .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                         .lineLimit(1)
+                } else {
+                    Text("0")
+                        .font(.stv(12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.94))
+                        .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 }
             }
-            .frame(width: 48, height: 50)
+            .frame(width: 58)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -452,28 +576,30 @@ struct DouyinSlideView: View {
     @ViewBuilder
     private var shareButton: some View {
         if let url = shareURL {
-            ShareLink(item: url) {
-                VStack(spacing: 1) {
-                    Image(systemName: "arrowshape.turn.up.right.fill")
-                        .font(.stv(24, weight: .regular))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 30)
-                    if let text = DouyinCount.text(state.shareCount) {
-                        Text(text)
-                            .font(.stv(10.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .lineLimit(1)
-                    } else {
-                        Text("分享")
-                            .font(.stv(10.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                    }
-                }
-                .frame(width: 48, height: 50)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel("分享")
+            ShareLink(item: url) { shareLabel }
+                .accessibilityLabel("分享")
+        } else {
+            // id 非数字也分享标题文本，不再把人送到抖音首页冒充分享成功。
+            ShareLink(item: "\(titleText) @\(authorText)") { shareLabel }
+                .accessibilityLabel("分享")
         }
+    }
+
+    private var shareLabel: some View {
+        VStack(spacing: 2) {
+            Image(systemName: "arrowshape.turn.up.right.fill")
+                .font(.stv(29, weight: .regular))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                .frame(width: 44, height: 36)
+            Text(DouyinCount.text(state.shareCount) ?? "分享")
+                .font(.stv(12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.94))
+                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                .lineLimit(1)
+        }
+        .frame(width: 58)
+        .contentShape(Rectangle())
     }
 
     private var shareURL: URL? {
@@ -485,7 +611,7 @@ struct DouyinSlideView: View {
                 ? "https://www.douyin.com/note/\(card.id)"
                 : "https://www.douyin.com/video/\(card.id)")
         }
-        return URL(string: "https://www.douyin.com/")
+        return nil
     }
 
     /// 更多：不感兴趣 / 关注开关 / 倍速 / 画质 / 弹幕开关。
@@ -540,17 +666,18 @@ struct DouyinSlideView: View {
                 }
             }
             Button {
-                DouyinPrefs.danmakuEnabled.toggle()
-                onToast(DouyinPrefs.danmakuEnabled ? "弹幕已开启" : "弹幕已关闭")
+                danmakuPrefs.toggle()
+                onToast(danmakuPrefs.enabled ? "弹幕已开启" : "弹幕已关闭")
             } label: {
-                Label(DouyinPrefs.danmakuEnabled ? "关闭弹幕" : "开启弹幕",
+                Label(danmakuPrefs.enabled ? "关闭弹幕" : "开启弹幕",
                       systemImage: "text.bubble")
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.stv(20, weight: .bold))
+                .font(.stv(24, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 48, height: 38)
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                .frame(width: 58, height: 40)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("更多")
@@ -576,6 +703,13 @@ struct DouyinSlideView: View {
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
+                if let pubTime = card.pubTimeText {
+                    Text("· \(pubTime)")
+                        .font(.stv(12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
+                        .lineLimit(1)
+                }
                 if isLive {
                     Text("直播中")
                         .font(.stv(10.5, weight: .bold))
@@ -602,55 +736,95 @@ struct DouyinSlideView: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
 
-            HStack(spacing: 6) {
-                Image(systemName: "music.note")
-                    .font(.stv(10, weight: .semibold))
-                Text(musicText)
-                    .font(.stv(11.5, weight: .medium))
-                    .lineLimit(1)
+            if isLive {
+                Button {
+                    DS.tick()
+                    onOpenLive()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.stv(12, weight: .bold))
+                        Text("进入直播间")
+                            .font(.stv(13, weight: .bold))
+                        if let viewers = liveViewerText {
+                            Text(viewers)
+                                .font(.stv(11.5, weight: .medium))
+                                .opacity(0.85)
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("douyin.enterLive")
+            } else if let music = musicText {
+                HStack(spacing: 6) {
+                    Image(systemName: "music.note")
+                        .font(.stv(10, weight: .semibold))
+                    Text(music)
+                        .font(.stv(11.5, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.white.opacity(0.86))
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
             }
-            .foregroundStyle(.white.opacity(0.86))
-            .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 12)
-        .padding(.trailing, 78) // 给右行动轨让位
-        .padding(.bottom, bottomInset)
+        .padding(.trailing, 78) // 给右操作栏让位
+        .padding(.bottom, bottomInset + 16)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
-    private var musicText: String {
-        if isLive {
-            let viewers = card.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return viewers.isEmpty ? "直播中" : viewers
-        }
+    private var liveViewerText: String? {
+        let subtitle = (session?.subtitle ?? card.subtitle ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return subtitle.isEmpty ? nil : subtitle
+    }
+
+    /// 音乐行：只有真 subtitle 才显示；没有就不造「原声」假文案，整行隐藏。
+    private var musicText: String? {
         if let total = card.totalEpisodes, total > 1 {
-            return "第 \(card.episode ?? 1) 集 / 共 \(total) 集 · 原声"
+            return "第 \(card.episode ?? 1) 集 / 共 \(total) 集"
         }
         let subtitle = (session?.subtitle ?? card.subtitle ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return subtitle.isEmpty ? "原声" : subtitle
+        guard !subtitle.isEmpty, subtitle != titleText, subtitle != authorText else { return nil }
+        return subtitle
     }
 
     /// 文案里的 #话题 / @用户 做成可点链接（话题→搜索，@→搜该用户）。
+    /// 正则结果按标题缓存，不在每次 body 重算（旧版每 tick 重跑）。
     private var attributedTitle: AttributedString {
+        Self.titleCache(titleText)
+    }
+
+    nonisolated(unsafe) private static var titleCacheStorage: [String: AttributedString] = [:]
+
+    private static func titleCache(_ titleText: String) -> AttributedString {
+        if let hit = titleCacheStorage[titleText] { return hit }
         var result = AttributedString(titleText)
         let pattern = #"#[^\s#@]+|@[^\s#@]+"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return result }
-        let nsText = titleText as NSString
-        for match in regex.matches(in: titleText, range: NSRange(location: 0, length: nsText.length)) {
-            let token = nsText.substring(with: match.range)
-            guard let range = Range(match.range, in: titleText),
-                  let lower = AttributedString.Index(range.lowerBound, within: result),
-                  let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
-            let keyword = String(token.dropFirst())
-            var encoded = CharacterSet.urlQueryAllowed
-            encoded.remove(charactersIn: "&=+")
-            let query = keyword.addingPercentEncoding(withAllowedCharacters: encoded) ?? keyword
-            result[lower..<upper].link = URL(string: "aidenk-douyin://search?q=\(query)")
-            result[lower..<upper].font = .stv(13.5, weight: .semibold)
-            result[lower..<upper].foregroundColor = .white
+        if let regex = try? NSRegularExpression(pattern: pattern) {
+            let nsText = titleText as NSString
+            for match in regex.matches(in: titleText, range: NSRange(location: 0, length: nsText.length)) {
+                let token = nsText.substring(with: match.range)
+                guard let range = Range(match.range, in: titleText),
+                      let lower = AttributedString.Index(range.lowerBound, within: result),
+                      let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+                let keyword = String(token.dropFirst())
+                var encoded = CharacterSet.urlQueryAllowed
+                encoded.remove(charactersIn: "&=+")
+                let query = keyword.addingPercentEncoding(withAllowedCharacters: encoded) ?? keyword
+                result[lower..<upper].link = URL(string: "aidenk-douyin://search?q=\(query)")
+                result[lower..<upper].font = .stv(13.5, weight: .semibold)
+                result[lower..<upper].foregroundColor = .white
+            }
         }
+        if titleCacheStorage.count > 300 { titleCacheStorage.removeAll() }
+        titleCacheStorage[titleText] = result
         return result
     }
 
@@ -676,6 +850,8 @@ struct DouyinSlideView: View {
         danmakuLoadedFor = card.id
         if let items = try? await CoreModeClient.shared.danmaku(mode: mode, id: card.id) {
             danmakuItems = items.sorted { $0.timeSec < $1.timeSec }
+        } else {
+            danmakuLoadedFor = nil // 失败可重试，不永久空白
         }
     }
 }

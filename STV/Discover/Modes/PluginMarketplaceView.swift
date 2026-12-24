@@ -11,12 +11,15 @@ struct PluginMarketplaceSheet: View {
     var onInstalled: ((String) -> Void)? = nil
     /// 点已装插件的「打开」时回调。
     var onOpen: ((DiscoverPlatform) -> Void)? = nil
+    /// 更新/删除后回调（不关页；入口页据此刷新内容，不触发跳转）。
+    var onChanged: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var status = DiscoverStatusStore.shared
     @State private var keyword = ""
     @State private var busyID: String?
     @State private var error: String?
+    @State private var notice: String?
     @State private var removing: CoreMarketPlugin?
     @State private var loadedOnce = false
 
@@ -69,6 +72,10 @@ struct PluginMarketplaceSheet: View {
                     searchField
                     if let error {
                         Text(error).font(.stv(12)).foregroundStyle(STVTheme.accentWarm)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let notice {
+                        Text(notice).font(.stv(12)).foregroundStyle(STVTheme.success)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if filtered.isEmpty {
@@ -171,18 +178,48 @@ struct PluginMarketplaceSheet: View {
         return parts.joined(separator: " · ")
     }
 
+    /// 已装插件的动作全部显式露出（清单二节 28：删除不能只藏在长按里，
+    /// 有更新也不能挡住打开）：打开 + 更新（有更新时）+ 删除图标按钮。
+    /// 长按菜单保留作快捷方式，但不是唯一入口。
     @ViewBuilder
     private func actionButton(_ plugin: CoreMarketPlugin) -> some View {
         if busyID == plugin.id {
             DSSpinner(tint: STVTheme.accent)
                 .frame(width: 64, height: 32)
-        } else if plugin.hasUpdate {
-            pillButton("更新", filled: true) { install(plugin) }
         } else if plugin.isInstalled {
-            pillButton("打开", filled: false) { open(plugin) }
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 6) {
+                    pillButton("打开", filled: false) { open(plugin) }
+                        .accessibilityIdentifier("market.open.\(plugin.id)")
+                    deleteButton(plugin)
+                }
+                if plugin.hasUpdate {
+                    pillButton("更新", filled: true) { install(plugin) }
+                        .accessibilityIdentifier("market.update.\(plugin.id)")
+                }
+            }
         } else {
             pillButton("安装", filled: true) { install(plugin) }
+                .accessibilityIdentifier("market.install.\(plugin.id)")
         }
+    }
+
+    private func deleteButton(_ plugin: CoreMarketPlugin) -> some View {
+        Button {
+            DS.tick()
+            removing = plugin
+        } label: {
+            Image(systemName: "trash")
+                .font(.stv(13, weight: .medium))
+                .foregroundStyle(STVTheme.accentWarm)
+                .frame(width: 32, height: 32)
+                .background(STVTheme.accentWarm.opacity(0.12), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(busyID != nil)
+        .accessibilityLabel("删除插件 \(plugin.displayName)")
+        .accessibilityIdentifier("market.delete.\(plugin.id)")
     }
 
     private func pillButton(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View {
@@ -261,15 +298,21 @@ struct PluginMarketplaceSheet: View {
 
     private func install(_ plugin: CoreMarketPlugin) {
         guard busyID == nil else { return }
+        let wasUpdate = plugin.hasUpdate
         busyID = plugin.id
         error = nil
+        notice = nil
         Task {
             do {
                 try await CoreModeClient.shared.installMarketPlugin(plugin.id)
                 await status.refresh()
                 await MainActor.run {
                     busyID = nil
-                    if let onInstalled {
+                    if wasUpdate {
+                        // 更新不关市场页：用户可能还要继续更新/打开别的插件。
+                        notice = "「\(plugin.displayName)」已更新。"
+                        onChanged?()
+                    } else if let onInstalled {
                         onInstalled(plugin.id)
                         dismiss()
                     }
@@ -287,11 +330,16 @@ struct PluginMarketplaceSheet: View {
         guard busyID == nil else { return }
         busyID = plugin.id
         error = nil
+        notice = nil
         Task {
             do {
                 try await CoreModeClient.shared.removePlugin(plugin.id)
                 await status.refresh()
-                await MainActor.run { busyID = nil }
+                await MainActor.run {
+                    busyID = nil
+                    notice = "已删除「\(plugin.displayName)」。"
+                    onChanged?()
+                }
             } catch {
                 await MainActor.run {
                     busyID = nil

@@ -1,9 +1,100 @@
 import SwiftUI
 
-/// 平台切换 sheet：按内容形态分组（视频 / 直播 / 阅读 / 图文 / 听），
-/// 常用置顶，每行带状态灯与登录态。
+/// 平台切换的分组（参考 MyDouyin 侧栏）：按内容类型而非形态粗分。
+/// 只列内核内置/预装的静态目录平台；已装插件动态生成的入口不在这里出现
+/// （插件只在插件市场/片源里），市场未装插件也不再占行。
+enum PlatformSwitcherGroup: CaseIterable {
+    case shortVideo
+    case hongguo
+    case videoCommunity
+    case drama
+    case live
+    case readListen
+
+    var title: String {
+        switch self {
+        case .shortVideo: return "短视频"
+        case .hongguo: return "红果短剧"
+        case .videoCommunity: return "视频社区"
+        case .drama: return "影视剧集"
+        case .live: return "聚合直播"
+        case .readListen: return "阅读听书"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .shortVideo: return "play.rectangle.fill"
+        case .hongguo: return "flame.fill"
+        case .videoCommunity: return "play.tv.fill"
+        case .drama: return "tv.fill"
+        case .live: return "dot.radiowaves.left.and.right"
+        case .readListen: return "books.vertical.fill"
+        }
+    }
+
+    var platformIDs: [String] {
+        switch self {
+        case .shortVideo: return ["douyin", "tiktok"]
+        case .hongguo: return ["hongguo"]
+        case .videoCommunity: return ["bili", "youtube"]
+        case .drama: return ["renren", "tvbox", "dongpian"]
+        case .live: return ["live"]
+        case .readListen: return ["fanqie", "ximalaya", "weread"]
+        }
+    }
+
+    static var allIDs: Set<String> { Set(allCases.flatMap(\.platformIDs)) }
+}
+
+/// 切换弹窗的预计算快照：分组行 + 常用在打开前算好缓存，
+/// 点开即呈现；状态灯/登录态在呈现后异步刷新，不阻塞首帧。
+@MainActor
+final class PlatformSwitcherCache {
+    static let shared = PlatformSwitcherCache()
+
+    struct Snapshot {
+        var recents: [DiscoverPlatform]
+        var groups: [(group: PlatformSwitcherGroup, rows: [DiscoverPlatform])]
+        var recentsKey: String
+    }
+
+    private(set) var snapshot: Snapshot?
+
+    /// 预热：发现页/抖音顶栏出现时调用，打开弹窗时直接用。
+    func warm() {
+        _ = current()
+    }
+
+    func current() -> Snapshot {
+        let recentsKey = PlatformRecents.ids.joined(separator: ",")
+        if let snapshot, snapshot.recentsKey == recentsKey {
+            return snapshot
+        }
+        let byID = Dictionary(uniqueKeysWithValues: DiscoverPlatform.all.map { ($0.id, $0) })
+        let groups = PlatformSwitcherGroup.allCases.compactMap { group -> (PlatformSwitcherGroup, [DiscoverPlatform])? in
+            let rows = group.platformIDs.compactMap { byID[$0] }
+            return rows.isEmpty ? nil : (group, rows)
+        }
+        // 常用置顶保留，但只留分组内的内置平台（插件动态入口不进切换弹窗）。
+        var seen = Set<String>()
+        var recents: [DiscoverPlatform] = []
+        for id in PlatformRecents.ids + ["douyin", "hongguo", "bili"] {
+            guard PlatformSwitcherGroup.allIDs.contains(id),
+                  seen.insert(id).inserted, let platform = byID[id] else { continue }
+            recents.append(platform)
+            if recents.count >= 3 { break }
+        }
+        let built = Snapshot(recents: recents, groups: groups, recentsKey: recentsKey)
+        snapshot = built
+        return built
+    }
+}
+
+/// 平台切换 sheet：常用置顶 + MyDouyin 式分组，插件市场入口固定在顶部标题区，
+/// 平台再多也不用滑到底。行状态（状态灯/登录/安装）呈现后异步刷新。
 ///
-/// 两个状态不直接进入：插件未装 → 引导去插件市场安装（装好直接进入）；
+/// 两个状态不直接进入：预装插件未装 → 引导去插件市场安装（装好直接进入）；
 /// 需代理且未配 → 先弹代理设置（保存或「仍然进入」后进入）。
 /// 其余状态（含未登录、内核未内置）照常进入，页面内有对应空态。
 struct PlatformSwitcherSheet: View {
@@ -12,6 +103,7 @@ struct PlatformSwitcherSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var status = DiscoverStatusStore.shared
+    @State private var snapshot = PlatformSwitcherCache.shared.current()
     @State private var marketFocusID: String?
     @State private var showMarket = false
     @State private var proxyFor: DiscoverPlatform?
@@ -19,50 +111,32 @@ struct PlatformSwitcherSheet: View {
     @State private var showProxySettings = false
     @State private var pendingSelect: DiscoverPlatform?
 
-    /// 全部行：静态目录 + 已装动态插件 + 市场官方未装插件（占位引导行）。
-    private var platforms: [DiscoverPlatform] {
-        var seen = Set<String>()
-        var out: [DiscoverPlatform] = []
-        for platform in DiscoverPlatform.all + DiscoverPlatform.dynamic {
-            if seen.insert(platform.id).inserted { out.append(platform) }
-        }
-        for plugin in status.market where plugin.official == true && !plugin.isInstalled {
-            if seen.insert(plugin.id).inserted {
-                out.append(DiscoverPlatform.placeholder(from: plugin))
-            }
-        }
-        return out
-    }
-
-    private func grouped(_ form: DiscoverForm) -> [DiscoverPlatform] {
-        platforms.filter { $0.form == form }
-    }
-
     var body: some View {
-        AppModalContainer(
+        DSSheet(
             title: "切换平台",
-            cancelTitle: nil,
-            confirmTitle: "完成",
-            onConfirm: { dismiss() }
-        ) {
-            VStack(alignment: .leading, spacing: 18) {
-                if !status.isLinked {
-                    notice("内核未内置：平台内容暂时打不开，先看看都有哪些。")
-                }
-                recentsRow
-                ForEach(DiscoverForm.allCases, id: \.self) { form in
-                    let rows = grouped(form)
-                    if !rows.isEmpty {
-                        section(form: form, rows: rows)
+            trailing: { marketButton },
+            content: {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if !status.isLinked {
+                            notice("内核未内置：平台内容暂时打不开，先看看都有哪些。")
+                        }
+                        recentsRow
+                        ForEach(snapshot.groups, id: \.group) { entry in
+                            section(group: entry.group, rows: entry.rows)
+                        }
+                        proxyFooterRow
                     }
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.top, 6)
+                    .padding(.bottom, 24)
                 }
-                footerRows
-            }
-            .padding(.horizontal, DS.Space.page)
-            .padding(.top, 14)
-        }
-        .presentationDetents([.large])
-        .task { await status.refresh() }
+            },
+            footer: { EmptyView() }
+        )
+        .dsSheetChrome([.large])
+        // 打开即呈现预计算快照；状态异步刷新（新鲜则跳过），不阻塞首帧。
+        .task { await status.refreshIfStale() }
         .sheet(isPresented: $showMarket, onDismiss: {
             // 装好直接进入该平台：等市场 sheet 退场后再切换+关闭本 sheet。
             if let pending = pendingSelect {
@@ -88,7 +162,35 @@ struct PlatformSwitcherSheet: View {
             CoreLoginSheet(platform: platform)
                 .onDisappear { Task { await status.refresh() } }
         }
+        .sheet(isPresented: $showProxySettings) {
+            CoreProxySettingsSheet()
+        }
         .accessibilityIdentifier("screen.platformSwitcher")
+    }
+
+    /// 插件市场入口固定在顶部标题区（不随列表滚动）。
+    private var marketButton: some View {
+        Button {
+            DS.tick()
+            marketFocusID = nil
+            showMarket = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "shippingbox.fill")
+                    .font(.stv(12, weight: .semibold))
+                Text("插件市场")
+                    .font(.stv(13, weight: .semibold))
+            }
+            .foregroundStyle(STVTheme.accent)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(STVTheme.accentSoft, in: Capsule())
+            .overlay(Capsule().stroke(STVTheme.accentLine, lineWidth: 0.7))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("switcher.pluginMarket")
+        .accessibilityLabel("打开插件市场，\(marketSubtitle)")
     }
 
     // MARK: Sections
@@ -97,7 +199,7 @@ struct PlatformSwitcherSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("常用", symbol: "clock.arrow.circlepath")
             HStack(spacing: 8) {
-                ForEach(PlatformRecents.platforms()) { platform in
+                ForEach(snapshot.recents) { platform in
                     Button {
                         DS.tick()
                         tap(platform)
@@ -122,9 +224,9 @@ struct PlatformSwitcherSheet: View {
         }
     }
 
-    private func section(form: DiscoverForm, rows: [DiscoverPlatform]) -> some View {
+    private func section(group: PlatformSwitcherGroup, rows: [DiscoverPlatform]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(form.title, symbol: form.symbol)
+            sectionTitle(group.title, symbol: group.symbol)
             VStack(spacing: 0) {
                 ForEach(rows) { platform in
                     if platform.id != rows.first?.id {
@@ -150,126 +252,34 @@ struct PlatformSwitcherSheet: View {
     }
 
     private func row(_ platform: DiscoverPlatform) -> some View {
-        let state = status.state(platform.mode)
-        let info = status.info(platform.mode)
-        let installed = status.isInstalled(platform)
-        return HStack(spacing: 12) {
-            Button {
-                DS.tick()
-                tap(platform)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: platform.symbol)
-                        .font(.stv(16, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(platform.tint.opacity(installed ? 1 : 0.45),
-                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(platform.name)
-                                .font(.stv(15, weight: .semibold))
-                                .foregroundStyle(STVTheme.text)
-                                .lineLimit(1)
-                            if platform.id == currentID {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.stv(13)).foregroundStyle(STVTheme.accent)
-                            }
-                            if platform.requiresProxy {
-                                Text("需代理")
-                                    .font(.stv(10, weight: .medium))
-                                    .foregroundStyle(STVTheme.accentWarm)
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(STVTheme.warmSoft, in: Capsule())
-                            }
-                        }
-                        Text(platform.subtitle)
-                            .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            trailing(platform, state: state, info: info, installed: installed)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .accessibilityIdentifier("switcher.platform.\(platform.id)")
-    }
-
-    @ViewBuilder
-    private func trailing(_ platform: DiscoverPlatform, state: DiscoverStatusStore.State,
-                          info: CoreModeInfo?, installed: Bool) -> some View {
-        if status.isLinked && !installed {
-            Button {
-                DS.tick()
+        PlatformSwitcherRow(
+            platform: platform,
+            isCurrent: platform.id == currentID,
+            state: status.state(platform.mode),
+            signedIn: status.info(platform.mode)?.signedIn == true,
+            needsLogin: status.info(platform.mode)?.needsLogin == true,
+            installed: status.isInstalled(platform),
+            isLinked: status.isLinked,
+            onTap: { tap(platform) },
+            onInstall: {
                 marketFocusID = platform.mode
                 showMarket = true
-            } label: {
-                Text("安装")
-                    .font(.stv(12, weight: .semibold))
-                    .foregroundStyle(STVTheme.onAccent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(STVTheme.accent, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("安装\(platform.name)插件")
-        } else {
-            VStack(alignment: .trailing, spacing: 3) {
-                HStack(spacing: 4) {
-                    Circle().fill(state.color).frame(width: 6, height: 6)
-                    Text(state.text)
-                        .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-                        .lineLimit(1)
-                }
-                loginTrailing(platform, info: info)
-            }
-        }
+            },
+            onLogin: { loginFor = platform }
+        )
+        .equatable()
     }
 
-    @ViewBuilder
-    private func loginTrailing(_ platform: DiscoverPlatform, info: CoreModeInfo?) -> some View {
-        if info?.signedIn == true {
-            Text("已登录").font(.stv(11)).foregroundStyle(STVTheme.ok)
-        } else if platform.supportsCookieLogin && status.isLinked {
-            Button {
-                DS.tick()
-                loginFor = platform
-            } label: {
-                Text("去登录")
-                    .font(.stv(11, weight: .semibold))
-                    .foregroundStyle(STVTheme.accent)
-            }
-            .buttonStyle(.plain)
-        } else if info?.needsLogin == true {
-            Text("需登录").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-        }
-    }
-
-    private var footerRows: some View {
+    private var proxyFooterRow: some View {
         VStack(spacing: 0) {
-            footerRow(icon: "shippingbox.fill", title: "插件市场",
-                      subtitle: marketSubtitle) {
-                marketFocusID = nil
-                showMarket = true
-            }
-            Rectangle().fill(STVTheme.divider).frame(height: 0.6).padding(.leading, 52)
             footerRow(icon: "network", title: "代理设置",
                       subtitle: proxySubtitle) {
-                proxyFor = nil
-                // 复用 proxyFor 的 sheet 需要平台；无平台时用哨兵走同一入口。
                 showProxySettings = true
             }
         }
         .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
-        .sheet(isPresented: $showProxySettings) {
-            CoreProxySettingsSheet()
-        }
     }
 
     private var marketSubtitle: String {
@@ -347,5 +357,124 @@ struct PlatformSwitcherSheet: View {
     private func select(_ platform: DiscoverPlatform) {
         onSelect(platform)
         dismiss()
+    }
+}
+
+/// 单行平台（Equatable：状态刷新时未变化的行不重绘，弹窗呈现/滚动更跟手）。
+private struct PlatformSwitcherRow: View, Equatable {
+    let platform: DiscoverPlatform
+    let isCurrent: Bool
+    let state: DiscoverStatusStore.State
+    let signedIn: Bool
+    let needsLogin: Bool
+    let installed: Bool
+    let isLinked: Bool
+    var onTap: () -> Void
+    var onInstall: () -> Void
+    var onLogin: () -> Void
+
+    static func == (lhs: PlatformSwitcherRow, rhs: PlatformSwitcherRow) -> Bool {
+        lhs.platform.id == rhs.platform.id
+            && lhs.isCurrent == rhs.isCurrent
+            && lhs.state == rhs.state
+            && lhs.signedIn == rhs.signedIn
+            && lhs.needsLogin == rhs.needsLogin
+            && lhs.installed == rhs.installed
+            && lhs.isLinked == rhs.isLinked
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button {
+                DS.tick()
+                onTap()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: platform.symbol)
+                        .font(.stv(16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(platform.tint.opacity(installed ? 1 : 0.45),
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(platform.name)
+                                .font(.stv(15, weight: .semibold))
+                                .foregroundStyle(STVTheme.text)
+                                .lineLimit(1)
+                            if isCurrent {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.stv(13)).foregroundStyle(STVTheme.accent)
+                            }
+                            if platform.requiresProxy {
+                                Text("需代理")
+                                    .font(.stv(10, weight: .medium))
+                                    .foregroundStyle(STVTheme.accentWarm)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(STVTheme.warmSoft, in: Capsule())
+                            }
+                        }
+                        Text(platform.subtitle)
+                            .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            trailing
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .accessibilityIdentifier("switcher.platform.\(platform.id)")
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        if isLinked && !installed {
+            Button {
+                DS.tick()
+                onInstall()
+            } label: {
+                Text("安装")
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(STVTheme.onAccent)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(STVTheme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("安装\(platform.name)插件")
+        } else {
+            VStack(alignment: .trailing, spacing: 3) {
+                HStack(spacing: 4) {
+                    Circle().fill(state.color).frame(width: 6, height: 6)
+                    Text(state.text)
+                        .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
+                        .lineLimit(1)
+                }
+                loginTrailing
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var loginTrailing: some View {
+        if signedIn {
+            Text("已登录").font(.stv(11)).foregroundStyle(STVTheme.ok)
+        } else if platform.supportsCookieLogin && isLinked {
+            Button {
+                DS.tick()
+                onLogin()
+            } label: {
+                Text("去登录")
+                    .font(.stv(11, weight: .semibold))
+                    .foregroundStyle(STVTheme.accent)
+            }
+            .buttonStyle(.plain)
+        } else if needsLogin {
+            Text("需登录").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
+        }
     }
 }

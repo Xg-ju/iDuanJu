@@ -201,6 +201,12 @@ struct NovelReaderView: View {
     @State private var suppressScrollTrackUntil = Date.distantPast
     @State private var lastSavedChapter = -1
     @State private var lastSavedOffset = -1
+    /// 滚动模式的章内位置（引用盒，避免每帧滚动都触发整页重算）。
+    /// 此前滚动进度恒写 offset 0，重进阅读器必回章首。
+    private final class ScrollPos { var chapter = -1; var offset = 0 }
+    @State private var scrollPos = ScrollPos()
+    /// 进入/跳章后待恢复的滚动锚点（章内比例 0…1）。
+    @State private var pendingScrollAnchor: Double?
     @Namespace private var glassNS
     @Namespace private var toolNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -218,17 +224,43 @@ struct NovelReaderView: View {
     @State private var commentGen = UUID()
     @State private var showPluginAudio = false
 
-    init(book: NovelBook) {
+    init(book: NovelBook, openToc: Bool = false) {
         _book = State(initialValue: book)
         _paginator = State(initialValue: NovelPaginator(book: book))
+        if openToc {
+            _menu = State(initialValue: true)
+            _tab = State(initialValue: .toc)
+            _hint = State(initialValue: false)
+        }
     }
 
     private var pal: NovelLayout.Palette { NovelLayout.palette(prefs.theme) }
     private var hMargin: CGFloat { NovelLayout.margin(prefs.margin) }
     private var totalChars: Int { book.chapters.last?.end ?? 0 }
     private var offsetInChapter: Int { paginator.style == nil ? 0 : paginator.range(ref).location }
+    /// 当前章内真实字数偏移（滚动模式取滚动位置，翻页模式取页首）。
+    private var effectiveOffsetInChapter: Int {
+        if isScrollMode { return scrollPos.chapter == ref.chapter ? scrollPos.offset : 0 }
+        return offsetInChapter
+    }
+    /// 当前章真实文本长度。网文章节在书架里是合成的 1000 字槽位，不能拿来算比例。
+    private var currentChapterLength: Int {
+        guard book.chapters.indices.contains(ref.chapter) else { return 1 }
+        if book.isWeb { return max(1, paginator.chapter(ref.chapter).text.length) }
+        return max(1, book.chapters[ref.chapter].length)
+    }
+    private var withinChapterFraction: Double {
+        min(1, max(0, Double(effectiveOffsetInChapter) / Double(currentChapterLength)))
+    }
     private var bookOffset: Int { (book.chapters.indices.contains(ref.chapter) ? book.chapters[ref.chapter].start : 0) + offsetInChapter }
-    private var fraction: Double { totalChars > 0 ? Double(bookOffset) / Double(totalChars) : 0 }
+    private var fraction: Double {
+        // 网文按章算：(当前章 + 章内比例) / 总章数。此前用真实章内字数叠加合成槽位，
+        // 百分比系统性超前（读到第 10 章中段能显示成第 13 章的位置）。
+        if book.isWeb, !book.chapters.isEmpty {
+            return min(1, max(0, (Double(ref.chapter) + withinChapterFraction) / Double(book.chapters.count)))
+        }
+        return totalChars > 0 ? min(1, Double(bookOffset) / Double(totalChars)) : 0
+    }
     private var highlight: NovelHighlight? { speaker.sentence.map { NovelHighlight(chapter: speaker.chapter, range: $0) } }
     private func title(_ i: Int) -> String { book.chapters.indices.contains(i) ? book.chapters[i].title : "" }
 
@@ -583,6 +615,15 @@ struct NovelReaderView: View {
                 .padding(.horizontal, hMargin).padding(.top, 36).padding(.bottom, 80)
             }
             .id(scrollEpoch)
+            .task(id: scrollEpoch) {
+                guard let anchor = pendingScrollAnchor, anchor > 0 else { return }
+                // 等新窗口布局完再定位；定位期间抑制滚动跟踪，避免把恢复动作写成新进度。
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                guard !Task.isCancelled, pendingScrollAnchor == anchor else { return }
+                suppressScrollTrackUntil = Date().addingTimeInterval(0.6)
+                proxy.scrollTo(ref.chapter, anchor: UnitPoint(x: 0, y: anchor))
+                pendingScrollAnchor = nil
+            }
             .coordinateSpace(name: "novel.scroll")
             .scrollIndicators(.hidden)
             .overlay(alignment: .topLeading) {
@@ -617,10 +658,21 @@ struct NovelReaderView: View {
 
     private func trackScroll(_ i: Int, _ f: CGRect) {
         guard Date() >= suppressScrollTrackUntil, f.minY <= 40, f.maxY > 40, f.height > 0 else { return }
-        let r = NovelPageRef(chapter: i, index: 0)
-        if r.chapter != ref.chapter {
-            ref = r
+        // 章顶已滚出视口的比例 → 章内字数偏移，滚动进度不再恒为 0。
+        let scrolled = min(1, max(0, Double(40 - f.minY) / Double(f.height)))
+        let len = book.isWeb ? max(1, paginator.scrollChapter(i).length)
+                             : (book.chapters.indices.contains(i) ? max(1, book.chapters[i].length) : 1)
+        let offset = Int(scrolled * Double(len))
+        let chapterChanged = i != ref.chapter
+        if chapterChanged { ref = NovelPageRef(chapter: i, index: 0) }
+        if scrollPos.chapter != i || abs(scrollPos.offset - offset) >= 200 {
+            scrollPos.chapter = i
+            scrollPos.offset = offset
             save()
+        } else if chapterChanged {
+            scrollPos.chapter = i
+            scrollPos.offset = offset
+            save(force: true)
         }
     }
 
@@ -1402,6 +1454,15 @@ struct NovelReaderView: View {
         let c = min(max(0, p?.chapter ?? 0), max(0, book.chapters.count - 1))
         if prefs.turn == .scroll || currentSource?.isImage == true {
             ref = NovelPageRef(chapter: c, index: 0)
+            // 恢复滚动位置到上次的章内偏移，而不是章首。
+            let savedOffset = max(0, p?.offset ?? 0)
+            scrollPos.chapter = c
+            scrollPos.offset = savedOffset
+            if savedOffset > 0 {
+                let len = book.isWeb ? max(1, paginator.scrollChapter(c).length)
+                                     : (book.chapters.indices.contains(c) ? max(1, book.chapters[c].length) : 1)
+                pendingScrollAnchor = min(1, Double(savedOffset) / Double(len))
+            }
             resetScrollWindow(around: c)
         } else {
             ref = paginator.ref(chapter: c, offset: p?.offset ?? 0)
@@ -1420,6 +1481,15 @@ struct NovelReaderView: View {
         if !keepMenu { hideMenu() }
         if prefs.turn == .scroll || currentSource?.isImage == true {
             ref = NovelPageRef(chapter: i, index: 0)
+            scrollPos.chapter = i
+            scrollPos.offset = max(0, offset)
+            if offset > 0 {
+                let len = book.isWeb ? max(1, paginator.scrollChapter(i).length)
+                                     : (book.chapters.indices.contains(i) ? max(1, book.chapters[i].length) : 1)
+                pendingScrollAnchor = min(1, Double(offset) / Double(len))
+            } else {
+                pendingScrollAnchor = nil
+            }
             resetScrollWindow(around: i)
             if book.isWeb { loader.prefetch(book, around: i) }
         } else {
@@ -1435,8 +1505,19 @@ struct NovelReaderView: View {
     }
 
     private func jump(toFraction f: Double) {
-        let target = Int(f * Double(totalChars))
+        let clamped = min(1, max(0, f))
+        if book.isWeb, !book.chapters.isEmpty {
+            // 与 fraction 同口径按章落点：整数部是章、小数部是章内比例，
+            // 此前按合成槽位换算，滑杆落点系统性错章。
+            let pos = clamped * Double(book.chapters.count)
+            let i = min(book.chapters.count - 1, Int(pos))
+            let len = max(1, paginator.chapter(i).text.length)
+            jump(chapter: i, offset: Int((pos - Double(i)) * Double(len)), keepMenu: true)
+            return
+        }
+        let target = Int(clamped * Double(totalChars))
         let i = book.chapters.lastIndex { $0.start <= target } ?? 0
+        guard book.chapters.indices.contains(i) else { return }
         jump(chapter: i, offset: target - book.chapters[i].start, keepMenu: true)
     }
 
@@ -1503,7 +1584,7 @@ struct NovelReaderView: View {
     }
 
     private func save(force: Bool = false) {
-        let off = isScrollMode ? 0 : offsetInChapter
+        let off = effectiveOffsetInChapter
         if !force, lastSavedChapter == ref.chapter, abs(lastSavedOffset - off) < 200 { return }
         lastSavedChapter = ref.chapter
         lastSavedOffset = off

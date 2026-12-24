@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-enum SizeTier: Equatable {
+enum SizeTier: Equatable, Hashable {
     case compact, medium, expanded
 }
 
@@ -32,6 +32,46 @@ struct LayoutMetrics: Equatable {
         }
         return fallback
     }
+    /// 量化签名：只有它变化时根视图才立即更新 metrics 环境。
+    /// 含 tier/列数/rail/横竖等离散布局档位，以及各页直接读 width/height 时用到的
+    /// 阈值档（600/700/740/760/840/1180、height<740）和 40pt 粗粒度桶——
+    /// 分屏/台前调度拖拽时逐帧尺寸变化不再逐帧重排整棵树，停手后由根视图防抖补齐精确值。
+    struct QuantizedSignature: Hashable {
+        var tier: SizeTier
+        var posterCols: Int
+        var wideCardCols: Int
+        var episodeCols: Int
+        var continueGridCols: Int
+        var useRail: Bool
+        var isLandscape: Bool
+        var isTabletCanvas: Bool
+        var widthBucket: Int
+        var heightBucket: Int
+        var widthThresholds: Int
+        var shortHeight: Bool
+    }
+
+    var quantizedSignature: QuantizedSignature {
+        var thresholds = 0
+        for (i, t) in [600, 700, 740, 760, 840, 1180].enumerated() where width >= CGFloat(t) {
+            thresholds |= 1 << i
+        }
+        return QuantizedSignature(
+            tier: tier,
+            posterCols: posterCols,
+            wideCardCols: wideCardCols,
+            episodeCols: episodeCols,
+            continueGridCols: continueGridCols,
+            useRail: useRail,
+            isLandscape: isLandscape,
+            isTabletCanvas: isTabletCanvas,
+            widthBucket: Int(width / 40),
+            heightBucket: Int(height / 40),
+            widthThresholds: thresholds,
+            shortHeight: height < 740
+        )
+    }
+
     var isUltra: Bool { width >= 1180 }
     var useRail: Bool { width >= 840 }
     var railWidth: CGFloat { 72 }
@@ -113,6 +153,17 @@ struct LayoutMetrics: Equatable {
 
     func episodeGridItems(spacing: CGFloat = 8) -> [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: spacing), count: episodeCols)
+    }
+
+    /// Episode columns for a concrete container (drawer / popover), not the whole
+    /// window: an iPad landscape window is 1180pt+ (12 cols) but the drawer that
+    /// hosts the grid is only 340pt, which used to squeeze cells to ~16-20pt.
+    /// Cells stay >= ~48pt wide and the count is clamped so wide sheets don't
+    /// turn into a wall of tiny numbers.
+    static func episodeGridItems(containerWidth: CGFloat, spacing: CGFloat = 8) -> [GridItem] {
+        let usable = max(0, containerWidth)
+        let cols = max(4, min(8, Int((usable + spacing) / (48 + spacing))))
+        return Array(repeating: GridItem(.flexible(), spacing: spacing), count: cols)
     }
 }
 

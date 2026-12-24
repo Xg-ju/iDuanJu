@@ -102,13 +102,27 @@ struct MusicMiniPlayerBar: View {
             .buttonStyle(.plain)
 
             HStack(spacing: 2) {
-                Button { player.previousTrack() } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.stv(14, weight: .medium))
-                        .foregroundStyle(CodaTheme.fg(scheme).opacity(0.78))
-                        .frame(width: 32, height: 34)
+                Button { store.toggleFavorite(track) } label: {
+                    let fav = store.isFavorite(track)
+                    Image(systemName: fav ? "heart.fill" : "heart")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(fav ? CodaTheme.heart : CodaTheme.secondary(scheme))
+                        .frame(width: 30, height: 34)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(store.isFavorite(track) ? "取消收藏" : "收藏")
+
+                // Narrowest phones drop 上一首 so title + fav/play/next/close fit.
+                if layout.width >= 350 {
+                    Button { player.previousTrack() } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.stv(14, weight: .medium))
+                            .foregroundStyle(CodaTheme.fg(scheme).opacity(0.78))
+                            .frame(width: 32, height: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("上一首")
+                }
 
                 if player.isLoading {
                     DSSpinner(size: 18, tint: CodaTheme.accent).frame(width: 34, height: 34)
@@ -130,7 +144,24 @@ struct MusicMiniPlayerBar: View {
                         .frame(width: 32, height: 34)
                 }
                 .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(DS.motion(.easeOut(duration: 0.2), reduce: reduceMotion)) { player.dismissMiniBar() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.stv(12, weight: .bold))
+                        .foregroundStyle(CodaTheme.secondary(scheme))
+                        .frame(width: 28, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭迷你播放器")
             }
+        }
+        .overlay(alignment: .bottom) {
+            MiniBarProgressLine(clock: player.clock)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 3)
+                .allowsHitTesting(false)
         }
         .padding(.leading, embeddedInTabAccessory ? 10 : 8)
         .padding(.trailing, embeddedInTabAccessory ? 10 : 8)
@@ -248,6 +279,18 @@ struct MusicMiniPlayerBar: View {
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("歌词")
+
+                Button {
+                    withAnimation(DS.motion(.easeOut(duration: 0.2), reduce: reduceMotion)) { player.dismissMiniBar() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.stv(13, weight: .bold))
+                        .foregroundStyle(CodaTheme.secondary(scheme))
+                        .frame(width: 32, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭迷你播放器")
             }
         }
         .padding(.leading, barInset)
@@ -256,6 +299,24 @@ struct MusicMiniPlayerBar: View {
         .codaGlassSurface(shape)
         .codaConcentricContainer(radius: CodaTheme.Radius.iPadBar)
         .musicContinuityMatch("music.container", in: playerNS)
+    }
+}
+
+/// Thin non-interactive progress line for the phone capsule (the iPad bar
+/// has the seekable rail); observes the clock alone so ticks stay cheap.
+private struct MiniBarProgressLine: View {
+    @ObservedObject var clock: MusicPlaybackClock
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let frac = clock.duration > 0 ? min(max(clock.currentTime / clock.duration, 0), 1) : 0
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(CodaTheme.fg(scheme).opacity(0.14))
+                Capsule().fill(CodaTheme.accent).frame(width: geo.size.width * frac)
+            }
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
     }
 }
 
@@ -399,6 +460,10 @@ struct MusicNowPlayingView: View {
     @State private var showQueueSheet = false
     @State private var showSleepSheet = false
     @State private var alternatives: [MusicAlternative] = []
+    /// Which track `alternatives` belongs to; a previous song's lines must
+    /// never be shown (or tapped) for the current one.
+    @State private var alternativesTrackId: String?
+    @State private var alternativesGeneration = 0
     @State private var loadingAlts = false
     @State private var dismissDragY: CGFloat = 0
     @State private var isDraggingDismiss = false
@@ -498,6 +563,18 @@ struct MusicNowPlayingView: View {
             }
             .environment(\.colorScheme, .dark)
         }
+        .compatOnChange(of: player.currentTrack?.id) { _ in
+            // Song changed under an open tools panel / sheet: drop the old
+            // song's lines immediately, re-probe if the panel is showing.
+            guard alternativesTrackId != player.currentTrack?.id else { return }
+            alternativesGeneration += 1
+            alternatives = []
+            alternativesTrackId = nil
+            loadingAlts = false
+            if rightPanel == .tools, let track = player.currentTrack {
+                loadAlternatives(for: track)
+            }
+        }
         .sheet(isPresented: $showSignalSheet) {
             signalPathSheet.preferredColorScheme(.dark)
         }
@@ -589,7 +666,7 @@ struct MusicNowPlayingView: View {
 
                         codaPanelToggle(icon: "slider.vertical.3", active: rightPanel == .tools) {
                             withAnimation(.easeInOut(duration: 0.22)) { rightPanel = .tools }
-                            if alternatives.isEmpty { loadAlternatives(for: track) }
+                            if alternativesTrackId != track.id { loadAlternatives(for: track) }
                         }
                         codaPanelToggle(icon: "list.bullet", active: rightPanel == .queue) {
                             withAnimation(.easeInOut(duration: 0.22)) { rightPanel = .queue }
@@ -1331,13 +1408,19 @@ struct MusicNowPlayingView: View {
     }
 
     private func loadAlternatives(for track: MusicTrack) {
+        alternativesGeneration += 1
+        let gen = alternativesGeneration
+        alternatives = []
+        alternativesTrackId = track.id
         loadingAlts = true
         let enabled = store.enabledOnlineSources
         let nas = store.nasConfigs
         var cookies: [MusicSourceKind: String] = [:]
         for p in store.sourcePrefs { if let c = p.customCookie { cookies[p.kind] = c } }
         Task {
-            alternatives = await MusicProviderHub.shared.findAlternatives(for: track, cookies: cookies, enabledSources: enabled, nasConfigs: nas)
+            let found = await MusicProviderHub.shared.findAlternatives(for: track, cookies: cookies, enabledSources: enabled, nasConfigs: nas)
+            guard gen == alternativesGeneration, player.currentTrack?.id == track.id else { return }
+            alternatives = found
             loadingAlts = false
         }
     }

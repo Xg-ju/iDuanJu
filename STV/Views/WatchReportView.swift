@@ -189,21 +189,24 @@ enum WatchReportSource {
 /// 账号卡与继续观看之间的独立汇总卡：本月一句话摘要，点进报告页。
 struct WatchReportSummaryCard: View {
     @ObservedObject private var library = LibraryStore.shared
+    @ObservedObject private var center = AchievementCenter.shared
+    @ObservedObject private var profile = LocalProfileStore.shared
 
     var body: some View {
         let report = WatchReportSource.report(period: .month)
         NavigationLink(value: Route.watchReport) {
-            HStack(spacing: 12) {
-                IconWell(systemName: "chart.bar.fill", size: 46)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("观影报告").dsFont(16, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text)
-                    Text(subtitle(report))
-                        .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1)
-                }
+            // 紧凑一行：图标 + 标题 + 数据同行，高度约为原双行卡的一半。
+            HStack(spacing: 8) {
+                IconWell(systemName: "chart.bar.fill", size: 26)
+                Text("观影报告").dsFont(15, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(subtitle(report))
+                    .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
             }
-            .padding(14)
+            .padding(.horizontal, 16).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .dsCard(DS.Radius.xl)
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
@@ -213,12 +216,19 @@ struct WatchReportSummaryCard: View {
         .accessibilityIdentifier("profile.watchReport")
     }
 
+    /// 一行口径：本月作品数（最近观看在本月的部数）+ 累计看到集数（各剧集号合计）
+    /// + 估算时长 + 连续打卡（连续打开 App 天数，受展示开关控制）。
     private func subtitle(_ report: WatchReport) -> String {
-        guard report.seriesCount > 0 else { return "月度 / 年度追剧足迹，点开看看" }
-        var parts = ["本月追了 \(report.seriesCount) 部"]
-        if report.episodeTotal > 0 { parts.append("累计看到 \(report.episodeTotal) 集") }
-        if let duration = report.estimatedDurationText { parts.append("时长\(duration)（估算）") }
-        return parts.joined(separator: " · ")
+        var parts: [String] = []
+        if report.seriesCount > 0 {
+            parts.append("本月 \(report.seriesCount) 部作品")
+            if report.episodeTotal > 0 { parts.append("累计看到 \(report.episodeTotal) 集") }
+            if let duration = report.estimatedDurationText { parts.append("时长\(duration)（估算）") }
+        }
+        if profile.showStreak, center.streakDays > 0 {
+            parts.append("连续打卡 \(center.streakDays) 天")
+        }
+        return parts.isEmpty ? "月度 / 年度追剧足迹，点开看看" : parts.joined(separator: " · ")
     }
 }
 

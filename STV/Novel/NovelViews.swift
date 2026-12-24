@@ -176,7 +176,7 @@ struct NovelHomeView: View {
         .fullScreenCover(isPresented: $managing) { NovelSourcesView() }
         .fullScreenCover(isPresented: $exploring) { NovelExploreView() }
         .sheet(isPresented: $importSheet) {
-            NovelImportSheet()
+            NovelImportSheet(onBusyChange: { busy = $0 })
         }
         .task {
             seedFixtureIfNeeded()
@@ -377,7 +377,11 @@ struct NovelHomeView: View {
             }
             Spacer(minLength: 0)
             if busy {
-                DSSpinner(size: 16)
+                HStack(spacing: 6) {
+                    DSSpinner(size: 16)
+                    Text("导入中…").font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                }
+                .accessibilityIdentifier("novel.shelf.busy")
             } else if !store.books.isEmpty {
                 HStack(spacing: 4) {
                     if !editingShelf {

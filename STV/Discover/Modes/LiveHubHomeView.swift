@@ -17,6 +17,8 @@ struct LiveHubHomeView: View {
     @State private var loading = false
     @State private var loadError: String?
     @State private var didBootstrap = false
+    /// Bumped on every reload; stale responses never overwrite a newer channel/search.
+    @State private var generation = 0
 
     @State private var keyword = ""
     @State private var searchTerm: String?
@@ -308,28 +310,36 @@ struct LiveHubHomeView: View {
     }
 
     private func reload() async {
+        // Never swallowed by an in-flight load: a fast channel switch bumps
+        // the generation and the older response is discarded on arrival.
+        generation += 1
+        let gen = generation
         nextCursor = ""
         hasMore = false
-        await fetch(cursor: "", replacing: true)
+        await fetch(cursor: "", replacing: true, generation: gen)
     }
 
     private func loadMore() {
         guard hasMore, !loading, !nextCursor.isEmpty else { return }
         let cursor = nextCursor
-        Task { await fetch(cursor: cursor, replacing: false) }
+        let gen = generation
+        Task { await fetch(cursor: cursor, replacing: false, generation: gen) }
     }
 
-    private func fetch(cursor: String, replacing: Bool) async {
-        guard !loading else { return }
+    private func fetch(cursor: String, replacing: Bool, generation gen: Int) async {
+        if !replacing, loading { return }
         loading = true
         if replacing { loadError = nil }
+        // Snapshot the request identity so a mid-flight switch can't mix pages.
+        let term = searchTerm
+        let channel = selectedChannelId ?? "live"
         do {
             let pageItems: [CoreMediaCard]
             let pageCursor: String
             let pageHasMore: Bool
-            if let searchTerm {
+            if let term {
                 let sections = try await CoreModeClient.shared.searchSections(
-                    mode, keyword: searchTerm, cursor: cursor)
+                    mode, keyword: term, cursor: cursor)
                 if let sectionError = sections.first(where: { !($0.error ?? "").isEmpty })?.error,
                    sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
                     throw ProviderError.upstream(sectionError)
@@ -339,11 +349,12 @@ struct LiveHubHomeView: View {
                 pageHasMore = !pageCursor.isEmpty
             } else {
                 let page = try await CoreModeClient.shared.feed(
-                    mode, channel: selectedChannelId ?? "live", cursor: cursor)
+                    mode, channel: channel, cursor: cursor)
                 pageItems = page.items ?? []
                 pageCursor = page.nextCursor ?? ""
                 pageHasMore = (page.hasMore ?? false) && !pageCursor.isEmpty
             }
+            guard gen == generation else { return }
             if replacing {
                 items = pageItems
             } else {
@@ -354,13 +365,14 @@ struct LiveHubHomeView: View {
             hasMore = pageHasMore && !pageItems.isEmpty
             loadError = nil
         } catch {
+            guard gen == generation else { return }
             if replacing {
                 items = []
                 loadError = liveAudioErrorText(error)
             }
             hasMore = false
         }
-        loading = false
+        if gen == generation { loading = false }
     }
 }
 

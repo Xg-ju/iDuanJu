@@ -1098,9 +1098,11 @@ final class MusicStore: ObservableObject {
             nasTracksByConfig[cid] = tracks
             rebuildNASTracksAndPersist()
         } else {
-            nasTracksByConfig = tracks.isEmpty ? [:] : ["_default": tracks]
-            nasTracks = tracks
-            persistNASTracksAsync(nasTracksByConfig)
+            // 无 configId 的旧入口会整表替换：空结果（多半拉取失败）绝不抹掉已有曲目，
+            // 非空也只更新 _default 槽、保留各已配置源的曲目。
+            if tracks.isEmpty { return }
+            nasTracksByConfig["_default"] = tracks
+            rebuildNASTracksAndPersist()
         }
     }
 

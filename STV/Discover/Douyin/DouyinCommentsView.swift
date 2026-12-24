@@ -16,6 +16,7 @@ struct DouyinCommentsView: View {
     @State private var loadingMore = false
     @State private var failed: String?
     @State private var canPost = true
+    @State private var loadMoreFailure: String?
     @State private var total: Int64?
 
     @State private var draft = ""
@@ -104,7 +105,28 @@ struct DouyinCommentsView: View {
                         )
                         Divider().opacity(0.35).padding(.leading, 52)
                     }
-                    if hasMore {
+                    if let loadMoreFailure {
+                        VStack(spacing: 8) {
+                            Text("加载更多评论失败：\(loadMoreFailure)")
+                                .font(.stv(12.5, weight: .medium))
+                                .foregroundStyle(STVTheme.secondary)
+                                .multilineTextAlignment(.center)
+                            Button {
+                                DS.tick()
+                                Task { await load(reset: false) }
+                            } label: {
+                                Text("重试加载")
+                                    .font(.stv(13, weight: .semibold))
+                                    .foregroundStyle(STVTheme.accentOnPrimary)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 8)
+                                    .background(STVTheme.accentPrimary, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                    } else if hasMore {
                         ProgressView()
                             .tint(STVTheme.accent)
                             .frame(maxWidth: .infinity)
@@ -144,6 +166,29 @@ struct DouyinCommentsView: View {
                     .accessibilityLabel("取消回复")
                 }
             }
+            if !canPost {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.badge.exclamationmark")
+                        .font(.stv(13, weight: .semibold))
+                    Text("当前账号暂时不能发评论，登录或完成验证后再试。")
+                        .font(.stv(12.5, weight: .medium))
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button {
+                        DS.tick()
+                        onLogin()
+                    } label: {
+                        Text("去登录")
+                            .font(.stv(12.5, weight: .semibold))
+                            .foregroundStyle(STVTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .foregroundStyle(STVTheme.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
             HStack(spacing: 8) {
                 Button {
                     DS.tick()
@@ -156,9 +201,12 @@ struct DouyinCommentsView: View {
                         .frame(width: 36, height: 40)
                 }
                 .buttonStyle(.plain)
+                .disabled(!canPost)
+                .opacity(canPost ? 1 : 0.4)
                 .accessibilityLabel("表情")
 
-                TextField(canPost ? "说点什么…" : "登录后才能评论", text: $draft, axis: .vertical)
+                TextField(canPost ? "说点什么…" : "暂时不能发评论", text: $draft, axis: .vertical)
+                    .disabled(!canPost)
                     .font(.stv(14))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1...4)
@@ -194,7 +242,7 @@ struct DouyinCommentsView: View {
     }
 
     private var canSend: Bool {
-        !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        canPost && !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var emotePanel: some View {
@@ -248,14 +296,10 @@ struct DouyinCommentsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)
                 .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        } else if let url = URL(string: emote.url ?? "") {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFit()
-                default:
-                    Color.clear
-                }
+        } else if emote.url != nil {
+            DouyinRemoteImage(rawURL: emote.url, contentMode: .fit,
+                              maxPixelSize: CoverPixels.thumb) {
+                Color.clear
             }
             .frame(width: 34, height: 34)
             .accessibilityLabel(emote.text)
@@ -273,6 +317,7 @@ struct DouyinCommentsView: View {
         } else {
             guard hasMore, !loadingMore else { return }
             loadingMore = true
+            loadMoreFailure = nil
         }
         defer {
             loading = false
@@ -291,13 +336,16 @@ struct DouyinCommentsView: View {
             }
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
+            loadMoreFailure = nil
             canPost = page.canPost ?? true
             if let value = page.total, value > 0 { total = value }
         } catch {
             if reset || comments.isEmpty {
                 failed = error.localizedDescription
+                hasMore = false
+            } else {
+                loadMoreFailure = error.localizedDescription // 保留游标可重试
             }
-            hasMore = false
         }
     }
 
@@ -313,7 +361,7 @@ struct DouyinCommentsView: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
+        guard canPost, !text.isEmpty, !sending else { return }
         sending = true
         let target = replyTarget
         Task {
@@ -327,7 +375,7 @@ struct DouyinCommentsView: View {
                 draft = ""
                 replyTarget = nil
                 showEmotes = false
-                store.noteCommentPosted(cardId: card.id)
+                store.noteCommentPosted(card: card)
                 if let target {
                     // 回复挂到对应楼层下（本地先显示，刷新后以内核为准）。
                     if let index = comments.firstIndex(where: { $0.id == target.floorId }) {
@@ -341,8 +389,9 @@ struct DouyinCommentsView: View {
                             segments: posted.segments
                         ))
                         floor.replies = replies
-                        floor.replyCount = (floor.replyCount ?? 0) + 1
+                        floor.replyCount = max(floor.replyCount ?? 0, Int64(replies.count - 1)) + 1
                         comments[index] = floor
+                        if let value = total { total = value + 1 }
                     }
                 } else {
                     comments.insert(posted, at: 0)
@@ -414,8 +463,17 @@ private struct DouyinCommentRow: View {
         _likeCount = State(initialValue: comment.likeCount ?? 0)
     }
 
+    /// 展开后的列表与本地回复合并：自己刚发的回复挂在 comment.replies 上，
+    /// 旧版展开态只看 expandedReplies，自己回复会消失。
     private var shownReplies: [CoreCommentReply] {
-        didExpand ? expandedReplies : (comment.replies ?? [])
+        guard didExpand else { return comment.replies ?? [] }
+        var seen = Set<String>()
+        var out: [CoreCommentReply] = []
+        for reply in expandedReplies + (comment.replies ?? []) {
+            let key = reply.id ?? "\(reply.author)|\(reply.text)|\(reply.timeText ?? "")"
+            if seen.insert(key).inserted { out.append(reply) }
+        }
+        return out
     }
 
     var body: some View {
@@ -626,7 +684,12 @@ private struct DouyinCommentRow: View {
                 let known = Set(expandedReplies.compactMap(\.id))
                 expandedReplies += fresh.filter { $0.id == nil || !known.contains($0.id ?? "") }
             } else {
-                expandedReplies = fresh.isEmpty ? (comment.replies ?? []) : fresh
+                // 首展开把预览/本地回复并进来，不让已显示的回复被整页替换掉。
+                var seen = Set<String>()
+                expandedReplies = (fresh + (comment.replies ?? [])).filter { reply in
+                    let key = reply.id ?? "\(reply.author)|\(reply.text)|\(reply.timeText ?? "")"
+                    return seen.insert(key).inserted
+                }
                 didExpand = true
             }
             repliesCursor = page.nextCursor ?? ""
@@ -639,19 +702,9 @@ private struct DouyinCommentRow: View {
     // MARK: 小部件
 
     private func avatar(_ raw: String?, name: String, size: CGFloat) -> some View {
-        Group {
-            if let raw, let url = URL(string: raw.hasPrefix("//") ? "https:" + raw : raw) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        avatarFallback(name)
-                    }
-                }
-            } else {
-                avatarFallback(name)
-            }
+        DouyinRemoteImage(rawURL: raw, contentMode: .fill,
+                          maxPixelSize: CoverPixels.thumb) {
+            avatarFallback(name)
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
@@ -693,15 +746,12 @@ private struct DouyinCommentRow: View {
     }
 
     private func commentImages(_ images: [String]) -> some View {
-        HStack(spacing: 6) {
-            ForEach(Array(images.prefix(3).enumerated()), id: \.offset) { pair in
-                AsyncImage(url: URL(string: pair.element)) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        Rectangle().fill(STVTheme.card)
-                    }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 84), spacing: 6)],
+                  alignment: .leading, spacing: 6) {
+            ForEach(Array(images.prefix(9).enumerated()), id: \.offset) { pair in
+                DouyinRemoteImage(rawURL: pair.element, contentMode: .fill,
+                                  maxPixelSize: CoverPixels.poster) {
+                    Rectangle().fill(STVTheme.card)
                 }
                 .frame(width: 84, height: 84)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

@@ -17,6 +17,7 @@ struct PluginNovelDetailView: View {
     @State private var error: String?
     @State private var reading: NovelBook?
     @State private var showToc = false
+    @State private var introOpen = false
     @State private var showReviews = false
     @State private var listeningBook: NovelBook?
 
@@ -106,12 +107,30 @@ struct PluginNovelDetailView: View {
         .padding(.top, 56)
     }
 
+    private var hasProgress: Bool {
+        guard let book = onShelf, let p = store.progress[book.id] else { return false }
+        return p.chapter > 0 || p.offset > 0
+    }
+    private var readLabel: String {
+        if onShelf == nil { return "加入并阅读" }
+        return hasProgress ? "继续阅读" : "开始阅读"
+    }
+
     private var introBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("简介").dsFont(15, .semibold)
             Text(intro).font(.stv(13)).foregroundStyle(STVTheme.secondary)
-                .lineLimit(showToc ? nil : 6)
+                .lineLimit(introOpen ? nil : 6)
                 .fixedSize(horizontal: false, vertical: true)
+            if intro.count > 160 {
+                Button { withAnimation(DS.panel) { introOpen.toggle() } } label: {
+                    Text(introOpen ? "收起" : "展开全部")
+                        .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                        .contentShape(Rectangle().inset(by: -8))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("novel.plugin.introToggle")
+            }
         }
         .padding(.horizontal, DS.Space.page)
     }
@@ -122,7 +141,7 @@ struct PluginNovelDetailView: View {
                 DS.tick()
                 Task { await addAndRead() }
             } label: {
-                Text(onShelf == nil ? "加入书架" : "继续阅读")
+                Text(readLabel)
                     .font(.stv(15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 46)
@@ -200,7 +219,7 @@ struct PluginNovelDetailView: View {
             Text(onShelf == nil ? "尚未加入书架" : "已在书架 · \(chapters.count) 章")
                 .font(.stv(12)).foregroundStyle(STVTheme.secondary)
             Spacer()
-            Button { Task { await addAndRead() } } label: { MiniButtonLabel(title: onShelf == nil ? "加入并阅读" : "继续阅读") }
+            Button { Task { await addAndRead() } } label: { MiniButtonLabel(title: readLabel) }
                 .buttonStyle(PressScale())
         }
         .padding(.horizontal, DS.Space.page)

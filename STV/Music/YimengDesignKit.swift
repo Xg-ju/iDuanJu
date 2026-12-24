@@ -615,6 +615,9 @@ struct YMQualityBadge: View {
     }
 }
 
+/// 音乐封面缓存：网络层保留 MusicDirectNet（直连去代理，音乐 CDN 的硬要求），
+/// 但解码走共享降采样（按显示尺寸分档），不再 UIImage(data:) 原图全分辨率常驻。
+/// 缓存键含像素档位，小图不占大图内存、大图不被小图糊弄。
 private final class YMCoverCache {
     static let shared = YMCoverCache()
     private let cache: NSCache<NSString, UIImage> = {
@@ -626,46 +629,55 @@ private final class YMCoverCache {
     private let lock = NSLock()
     private var inflight: [String: Task<UIImage?, Never>] = [:]
 
-    func cached(_ key: String) -> UIImage? {
-        cache.object(forKey: key as NSString)
+    private func key(_ url: String, _ px: Int) -> String { "\(url)|px\(px)" }
+
+    func cached(_ url: String, px: Int) -> UIImage? {
+        cache.object(forKey: key(url, px) as NSString)
     }
 
-    func load(_ urlString: String) async -> UIImage? {
-        if let hit = cached(urlString) { return hit }
+    func load(_ urlString: String, px: Int) async -> UIImage? {
+        if let hit = cached(urlString, px: px) { return hit }
         guard let url = URL(string: urlString), !urlString.isEmpty else { return nil }
+        let cacheKey = key(urlString, px)
         let task: Task<UIImage?, Never> = lock.withLock {
-            if let existing = inflight[urlString] { return existing }
+            if let existing = inflight[cacheKey] { return existing }
             let created = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
                 defer {
-                    self?.lock.withLock { _ = self?.inflight.removeValue(forKey: urlString) }
+                    self?.lock.withLock { _ = self?.inflight.removeValue(forKey: cacheKey) }
                 }
                 var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 15)
                 req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
                 guard let (data, resp) = try? await MusicDirectNet.session.data(for: req),
                       let http = resp as? HTTPURLResponse,
                       (200...299).contains(http.statusCode),
-                      let img = UIImage(data: data)
+                      let img = SharedImageDecode.downsampled(data: data, maxPixel: px)
                 else { return nil }
-                self?.cache.setObject(img, forKey: urlString as NSString, cost: data.count)
+                let cost = img.cgImage.map { $0.bytesPerRow * $0.height } ?? data.count
+                self?.cache.setObject(img, forKey: cacheKey as NSString, cost: cost)
                 return img
             }
-            inflight[urlString] = created
+            inflight[cacheKey] = created
             return created
         }
         return await task.value
     }
 }
 
-/// Lightweight cached cover image with shared NSCache + deterministic gradient fallback.
+/// 音乐封面：共享降采样解码 + 按显示尺寸分档缓存，确定性渐变兜底。
 struct YMCoverImage: View {
     let url: String
     var corner: CGFloat = 12
     var isCircle: Bool = false
 
     @State private var loaded: UIImage?
+    @State private var loadedURL: String?
+    @State private var measuredPx: Int?
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let img = loaded ?? YMCoverCache.shared.cached(url)
+        let px = measuredPx ?? CoverPixels.poster
+        // 同 url 升档时保留旧图防闪烁；url 已变则旧图是别人的封面，不显示。
+        let img = (loadedURL == url ? loaded : nil) ?? YMCoverCache.shared.cached(url, px: px)
         Group {
             if let img {
                 Image(uiImage: img)
@@ -677,14 +689,20 @@ struct YMCoverImage: View {
         }
         .clipped()
         .modifier(YMClipShapeModifier(corner: corner, isCircle: isCircle))
-        .task(id: url) {
-            if let hit = YMCoverCache.shared.cached(url) {
+        .compatOnSize { size in
+            let b = CoverPixels.bucket(max(size.width, size.height) * scale)
+            // 只升档：转场缩小不触发重新解码。
+            if b > (measuredPx ?? 0) { measuredPx = b }
+        }
+        .task(id: "\(url)|\(px)") {
+            if let hit = YMCoverCache.shared.cached(url, px: px) {
                 loaded = hit
+                loadedURL = url
                 return
             }
-            loaded = nil
-            if let fetched = await YMCoverCache.shared.load(url) {
+            if let fetched = await YMCoverCache.shared.load(url, px: px) {
                 loaded = fetched
+                loadedURL = url
             }
         }
     }

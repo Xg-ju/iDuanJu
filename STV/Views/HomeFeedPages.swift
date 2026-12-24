@@ -1012,6 +1012,7 @@ private struct DynamicSiteFeed: View {
                             NumberedGrid(items: gridItems, numbered: false, hasMore: pager.hasMore, loading: pager.isLoading) { pager.loadMore() }
                                 .padding(.top, showHero ? 20 : 0)
                         }
+                        if let e = pager.error { PagerErrorFooter(error: e) { pager.retry() } }
                     }
                 }
                 .padding(.vertical, 8)
@@ -1068,7 +1069,7 @@ private struct DynamicSiteFeed: View {
                                 filterExpanded.toggle()
                             }
                             if filterExpanded {
-                                Task { await ensureInlineFilterPanel(preloadResults: !filterActive) }
+                                Task { await ensureInlineFilterPanel() }
                             }
                         } label: {
                             HStack(spacing: 4) {
@@ -1143,14 +1144,12 @@ private struct DynamicSiteFeed: View {
                     if activeFilterCount > 0 {
                         Button {
                             DS.tick()
+                            // 重置 = 回到当前分类视图（此前仍停留在筛选结果，回不到分类）。
                             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
                                 filterSelected = [:]
-                                filterActive = true
+                                filterActive = false
                             }
-                            Task {
-                                await loadInlineFilterPanel()
-                                reloadFiltered()
-                            }
+                            reload(selected)
                         } label: {
                             Text("重置").font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.accent)
                         }
@@ -1188,33 +1187,33 @@ private struct DynamicSiteFeed: View {
             set: { opt in
                 if row.type == "genre" {
                     filterSelected = opt.id.isEmpty ? [:] : ["genre": opt.id]
-                    filterActive = true
-                    Task {
-                        await loadInlineFilterPanel()
-                        reloadFiltered()
-                    }
                 } else {
                     filterSelected[row.type] = opt.id
+                }
+                if filterSelected.values.allSatisfy({ $0.isEmpty }) {
+                    // 全部回到「全部」= 退出筛选、回分类视图。
+                    filterActive = false
+                    reload(selected)
+                } else {
                     filterActive = true
-                    reloadFiltered()
+                    if row.type == "genre" {
+                        Task {
+                            await loadInlineFilterPanel()
+                            if filterActive { reloadFiltered() }
+                        }
+                    } else {
+                        reloadFiltered()
+                    }
                 }
             }
         )
     }
 
-    private func ensureInlineFilterPanel(preloadResults: Bool) async {
+    /// 打开抽屉只加载面板数据，绝不改当前列表：此前一打开就切到筛选结果，
+    /// 用户没选任何条件列表就变了，且重置也回不到分类。
+    private func ensureInlineFilterPanel() async {
         if filterPanelData == nil {
             await loadInlineFilterPanel()
-        }
-        if preloadResults && filterPanelData != nil {
-            if let p = filterPanelData,
-               let genreRow = p.rows.first(where: { $0.type == "genre" }),
-               genreRow.items.contains(where: { $0.id == selected }) {
-                filterSelected = ["genre": selected]
-                await loadInlineFilterPanel()
-            }
-            filterActive = true
-            reloadFiltered()
         }
     }
 

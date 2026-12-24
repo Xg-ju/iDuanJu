@@ -36,8 +36,12 @@ enum DouyinAuthHealth: Equatable {
 final class DouyinAuthStore: ObservableObject {
     @Published private(set) var health: DouyinAuthHealth = .unknown
     @Published private(set) var accounts: [CoreSavedAccount] = []
-    /// 内核太旧没有多账号接口（unsupported）：列表区降级说明，不报错刷屏。
+    /// 内核太旧没有多账号接口（unsupported / 404）：列表区降级说明，不报错刷屏。
     @Published private(set) var accountsUnsupported = false
+    /// unsupported 时给用户看的话（404 与 unsupported 文案不同）。
+    @Published private(set) var accountsUnsupportedMessage: String?
+    /// 账号列表加载失败（非 unsupported）：必须显形 + 可重试，不能装作没账号。
+    @Published private(set) var accountsError: String?
     @Published private(set) var checking = false
     /// 最近一次主动检测的结论（给用户看的一句话）。
     @Published private(set) var probeMessage: String?
@@ -139,18 +143,32 @@ final class DouyinAuthStore: ObservableObject {
         do {
             accounts = try await CoreModeClient.shared.accounts(mode)
             accountsUnsupported = false
+            accountsUnsupportedMessage = nil
+            accountsError = nil
         } catch {
-            if (error as? CoreAPIError)?.isUnsupported ?? false {
+            if let apiError = error as? CoreAPIError, apiError.isUnsupported {
                 accounts = []
                 accountsUnsupported = true
+                accountsUnsupportedMessage = "当前内核不支持多账号，更新内核后这里会列出已保存的账号。"
+                accountsError = nil
+            } else if let apiError = error as? CoreAPIError, apiError.status == 404 {
+                // 旧内核没有 accounts 路由：明确说不支持多账号、请更新，不装空列表。
+                accounts = []
+                accountsUnsupported = true
+                accountsUnsupportedMessage = "当前内核不支持多账号（没有账号列表接口），请更新内核后再试。"
+                accountsError = nil
+            } else {
+                // 其他错误显形并保留旧列表：不把已有账号闪没，也不装作没账号。
+                accountsError = "账号列表加载失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
             }
-            // 其他错误保留旧列表，不把已有账号闪没。
         }
     }
 
     func applyAccounts(_ list: [CoreSavedAccount]) {
         accounts = list
         accountsUnsupported = false
+        accountsUnsupportedMessage = nil
+        accountsError = nil
         if let active = list.first(where: \.isActive) {
             accountName = active.displayName
             // 刚切换/删除后的账号还没向抖音验证过，按未验证讲。
@@ -182,6 +200,8 @@ struct DouyinAccountsView: View {
     @State private var pendingDelete: CoreSavedAccount?
     @State private var confirmLogout = false
     @State private var riskPrompt: DouyinRiskPrompt?
+    /// 弹窗高度按内容收：量内容高做 detent，未登录时不再下半截全空。
+    @State private var contentHeight: CGFloat = 420
 
     var body: some View {
         DSSheet("抖音账号", content: {
@@ -190,18 +210,29 @@ struct DouyinAccountsView: View {
                     healthCard
                     accountsSection
                     actionsSection
-                    Text("账号的登录 Cookie 只保存在本机内核里。切换账号后，关注/喜欢/收藏等内容会换成该账号的；删除或退出当前账号时，若还有其他已保存账号，内核会自动切换到第一个。")
+                    Text("登录 Cookie 只保存在本机内核；删除/退出当前账号会自动切换到其他已保存账号。")
                         .font(.stv(11.5))
                         .foregroundStyle(STVTheme.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 .padding(16)
                 .padding(.bottom, 12)
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: AccountsContentHeightKey.self, value: geo.size.height)
+                })
             }
             .scrollIndicators(.hidden)
             .background(STVTheme.bg)
         })
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.height(contentHeight), .large])
+        .onPreferenceChange(AccountsContentHeightKey.self) { height in
+            // 内容高 + DSSheet 标题栏；钳在合理区间，变化太小不抖 detent。
+            let target = min(max(height + 72, 320), UIScreen.main.bounds.height * 0.92)
+            if abs(target - contentHeight) > 12 {
+                contentHeight = target
+            }
+        }
         .task { await store.refresh(mode: mode) }
         .alert(item: $riskPrompt) { prompt in riskAlert(prompt) }
         .confirmationDialog(
@@ -304,11 +335,10 @@ struct DouyinAccountsView: View {
             .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
+    /// 「重新登录」只在登录失效时出现；未登录时下方只有一个登录按钮，不重复。
     private var needsRelogin: Bool {
-        switch store.health {
-        case .expired, .signedOut: return true
-        default: return false
-        }
+        if case .expired = store.health { return true }
+        return false
     }
 
     private var healthColor: Color {
@@ -340,7 +370,7 @@ struct DouyinAccountsView: View {
             return message
         case .signedOut(let saved):
             return saved > 0
-                ? "本机保存了 \(saved) 个账号，在下方点「切换」即可启用，或重新登录。"
+                ? "本机保存了 \(saved) 个账号，在下方点「切换」即可启用。"
                 : "登录后才能看关注、喜欢、收藏和关注直播。"
         case .signedIn(_, let verified):
             return verified
@@ -357,20 +387,41 @@ struct DouyinAccountsView: View {
 
     @ViewBuilder
     private var accountsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("已保存账号")
-                .font(.stv(13, weight: .semibold))
-                .foregroundStyle(STVTheme.secondary)
-            if store.accountsUnsupported {
-                Text("当前内核版本不支持多账号，更新内核后这里会列出已保存的账号。")
-                    .font(.stv(12.5))
-                    .foregroundStyle(STVTheme.tertiary)
-            } else if store.accounts.isEmpty {
-                Text("还没有保存的账号。登录一次后，账号会保存在这里，之后可以一键切换。")
-                    .font(.stv(12.5))
-                    .foregroundStyle(STVTheme.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
+        // 无保存账号且无错误时整段隐藏（含标题），弹窗按内容收高；
+        // unsupported / 加载失败必须显形，不能装作没账号。
+        if store.accountsUnsupported || store.accountsError != nil || !store.accounts.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("已保存账号")
+                    .font(.stv(13, weight: .semibold))
+                    .foregroundStyle(STVTheme.secondary)
+                if store.accountsUnsupported {
+                    Text(store.accountsUnsupportedMessage ?? "当前内核不支持多账号，更新内核后这里会列出已保存的账号。")
+                        .font(.stv(12.5))
+                        .foregroundStyle(STVTheme.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let accountsError = store.accountsError {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.stv(13))
+                            .foregroundStyle(STVTheme.accentWarm)
+                        Text(accountsError)
+                            .font(.stv(12.5))
+                            .foregroundStyle(STVTheme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button("重试") {
+                            DS.tick()
+                            Task { await store.refresh(mode: mode) }
+                        }
+                        .font(.stv(13, weight: .semibold))
+                        .foregroundStyle(STVTheme.accent)
+                        .buttonStyle(.plain)
+                        .disabled(store.checking)
+                    }
+                    .padding(12)
+                    .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                }
                 ForEach(store.accounts) { account in
                     accountRow(account)
                 }
@@ -457,22 +508,26 @@ struct DouyinAccountsView: View {
 
     private var actionsSection: some View {
         VStack(spacing: 10) {
-            Button {
-                DS.tick()
-                onLogin()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle.badge.plus")
-                        .font(.stv(15, weight: .semibold))
-                    Text(store.accounts.isEmpty ? "登录抖音" : "添加账号（网页登录）")
-                        .font(.stv(15, weight: .semibold))
-                }
-                .foregroundStyle(STVTheme.onAccent)
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background(STVTheme.accent, in: Capsule())
+            // 登录失效时上方卡片已有「重新登录」，这里不再重复一个登录入口。
+            if !needsRelogin {
+                Button {
+                    DS.tick()
+                    onLogin()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle.badge.plus")
+                            .font(.stv(15, weight: .semibold))
+                        Text(store.accounts.isEmpty && !store.health.isSignedInLocally
+                             ? "登录抖音" : "添加账号（网页登录）")
+                            .font(.stv(15, weight: .semibold))
+                    }
+                    .foregroundStyle(STVTheme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(STVTheme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
+            }
 
             if store.health.isSignedInLocally {
                 Button {
@@ -570,5 +625,13 @@ struct DouyinAccountsView: View {
                 dismissButton: .default(Text("知道了"))
             )
         }
+    }
+}
+
+/// 账号弹窗内容高测量：detent 跟着内容走，未登录时不留大片空白。
+private struct AccountsContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }

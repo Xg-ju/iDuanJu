@@ -280,7 +280,7 @@ struct PlayerPortraitDock: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(PressScale())
-            .accessibilityLabel(isLive ? "频道" : "选集")
+            .accessibilityLabel(isLive || episodeBadge == "频道" ? "频道" : "选集")
             .accessibilityIdentifier("player.episodes")
 
             Spacer(minLength: 6)
@@ -340,10 +340,12 @@ struct PlayerPortraitDock: View {
 /// Landscape: labelled glass capsules.
 struct PlayerActionChips: View {
     let actions: [PlayerAction]
+    /// Small landscape phones: icon (+ value) only, so the bottom bar never overflows.
+    var compact = false
     var body: some View {
-        LiquidGlassGroup(spacing: 8) {
-            HStack(spacing: 8) {
-                ForEach(actions) { PlayerChip(action: $0) }
+        LiquidGlassGroup(spacing: compact ? 6 : 8) {
+            HStack(spacing: compact ? 6 : 8) {
+                ForEach(actions) { PlayerChip(action: $0, compact: compact) }
             }
         }
     }
@@ -352,17 +354,21 @@ struct PlayerActionChips: View {
 /// 媒体变体：悬浮操作 chip h36（面板内 h32），与 ToneChip 同字号/内距，材质保留 Liquid Glass clear。
 struct PlayerChip: View {
     let action: PlayerAction
+    var compact = false
     var body: some View {
         let on = action.active || action.accent
+        // Compact keeps the title only for accent actions （返回直播） where the
+        // icon alone would be ambiguous; the rest keep icon + value.
+        let showTitle = !compact || action.accent
         Button(action: action.action) {
             HStack(spacing: 6) {
                 Image(systemName: action.symbol).font(.stv(14, weight: .regular))
                     .foregroundStyle(on ? PlayerPalette.signal : PlayerPalette.ivory)
-                (Text(action.title).foregroundColor(on ? PlayerPalette.signal : .white.opacity(0.86))
-                 + Text(action.value.map { " " + $0 } ?? "").fontWeight(.semibold).foregroundColor(on ? PlayerPalette.signal : .white))
+                (Text(showTitle ? action.title : "").foregroundColor(on ? PlayerPalette.signal : .white.opacity(0.86))
+                 + Text(action.value.map { (showTitle ? " " : "") + $0 } ?? "").fontWeight(.semibold).foregroundColor(on ? PlayerPalette.signal : .white))
                     .font(.stv(DS.FontSize.chip)).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 14).frame(height: 36)
+            .padding(.horizontal, compact ? 10 : 14).frame(height: 36)
             .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
             .opacity(action.dimmed ? 0.45 : 1)
             .contentShape(Capsule())
@@ -383,6 +389,7 @@ struct PlayerPopoverRow: View {
     let selected: Bool
     var id: String? = nil
     var rowHeight: CGFloat = 46
+    var disabled = false
     let action: () -> Void
 
     var body: some View {
@@ -405,6 +412,8 @@ struct PlayerPopoverRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: 0.98))
+        .disabled(disabled)
+        .opacity(disabled && !selected ? 0.55 : 1)
         .accessibilityIdentifier(id ?? "player.option")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -649,16 +658,24 @@ struct SpeedPopover: View {
 struct QualityPopover: View {
     let streams: [HGStream]
     let chosen: HGStream?
-    let sources: [(title: String, detail: String, current: Bool, action: () -> Void)]
+    let sources: [(title: String, detail: String, current: Bool, enabled: Bool, action: () -> Void)]
     var streamsTitle = "画质"
     var lines: [HGPlayLine] = []
     var lineIndex = 0
+    /// False while the current episode is still resolving: empty streams then
+    /// mean "not parsed yet", not "only one quality".
+    var ready = true
     var onLine: (Int) -> Void = { _ in }
     let onPick: (HGStream) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             PlayerSectionTitle(text: streams.isEmpty && !lines.isEmpty ? "线路" : streamsTitle, heading: true)
+            if streams.isEmpty && lines.count <= 1 {
+                Text(ready ? "当前片源只有一种\(streamsTitle)，无需切换" : "正在解析播放地址，\(streamsTitle)解析完成后可选")
+                    .font(.stv(14)).foregroundStyle(.white.opacity(0.7))
+                    .padding(.horizontal, DS.Space.md).frame(minHeight: 44)
+            }
             ForEach(streams) { s in
                 PlayerPopoverRow(title: s.quality ?? "自动", detail: Self.detail(s), selected: s == chosen, id: "player.stream") { onPick(s) }
             }
@@ -672,7 +689,7 @@ struct QualityPopover: View {
                 PlayerSectionTitle(text: "播放源")
                 ForEach(sources.indices, id: \.self) { i in
                     let s = sources[i]
-                    PlayerPopoverRow(title: s.title, detail: s.detail, selected: s.current, id: "player.source") { s.action() }
+                    PlayerPopoverRow(title: s.title, detail: s.detail, selected: s.current, id: "player.source", disabled: !s.enabled) { s.action() }
                 }
             }
         }
@@ -724,6 +741,8 @@ struct EpisodesPopover: View {
     var lines: [HGPlayLine] = []
     var lineIndex = 0
     var dateLine: String? = nil
+    /// Popover width from the host; columns are derived from it, not the window.
+    var containerWidth: CGFloat = 0
     let onPick: (Int) -> Void
     var onSeason: (String) -> Void = { _ in }
     var onLine: (Int) -> Void = { _ in }
@@ -750,7 +769,9 @@ struct EpisodesPopover: View {
                     }
                 }
                 switch style {
-                case .numbers: grid(ranges, columns: layout.episodeGridItems(spacing: 8)) { "\(episodes[$0].ep)" }
+                case .numbers: grid(ranges, columns: containerWidth > 0
+                    ? LayoutMetrics.episodeGridItems(containerWidth: containerWidth - 32, spacing: 8)
+                    : layout.episodeGridItems(spacing: 8)) { "\(episodes[$0].ep)" }
                 case .titles: grid(ranges, columns: [GridItem(.adaptive(minimum: 92), spacing: 8)]) { episodes[$0].title.isEmpty ? "第\(episodes[$0].ep)集" : episodes[$0].title }
                 case .rows: rows
                 }
@@ -759,6 +780,9 @@ struct EpisodesPopover: View {
         .foregroundStyle(.white)
         .padding(style == .rows ? 10 : 16)
         .onAppear { if let i = ranges.firstIndex(where: { current >= $0.start && current <= $0.end }) { group = i } }
+        .compatOnChange(of: current) { cur in
+            if let i = ranges.firstIndex(where: { cur >= $0.start && cur <= $0.end }) { group = i }
+        }
     }
 
     private var header: some View {

@@ -1013,6 +1013,7 @@ struct NovelWebDetailView: View {
     let items: [LegadoSearchItem]
     var onRead: ((NovelBook) -> Void)? = nil
     @State private var reading: NovelBook?
+    @State private var readingOpensToc = false
     var resumeFrom: NovelBook? = nil
     @State private var pick = 0
     @State private var info: LegadoBookInfo?
@@ -1053,11 +1054,18 @@ struct NovelWebDetailView: View {
     private var cacheRefreshKey: String { "\(onShelf?.id ?? "none")|\(onShelf?.chapters.count ?? 0)|\(downloadBook == nil)" }
     private var canOpen: Bool { chapterCount > 0 }
     private var isMedia: Bool { source?.isMedia == true }
+    private var hasProgress: Bool {
+        guard let book = onShelf ?? resumeFrom, let p = store.progress[book.id] else { return false }
+        return p.chapter > 0 || p.offset > 0
+    }
     private var readLabel: String {
-        switch source?.bookSourceType {
-        case 1: "开始收听"
-        case 4: "开始观看"
-        default: "开始阅读"
+        switch (source?.bookSourceType, hasProgress) {
+        case (1, true): "继续收听"
+        case (1, false): "开始收听"
+        case (4, true): "继续观看"
+        case (4, false): "开始观看"
+        case (_, true): "继续阅读"
+        case (_, false): "开始阅读"
         }
     }
     private var tags: [String] {
@@ -1120,7 +1128,8 @@ struct NovelWebDetailView: View {
                 // Open hairline Directory & Source rows (0 cards)
                 VStack(spacing: 0) {
                     Hairline()
-                    Button { read(open: true, chapter: chapterCount > 0 ? chapterCount - 1 : nil) } label: {
+                    // 目录行：进阅读器并打开目录面板，停在原进度处；绝不跳最后一章覆盖进度。
+                    Button { read(open: true, openToc: true) } label: {
                         HStack(spacing: 10) {
                             Text("目录").dsFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
                             Text(!latest.isEmpty ? "最新：" + latest : (toc?.last?.title ?? onShelf?.chapters.last?.title ?? "暂无章节信息"))
@@ -1230,7 +1239,7 @@ struct NovelWebDetailView: View {
             if !Task.isCancelled { cachedChapters = count }
         }
         .onDisappear { sourceTask?.cancel() }
-        .fullScreenCover(item: $reading) { NovelReaderView(book: $0) }
+        .fullScreenCover(item: $reading) { NovelReaderView(book: $0, openToc: readingOpensToc) }
         .sheet(item: $downloadBook) { book in NovelDownloadView(book: book) }
         .sheet(isPresented: $choosingSource) { sourceSheet }
         .fullScreenCover(isPresented: $showingMedia) {
@@ -1482,7 +1491,7 @@ struct NovelWebDetailView: View {
         if token == loadGeneration { loading = false }
     }
 
-    private func read(open: Bool, chapter: Int? = nil) {
+    private func read(open: Bool, chapter: Int? = nil, openToc: Bool = false) {
         if let saved = onShelf, let toc, !toc.isEmpty, saved.chapterURLs != toc.map(\.url) { store.updateToc(saved, toc) }
         let b = onShelf ?? store.addWeb(item, info: info, toc: toc ?? [])
         if source?.isMedia == true {
@@ -1496,6 +1505,7 @@ struct NovelWebDetailView: View {
         if open {
             if let old = resumeFrom, old.id != b.id { store.transferProgress(from: old, to: b) }
             if let chapter, b.chapters.indices.contains(chapter) { store.record(b, chapter: chapter, offset: 0) }
+            readingOpensToc = openToc
             if let onRead { onRead(b) } else { reading = b }
         }
     }

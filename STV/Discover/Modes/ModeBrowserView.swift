@@ -346,6 +346,7 @@ struct ModeBrowserView: View {
     }
 
     private func heroCard(_ card: CoreMediaCard) -> some View {
+        ZStack(alignment: .topTrailing) {
         NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
@@ -372,11 +373,14 @@ struct ModeBrowserView: View {
             }
         }
         .buttonStyle(PressScale(scale: DS.Press.regular))
-        .padding(.horizontal, DS.Space.page)
         .contextMenu { collectMenu(card) }
+        collectButton(card).padding(10)
+        }
+        .padding(.horizontal, DS.Space.page)
     }
 
     private func cardCell(_ card: CoreMediaCard, landscape: Bool) -> some View {
+        ZStack(alignment: .topTrailing) {
         NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear
@@ -436,6 +440,35 @@ struct ModeBrowserView: View {
         .buttonStyle(PressScale(scale: DS.Press.regular))
         .contextMenu { collectMenu(card) }
         .accessibilityIdentifier("mode.card.\(card.id)")
+        collectButton(card).padding(6)
+        }
+    }
+
+    /// Explicit collect entry on every card (not long-press only): filled
+    /// heart + label when collected, outline heart otherwise.
+    private func collectButton(_ card: CoreMediaCard) -> some View {
+        let collected = model.collectedIds.contains(card.id)
+        return Button {
+            DS.tick()
+            Task { await model.toggleCollect(card) }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: collected ? "heart.fill" : "heart")
+                    .font(.stv(12, weight: .semibold))
+                if collected {
+                    Text("已\(model.spec.collectLabel)")
+                        .font(.stv(11, weight: .semibold))
+                }
+            }
+            .foregroundStyle(collected ? STVTheme.favorite : .white)
+            .padding(.horizontal, collected ? 8 : 0)
+            .frame(minWidth: 30, minHeight: 30)
+            .background(Color.black.opacity(0.45), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale(scale: 0.92))
+        .accessibilityLabel(collected ? "取消\(model.spec.collectLabel)" : model.spec.collectLabel)
+        .accessibilityIdentifier("mode.collect.\(card.id)")
     }
 
     @ViewBuilder

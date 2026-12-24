@@ -65,6 +65,9 @@ struct RootTabView: View {
     @State private var forceExpandDockTask: Task<Void, Never>?
     @State private var musicDragProgress: CGFloat = 0
     @State private var stableViewportSize: CGSize = .zero
+    @State private var viewportDebounceTask: Task<Void, Never>?
+    /// 非当前 tab 冻结的 metrics：旋转/分屏时隐藏 tab 不跟着重排，切回时一次性补齐。
+    @State private var frozenTabMetrics: [Int: LayoutMetrics] = [:]
     @Namespace private var musicPlayerNS
 
     static let musicTabId = 3
@@ -137,9 +140,25 @@ struct RootTabView: View {
         _previousTab = State(initialValue: initial)
         _mountedTabs = State(initialValue: [initial])
     }
+    /// 布局量化：tier/列数/横竖等签名变化（旋转、跨档分屏）立即更新；
+    /// 同签名内的连续尺寸变化（分屏/台前拖拽）只防抖，停手 150ms 后补齐精确值，
+    /// 避免逐帧把新 metrics 环境推给整棵树重排。
     private func updateStableViewportSize(_ size: CGSize) {
         guard size.width > 1, size.height > 1 else { return }
-        if abs(stableViewportSize.width - size.width) > 0.5 || abs(stableViewportSize.height - size.height) > 0.5 {
+        let current = LayoutMetrics(width: stableViewportSize.width, height: stableViewportSize.height)
+        let next = LayoutMetrics(width: size.width, height: size.height)
+        if stableViewportSize.width <= 1 || current.quantizedSignature != next.quantizedSignature {
+            viewportDebounceTask?.cancel()
+            viewportDebounceTask = nil
+            if stableViewportSize != size { stableViewportSize = size }
+            return
+        }
+        guard abs(stableViewportSize.width - size.width) > 0.5
+                || abs(stableViewportSize.height - size.height) > 0.5 else { return }
+        viewportDebounceTask?.cancel()
+        viewportDebounceTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
             stableViewportSize = size
         }
     }
@@ -157,16 +176,6 @@ struct RootTabView: View {
                     .accessibilityHidden(true)
             }
             AppBackgroundLayer()
-            // presentation（sheet / fullScreenCover）是独立层级，根背景图透不进去；
-            // 这里只在 UIKit 层给被呈现的视图垫同一张图，不参与任何页面布局计算。
-            SheetBackdropProbe(
-                enabled: background.enabled && background.hasImage,
-                image: background.renderedImage(for: colorScheme),
-                blur: background.blur,
-                dim: background.dim,
-                dark: colorScheme == .dark
-            )
-            .frame(width: 0, height: 0)
             // Measure window viewport ignoring software keyboard so opening the keyboard never collapses
             // `LayoutMetrics.height` below 740 pt and shrinks titles/cards/spacing on standard iPhones.
             GeometryReader { stableGeo in
@@ -188,7 +197,9 @@ struct RootTabView: View {
             }
 
             GeometryReader { geo in
-                let viewport = LayoutMetrics.resolveViewportSize(stable: stableViewportSize, fallback: geo.size)
+                // metrics 只认量化后的 stable 尺寸（首帧未播种时才用实时 geo 兜底）：
+                // 旋转签名变化会立即更新 stable，同档拖拽不逐帧重排。
+                let viewport = stableViewportSize.width > 1 ? stableViewportSize : geo.size
                 let metrics = LayoutMetrics(width: viewport.width, height: viewport.height)
             let navItems = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
             let useNativeLiquidTabBar: Bool = {
@@ -416,18 +427,17 @@ struct RootTabView: View {
     private func customTabContainer(metrics: LayoutMetrics) -> some View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
         ZStack {
-            let railInset: CGFloat = metrics.useRail ? metrics.railWidth : 0
-            tabSlot(0, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { HomeView() }
-            tabSlot(Self.platformsTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PlatformDiscoverView() }
-            tabSlot(2, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { CategoryView() }
+            tabSlot(0, metrics: metrics) { HomeView() }
+            tabSlot(Self.platformsTabId, metrics: metrics) { PlatformDiscoverView() }
+            tabSlot(2, metrics: metrics) { CategoryView() }
             if gate.showMusicTab {
-                tabSlot(Self.musicTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { MusicHomeView(isRootTab: true) }
+                tabSlot(Self.musicTabId, metrics: metrics) { MusicHomeView(isRootTab: true) }
             }
             if gate.showNovelTab {
-                tabSlot(Self.novelTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { NovelHomeView(embedded: false) }
+                tabSlot(Self.novelTabId, metrics: metrics) { NovelHomeView(embedded: false) }
             }
-            tabSlot(Self.profileTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { ProfileView() }
-            tabSlot(Self.searchTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { SearchView() }
+            tabSlot(Self.profileTabId, metrics: metrics) { ProfileView() }
+            tabSlot(Self.searchTabId, metrics: metrics) { SearchView() }
         }
     }
 
@@ -513,9 +523,13 @@ struct RootTabView: View {
     #endif
 
     @ViewBuilder
-    private func tabSlot<V: View>(_ idx: Int, reserveBottomBar: Bool, leadingRail: CGFloat, @ViewBuilder content: () -> V) -> some View {
+    private func tabSlot<V: View>(_ idx: Int, metrics: LayoutMetrics, @ViewBuilder content: () -> V) -> some View {
         if mountedTabs.contains(idx) || tab == idx {
             let active = tab == idx
+            // 非当前 tab 用离开时冻结的 metrics：旋转时隐藏 tab 不重排，切回一次性补齐。
+            let effectiveMetrics = active ? metrics : (frozenTabMetrics[idx] ?? metrics)
+            let reserveBottomBar = !effectiveMetrics.useRail
+            let leadingRail: CGFloat = effectiveMetrics.useRail ? effectiveMetrics.railWidth : 0
             let slideOffset: CGFloat = (active || reduceMotion) ? 0 : (idx == outgoingTab ? -tabDirection * 18 : tabDirection * 18)
             Stack(
                 path: $paths[idx],
@@ -529,6 +543,14 @@ struct RootTabView: View {
                 content: content
             )
                 .environment(\.rootTabActive, active)
+                .environment(\.layoutMetrics, effectiveMetrics)
+                .compatOnChange(of: active) { _ in
+                    // 切入/切出都定格当前 metrics：切出后旋转不再推动这个 tab。
+                    frozenTabMetrics[idx] = metrics
+                }
+                .compatOnChange(of: metrics) { next in
+                    if active { frozenTabMetrics[idx] = next }
+                }
                 .opacity(active ? 1 : 0)
                 .offset(x: slideOffset)
                 .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: tab)

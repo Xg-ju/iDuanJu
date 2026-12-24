@@ -507,7 +507,8 @@ final class NovelStore: ObservableObject {
     /// 0…1 through the whole book (by characters).
     func fraction(_ b: NovelBook) -> Double? {
         guard let p = progress[b.id], let last = b.chapters.last, last.end > 0, b.chapters.indices.contains(p.chapter) else { return nil }
-        if b.isWeb { return Double(p.chapter + 1) / Double(b.chapters.count) }
+        // 网文按章：当前章 + 章内近似比例（此前 chapter+1 恒超前一章）。
+        if b.isWeb { return min(1, (Double(p.chapter) + min(0.99, Double(max(0, p.offset)) / 2000.0)) / Double(b.chapters.count)) }
         return min(1, Double(b.chapters[p.chapter].start + p.offset) / Double(last.end))
     }
 

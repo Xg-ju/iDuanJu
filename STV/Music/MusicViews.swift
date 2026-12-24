@@ -77,7 +77,10 @@ struct MusicHomeView: View {
     @State var searchSourceFilter: String? = nil
     @State var searchGeneration = 0
     @State var presentedYueqian: YueqianPayload?
-    @State var yueqianHook: String = "谁都只得那双手 靠拥抱亦难任你拥有"
+    /// Lyric hook fetched for one specific track; the entry stays hidden
+    /// until that track's own lyrics resolve (never a hardcoded line
+    /// attributed to whatever song happens to be shown).
+    @State var yueqianHook: (trackId: String, hook: String)?
     @State var toastText: String?
     @State var archiveFocus: Double = 0
     @State var archiveDrag: CGFloat = 0
@@ -164,13 +167,15 @@ struct MusicHomeView: View {
             }
         }
         .task(id: yueqianTrack?.id) {
-            guard let t = yueqianTrack else { return }
+            guard let t = yueqianTrack else { yueqianHook = nil; return }
+            if yueqianHook?.trackId != t.id { yueqianHook = nil }
             let lrc = await MusicProviderHub.shared.fetchLyrics(
                 for: t,
                 lrclibEnabled: store.settings.lrclibEnabled
             )
+            guard !Task.isCancelled, yueqianTrack?.id == t.id else { return }
             if let hook = MusicLyricsParser.pickYueqianHook(from: lrc) {
-                yueqianHook = hook
+                yueqianHook = (t.id, hook)
             }
         }
         .compatOnChange(of: chartPluginID) { _ in
@@ -416,12 +421,12 @@ struct MusicHomeView: View {
                 .buttonStyle(PressScale(scale: 0.92))
                 .accessibilityLabel("我喜欢的音乐")
 
-                if let yTrack = yueqianTrack {
+                if let yTrack = yueqianTrack, let hook = yueqianHook, hook.trackId == yTrack.id {
                     Button {
                         presentedYueqian = YueqianPayload(
                             track: yTrack,
                             coverURL: resolvedCover(for: yTrack),
-                            hook: yueqianHook
+                            hook: hook.hook
                         )
                     } label: {
                         Image(systemName: "sparkles")
@@ -481,12 +486,13 @@ struct MusicHomeView: View {
 
                 Spacer(minLength: 8)
 
-                if let yTrack = yueqianTrack, subTab == .discover {
+                if let yTrack = yueqianTrack, subTab == .discover,
+                   let hook = yueqianHook, hook.trackId == yTrack.id {
                     Button {
                         presentedYueqian = YueqianPayload(
                             track: yTrack,
                             coverURL: resolvedCover(for: yTrack),
-                            hook: yueqianHook
+                            hook: hook.hook
                         )
                     } label: {
                         Image(systemName: "sparkles")

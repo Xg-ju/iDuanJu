@@ -28,10 +28,26 @@ enum DouyinPrefs {
         set { defaults.set(newValue, forKey: "douyin.playbackRate") }
     }
 
+    /// 弹幕开关的持久化读写收口到 `DouyinDanmakuPrefs`（Observable）；
+    /// 这里保留同名入口只是转发，UI 必须观察那个对象才会即时刷新。
     static var danmakuEnabled: Bool {
-        get { defaults.object(forKey: "douyin.danmaku") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "douyin.danmaku") }
+        get { DouyinDanmakuPrefs.shared.enabled }
+        set { DouyinDanmakuPrefs.shared.enabled = newValue }
     }
+}
+
+/// 弹幕开关的唯一状态源：全屏流左下「弹」钮、更多菜单、直播间共用同一语义，
+/// 拨动立即刷新所有观察者（旧版直读 UserDefaults，关了画面还挂着弹幕）。
+@MainActor
+final class DouyinDanmakuPrefs: ObservableObject {
+    static let shared = DouyinDanmakuPrefs()
+    @Published var enabled: Bool {
+        didSet { UserDefaults.standard.set(enabled, forKey: "douyin.danmaku") }
+    }
+    private init() {
+        enabled = UserDefaults.standard.object(forKey: "douyin.danmaku") as? Bool ?? true
+    }
+    func toggle() { enabled.toggle() }
 }
 
 /// 计数格式化：1234 → 1234，12345 → 1.2万，1.2亿。
@@ -64,7 +80,27 @@ struct DouyinRiskPrompt: Identifiable {
     var title: String
     var message: String
 
+    /// 内核签名（a_bogus/msToken 等）失败：对用户只说人话，且不弹窗（见 store 的小提示）。
+    static func isSignatureFailure(_ error: Error) -> Bool {
+        let text: String
+        if let api = error as? CoreAPIError {
+            text = (api.code + " " + api.message).lowercased()
+        } else {
+            text = error.localizedDescription.lowercased()
+        }
+        return ["签名", "signature", "a_bogus", "abogus", "x-bogus", "xbogus", "mstoken", "ms_token", "sign failed", "sign error"]
+            .contains { text.contains($0) }
+    }
+
+    static func signatureNotice(actionName: String) -> String {
+        "\(actionName)没成功，抖音那边暂时不接受这次操作，已恢复原状，稍后再试。"
+    }
+
     static func from(_ error: Error, actionName: String) -> DouyinRiskPrompt {
+        if isSignatureFailure(error) {
+            return DouyinRiskPrompt(kind: .failed, title: "\(actionName)没成功",
+                                    message: signatureNotice(actionName: actionName))
+        }
         if let api = error as? CoreAPIError {
             if api.isNeedVerify {
                 return DouyinRiskPrompt(
@@ -116,8 +152,30 @@ final class DouyinInteractionStore: ObservableObject {
     /// 按作者记的关注状态：同一作者的多条作品共用。
     @Published private(set) var authorFollowed: [String: Bool] = [:]
     @Published var riskPrompt: DouyinRiskPrompt?
+    /// 不弹窗的小提示（签名失败静默回滚等）：父级以 toast 呈现，id 变化即重播。
+    @Published private(set) var transientNotice: TransientNotice?
+
+    struct TransientNotice: Identifiable, Equatable {
+        let id = UUID()
+        var text: String
+    }
 
     private var inFlight: Set<String> = []
+
+    /// 切账号/重新登录：互动状态全部清零，绝不把上一个账号的点赞收藏关注串到新账号。
+    func resetForAccountChange() {
+        states = [:]
+        authorFollowed = [:]
+        inFlight = []
+        riskPrompt = nil
+        transientNotice = nil
+    }
+
+    /// 作者页 hero 自带的关注态播种：不播种时第一次点「已关注」会被当成去关注，取消不掉。
+    func seedFollowed(authorId: String, followed: Bool) {
+        guard !authorId.isEmpty, authorFollowed[authorId] == nil else { return }
+        authorFollowed[authorId] = followed
+    }
 
     func state(for card: CoreMediaCard) -> DouyinInteractionState {
         var merged = DouyinInteractionState(
@@ -165,16 +223,24 @@ final class DouyinInteractionStore: ObservableObject {
         }
     }
 
-    func noteCommentPosted(cardId: String) {
-        var state = states[cardId] ?? DouyinInteractionState()
-        state.commentCount = (state.commentCount ?? 0) + 1
-        states[cardId] = state
+    /// 发评论成功后计数 +1。基准必须含卡片自带计数：旧版只看本地 state，
+    /// 没播种时 (nil ?? 0) + 1 把几万的评论数瞬间打成 1。
+    func noteCommentPosted(card: CoreMediaCard) {
+        var state = states[card.id] ?? DouyinInteractionState()
+        if let base = state.commentCount ?? card.commentCount {
+            state.commentCount = base + 1
+        }
+        states[card.id] = state
     }
 
     // MARK: 真互动（乐观更新 + 失败回滚）
 
     func toggleLike(mode: String, card: CoreMediaCard) {
         let current = state(for: card)
+        if current.canLike == false {
+            transientNotice = TransientNotice(text: "当前账号暂时不能点赞，登录或完成验证后再试。")
+            return
+        }
         let target = !(current.liked ?? false)
         perform(mode: mode, card: card, action: "like", on: target, actionName: "点赞") { state in
             state.liked = target
@@ -190,6 +256,10 @@ final class DouyinInteractionStore: ObservableObject {
 
     func toggleCollect(mode: String, card: CoreMediaCard) {
         let current = state(for: card)
+        if current.canCollect == false {
+            transientNotice = TransientNotice(text: "当前账号暂时不能收藏，登录或完成验证后再试。")
+            return
+        }
         let target = !(current.collected ?? false)
         perform(mode: mode, card: card, action: "collect", on: target, actionName: "收藏") { state in
             state.collected = target
@@ -199,6 +269,10 @@ final class DouyinInteractionStore: ObservableObject {
 
     func toggleFollow(mode: String, card: CoreMediaCard) {
         let current = state(for: card)
+        if current.canFollow == false {
+            transientNotice = TransientNotice(text: "当前账号暂时不能关注，登录或完成验证后再试。")
+            return
+        }
         let target = !(current.followed ?? false)
         perform(mode: mode, card: card, action: "follow", on: target, actionName: "关注") { state in
             state.followed = target
@@ -261,7 +335,12 @@ final class DouyinInteractionStore: ObservableObject {
                 if action == "follow", let authorId = card.authorId, !authorId.isEmpty {
                     authorFollowed[authorId] = previousFollow
                 }
-                riskPrompt = DouyinRiskPrompt.from(error, actionName: actionName)
+                if DouyinRiskPrompt.isSignatureFailure(error) {
+                    transientNotice = TransientNotice(
+                        text: DouyinRiskPrompt.signatureNotice(actionName: actionName))
+                } else {
+                    riskPrompt = DouyinRiskPrompt.from(error, actionName: actionName)
+                }
             }
         }
     }
@@ -319,6 +398,8 @@ final class DouyinFeedModel: ObservableObject {
     @Published private(set) var items: [CoreMediaCard] = []
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var loadingMore = false
+    /// 分页（loadMore）失败原因：显形给重试，不静默把 hasMore 关死。
+    @Published private(set) var loadMoreFailure: String?
     @Published private(set) var signedIn = false
     /// auth/status 给的当前账号名（可能为空，账号列表里有更全的信息）。
     @Published private(set) var accountName = ""
@@ -374,7 +455,16 @@ final class DouyinFeedModel: ObservableObject {
     }
 
     func loadMoreIfNeeded(currentIndex: Int) {
-        guard currentIndex >= items.count - 4, hasMore, !loadingMore, phase == .ready else { return }
+        // 距尾 8 条就提前拉，快速连滑不见底转圈。
+        guard currentIndex >= items.count - 8, hasMore, !loadingMore,
+              loadMoreFailure == nil, phase == .ready else { return }
+        Task { await load(reset: false) }
+    }
+
+    func retryLoadMore() {
+        guard !loadingMore, phase == .ready else { return }
+        loadMoreFailure = nil
+        hasMore = true
         Task { await load(reset: false) }
     }
 
@@ -438,6 +528,7 @@ final class DouyinFeedModel: ObservableObject {
         if reset {
             cursor = ""
             hasMore = true
+            loadMoreFailure = nil
             phase = .loading
         } else {
             guard hasMore, !loadingMore else { return }
@@ -465,6 +556,7 @@ final class DouyinFeedModel: ObservableObject {
             }
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
+            loadMoreFailure = nil
             phase = items.isEmpty ? .empty : .ready
             // 只有需登录频道（关注/历史）成功才证明 Cookie 还有效；
             // 推荐等公开频道成功不能洗白已确认的失效状态。
@@ -482,8 +574,11 @@ final class DouyinFeedModel: ObservableObject {
                 // 本地有 Cookie 还被拒 = 登录已失效，与「从没登录」分开提示。
                 if needLogin, signedIn { authExpired = true }
                 phase = .failed(message: error.localizedDescription, needLogin: needLogin)
+                hasMore = false
+            } else {
+                // 分页失败：保留已有列表与游标，显形重试，不静默关死分页。
+                loadMoreFailure = error.localizedDescription
             }
-            hasMore = false
         }
     }
 }

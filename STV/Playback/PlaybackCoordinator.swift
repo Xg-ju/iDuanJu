@@ -308,6 +308,12 @@ final class PlaybackCoordinator: NSObject, @preconcurrency AVPictureInPictureCon
     @Published var waitingForMedia = false
     var audioObservers: [NSObjectProtocol] = []
     @Published var pipActive = false
+    /// AirPlay 外部播放是否激活（KVO `isExternalPlaybackActive` 同步，见 +AirPlay）。
+    @Published var externalPlaybackActive = false
+    /// 投屏意图/投屏中：引擎选择强制 AVPlayer，不许切回 MPV。
+    var airPlayForcedAVPlayer = false
+    var airPlaySwitchPending = false
+    var externalPlaybackObservation: NSKeyValueObservation?
     @Published var pipError: String?
     @Published var restoringPiP = false
     /// Short post-PiP-stop grace window so a late AVKit `rate = 0` notification right after restore cannot pause playback.

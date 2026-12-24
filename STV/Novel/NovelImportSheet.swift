@@ -7,6 +7,8 @@ struct NovelImportSheet: View {
     var onLocalFiles: (() -> Void)? = nil
     /// 书源 page opens the sheet without the 书籍 group.
     var showBooks = true
+    /// Lets the shelf show its spinner while an import runs here.
+    var onBusyChange: ((Bool) -> Void)? = nil
     @ObservedObject private var store = LegadoSourceStore.shared
     @State private var url = ""
     @State private var busy = false
@@ -59,6 +61,8 @@ struct NovelImportSheet: View {
             .compatScrollBounceBasedOnSize()
         }
         .dsSheetChrome(showBooks ? [.height(650), .large] : [.height(540), .large])
+        .compatOnChange(of: busy) { onBusyChange?($0) }
+        .onDisappear { onBusyChange?(false) }
     }
 
     private func pickLocalBooks() async {

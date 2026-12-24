@@ -32,6 +32,8 @@ struct PlatformHomeView: View {
     @State private var loading = false
     @State private var error: Error?
     @State private var didBootstrap = false
+    /// Bumped on every reload; stale responses never overwrite a newer channel/search.
+    @State private var generation = 0
     @State private var signedIn = false
     @State private var showLogin = false
     @State private var showMe = false
@@ -229,20 +231,21 @@ struct PlatformHomeView: View {
     }
 
     private func reload() {
+        generation += 1
         page = 0
         hasMore = true
         items = []
         error = nil
         loading = false
-        fetch(next: 1)
+        fetch(next: 1, generation: generation)
     }
 
     private func loadMore() {
         guard hasMore, !loading else { return }
-        fetch(next: page + 1)
+        fetch(next: page + 1, generation: generation)
     }
 
-    private func fetch(next: Int) {
+    private func fetch(next: Int, generation gen: Int) {
         guard let provider else {
             error = ProviderError.unsupported(platform.name)
             return
@@ -259,6 +262,7 @@ struct PlatformHomeView: View {
                     result = try await provider.list(category, page: next)
                 }
                 await MainActor.run {
+                    guard gen == generation else { return }
                     page = next
                     items = next == 1 ? result.items : items + result.items
                     hasMore = result.hasMore && !result.items.isEmpty
@@ -267,6 +271,7 @@ struct PlatformHomeView: View {
                 }
             } catch {
                 await MainActor.run {
+                    guard gen == generation else { return }
                     self.error = error
                     hasMore = false
                     loading = false

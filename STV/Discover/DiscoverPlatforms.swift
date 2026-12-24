@@ -384,6 +384,7 @@ final class DiscoverStatusStore: ObservableObject {
     @Published private(set) var proxyUrl: String?
     @Published private(set) var failure: String?
     @Published private(set) var refreshing = false
+    private var lastRefreshAt: Date?
 
     var isLinked: Bool { MyDouyinCoreBuiltin.isLinked }
 
@@ -411,6 +412,15 @@ final class DiscoverStatusStore: ObservableObject {
         return (needsLogin && !signedIn) ? .needsLogin : .ready
     }
 
+    /// 状态还新鲜（60s 内）就跳过：切换弹窗打开即呈现，不为刷新卡首帧。
+    func refreshIfStale() async {
+        if let lastRefreshAt, Date().timeIntervalSince(lastRefreshAt) < 60,
+           modeInfos != nil {
+            return
+        }
+        await refresh()
+    }
+
     func refresh() async {
         guard isLinked else {
             modeInfos = nil
@@ -435,6 +445,7 @@ final class DiscoverStatusStore: ObservableObject {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             if modeInfos == nil { failure = message }
         }
+        lastRefreshAt = Date()
         // 市场与代理是附加信息：拉不到不拖垮状态灯。
         if let plugins = try? await CoreModeClient.shared.marketPlugins() {
             market = plugins

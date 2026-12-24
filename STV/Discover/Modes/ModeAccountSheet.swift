@@ -2,8 +2,8 @@ import SwiftUI
 
 /// 模式账号页：登录态 + 多账号入口，全部复用内核 auth
 /// （`GET/POST/DELETE /api/v1/auth/{mode}/accounts…`、`logout`）。
-/// 网页登录复用现有 `CoreLoginSheet`（Cookie 导入内核）；红果免登录，
-/// 这里只说明追剧的本机/云同步语义，不提供假登录入口。
+/// 登录复用现有 `CoreLoginSheet`（网页登录 / 粘贴 Cookie 导入内核）；
+/// 免登录模式只说明本机/云同步语义，不提供假登录入口。
 struct ModeAccountSheet: View {
     let platform: DiscoverPlatform
     let spec: ModeSpec
@@ -14,9 +14,15 @@ struct ModeAccountSheet: View {
     @State private var auth: CoreAuthState?
     @State private var accounts: [CoreSavedAccount] = []
     @State private var accountsUnsupported = false
+    /// unsupported 时给用户看的话（404 与 unsupported 文案不同）。
+    @State private var accountsUnsupportedMessage: String?
+    /// 账号列表加载失败（非 unsupported）：显形 + 可重试，不装作没账号。
+    @State private var accountsError: String?
     @State private var busy = false
     @State private var message: String?
     @State private var showLogin = false
+    @State private var pendingDelete: CoreSavedAccount?
+    @State private var confirmLogout = false
 
     private var signedIn: Bool { auth?.signedIn ?? false }
 
@@ -31,12 +37,17 @@ struct ModeAccountSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     statusCard
                     if spec.loginOptional {
-                        Text("红果免登录即可刷剧、看榜单；长按剧集「追剧」保存在本机。登录红果账号后追剧与观看进度会云同步（扫码登录待内核账号页接入）。")
+                        Text("\(platform.name)免登录即可使用；「\(spec.collectLabel)」与观看进度保存在本机，登录后可云同步。")
                             .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        if !accounts.isEmpty { accountList }
+                        accountsSection
                         loginButton
+                        if !platform.supportsCookieLogin {
+                            Text("\(platform.name)没有内置网页登录页：点上方按钮粘贴浏览器登录后的 Cookie 导入，或在插件内登录后回来刷新。")
+                                .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if signedIn { logoutButton }
                         Text("登录信息只保存在本机内核里，不上传。再次登录会新增一个账号，可在上方切换。")
                             .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
@@ -54,7 +65,7 @@ struct ModeAccountSheet: View {
         .presentationDragIndicator(.hidden)
         .task { await refresh() }
         .sheet(isPresented: $showLogin) {
-            CoreLoginSheet(platform: platform)
+            CoreLoginSheet(platform: platform, addingAccount: signedIn || !accounts.isEmpty)
                 .onDisappear {
                     Task {
                         await refresh()
@@ -62,6 +73,41 @@ struct ModeAccountSheet: View {
                     }
                 }
         }
+        .confirmationDialog(
+            "删除这个已保存账号？",
+            isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let target = pendingDelete {
+                Button(target.isActive ? "删除并退出当前账号" : "删除", role: .destructive) {
+                    remove(target)
+                }
+            }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text(deleteMessage)
+        }
+        .confirmationDialog("退出当前账号？", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("退出并移除", role: .destructive) { logout() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(accounts.count > 1
+                 ? "当前账号的登录会被移除，并自动切换到另一个已保存账号。"
+                 : "当前账号的登录会被移除，之后需要重新登录。")
+        }
+    }
+
+    private var deleteMessage: String {
+        guard let target = pendingDelete else { return "" }
+        if target.isActive {
+            return accounts.count > 1
+                ? "「\(target.displayName)」是当前账号，删除后会退出它并自动切换到另一个已保存账号。"
+                : "「\(target.displayName)」是当前账号，删除后将变为未登录。"
+        }
+        return "「\(target.displayName)」的登录信息会从本机移除，当前账号不受影响。"
     }
 
     private var statusCard: some View {
@@ -100,6 +146,40 @@ struct ModeAccountSheet: View {
         return spec.loginOptional ? "免登录可用" : "未登录"
     }
 
+    /// 账号区：unsupported / 加载失败都要渲染出来，不静默藏列表装没账号。
+    @ViewBuilder
+    private var accountsSection: some View {
+        if accountsUnsupported {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("已保存账号")
+                    .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
+                Text(accountsUnsupportedMessage ?? "当前内核不支持多账号，更新内核后这里会列出已保存的账号。")
+                    .font(.stv(12.5)).foregroundStyle(STVTheme.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        if let accountsError {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.stv(13)).foregroundStyle(STVTheme.accentWarm)
+                Text(accountsError)
+                    .font(.stv(12.5)).foregroundStyle(STVTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("重试") {
+                    DS.tick()
+                    Task { await refresh() }
+                }
+                .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                .buttonStyle(.plain)
+                .disabled(busy)
+            }
+            .padding(12)
+            .background(STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        }
+        if !accounts.isEmpty { accountList }
+    }
+
     private var accountList: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("已保存账号")
@@ -132,7 +212,8 @@ struct ModeAccountSheet: View {
                             .disabled(busy)
                     }
                     Button {
-                        remove(account)
+                        DS.tick()
+                        pendingDelete = account
                     } label: {
                         Image(systemName: "trash")
                             .font(.stv(13)).foregroundStyle(STVTheme.tertiary)
@@ -150,12 +231,13 @@ struct ModeAccountSheet: View {
 
     private var loginButton: some View {
         Button {
-            guard platform.supportsCookieLogin, MyDouyinCoreBuiltin.isLinked else {
-                message = MyDouyinCoreBuiltin.isLinked
-                    ? "\(platform.name)暂不支持网页登录导入"
-                    : "内核未内置，无法登录"
+            // 没有网页登录页的平台（动态插件等）也给入口：登录页里走粘贴导入，
+            // 不在这里把人挡死在「暂不支持」。
+            guard MyDouyinCoreBuiltin.isLinked else {
+                message = "内核未内置，无法登录"
                 return
             }
+            DS.tick()
             showLogin = true
         } label: {
             Text(signedIn ? "添加另一个账号" : "登录\(platform.name)")
@@ -170,7 +252,8 @@ struct ModeAccountSheet: View {
 
     private var logoutButton: some View {
         Button {
-            logout()
+            DS.tick()
+            confirmLogout = true
         } label: {
             Text("退出当前账号")
                 .font(.stv(14, weight: .medium))
@@ -192,10 +275,24 @@ struct ModeAccountSheet: View {
         do {
             accounts = try await CoreModeClient.shared.accounts(spec.mode)
             accountsUnsupported = false
+            accountsUnsupportedMessage = nil
+            accountsError = nil
         } catch {
-            // 模式不支持多账号（或旧内核没有该路由）：只隐藏账号列表，不报错。
-            accounts = []
-            accountsUnsupported = true
+            if let apiError = error as? CoreAPIError, apiError.isUnsupported {
+                accounts = []
+                accountsUnsupported = true
+                accountsUnsupportedMessage = "当前内核不支持多账号，更新内核后这里会列出已保存的账号。"
+                accountsError = nil
+            } else if let apiError = error as? CoreAPIError, apiError.status == 404 {
+                // 旧内核没有 accounts 路由：明确说不支持多账号、请更新。
+                accounts = []
+                accountsUnsupported = true
+                accountsUnsupportedMessage = "当前内核不支持多账号（没有账号列表接口），请更新内核后再试。"
+                accountsError = nil
+            } else {
+                // 其他错误显形并保留旧列表，不装作没账号。
+                accountsError = "账号列表加载失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+            }
         }
     }
 
@@ -205,6 +302,7 @@ struct ModeAccountSheet: View {
         Task {
             do {
                 accounts = try await CoreModeClient.shared.switchAccount(spec.mode, id: account.id)
+                accountsError = nil
                 auth = try? await CoreModeClient.shared.authState(spec.mode)
                 busy = false
                 onAuthChanged()
@@ -216,11 +314,13 @@ struct ModeAccountSheet: View {
     }
 
     private func remove(_ account: CoreSavedAccount) {
+        pendingDelete = nil
         busy = true
         message = nil
         Task {
             do {
                 accounts = try await CoreModeClient.shared.removeAccount(spec.mode, id: account.id)
+                accountsError = nil
                 auth = try? await CoreModeClient.shared.authState(spec.mode)
                 busy = false
                 onAuthChanged()

@@ -6,6 +6,7 @@ struct ProfileView: View {
     @State private var backupBusy: String?
     @State private var refreshTick = 0
     @State private var showUpdateMirror = false
+    @State private var confirmClearPlaybackCache = false
     @State private var showReleaseList = false
 
     @ObservedObject private var webdav = WebDAVSync.shared
@@ -16,11 +17,13 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 标题纯粗体，不带波浪线 / 星星装饰（审计第一批定稿）。
-                Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
-                    .accessibilityAddTraits(.isHeader)
-                // 标题和卡片用同一套水平边距：卡片左缘正好贴住「我的」标题左缘。
-                .padding(.horizontal, layout.pagePadding)
+                // iPad 顶部悬浮胶囊会压住大标题：宽屏去掉重复标题、给足顶部间距；
+                // 手机保留纯粗体标题（不带波浪线 / 星星装饰）。
+                if layout.tier == .compact {
+                    Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, layout.pagePadding)
+                }
 
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
@@ -63,7 +66,7 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.top, 8).padding(.bottom, 24)
+            .padding(.top, layout.tier == .compact ? 8 : 64).padding(.bottom, 24)
             // 切 Tab 回来后滚回原来的位置而不是弹回顶部。
             .background(ScrollOffsetKeeper(key: "profile"))
             .compatScrollContent()
@@ -90,6 +93,17 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showReleaseList) {
             AppReleaseListSheet(updater: updater)
+        }
+        .confirmationDialog("清空播放缓存？", isPresented: $confirmClearPlaybackCache, titleVisibility: .visible) {
+            Button("清空", role: .destructive) {
+                Task {
+                    await Task.detached { try? FileManager.default.removeItem(at: EpisodePlaybackLoader.cacheDir) }.value
+                    message = "播放缓存已清空"
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("已缓存的剧集片段会被删除，下次播放需重新加载；收藏与观看记录不受影响。")
         }
         .dsToast($message, icon: "checkmark.circle.fill")
     }
@@ -131,28 +145,28 @@ struct ProfileView: View {
                 icon: "square.and.arrow.up",
                 subtitle: "插件、片源、观看历史、收藏、书源与小说"
             ) { Task { await exportBackup() } }
+            .disabled(backupBusy != nil)
             DSRow(
                 backupBusy == "import" ? "正在恢复备份…" : "从备份文件恢复",
                 icon: "arrow.down.doc",
                 subtitle: "导入 .idjbackup 无损合并恢复"
             ) { Task { await importBackup() } }
+            .disabled(backupBusy != nil)
         }
+        CompanionSettingsSection()
         DSSection("维护", separatorInset: 58) {
             maintenance("重启插件运行时", "arrow.counterclockwise") {
                 PluginRuntime.unloadAll()
                 message = "已重载所有插件运行时"
             }
             maintenance("清空封面缓存", "photo.stack") { await CoverStore.shared.clear(); message = "封面缓存已清空" }
-            maintenance("清空播放缓存", "trash") {
-                await Task.detached { try? FileManager.default.removeItem(at: EpisodePlaybackLoader.cacheDir) }.value
-                message = "播放缓存已清空"
-            }
+            maintenance("清空播放缓存", "trash") { confirmClearPlaybackCache = true }
         }
     }
 
     private var versionFooter: some View {
         Text("所有数据由本机直连上游，观看记录和收藏只保存在本机。\n\(Self.versionText)")
-            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xl)
+            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, layout.pagePadding)
             .contentShape(Rectangle())
             .onTapGesture { AchievementCenter.shared.bump("version.tap", threshold: 7) }
     }
@@ -379,7 +393,7 @@ private struct ProfileLibrary: View {
         let continueItems = Array(watching.filter(isUnfinished).prefix(10))
         let shownContinueIDs = theme.showHomeContinue ? Set(continueItems.map(\.id)) : []
         let historyItems = Array(watching.filter { !shownContinueIDs.contains($0.id) }.prefix(10))
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
             // 「继续观看」「观看历史」「我的收藏」三组同级同款：标题 + 右侧入口 + 单行横滑，直接浮在背景上。
             if theme.showHomeContinue, !continueItems.isEmpty {
                 ProfilePosterRow(title: "继续观看") {
@@ -411,11 +425,17 @@ private struct ProfileLibrary: View {
                 }.buttonStyle(.plain)
             } content: {
                 if favorites.isEmpty {
-                    Text("在详情页或播放页点 ♥ 收藏")
-                        .dsFont(13, relativeTo: .footnote, role: .body)
-                        .foregroundStyle(STVTheme.textTertiary)
-                        .padding(.horizontal, DS.Space.page)
-                        .frame(height: 60, alignment: .leading)
+                    VStack(spacing: 8) {
+                        Image(systemName: "heart")
+                            .font(.stv(20))
+                            .foregroundStyle(STVTheme.textTertiary)
+                        Text("在详情页或播放页点 ♥ 收藏")
+                            .dsFont(13, relativeTo: .footnote, role: .body)
+                            .foregroundStyle(STVTheme.textTertiary)
+                    }
+                    .frame(width: 168, height: 123)
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .padding(.horizontal, DS.Space.page)
                 } else {
                     ForEach(favorites.prefix(10)) { s in
                         FavoritePosterCard(series: s)
@@ -434,10 +454,10 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             DSSectionHeader(title: title) { more }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
                     content
                 }
                 .padding(.horizontal, DS.Space.page)
@@ -447,7 +467,7 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
     }
 }
 
-/// 继续观看 / 观看历史用的小卡：竖版封面 + 进度 + 集数 + 标题，尺寸统一。
+/// 继续观看 / 观看历史用的小卡：76×102 竖版封面（原 112×150 的约 2/3）+ 进度 + 集数 + 标题。
 private struct WatchProgressCard: View {
     let progress: WatchProgress
     var showProgressBar = true
@@ -455,29 +475,29 @@ private struct WatchProgressCard: View {
 
     var body: some View {
         NavigationLink(value: Route.series(progress.series)) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 CoverView(url: progress.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                    .frame(width: 112, height: 150)
+                    .frame(width: 76, height: 102)
                     .overlay {
                         LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
                             .allowsHitTesting(false)
                     }
                     .overlay(alignment: .bottom) {
-                        VStack(spacing: 5) {
-                            Text(progress.resumeLabel).font(.stv(11, weight: .semibold)).foregroundStyle(.white)
+                        VStack(spacing: 4) {
+                            Text(progress.resumeLabel).font(.stv(10, weight: .semibold)).foregroundStyle(.white)
                             if showProgressBar {
                                 DSProgressBar(value: progress.fraction, track: .white.opacity(0.25))
                             }
                         }
-                        .padding(.horizontal, DS.Space.sm).padding(.bottom, 8)
+                        .padding(.horizontal, 6).padding(.bottom, 6)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(progress.series.id, ns)
                 Text(progress.series.title)
-                    .font(.stv(12, weight: .medium))
+                    .font(.stv(11, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
-                    .frame(width: 112, alignment: .leading)
+                    .frame(width: 76, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -490,23 +510,23 @@ private struct WatchProgressCard: View {
     }
 }
 
-/// 我的收藏用的小卡：同样 112×150 竖版海报 + 标题，圆角与间距和上面两组一致。
+/// 我的收藏用的小卡：同样 76×102 竖版海报 + 标题，圆角与间距和上面两组一致。
 private struct FavoritePosterCard: View {
     let series: HGSeries
     @Environment(\.zoomNS) private var ns
 
     var body: some View {
         NavigationLink(value: Route.series(series)) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                    .frame(width: 112, height: 150)
+                    .frame(width: 76, height: 102)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(series.id, ns)
                 Text(series.title)
-                    .font(.stv(12, weight: .medium))
+                    .font(.stv(11, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
-                    .frame(width: 112, alignment: .leading)
+                    .frame(width: 76, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -548,7 +568,7 @@ private struct ProfileAppearanceSection: View {
                 )
 
                 // 浅/深色分段控件正下方一行：页面显示开关，点开弹窗分别设置三个开关。
-                Divider().overlay(STVTheme.hairline)
+                Hairline()
                 HStack(spacing: 12) {
                     IconWell(systemName: "eye", size: 32, corner: DS.Radius.md,
                              tint: STVTheme.accent, ground: STVTheme.accentSoft)

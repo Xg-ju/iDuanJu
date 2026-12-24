@@ -703,6 +703,9 @@ extension PlaybackCoordinator {
     }
 
     private func engineOrder(for i: Int, src: Source, container: MediaContainer, preferred: PlayerEngineKind = PlayerEngineSettings.preferred) -> [PlayerEngineKind] {
+        // AirPlay 投屏中/刚为投屏切引擎：强制 AVPlayer（MPV 画面出不了手机），
+        // 覆盖用户锁定与倍速偏好；投屏结束解锁（见 PlaybackCoordinator+AirPlay）。
+        if airPlayForcedAVPlayer { return [.avplayer] }
         if preferred == .auto, !isLive, playbackRate > 2.0, !pipActive, !continuePiP, !backgrounded {
             return [.mpv, .avplayer]
         }

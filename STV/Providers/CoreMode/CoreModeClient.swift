@@ -58,7 +58,20 @@ struct CoreMediaCard: Decodable, Hashable, Identifiable {
     var totalEpisodes: Int?
     var isLive: Bool?
     var isVertical: Bool?
+    /// Kernel-reported collect state when present (older kernels omit it;
+    /// `extra` keys below cover the variants seen in the wild).
+    var collected: Bool?
     var extra: [String: CoreExtraValue]?
+
+    /// Seeded collect state from the card itself, nil when the kernel
+    /// didn't say either way.
+    var seededCollected: Bool? {
+        if let collected { return collected }
+        for key in ["collected", "isCollected", "favorite", "isFavorite", "tracked", "isTracked"] {
+            if let v = extra?[key]?.boolValue { return v }
+        }
+        return nil
+    }
 
     // 抖音卡片 extra 里的现成计数（内核 shortCard 写入），不用等 play。
     var authorAvatar: String? { extra?["authorAvatar"]?.stringValue }
@@ -70,6 +83,32 @@ struct CoreMediaCard: Decodable, Hashable, Identifiable {
     var photoCount: Int64? { extra?["photoCount"]?.intValue }
     var isPhotosPost: Bool { (photoCount ?? 0) > 0 }
     var isLiveCard: Bool { isLive == true || id.hasPrefix("live:") }
+    /// 发布时间（内核 extra["pubTime"]，如 "2026-12-13" 或秒级时间戳）→ 作者名后的日期文案。
+    var pubTimeText: String? {
+        let date: Date?
+        if let raw = extra?["pubTime"]?.stringValue {
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.count >= 10 {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "en_US_POSIX")
+                f.dateFormat = "yyyy-MM-dd"
+                date = f.date(from: String(text.prefix(10)))
+            } else if let value = Double(text), value > 0 {
+                date = Date(timeIntervalSince1970: value > 10_000_000_000 ? value / 1000 : value)
+            } else { date = nil }
+        } else if let value = extra?["pubTime"]?.intValue, value > 0 {
+            let seconds = value > 10_000_000_000 ? Double(value) / 1000 : Double(value)
+            date = Date(timeIntervalSince1970: seconds)
+        } else { date = nil }
+        guard let date else { return nil }
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "今天" }
+        if cal.isDateInYesterday(date) { return "昨天" }
+        let parts = cal.dateComponents([.year, .month, .day], from: date)
+        guard let month = parts.month, let day = parts.day else { return nil }
+        if parts.year == cal.component(.year, from: Date()) { return "\(month)月\(day)日" }
+        return "\(parts.year ?? 0)年\(month)月\(day)日"
+    }
 }
 
 struct CoreShelf: Decodable, Hashable {

@@ -14,6 +14,8 @@ struct AccentPaletteSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var snapshot: AppAccentStore.Snapshot?
+    /// 只有点「完成」才保留选色；下拉关闭与点「取消」等同，一律回滚快照。
+    @State private var confirmed = false
     @State private var showPicker = false
     @State private var editingHex: String?
     @State private var renamingHex: String?
@@ -31,7 +33,7 @@ struct AccentPaletteSheet: View {
                 if let snapshot { accent.restore(snapshot) }
                 dismiss()
             },
-            onConfirm: { dismiss() }
+            onConfirm: { confirmed = true; dismiss() }
         ) {
             VStack(alignment: .leading, spacing: 18) {
                 previewCard
@@ -52,6 +54,10 @@ struct AccentPaletteSheet: View {
         .presentationDragIndicator(.hidden)
         .onAppear {
             if snapshot == nil { snapshot = accent.snapshot() }
+        }
+        .onDisappear {
+            // 下拉关闭不走 onCancel：未确认就消失 = 取消，回滚进入前的颜色。
+            if !confirmed, let snapshot { accent.restore(snapshot) }
         }
         .sheet(isPresented: $showPicker, onDismiss: { editingHex = nil }) {
             AccentPickerSheet(editingHex: editingHex)

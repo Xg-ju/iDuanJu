@@ -431,6 +431,15 @@ actor CoverStore {
         }
     }
 
+    /// 列表/网格预取下一屏封面：走同一 flight 合并与缓存，重复调用不重复下载。
+    /// 上限 24 张，避免预取把正在显示的图挤出解码队列。
+    nonisolated func prefetch(urls: [String], maxPixelSize: Int = CoverPixels.poster) {
+        for url in urls.prefix(24) where !url.isEmpty {
+            if cachedImage(url: url, maxPixelSize: maxPixelSize) != nil { continue }
+            Task(priority: .utility) { _ = try? await self.image(url: url, maxPixelSize: maxPixelSize) }
+        }
+    }
+
     func clear() {
         memory.removeAllObjects()
         try? FileManager.default.removeItem(at: Self.diskDir)
@@ -567,6 +576,70 @@ struct CoverView: View {
                 if phase == .failed { Image(systemName: "film").font(.stv(22)).foregroundStyle(STVTheme.tertiary) }
             }
         }
+    }
+}
+
+/// 全站统一远程图组件（内存 NSCache + 磁盘缓存 + 解码降采样到显示尺寸，
+/// 底层即 `CoverStore`/`CoverImage`，发现/网格/首页海报已在用）。
+/// 新代码一律用它，不要再写 `AsyncImage`（无共享缓存、原图全分辨率解码、
+/// 滚动复用时重复下载）或自建 NSCache。
+///
+/// Douyin 处迁移接口（A 流，本流未改 `STV/Discover/Douyin/` 内文件）：
+/// ```swift
+/// // 头像/网格封面：maxPixelSize 按显示尺寸给档位
+/// SharedRemoteImage(url: avatarURL, corner: 22, maxPixelSize: CoverPixels.thumb) { _ in
+///     STVTheme.elevated
+/// }
+/// // 全屏 slide 封面：hero 档；需要请求头/兜底图时传 headers/fallback
+/// SharedRemoteImage(url: coverURL, headers: headers, maxPixelSize: CoverPixels.hero,
+///                   fallback: listCoverURL) { _ in Color.black }
+/// // 列表预取（可选）：CoverStore.shared.prefetch(urls: nextPageCovers, maxPixelSize: CoverPixels.poster)
+/// ```
+/// 注意：`url` 为空/nil 时只画 placeholder；填充方式恒为 scaledToFill 并裁剪到 frame。
+struct SharedRemoteImage<Placeholder: View>: View {
+    let url: String?
+    var headers: [String: String] = [:]
+    var corner: CGFloat = 0
+    /// 长边解码上限（px）；nil 时按实测显示尺寸自动分档（CoverPixels.ladder）。
+    var maxPixelSize: Int? = nil
+    var fallback: String? = nil
+    let placeholder: (CoverPhase) -> Placeholder
+
+    init(url: String?, headers: [String: String] = [:], corner: CGFloat = 0,
+         maxPixelSize: Int? = nil, fallback: String? = nil,
+         @ViewBuilder placeholder: @escaping (CoverPhase) -> Placeholder) {
+        self.url = url
+        self.headers = headers
+        self.corner = corner
+        self.maxPixelSize = maxPixelSize
+        self.fallback = fallback
+        self.placeholder = placeholder
+    }
+
+    var body: some View {
+        if let url, !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            CoverImage(url: url, headers: headers, corner: corner,
+                       maxPixelSize: maxPixelSize, fallback: fallback, placeholder: placeholder)
+        } else {
+            placeholder(.failed)
+                .modifier(CoverClip(corner: corner))
+        }
+    }
+}
+
+/// 已拿到 Data 时的共享降采样解码（ImageIO 缩略图直出，修正 EXIF 方向，
+/// 不全图 decode）。给自带网络层（如音乐直连去代理）的封面加载用。
+enum SharedImageDecode {
+    static func downsampled(data: Data, maxPixel: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixel),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg, scale: 1, orientation: .up)
     }
 }
 

@@ -128,7 +128,7 @@ struct ProfileMBTISheet: View {
 // MARK: - 统一「个人资料与展示设置」
 
 /// 资料区 / 徽章区 / 显示设置共用的统一弹窗：
-/// 顶部实时预览账号卡；资料（仅头像、昵称可编辑，签名/生日/MBTI 只读）、徽章（上限、多选、主页行开关）、显示开关。
+/// 顶部实时预览账号卡；资料（头像、昵称、签名、生日、MBTI、标签全部可编辑）、徽章（上限、多选、主页行开关）、显示开关。
 /// 结构固定：标题栏不滚、中间只有一个 ScrollView、底部留足安全内边距。
 struct ProfileShowcaseSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
@@ -136,15 +136,20 @@ struct ProfileShowcaseSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draftName = ""
+    @State private var draftSignature = ""
+    @State private var showBirthday = false
+    @State private var showMBTI = false
+    @State private var showTags = false
     @State private var limitText = "3"
     @State private var showAvatar = false
     @State private var showAllBadges = false
     @State private var confirmDiscard = false
+    @FocusState private var limitFieldFocused: Bool
     @State private var toast: String?
     @State private var loaded = false
 
     private var hasChanges: Bool {
-        draftName != store.nickname
+        draftName != store.nickname || draftSignature != store.signature
     }
 
     var body: some View {
@@ -163,7 +168,7 @@ struct ProfileShowcaseSheet: View {
                 profileGroup
                 badgeGroup
                 showGroup
-                Text("改动会立刻应用到「我的」页；昵称在点「保存」后提交。个性签名、生日与 MBTI 为只读展示。全部配置随 .idjbackup 一起备份。")
+                Text("改动会立刻应用到「我的」页；昵称与个性签名在点「保存」后提交，生日 / MBTI / 标签点行即可编辑。全部配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
                     .padding(.horizontal, DS.Space.xxs)
@@ -173,12 +178,26 @@ struct ProfileShowcaseSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        // 有未保存草稿时禁止下拉关闭绕过「放弃确认」：必须走取消（弹确认）或保存。
+        .interactiveDismissDisabled(hasChanges)
         .confirmationDialog("放弃未保存的修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("放弃修改", role: .destructive) { dismiss() }
             Button("继续编辑", role: .cancel) {}
         }
         .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
+        .sheet(isPresented: $showBirthday) { ProfileBirthdaySheet() }
+        .sheet(isPresented: $showMBTI) { ProfileMBTISheet() }
+        .sheet(isPresented: $showTags) { TagsEditorSheet() }
         .sheet(isPresented: $showAllBadges) { AchievementsView() }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") {
+                    applyLimitText()
+                    limitFieldFocused = false
+                }
+            }
+        }
         .onAppear(perform: load)
         .dsToast($toast, icon: "info.circle.fill", bottom: DS.Metric.toastSheetBottom)
     }
@@ -212,22 +231,32 @@ struct ProfileShowcaseSheet: View {
             .accessibilityIdentifier("showcase.avatar")
 
             field(title: "昵称", text: $draftName, placeholder: "昵称")
-
-            // 个性签名 / 生日 / MBTI 只读展示，禁止编辑；仅头像与昵称可改。
-            readOnlyRow(title: "个性签名", value: store.signature.isEmpty ? "未设置" : store.signature)
-            readOnlyRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置")
-            readOnlyRow(title: "MBTI", value: store.mbti ?? "未设置")
+            field(title: "个性签名（最多 \(LocalProfileStore.signatureLimit) 字）", text: $draftSignature, placeholder: "写一句签名")
+                .onChange(of: draftSignature) { value in
+                    if value.count > LocalProfileStore.signatureLimit {
+                        draftSignature = String(value.prefix(LocalProfileStore.signatureLimit))
+                    }
+                }
+            editableRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置") { showBirthday = true }
+            editableRow(title: "MBTI", value: store.mbti ?? "未设置") { showMBTI = true }
+            editableRow(title: "个性标签", value: store.tags.isEmpty ? "未设置" : store.tags.joined(separator: " · ")) { showTags = true }
         }
     }
 
-    private func readOnlyRow(title: String, value: String) -> some View {
-        rowShell(title: title, subtitle: nil) {
-            Text(value)
-                .font(.stv(12))
-                .foregroundStyle(STVTheme.textSecondary)
-                .lineLimit(1)
+    private func editableRow(title: String, value: String, action: @escaping () -> Void) -> some View {
+        Button { DS.tick(); action() } label: {
+            rowShell(title: title, subtitle: nil) {
+                HStack(spacing: 6) {
+                    Text(value)
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.textSecondary)
+                        .lineLimit(1)
+                    chevron
+                }
+            }
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)，\(value)，点按编辑")
     }
 
     // MARK: 徽章
@@ -263,6 +292,7 @@ struct ProfileShowcaseSheet: View {
                         .keyboardType(.numberPad)
                         .frame(width: 46, height: 32)
                         .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+                        .focused($limitFieldFocused)
                         .onSubmit { applyLimitText() }
                         .accessibilityLabel("佩戴上限数字")
                 }
@@ -317,7 +347,7 @@ struct ProfileShowcaseSheet: View {
             }
         } label: {
             VStack(spacing: 4) {
-                BadgeMedal(spec: spec, size: 34, lit: unlocked, showsLock: !unlocked)
+                BadgeMedal(spec: spec, size: 38, lit: unlocked, showsLock: !unlocked, worn: worn)
                     .overlay(alignment: .topTrailing) {
                         if worn {
                             Image(systemName: "checkmark.circle.fill")
@@ -328,7 +358,7 @@ struct ProfileShowcaseSheet: View {
                         }
                     }
                 Text(spec.name)
-                    .font(.stv(8.5))
+                    .font(.stv(10))
                     .foregroundStyle(unlocked ? STVTheme.textSecondary : STVTheme.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -361,12 +391,11 @@ struct ProfileShowcaseSheet: View {
 
     private var showGroup: some View {
         group("显示") {
-            toggleRow("显示已使用天数", subtitle: "账号卡标签行里的「已使用 N 天」", isOn: $store.showDays)
-            toggleRow("显示连续天数", subtitle: "账号卡数据统计行里的「连续打卡」", isOn: $store.showStreak)
+            toggleRow("显示连续天数", subtitle: "观影报告行里的「连续打卡 N 天」", isOn: $store.showStreak)
             toggleRow("显示生日日期", subtitle: "账号卡标签行里的 YYYY-MM-DD", isOn: $store.showBirthdayDate)
             toggleRow("显示星座", subtitle: "账号卡标签行；关掉日期后只留星座就是「仅显示星座」", isOn: $store.showZodiac)
             toggleRow("显示 MBTI", subtitle: "账号卡标签行里的 16 型", isOn: $store.showMBTI)
-            toggleRow("显示已佩戴徽章行", subtitle: "账号卡底部的佩戴徽章区", isOn: $store.showBadgeRow)
+            toggleRow("显示已佩戴徽章", subtitle: "账号卡中间的佩戴徽章；关掉后只留成就入口", isOn: $store.showBadgeRow)
         }
     }
 
@@ -450,6 +479,7 @@ struct ProfileShowcaseSheet: View {
         guard !loaded else { return }
         loaded = true
         draftName = store.nickname
+        draftSignature = store.signature
         syncLimitText()
     }
 
@@ -465,6 +495,7 @@ struct ProfileShowcaseSheet: View {
     private func commit() {
         applyLimitText()
         store.rename(draftName)
+        store.setSignature(draftSignature)
         if !store.nickname.isEmpty { AchievementCenter.shared.note("identity.rename") }
         dismiss()
     }

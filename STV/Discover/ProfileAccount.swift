@@ -238,7 +238,7 @@ final class LocalProfileStore: ObservableObject {
 
     /// 当前打开了几个显示开关。
     var showFlagsEnabledCount: Int {
-        [showDays, showStreak, showBirthdayDate, showZodiac, showMBTI, showBadgeRow].filter { $0 }.count
+        [showStreak, showBirthdayDate, showZodiac, showMBTI, showBadgeRow].filter { $0 }.count
     }
 
     /// 星座：按每月起始日扫描，12/22 之后落回摩羯。
@@ -441,36 +441,30 @@ final class LocalProfileStore: ObservableObject {
     }
 }
 
-/// 「我的」顶部账号卡（审计第一批重设计）：头像 + 昵称 + 签名 + 标签行，
-/// 下接数据统计行与佩戴徽章区；卡片高度完全由内容决定，不留大片空白。
+/// 「我的」顶部账号卡：头像 + 昵称 + 签名 + 标签行，下接佩戴徽章区（居中放大，
+/// 成就数在徽章行右侧）；统计数字与下方继续/历史/收藏及观影报告重复，不再单设统计行。
+/// 卡片高度完全由内容决定，不留大片空白。
 /// 签名 / 生日 / 星座 / MBTI / 徽章行只读，编辑入口仍是右上角箭头进展示设置。
 struct ProfileAccountSection: View {
     /// true = 嵌在别的容器里（如「个人资料与展示设置」弹窗的实时预览）：不再自带外部水平边距。
     var embedded = false
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var center = AchievementCenter.shared
-    @ObservedObject private var library = LibraryStore.shared
     /// 读 environment 才能随卡片透明度滑杆失效重绘（静态 token 不会让本视图 body 重算）。
     @Environment(\.stvCardOpacity) private var cardOpacity
-    @State private var editingName = false
-    @State private var draftName = ""
     @State private var showAvatar = false
     @State private var showShowcase = false
-    @State private var toast: String?
+    @State private var showAchievements = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             identity
-            Divider().overlay(STVTheme.divider)
-            statsRow
-            // 主页唯一的徽章展示：说明行 + 单行横滑；没佩戴或关掉开关时整区隐藏，不留空行。
-            if store.showBadgeRow, !center.wornBadges.isEmpty {
-                Divider().overlay(STVTheme.divider)
-                PinnedBadgesRow()
-            }
+            Hairline()
+            badgesSection
         }
-        .padding(16)
+        // 不限宽：资料/徽章行左右缘与卡片 16pt 内边距对齐，也与下方观影报告行同宽对齐。
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
         .background(accountGround, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
@@ -498,16 +492,8 @@ struct ProfileAccountSection: View {
         // 和设置卡片同一套外部边距：宽度与首页 / 发现 / 找剧一致，左缘贴住「我的」标题。
         .padding(.horizontal, embedded ? 0 : 16)
         .accessibilityIdentifier("profile.accountCard")
-        .alert("修改昵称", isPresented: $editingName) {
-            TextField("昵称", text: $draftName)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                store.rename(draftName)
-                AchievementCenter.shared.note("identity.rename")
-                toast = "昵称已更新"
-            }
-        } message: {
-            Text("昵称只存在这台设备，并随 .idjbackup 一起备份。")
+        .sheet(isPresented: $showAchievements) {
+            AchievementsView()
         }
         .sheet(isPresented: $showAvatar) {
             // 小窗口 / 底部卡片，不铺满全屏、不透明穿透背景。
@@ -516,7 +502,6 @@ struct ProfileAccountSection: View {
         .sheet(isPresented: $showShowcase) {
             ProfileShowcaseSheet()
         }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
     }
 
     // MARK: 资料区（头像左、信息右、顶部对齐）
@@ -541,12 +526,10 @@ struct ProfileAccountSection: View {
     /// 与全站卡片同一档透明度（STVTheme.card / 卡片透明度滑杆），不再单独写死 0.90/0.92。
     private var accountGround: Color { STVTheme.card(opacity: cardOpacity) }
 
-    /// 第一行：昵称放大加粗 + 铅笔。天数 / 连续打卡已移入标签行与统计行，不再挤昵称旁。
+    /// 第一行：昵称放大加粗。编辑入口只留卡片右上角箭头（进展示设置改昵称等），不再叠铅笔。
     private var nameRow: some View {
-        HStack(spacing: 7) {
-            nicknameText
-            nameEditButton
-        }
+        nicknameText
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var nicknameText: some View {
@@ -559,22 +542,6 @@ struct ProfileAccountSection: View {
             .layoutPriority(1)
     }
 
-    private var nameEditButton: some View {
-        Button {
-            DS.tick()
-            draftName = store.nickname
-            editingName = true
-        } label: {
-            Image(systemName: "pencil")
-                .font(.stv(10, weight: .bold))
-                .foregroundStyle(STVTheme.textSecondary)
-                .frame(width: 22, height: 22)
-                .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("修改昵称")
-    }
 
     /// 第二行：个性签名只读展示（禁止编辑），最多两行；为空时整行不渲染。
     @ViewBuilder private var signatureLine: some View {
@@ -590,109 +557,114 @@ struct ProfileAccountSection: View {
         }
     }
 
-    // MARK: 标签行（已使用天数 / 生日星座 / MBTI / 个性标签，只读）
+    // MARK: 标签行（生日星座 / MBTI / 个性标签，只读；「已使用 N 天」与观影报告重复，已删）
 
-    /// 生日部分要展示的内容：日期（受开关控制）+ 星座（受开关控制）。
-    private var birthChipVisible: Bool {
-        (store.showBirthdayDate && store.birthdayText != nil) || (store.showZodiac && store.zodiac != nil)
+    /// 纯文字段：生日+星座一段、MBTI 一段、每个个性标签一段，各受显示开关控制。
+    private var tagSegments: [String] {
+        var segments: [String] = []
+        var birth: [String] = []
+        if store.showBirthdayDate, let day = store.birthdayText { birth.append(day) }
+        if store.showZodiac, let zodiac = store.zodiac { birth.append(zodiac) }
+        if !birth.isEmpty { segments.append(birth.joined(separator: " ")) }
+        if store.showMBTI, let mbti = store.mbti { segments.append(mbti) }
+        segments.append(contentsOf: store.tags)
+        return segments
     }
 
-    private var tagRowVisible: Bool {
-        store.showDays || birthChipVisible || (store.showMBTI && store.mbti != nil) || !store.tags.isEmpty
-    }
-
-    /// 标签行：胶囊同规格、自动折行；每一项仍受各自显示开关控制，全关且无个性标签时整行不渲染。
+    /// 标签行：不要胶囊底，纯文字 + 分隔点（如「2004-01-02 摩羯座 · INTP」），
+    /// 与签名同层级弱化显示；左缘与昵称/签名对齐，无内容时整行不渲染。
     @ViewBuilder private var tagRow: some View {
-        if tagRowVisible {
-            ProfileTagFlow(spacing: 6) {
-                if store.showDays {
-                    tagChip {
-                        HStack(spacing: 3) {
-                            Image(systemName: "calendar").font(.stv(9, weight: .semibold))
-                            Text("已使用").font(.stv(11))
-                            Text("\(store.daysUsed)").font(.stv(11, weight: .semibold)).monospacedDigit()
-                            Text("天").font(.stv(11))
-                        }
-                    }
-                    .accessibilityIdentifier("profile.days")
-                }
-                if birthChipVisible {
-                    tagChip {
-                        HStack(spacing: 4) {
-                            Text("🎂").font(.stv(10))
-                            if store.showBirthdayDate, let day = store.birthdayText {
-                                Text(day).font(.stv(11, weight: .medium)).monospacedDigit()
-                            }
-                            if store.showZodiac, let zodiac = store.zodiac {
-                                Text(zodiac).font(.stv(11))
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("profile.birthday")
-                }
-                if store.showMBTI, let mbti = store.mbti {
-                    tagChip {
-                        Text(mbti).font(.stv(11, weight: .medium)).monospacedDigit()
-                    }
-                    .accessibilityIdentifier("profile.mbti")
-                }
-                ForEach(store.tags, id: \.self) { tag in
-                    tagChip {
-                        Text(tag).font(.stv(11))
-                    }
-                }
-            }
-            .padding(.top, 2)
-            .accessibilityIdentifier("profile.tagRow")
-        }
-    }
-
-    private func tagChip<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .foregroundStyle(STVTheme.textSecondary)
-            .lineLimit(1)
-            .padding(.horizontal, DS.Space.sm)
-            .padding(.vertical, 4)
-            .background(STVTheme.glassBackground, in: Capsule())
-            .overlay(Capsule().strokeBorder(STVTheme.borderSubtle, lineWidth: 0.6))
-    }
-
-    // MARK: 数据统计行（全部取现有 store 的真实数据）
-
-    /// 看过集数：本机没有逐集观看计数器，按观看历史里每部剧「看到第 N 集」的集号求和
-    /// （跳集会高估、删历史会减少，是现有数据下最接近的口径）。
-    private var episodesWatched: Int {
-        library.continueWatching.reduce(0) { $0 + max($1.episodeNumber, 0) }
-    }
-
-    private var statsRow: some View {
-        HStack(alignment: .top, spacing: 8) {
-            statItem(value: library.favorites.count, label: "收藏数")
-            statItem(value: episodesWatched, label: "看过集数")
-            statItem(value: center.unlockedCount, label: "成就数")
-            if store.showStreak {
-                statItem(value: center.streakDays, label: "连续打卡")
-            }
-        }
-        .accessibilityIdentifier("profile.stats")
-    }
-
-    private func statItem(value: Int, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text("\(value)")
-                .font(.stv(18, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(STVTheme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.stv(11))
+        if !tagSegments.isEmpty {
+            Text(tagSegments.joined(separator: " · "))
+                .dsFont(12, role: .body)
                 .foregroundStyle(STVTheme.textTertiary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("profile.tagRow")
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label) \(value)")
+    }
+
+    // MARK: 佩戴徽章区（居中放大；成就数在行右侧，点开成就墙）
+
+    private var badgesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // 说明行左右缘与卡片内边距对齐：左「佩戴徽章 · 共 N 枚」，右「成就 N ›」。
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("佩戴徽章 · 共 \(center.wornBadges.count) 枚")
+                    .font(.stv(DS.FontSize.footnote, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.textTertiary)
+                Spacer(minLength: 8)
+                achievementEntry
+            }
+            if store.showBadgeRow {
+                if center.wornBadges.isEmpty {
+                    Text("还没有佩戴徽章，在展示设置里挑几枚戴上")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 6)
+                } else {
+                    // 放得下就居中排，放不下才横滑（右缘渐隐提示可滑）。
+                    ViewThatFits(in: .horizontal) {
+                        medalRow
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            medalRow
+                                .padding(.horizontal, 1)
+                        }
+                        .mask(
+                            LinearGradient(stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 0.92),
+                                .init(color: .clear, location: 1)
+                            ], startPoint: .leading, endPoint: .trailing)
+                        )
+                    }
+                    .padding(.vertical, 1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("profile.pinnedBadges")
+    }
+
+    private var medalRow: some View {
+        HStack(spacing: 12) {
+            ForEach(center.wornBadges) { spec in
+                BadgeMedal(spec: spec, size: 44, lit: true, showsLock: false, worn: true)
+                    .accessibilityLabel(spec.name)
+            }
+        }
+    }
+
+    /// 成就入口：嵌入预览时只展示数字不跳转，避免弹窗里再套弹窗。
+    @ViewBuilder private var achievementEntry: some View {
+        let label = HStack(spacing: 2) {
+            Text("成就 \(center.unlockedCount)")
+                .font(.stv(DS.FontSize.footnote, weight: .semibold))
+                .monospacedDigit()
+            Image(systemName: "chevron.right")
+                .font(.stv(10, weight: .semibold))
+        }
+        .foregroundStyle(STVTheme.textSecondary)
+        if embedded {
+            label
+        } else {
+            Button {
+                DS.tick()
+                showAchievements = true
+            } label: {
+                label
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("成就 \(center.unlockedCount)，点按查看成就墙")
+            .accessibilityIdentifier("profile.achievements")
+        }
     }
 
     // MARK: Avatar
@@ -708,49 +680,6 @@ struct ProfileAccountSection: View {
         .buttonStyle(.plain)
         .accessibilityLabel("编辑头像")
         .accessibilityIdentifier("profile.avatar")
-    }
-}
-
-/// 标签行折行布局：胶囊按自然宽从左到右排，放不下换行；高度由行数决定。
-private struct ProfileTagFlow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var widest: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > maxWidth {
-                widest = max(widest, x - spacing)
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        widest = max(widest, x > 0 ? x - spacing : 0)
-        return CGSize(width: min(widest, maxWidth), height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
     }
 }
 
@@ -830,7 +759,7 @@ struct TagsEditorSheet: View {
                                 .padding(.vertical, 11)
                                 .padding(.horizontal, 14)
                                 if tag != store.tags.last {
-                                    Divider().overlay(STVTheme.divider).padding(.leading, 14)
+                                    Hairline().padding(.leading, 14)
                                 }
                             }
                         }

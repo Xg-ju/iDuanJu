@@ -22,11 +22,18 @@ struct CategoryView: View {
     @State private var selected: [String: String] = [:]
     /// Display names of the selected option per dimension (the panel reloads per 剧种).
     @State private var selectedNames: [String: String] = [:]
-    @StateObject private var pager = Pager()
+    // 榜单与筛选各用一个 pager：共用时切模式不 reload 会把榜单剧串到筛选列表里。
+    @StateObject private var rankPager = Pager()
+    @StateObject private var filterPager = Pager()
+    private var pager: Pager { mode == .rank ? rankPager : filterPager }
+    /// 上次 reload 的签名，用于挡住插件 revision 反复触发的重复重置（闪骨架、丢滚动）。
+    @State private var lastReloadSignature = ""
+    @State private var panelLoadingKey: String?
     @State private var panelGeneration = 0
     @State private var collapsed = false
     @State private var scrolled = false
     @State private var warmingHome = false
+    @State private var warmingPluginID: String?
 
     private var videoPlugins: [InstalledPlugin] {
         pluginStore.visiblePlugins.filter {
@@ -451,7 +458,9 @@ struct CategoryView: View {
     }
 
     @ViewBuilder private var footer: some View {
-        if !pager.hasMore && !pager.isLoading && !pager.items.isEmpty {
+        if let e = pager.error, !pager.items.isEmpty {
+            PagerErrorFooter(error: e) { pager.retry() }
+        } else if !pager.hasMore && !pager.isLoading && !pager.items.isEmpty {
             Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(.vertical, 18)
         }
     }
@@ -498,12 +507,20 @@ struct CategoryView: View {
     }
 
     private func ensureInitialized() async {
+        // revision 每次 bump（warm 写缓存等）都会重跑这里；只有插件选择真的变化时
+        // 才走 onChange 的重置路径，否则不重复请求、不重置 pager。
         if mode == .filter {
-            if let fp = activeFilterPlugin, selectedFilterPluginID != fp.id { selectedFilterPluginID = fp.id }
+            if let fp = activeFilterPlugin, selectedFilterPluginID != fp.id {
+                selectedFilterPluginID = fp.id   // onChange 负责 loadPanel + reload
+                return
+            }
             if panel == nil { await loadPanel() }
             if pager.items.isEmpty { reload() }
         } else {
-            if let rp = activeRankPlugin, selectedRankPluginID != rp.id { selectedRankPluginID = rp.id }
+            if let rp = activeRankPlugin, selectedRankPluginID != rp.id {
+                selectedRankPluginID = rp.id     // onChange 负责 warm + reload
+                return
+            }
             await warmCategoriesAndReload()
         }
     }
@@ -511,10 +528,15 @@ struct CategoryView: View {
     private func warmCategoriesAndReload() async {
         guard let p = activeRankPlugin else { return }
         if p.cachedCategories.isEmpty {
+            // 同一插件的 warm 只跑一份：写缓存 bump revision 会重跑 ensure，
+            // 此前一次操作能打出 2–3 轮相同请求。
+            guard warmingPluginID != p.id else { return }
+            warmingPluginID = p.id
             warmingHome = true
             let prov = JSVideoProvider(source: .plugin(p.id))
             _ = try? await prov.list(SiteCategory(id: JSVideoProvider.homeID, title: "推荐", path: JSVideoProvider.homeID), page: 1)
-            warmingHome = false
+            if warmingPluginID == p.id { warmingPluginID = nil; warmingHome = false }
+            guard activeRankPlugin?.id == p.id, mode == .rank else { return }
         }
         let groups = rankGroups
         if !groups.isEmpty && !groups.contains(selectedGroup) {
@@ -528,8 +550,14 @@ struct CategoryView: View {
 
     private func loadPanel() async {
         guard let p = activeFilterPlugin else { panel = nil; return }
+        let selectedGenre = selected["genre"] ?? ""
+        // 同插件同剧种的重复调用（revision 重跑）直接合并；换剧种仍走 generation 竞态保护。
+        let key = "\(p.id)|\(selectedGenre)"
+        guard panelLoadingKey != key else { return }
+        panelLoadingKey = key
+        defer { if panelLoadingKey == key { panelLoadingKey = nil } }
         panelGeneration += 1
-        let generation = panelGeneration, selectedGenre = selected["genre"] ?? ""
+        let generation = panelGeneration
         panelError = nil
         do {
             let fresh = try await JSVideoProvider(source: .plugin(p.id)).filterPanel(genre: selectedGenre)
@@ -539,6 +567,18 @@ struct CategoryView: View {
     }
 
     private func reload() {
+        // 同签名且已有内容/正在加载时不重复重置：revision bump、group+cat 双 onChange
+        // 都会连发 reload，此前每次都闪骨架、丢滚动并多打一轮请求。
+        // 空结果/错误时放行，保证重试按钮有效。
+        let signature: String
+        if mode == .rank {
+            signature = "rank|\(activeRankPlugin?.id ?? "")|\(activeRankCategory?.id ?? "")"
+        } else {
+            signature = "filter|\(activeFilterPlugin?.id ?? "")|\(selected.values.filter { !$0.isEmpty }.sorted().joined(separator: ","))"
+        }
+        if signature == lastReloadSignature, pager.error == nil,
+           !pager.items.isEmpty || pager.isLoading { return }
+        lastReloadSignature = signature
         if mode == .rank {
             guard let p = activeRankPlugin else { return }
             let prov = JSVideoProvider(source: .plugin(p.id))
