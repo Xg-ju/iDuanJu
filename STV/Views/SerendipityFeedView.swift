@@ -226,8 +226,14 @@ private struct SerendipityFeedContent: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
-        .navigationDestination(item: $detailSeries) { s in
-            DramaDetailView(series: s).routes()
+        // navigationDestination(item:) 需 iOS 17，部署目标 16 用 isPresented 兼容写法（同 DramaDetailView）。
+        .navigationDestination(isPresented: Binding(
+            get: { detailSeries != nil },
+            set: { if !$0 { detailSeries = nil } }
+        )) {
+            if let s = detailSeries {
+                DramaDetailView(series: s).routes()
+            }
         }
         .dsToast($toast, icon: "die.face.5.fill", bottom: 96)
         .serendipityShake(active: detailSeries == nil && scenePhase == .active) {
