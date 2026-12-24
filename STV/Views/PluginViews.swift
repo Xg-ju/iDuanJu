@@ -103,6 +103,7 @@ struct PluginsView: View {
     @State private var showURL = false
     @State private var urlText = ""
     @State private var showPaste = false
+    @State private var showAIFactory = false
     @State private var showSub = false
     @State private var subText = ""
     @State private var bundled: [(name: String, manifest: PluginManifest, data: Data)] = []
@@ -346,6 +347,7 @@ struct PluginsView: View {
             DSTextField("https://…/subscription.json", text: $subText, icon: "link").textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
         }
         .sheet(isPresented: $showPaste) { PasteSheet { text in showPaste = false; if let text { interpret(text) } } }
+        .sheet(isPresented: $showAIFactory) { AIPluginFactoryView() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plugins.root")
         .task {
@@ -461,6 +463,10 @@ struct PluginsView: View {
                         Label("粘贴插件或订阅内容", systemImage: "doc.on.clipboard")
                     }
                     .accessibilityIdentifier("plugins.add.paste")
+                    Button { showAIFactory = true } label: {
+                        Label("AI 插件工厂（自备 key 生成）", systemImage: "sparkles")
+                    }
+                    .accessibilityIdentifier("plugins.add.aiFactory")
                     Divider()
                     Button { subText = ""; showSub = true } label: {
                         Label("添加订阅地址", systemImage: "antenna.radiowaves.left.and.right")

@@ -35,6 +35,10 @@
 	<string>用于解锁「片源管理」里隐藏的长视频片源</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于连接局域网内的媒体服务与片源</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于 AI 聊天的语音输入，把你说的话转成文字</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>用于 AI 聊天的语音输入，把你说的话转成文字</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>用于把你下载的图片和视频保存到相册</string>
 	<key>UIApplicationSceneManifest</key>

@@ -622,12 +622,13 @@ private struct CustomAppearanceSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum AppearanceSheet: Identifiable {
-        case background, fonts, palette, homeToggles, member, cardToggles
+        case background, fonts, palette, homeToggles, member, cardToggles, aiSuite, aiChat
         var id: Self { self }
     }
     @State private var activeSheet: AppearanceSheet?
     @State private var framePickerItem: PhotosPickerItem?
     @State private var showFrameImporter = false
+    @State private var showAIFrame = false
     @State private var confirmDeleteFrame = false
     @State private var frameMessage: String?
     @State private var frameIsError = false
@@ -764,6 +765,16 @@ private struct CustomAppearanceSheet: View {
                               subtitle: "连续天数 / 生日 / 星座 / MBTI / 佩戴徽章", chevron: true,
                               action: { DS.tick(); activeSheet = .cardToggles })
                         .accessibilityIdentifier("appearance.cardToggles.row")
+
+                        DSRow("AI 全套", icon: "sparkles",
+                              subtitle: "背景 / 徽章 / 配色 / 弹幕 / 推荐 / 总结 / 翻译 / 封面", chevron: true,
+                              action: { DS.tick(); activeSheet = .aiSuite })
+                        .accessibilityIdentifier("appearance.aiSuite.row")
+
+                        DSRow("AI 聊天", icon: "bubble.left.and.text.bubble.right",
+                              subtitle: "可命名人格 / 记忆 / 找剧 / 看图 / 语音说话", chevron: true,
+                              action: { DS.tick(); activeSheet = .aiChat })
+                        .accessibilityIdentifier("appearance.aiChat.row")
                     }
                 }
             }
@@ -817,6 +828,10 @@ private struct CustomAppearanceSheet: View {
                 .presentationDragIndicator(.hidden)
             case .member:
                 MemberStatusEditorSheet()
+            case .aiSuite:
+                AISuiteView()
+            case .aiChat:
+                AIChatView()
             case .cardToggles:
                 AppModalContainer(
                     title: "资料卡显示",
@@ -902,6 +917,19 @@ private struct CustomAppearanceSheet: View {
                     .accessibilityIdentifier("appearance.customFrame.delete")
                 }
             }
+            Button {
+                DS.tick()
+                showAIFrame = true
+            } label: {
+                Label("AI 帮我做头像框（按当前形状自动适配）", systemImage: "sparkles")
+                    .font(.stv(13, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(STVTheme.glass, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("appearance.customFrame.ai")
             if let frameMessage {
                 Text(frameMessage)
                     .font(.stv(11))
@@ -947,6 +975,7 @@ private struct CustomAppearanceSheet: View {
                 frameIsError = true
             }
         }
+        .sheet(isPresented: $showAIFrame) { AIAvatarFrameView() }
         .confirmationDialog("删除自定义头像框？", isPresented: $confirmDeleteFrame, titleVisibility: .visible) {
             Button("删除头像框", role: .destructive) {
                 profile.removeCustomFrame()
