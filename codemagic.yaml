@@ -3,7 +3,10 @@
 # 与 .github/workflows/build-ipa-prebuild.yml 等价的快速通道：
 #   下载预编译内核 MyDouyinCore.xcframework → link-core-framework.py 挂进
 #   project.yml → scripts/package.sh 出未签名 IPA（CODE_SIGNING_ALLOWED=NO）。
-# 差异：不发 GitHub Release（那需要 GH_TOKEN），IPA 作为 Codemagic artifact 下载。
+# 发布：publishing 步骤把 IPA 发到 GitHub Release（tag aidenk-{ver}b{build}，
+# 与 scripts/ci-build-ipa.sh 一致），需要 Codemagic 变量组 github 里的
+# GH_TOKEN（secure）；未配置 token 时跳过发布、构建不失败，IPA 仍可从
+# Codemagic artifact 下载。
 #
 # 免费额度：个人账号每月 250 分钟 Mac mini M2（2026-12-16 起由 500 下调），
 # 单次构建约 8–15 分钟，约够 16–30 次/月。M2 队列也可能较长，属正常。
@@ -18,6 +21,10 @@ workflows:
     max_build_duration: 60
     environment:
       xcode: latest
+      # 变量组在 Codemagic 界面创建：组名 github，内含 secure 变量 GH_TOKEN
+      # （GitHub fine-grained PAT，仅 Xg-ju/iDuanJu 仓库 Contents 读写）。
+      groups:
+        - github
       vars:
         # package.sh 开关：只出真机 IPA，不跑模拟器构建/测试（与 GitHub 通道一致）
         STV_RUN_TESTS: "0"
@@ -68,3 +75,47 @@ workflows:
     artifacts:
       - dist/*.ipa
       - dist/logs/*.log
+    publishing:
+      scripts:
+        - name: Publish to GitHub Release
+          script: |
+            set -uo pipefail
+            # token 缺失只跳过发布，不让构建失败（IPA 仍在 Codemagic artifact）。
+            if [ -z "${GH_TOKEN:-}" ]; then
+              echo "GH_TOKEN 未配置（Codemagic 变量组 github），跳过 GitHub Release 发布"
+              exit 0
+            fi
+            command -v gh >/dev/null 2>&1 || brew install gh
+            repo="Xg-ju/iDuanJu"
+            ipa="$(ls dist/*.ipa 2>/dev/null | head -1)"
+            if [ -z "$ipa" ]; then
+              echo "dist/ 下没有 IPA，跳过发布"
+              exit 0
+            fi
+            ver="$(awk -F'"' '/MARKETING_VERSION/{print $2; exit}' project.yml)"
+            build="$(awk -F'"' '/CURRENT_PROJECT_VERSION/{print $2; exit}' project.yml)"
+            tag="aidenk-${ver}b${build}"
+            title="AidenK ${ver} 更新"
+            # Release 说明从 CHANGELOG.md 抓 (build N) 小节，与 ci-build-ipa.sh 一致。
+            notes="$(mktemp)"
+            awk -v key="(build ${build})" -v ver="$ver" '
+              inside && /^## / { exit }
+              /^## / && index($0, key) { inside = 1; print "**AidenK " ver " 更新**"; print ""; next }
+              inside { print }
+            ' CHANGELOG.md > "$notes"
+            if ! grep -q '[^[:space:]]' "$notes"; then
+              printf '**%s 更新**\n\nCodemagic 构建 %s\n' "$ver" "${CM_BUILD_ID:-}" > "$notes"
+            fi
+            # tag 已存在则覆盖资产+说明（同版本重跑不重复建 Release），否则新建；
+            # 新建时 tag 打在本次构建的 commit 上（CM_COMMIT）。
+            if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+              echo "release $tag exists, replacing asset and notes"
+              gh release upload "$tag" "$ipa" --clobber --repo "$repo"
+              gh release edit "$tag" --title "$title" --notes-file "$notes" --repo "$repo"
+            else
+              gh release create "$tag" "$ipa" --title "$title" \
+                --notes-file "$notes" --repo "$repo" \
+                --target "${CM_COMMIT:-$(git rev-parse HEAD)}"
+            fi
+            rm -f "$notes"
+            echo "released $tag"
