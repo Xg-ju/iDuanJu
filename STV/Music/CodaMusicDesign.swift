@@ -271,6 +271,14 @@ private struct CodaGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// 横向贴合视图边界、纵向无限放行的裁剪形状（Rectangle().inset(by:)
+/// 只接受 CGFloat，无法表达单轴 inset，故用自定义 Shape）。
+private struct CodaHorizontalClipShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY - 10000, width: rect.width, height: rect.height + 20000))
+    }
+}
+
 extension View {
     func codaGlassSurface<S: InsettableShape>(_ shape: S, interactive: Bool = true, onMedia: Bool = false) -> some View {
         modifier(CodaGlassSurfaceModifier(shape: shape, interactive: interactive, onMedia: onMedia))
@@ -290,7 +298,7 @@ extension View {
     /// 不钻到左侧导航底下；同时不裁 canvas/backdrop 向状态栏/底部安全区的
     /// 纵向出血（.clipped() 会把那部分一起切掉留缝）。
     func codaClipHorizontalOverflow() -> some View {
-        clipShape(Rectangle().inset(by: EdgeInsets(top: -10000, leading: 0, bottom: -10000, trailing: 0)))
+        clipShape(CodaHorizontalClipShape())
     }
 }
 
