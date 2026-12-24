@@ -189,12 +189,11 @@ final class MusicModuleTests: XCTestCase {
     @MainActor
     func testHomeFeatureTabsCanBeToggledAndRestored() {
         let gate = SourceGate.shared
-        let orig = (gate.showChannelsTab, gate.showMangaTab, gate.showNovelTab, gate.showMusicTab)
+        let orig = (gate.showChannelsTab, gate.showMangaTab, gate.bottomTabHidden)
         defer {
             gate.setShowChannelsTab(orig.0)
             gate.setShowMangaTab(orig.1)
-            gate.setShowNovelTab(orig.2)
-            gate.setShowMusicTab(orig.3)
+            for key in ["music", "novel"] { gate.setBottomTabVisible(key, !orig.2.contains(key)) }
         }
         // Music now lives in the bottom TabBar (not Home's top strip).
         XCTAssertFalse(HomeSource.defaultAll.contains { $0.label == "音乐" })
@@ -204,12 +203,17 @@ final class MusicModuleTests: XCTestCase {
         gate.setShowMangaTab(true)
         XCTAssertTrue(HomeSource.defaultAll.contains(.manga))
 
-        gate.setShowMusicTab(false)
-        XCTAssertEqual(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).count, 5)
-        XCTAssertFalse(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).contains { $0.id == RootTabView.musicTabId })
-        gate.setShowMusicTab(true)
-        XCTAssertEqual(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).count, 6)
-        XCTAssertTrue(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).contains { $0.id == RootTabView.musicTabId })
+        // 底栏显隐单一真相源：hidden 名单说了算（小说一并隐藏时 4 个，只藏小说时 5 个）。
+        gate.setBottomTabVisible("music", false)
+        gate.setBottomTabVisible("novel", false)
+        XCTAssertEqual(RootTabView.visibleItems().count, 4)
+        XCTAssertFalse(RootTabView.visibleItems().contains { $0.id == RootTabView.musicTabId })
+        gate.setBottomTabVisible("music", true)
+        XCTAssertEqual(RootTabView.visibleItems().count, 5)
+        XCTAssertTrue(RootTabView.visibleItems().contains { $0.id == RootTabView.musicTabId })
+        // 「我的」强制保留：藏了也不消失。
+        gate.setBottomTabVisible("profile", false)
+        XCTAssertTrue(RootTabView.visibleItems().contains { $0.id == RootTabView.profileTabId })
 
         // Verify direct no-proxy configuration (zero HTTP/HTTPS/SOCKS system proxy).
         let proxyDict = MusicDirectNet.session.configuration.connectionProxyDictionary
@@ -230,10 +234,10 @@ final class MusicModuleTests: XCTestCase {
         }
 
         // 1. Default glyph mapping (regression check for YMTabGlyph rawValue mismatch).
-        let defaults = RootTabView.visibleItems(showMusic: true, showNovel: true, order: [], labels: [:])
-        XCTAssertEqual(defaults.map(\.key), ["home", "platforms", "discover", "search", "music", "novel", "profile"])
-        XCTAssertEqual(defaults.map(\.id), [0, RootTabView.platformsTabId, 2, RootTabView.searchTabId, RootTabView.musicTabId, RootTabView.novelTabId, RootTabView.profileTabId])
-        XCTAssertEqual(defaults.map(\.glyph), [.home, nil, .discover, .search, .music, nil, .profile])
+        let defaults = RootTabView.visibleItems(order: [], labels: [:], hidden: [])
+        XCTAssertEqual(defaults.map(\.key), ["home", "platforms", "discover", "music", "novel", "profile"])
+        XCTAssertEqual(defaults.map(\.id), [0, RootTabView.platformsTabId, 2, RootTabView.musicTabId, RootTabView.novelTabId, RootTabView.profileTabId])
+        XCTAssertEqual(defaults.map(\.glyph), [.home, nil, .discover, .music, nil, .profile])
 
         // 2. Custom ordering + foreign desktop keys ("comic", "telegram") preservation.
         UserDefaults.standard.set(["home", "comic", "discover", "telegram", "profile"], forKey: SourceGate.bottomTabOrderKey)
@@ -251,8 +255,8 @@ final class MusicModuleTests: XCTestCase {
         XCTAssertEqual(gate.bottomTabLabels["discover"]?.count, SourceGate.bottomTabLabelMaxLength)
         XCTAssertNil(gate.bottomTabLabels["music"])
 
-        let customItems = RootTabView.visibleItems(showMusic: true, showNovel: false)
-        XCTAssertEqual(customItems.map(\.key), ["discover", "home", "music", "profile", "platforms", "search"])
+        let customItems = RootTabView.visibleItems(hidden: ["novel"])
+        XCTAssertEqual(customItems.map(\.key), ["discover", "home", "music", "profile", "platforms"])
         XCTAssertEqual(customItems[0].glyph, .discover)
         XCTAssertEqual(customItems[1].title, "追剧中心")
         XCTAssertEqual(customItems[1].glyph, .home)
@@ -264,9 +268,17 @@ final class MusicModuleTests: XCTestCase {
         gate.resetBottomTabs()
         XCTAssertEqual(gate.bottomTabOrder, [])
         XCTAssertEqual(gate.bottomTabLabels, [:])
-        let restored = RootTabView.visibleItems(showMusic: true, showNovel: true)
-        XCTAssertEqual(restored.map(\.key), ["home", "platforms", "discover", "search", "music", "novel", "profile"])
-        XCTAssertEqual(restored.map(\.title), ["首页", "发现", "找剧", "搜索", "音乐", "小说", "我的"])
+        let restored = RootTabView.visibleItems(order: [], labels: [:], hidden: [])
+        XCTAssertEqual(restored.map(\.key), ["home", "platforms", "discover", "music", "novel", "profile"])
+        XCTAssertEqual(restored.map(\.title), ["首页", "发现", "分类", "音乐", "小说", "我的"])
+
+        // 5. 存量配置里的旧「搜索」tab 平滑忽略：顺序/改名/隐藏不丢，其余 tab 照常。
+        let legacy = RootTabView.visibleItems(
+            order: ["search", "profile", "home", "discover", "platforms", "music", "novel"],
+            labels: ["search": "搜一搜", "home": "主页"],
+            hidden: ["search", "music"])
+        XCTAssertEqual(legacy.map(\.key), ["profile", "home", "discover", "platforms", "novel"])
+        XCTAssertEqual(legacy[1].title, "主页")
     }
 
     @MainActor
@@ -390,14 +402,11 @@ final class MusicModuleTests: XCTestCase {
     func testHomeSourceFoldingPreservesNonEmptyHomeAndReversibility() {
         let gate = SourceGate.shared
         let prevHidden = gate.homeHidden
-        let prevNovel = gate.showNovelTab
         defer {
             gate.clearHomeHidden()
             if !prevHidden.isEmpty { gate.setHomeHiddenBatch(Array(prevHidden), hidden: true) }
-            gate.setShowNovelTab(prevNovel)
         }
         gate.clearHomeHidden()
-        gate.setShowNovelTab(true)
 
         // Built-in third-party video tabs are removed; Home still exposes built-in tools like 小说.
         XCTAssertFalse(HomeSource.allManageable.contains(.hongguo))

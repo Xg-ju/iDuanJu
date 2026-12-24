@@ -1036,15 +1036,15 @@ import QuartzCore
     }
 
     func testSideNavDynamicExpandedWidthFollowsLongestTitle() {
-        // 公式：钳制(107 + 最长标题字宽, 148, 268)，107 = 外边距24+行内边距24+图标26+字距12+手绘槽13+余量8。
-        XCTAssertEqual(LayoutMetrics.sideNavExpandedChromeWidth, 107)
+        // 公式：钳制(94 + 最长标题字宽, 148, 268)，94 = 外边距24+行内边距24+图标26+字距12+余量8（手绘槽已清零）。
+        XCTAssertEqual(LayoutMetrics.sideNavExpandedChromeWidth, 94)
         XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 30), 148)   // 默认两字 → 下限
-        XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 100), 207)  // 区间内随字宽走
+        XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 100), 194)  // 区间内随字宽走
         XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 500), 268)  // 超长 → 上限
         XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 0), 148)
 
         // 改名自动适配：最长标题变长，量测宽随之变宽；默认两字标题集落在下限附近。
-        let defaults = LayoutMetrics.measuredSideNavExpandedWidth(titles: ["首页", "发现", "找剧", "搜索", "片库", "收起"])
+        let defaults = LayoutMetrics.measuredSideNavExpandedWidth(titles: ["首页", "发现", "分类", "片库", "收起"])
         let renamed = LayoutMetrics.measuredSideNavExpandedWidth(titles: ["首页", "我的短剧收藏夹", "片库", "收起"])
         XCTAssertGreaterThanOrEqual(defaults, LayoutMetrics.sideNavExpandedMinWidth)
         XCTAssertLessThan(defaults, renamed)
