@@ -220,8 +220,7 @@ struct AppFontSettingsView: View {
                     fontRow(title: family.title, subtitle: family.fileName, id: family.id)
                 }
             }
-            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+            .dsCard(DS.Radius.xl)
 
             Button {
                 DS.tick()
@@ -268,8 +267,7 @@ struct AppFontSettingsView: View {
                     .foregroundStyle(STVTheme.accentWarm)
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+                    .dsCard(DS.Radius.lg)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -411,8 +409,7 @@ struct AppFontSettingsView: View {
             }
         }
         .padding(14)
-        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
@@ -538,8 +535,7 @@ struct AppFontSettingsView: View {
                 .foregroundStyle(STVTheme.tertiary)
         }
         .padding(14)
-        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     /// 低于此对比度（与当前模式页面背景）拦截确认；2.5:1 以下主文字已接近不可读。

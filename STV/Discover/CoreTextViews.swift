@@ -69,7 +69,7 @@ struct CorePlatformDetailView: View {
             get: { reader != nil },
             set: { if !$0 { reader = nil } }
         )) {
-            if let target = reader { CoreChapterReaderView(target: target) }
+            if let target = reader { CoreChapterReaderView(target: target).pushedPageGround() }
         }
         .accessibilityIdentifier("screen.platformDetail")
     }

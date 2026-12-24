@@ -107,7 +107,7 @@ struct NovelImportSheet: View {
 
     private func group<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         VStack(spacing: 0) { c() }.padding(.horizontal, 14)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .dsCard(DS.Radius.xl)
     }
 
     private func row(_ icon: String, _ title: String, _ sub: String, id: String, action: @escaping () -> Void) -> some View {

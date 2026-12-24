@@ -125,6 +125,7 @@ struct TGBotSheet: View {
 
 /// 频道管理: subscribe, presets, per-channel adult / ad-block, t.me access address, rules, TDLib.
 struct TGManageView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var store = TGStore.shared
     @ObservedObject private var gate = SourceGate.shared
     @State private var addText = ""
@@ -178,7 +179,7 @@ struct TGManageView: View {
                 .listRowSeparator(editMode.isEditing ? .visible : .hidden)
                 .listRowBackground(
                     editMode.isEditing
-                        ? AnyView(STVTheme.surface.padding(.horizontal, DS.Space.page))
+                        ? AnyView(STVTheme.surface(opacity: cardOpacity).padding(.horizontal, DS.Space.page))
                         : AnyView(CardSlice(first: first, last: c.id == channels.last?.id).padding(.horizontal, DS.Space.page))
                 )
             }

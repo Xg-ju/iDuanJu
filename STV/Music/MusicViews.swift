@@ -231,7 +231,7 @@ struct MusicHomeView: View {
                         .font(.stv(13, design: .monospaced))
                         .frame(height: 120)
                         .padding(8)
-                        .background(CodaTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                        .dsCard(DS.Radius.md)
                     HStack(spacing: 12) {
                         Button("清除") {
                             store.setSourceCookie(src.id, cookie: nil)

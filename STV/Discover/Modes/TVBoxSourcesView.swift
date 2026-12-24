@@ -451,7 +451,7 @@ struct TVBoxSourcesSheet: View {
         content()
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .dsCard(DS.Radius.lg)
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .stroke(highlight ? STVTheme.accentLine : STVTheme.borderSubtle,
                         lineWidth: highlight ? 1.2 : 0.7))
@@ -1083,7 +1083,7 @@ struct TVBoxImportSheet: View {
                         }
                     }
                     .padding(11)
-                    .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .dsCard(DS.Radius.md)
                 }
                 if !results.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1108,7 +1108,7 @@ struct TVBoxImportSheet: View {
                         }
                     }
                     .padding(11)
-                    .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .dsCard(DS.Radius.md)
                 }
             }
             .padding(.horizontal, DS.Space.page)

@@ -348,6 +348,7 @@ final class PluginWebViewHandle {
 
 /// Visible verification / login page for one plugin (its own isolated data store; same allow-list rule).
 struct PluginVerifySheet: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let pluginID: String
     let url: URL
     var allowedDomains: [String]? = nil
@@ -416,7 +417,7 @@ struct PluginVerifySheet: View {
                 }
                 .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 10)
-                .background(STVTheme.surface)
+                .background(STVTheme.surface(opacity: cardOpacity))
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(STVTheme.hairline).frame(height: 0.5)
                 }

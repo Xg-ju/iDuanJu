@@ -6,6 +6,7 @@ import SwiftUI
 /// reordering uses 1-tap ↑ / ↓ / 置顶 buttons or the dedicated trailing ≡ drag handle.
 struct HomeSourceOrderRows: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let sources: [HomeSource]
     let onChange: ([HomeSource]) -> Void
     var onPinToTop: ((HomeSource) -> Void)? = nil
@@ -63,7 +64,7 @@ struct HomeSourceOrderRows: View {
                 .frame(height: rowHeight)
                 .background(
                     RoundedRectangle(cornerRadius: isDragging ? 14 : 0, style: .continuous)
-                        .fill(isDragging ? STVTheme.card : Color.clear)
+                        .fill(isDragging ? STVTheme.card(opacity: cardOpacity) : Color.clear)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
@@ -82,7 +83,7 @@ struct HomeSourceOrderRows: View {
             }
         }
         .coordinateSpace(name: "homeOrderList")
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .dsCard(DS.Radius.lg)
         .onDisappear { finishDrag() }
         .compatOnChange(of: sources.count) { _ in finishDrag() }
     }
@@ -159,6 +160,7 @@ struct HomeSourceOrderRows: View {
 /// with 1-tap pin-to-top and smooth drag-to-reorder via the trailing ≡ handle.
 struct HomeTopEntryOrderRows: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let entries: [HomeTopEntry]
     let isUnlocked: (HomeFolder) -> Bool
     let onChange: ([HomeTopEntry]) -> Void
@@ -246,7 +248,7 @@ struct HomeTopEntryOrderRows: View {
                 .frame(height: rowHeight)
                 .background(
                     RoundedRectangle(cornerRadius: isDragging ? 14 : 0, style: .continuous)
-                        .fill(isDragging ? STVTheme.card : Color.clear)
+                        .fill(isDragging ? STVTheme.card(opacity: cardOpacity) : Color.clear)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
@@ -265,7 +267,7 @@ struct HomeTopEntryOrderRows: View {
             }
         }
         .coordinateSpace(name: "homeTopOrderList")
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .dsCard(DS.Radius.lg)
         .onDisappear { finishDrag() }
         .compatOnChange(of: entries.count) { _ in finishDrag() }
     }

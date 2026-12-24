@@ -102,8 +102,7 @@ struct PluginSubscriptionDetailView: View {
                         }
                     }
                     .padding(14)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 1))
+                    .dsCard(DS.Radius.lg)
                     .padding(.horizontal, DS.Space.page).padding(.top, 6)
 
                     DSTextField("在当前订阅中搜索插件…", text: $query, icon: "magnifyingglass")

@@ -316,9 +316,7 @@ struct PlatformMeSheet: View {
                     Spacer(minLength: 0)
                 }
                 .padding(14)
-                .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                .dsCard(DS.Radius.lg)
 
                 Button {
                     onLogin()

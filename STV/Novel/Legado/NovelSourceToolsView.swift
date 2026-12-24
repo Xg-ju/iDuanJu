@@ -69,7 +69,7 @@ struct NovelSourceDebugView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            .dsCard(DS.Radius.md)
                         }
                     }
                     .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
@@ -186,7 +186,7 @@ struct NovelSourceCheckView: View {
                                 Text(r.detail).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(2)
                             }
                             .padding(12)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                            .dsCard(DS.Radius.lg)
                         }
                     }
                     .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
@@ -243,6 +243,7 @@ struct NovelSourceCheckView: View {
 // MARK: - Replace / Purify Rules Manager
 
 struct NovelReplaceRulesView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var store = LegadoReplaceStore.shared
     @State private var editing: LegadoReplaceRule?
     @State private var banner: String?
@@ -302,7 +303,7 @@ struct NovelReplaceRulesView: View {
                             }
                             .contentShape(Rectangle())
                             .onTapGesture { editing = r }
-                            .listRowBackground(STVTheme.card)
+                            .listRowBackground(STVTheme.card(opacity: cardOpacity))
                         }
                         .onDelete { idxs in
                             for i in idxs { store.remove(store.rules[i].id) }
@@ -365,7 +366,7 @@ private struct NovelReplaceRuleEditorSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(12)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .dsCard(DS.Radius.md)
                 }
                 .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
             }
@@ -410,7 +411,7 @@ struct NovelSourceEditorView: View {
                     .autocorrectionDisabled()
                     .scrollContentBackground(.hidden)
                     .padding(10)
-                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .dsCard(DS.Radius.lg)
                     .padding(.horizontal, DS.Space.page)
                 if let errorText {
                     Text(errorText).font(.stv(12)).foregroundStyle(DSTone.danger).padding(.horizontal, DS.Space.page)
@@ -502,7 +503,7 @@ struct NovelReviewSheet: View {
                                     }
                                 }
                                 .padding(12)
-                                .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                                .dsCard(DS.Radius.lg)
                             }
                         }
                         .padding(.horizontal, DS.Space.page).padding(.bottom, 24)

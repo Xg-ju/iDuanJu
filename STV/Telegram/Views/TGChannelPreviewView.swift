@@ -554,7 +554,7 @@ struct TGInviteSheet: View {
                             Spacer(minLength: 0)
                         }
                         .padding(14)
-                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .dsCard(DS.Radius.lg)
                     }
                     if let error {
                         Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(DSTone.danger)

@@ -344,9 +344,7 @@ struct PlatformSwitcherSheet: View {
                     row(platform)
                 }
             }
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+            .dsCard(DS.Radius.lg)
         }
     }
 
@@ -590,10 +588,7 @@ private struct PlatformSettingsSheet: View {
                         showCompanion = true
                     }
                 }
-                .background(STVTheme.bgCard,
-                            in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                .dsCard(DS.Radius.lg)
                 .padding(.horizontal, DS.Space.page)
                 .padding(.top, 6)
                 .padding(.bottom, 24)

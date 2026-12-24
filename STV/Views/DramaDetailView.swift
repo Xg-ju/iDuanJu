@@ -117,8 +117,8 @@ struct DramaDetailView: View {
     private var pinned: Bool { detailPinned }
     private var title: String { detail?.title ?? series.title }
 
-    private var useTwoPane: Bool { layout.tier == .expanded && layout.isLandscape && detail != nil }
-    private var usePortraitEditorial: Bool { !useTwoPane && !layout.isLandscape && layout.tier != .compact && detail != nil }
+    private var useTwoPane: Bool { layout.tier == .expanded && layout.isLandscape }
+    private var usePortraitEditorial: Bool { !useTwoPane && !layout.isLandscape && layout.tier != .compact }
     private var isTabletLayout: Bool { useTwoPane || usePortraitEditorial }
     /// 选集分段大小：全端 30 集一段（1-30 / 31-60 …），原地展开不再跳层。
     private var epGroupLimit: Int { 30 }
@@ -134,15 +134,17 @@ struct DramaDetailView: View {
 
     var body: some View {
         Group {
-            if useTwoPane, let d = detail {
-                twoPane(d)
-            } else if usePortraitEditorial, let d = detail {
+            if useTwoPane {
+                if let d = detail { twoPane(d) } else { detailSkeleton(topPad: 70) }
+            } else if usePortraitEditorial {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        portraitEditorialHero(d)
-                        detailBody(d, showActions: false)
+                        portraitEditorialHero(detail)
+                        if let d = detail { detailBody(d, showActions: false) }
+                        else if let error { ErrorStateView(error: error) { Task { await load() } }.padding(.top, 24) }
+                        else { skeletonRows }
                     }
-                    .padding(.top, 60)
+                    .padding(.top, 52)
                     .padding(.bottom, 64)
                     .compatScrollContent()
                 }
@@ -154,7 +156,7 @@ struct DramaDetailView: View {
         }
         .accessibilityIdentifier("screen.detail")
         .ignoresSafeArea(edges: .top)
-        .background(STVTheme.bg.ignoresSafeArea())
+        .pushedPageGround()
         .overlay(alignment: .top) { navBar }
         .overlay(alignment: .bottom) { if !isTabletLayout { playBar } }
         .toolbar(.hidden, for: .navigationBar)
@@ -255,22 +257,7 @@ struct DramaDetailView: View {
                 hero
                 if let d = detail { detailBody(d) }
                 else if let error { ErrorStateView(error: error) { Task { await load() } }.padding(.top, 24) }
-                else {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 12) {
-                            ShimmerBlock(corner: DS.Radius.xxl).frame(height: 50)
-                            ShimmerBlock(corner: DS.Radius.xxl).frame(width: 50, height: 50)
-                        }
-                        ForEach(0..<3, id: \.self) { i in
-                            ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: i == 2 ? 190 : .infinity)
-                        }
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                            ForEach(0..<12, id: \.self) { _ in ShimmerBlock(corner: DS.Radius.md).frame(height: 44) }
-                        }
-                        .padding(.top, 8)
-                    }
-                    .padding(.horizontal, DS.Space.xl).padding(.top, 18)
-                }
+                else { skeletonRows }
             }
             .frame(maxWidth: layout.detailMaxWidth)
             .frame(maxWidth: .infinity)
@@ -290,6 +277,38 @@ struct DramaDetailView: View {
         }
         .scrollIndicators(.hidden)
         .compatDefaultScrollAnchor(DebugScroll.anchor)
+    }
+
+    /// 骨架即时呈现：进入详情先有结构（海报/标题由列表数据直出），详情到达只填内容不换布局。
+    private var skeletonRows: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ShimmerBlock(corner: DS.Radius.xxl).frame(height: 50)
+                ShimmerBlock(corner: DS.Radius.xxl).frame(width: 50, height: 50)
+            }
+            ForEach(0..<3, id: \.self) { i in
+                ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: i == 2 ? 190 : .infinity)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                ForEach(0..<12, id: \.self) { _ in ShimmerBlock(corner: DS.Radius.md).frame(height: 44) }
+            }
+            .padding(.top, 8)
+        }
+        .padding(.horizontal, DS.Space.xl).padding(.top, 18)
+    }
+
+    private func detailSkeleton(topPad: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                portraitEditorialHero(nil)
+                if let error { ErrorStateView(error: error) { Task { await load() } }.padding(.top, 24) }
+                else { skeletonRows }
+            }
+            .padding(.top, topPad)
+            .padding(.bottom, 64)
+            .compatScrollContent()
+        }
+        .scrollIndicators(.hidden)
     }
 
     private func twoPane(_ d: HGSeriesDetail) -> some View {
@@ -430,9 +449,9 @@ struct DramaDetailView: View {
     private var portraitHero: some View {
         ZStack(alignment: .bottomLeading) {
             CoverBackdrop(url: cover, fallback: series.cover)
-                .frame(maxWidth: .infinity).frame(height: 312)
+                .frame(maxWidth: .infinity).frame(height: 264)
                 .liquidBackgroundExtension()
-                .modifier(StretchyTop(height: 312))
+                .modifier(StretchyTop(height: 264))
                 .overlay(
                     LinearGradient(
                         stops: colorScheme == .light ? [
@@ -490,7 +509,7 @@ struct DramaDetailView: View {
             .padding(.horizontal, DS.Space.xl)
             .padding(.bottom, 2)
         }
-        .frame(height: 312)
+        .frame(height: 264)
     }
 
     private var landscapeHero: some View {
@@ -498,10 +517,10 @@ struct DramaDetailView: View {
             ZStack(alignment: .bottom) {
                 CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster", showPlaceholder: false)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 248)
+                    .frame(height: 220)
                     .clipped()
                     .liquidBackgroundExtension()
-                    .modifier(StretchyTop(height: 248))
+                    .modifier(StretchyTop(height: 220))
                     .overlay(
                         LinearGradient(
                             stops: [
@@ -517,7 +536,7 @@ struct DramaDetailView: View {
                     )
                     .allowsHitTesting(false)
             }
-            .frame(height: 248)
+            .frame(height: 220)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -557,7 +576,7 @@ struct DramaDetailView: View {
         return [eps, detail?.author].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail) -> some View {
+    @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail?) -> some View {
         HStack(alignment: .center, spacing: 22) {
             CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide, fallback: series.cover, a11yID: "detail.poster")
                 .frame(width: 172, height: 230)
@@ -567,14 +586,16 @@ struct DramaDetailView: View {
                 DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
                 Text(title).dsFont(26, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text).lineLimit(2)
                 if !heroMeta.isEmpty { Text(heroMeta).dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).lineLimit(1) }
-                DetailInlineStats(detail: d)
+                if let d { DetailInlineStats(detail: d) }
                 HStack(spacing: 10) {
-                    if d.blocks.isEmpty && d.nestedItems.isEmpty {
+                    if let d, d.blocks.isEmpty && d.nestedItems.isEmpty {
                         if d.isUpcoming {
                             DetailReserveButton(series: series, detail: d, height: 48)
                         } else {
                             DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 48, id: "detail.play", enabled: !d.episodes.isEmpty)
                         }
+                    } else if d == nil {
+                        ShimmerBlock(corner: DS.Radius.xxl).frame(width: 180, height: 48)
                     }
                     DetailHeart(series: series, size: 48, id: "detail.favorite")
                     if canSwitchSource {
@@ -586,7 +607,7 @@ struct DramaDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, layout.pagePadding)
-        .padding(.vertical, 22)
+        .padding(.vertical, 14)
         .background {
             CoverBackdrop(url: cover, fallback: series.cover).opacity(0.26)
                 .overlay(LinearGradient(stops: [.init(color: STVTheme.bgSolid.opacity(0.18), location: 0), .init(color: STVTheme.bgSolid.opacity(0.76), location: 0.56),
@@ -1348,7 +1369,7 @@ private struct DetailSourceSwitchSheet: View {
                                             .foregroundStyle(STVTheme.tertiary)
                                     }
                                     .padding(12)
-                                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                                    .dsCard(DS.Radius.lg)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                             .strokeBorder(STVTheme.hairline, lineWidth: 0.7)
@@ -1610,8 +1631,7 @@ private struct RichNestedListView: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(10)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+                            .dsCard(DS.Radius.lg)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressScale(scale: 0.985))

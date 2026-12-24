@@ -151,7 +151,7 @@ struct PluginMarketplaceSheet: View {
             actionButton(plugin)
         }
         .padding(12)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .dsCard(DS.Radius.lg)
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(plugin.id == focusID ? STVTheme.accentLine : STVTheme.borderSubtle,
                     lineWidth: plugin.id == focusID ? 1.2 : 0.7))

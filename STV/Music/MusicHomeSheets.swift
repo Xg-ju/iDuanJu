@@ -443,7 +443,7 @@ struct MusicAddNASSheet: View {
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .padding(12)
-            .background(CodaTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+            .dsCard(DS.Radius.md)
         }
     }
 }

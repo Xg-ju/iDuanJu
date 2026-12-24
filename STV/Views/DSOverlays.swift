@@ -51,12 +51,18 @@ struct DSSheet<Trailing: View, Content: View, Footer: View>: View {
 private struct SheetBars<Header: View, Footer: View>: ViewModifier {
     let header: Header
     let footer: Footer
+    @ObservedObject private var background = AppBackgroundStore.shared
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
+            // 自定义背景开启时系统 .soft 边缘雾化压在背景图上就是一层会滑动的遮罩，
+            // 与根层口径一致直接隐藏；关闭时保留原生柔边。
+            let hideEdge = background.enabled && background.hasImage
             let top = content.safeAreaBar(edge: .top, spacing: 0) { header }
             if Footer.self == EmptyView.self {
-                top.scrollEdgeEffectStyle(.soft, for: .all)
+                if hideEdge { top.scrollEdgeEffectHidden(true, for: .all) } else { top.scrollEdgeEffectStyle(.soft, for: .all) }
+            } else if hideEdge {
+                top.safeAreaBar(edge: .bottom, spacing: 0) { footer }.scrollEdgeEffectHidden(true, for: .all)
             } else {
                 top.safeAreaBar(edge: .bottom, spacing: 0) { footer }.scrollEdgeEffectStyle(.soft, for: .all)
             }

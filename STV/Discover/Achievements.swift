@@ -626,6 +626,7 @@ enum BadgeShapeKind {
 // MARK: - 徽章页
 
 struct AchievementsView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var center = AchievementCenter.shared
     @ObservedObject private var theme = AppThemeStore.shared
     @Environment(\.colorScheme) private var systemScheme
@@ -727,8 +728,7 @@ struct AchievementsView: View {
             limitRow
         }
         .padding(14)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     /// 佩戴上限调节：1～全部徽章数量，滑杆 + 步进，显示「当前上限 X / 共 Y 枚」。
@@ -843,7 +843,7 @@ struct AchievementsView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .padding(.horizontal, DS.Space.xs)
-            .background(STVTheme.bgCard.opacity(lit ? 1 : 0.6),
+            .background(STVTheme.card(opacity: cardOpacity).opacity(lit ? 1 : 0.6),
                         in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .stroke(lit ? spec.rarity.tint.opacity(0.38) : STVTheme.borderSubtle,
@@ -989,8 +989,7 @@ struct BadgeCelebrationOverlay: View {
                 .buttonStyle(.plain)
             }
             .padding(22)
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.8))
+            .dsCard(DS.Radius.xxl)
             .scaleEffect(shown ? 1 : (reduceMotion ? 1 : 0.9))
             .opacity(shown ? 1 : 0)
         }

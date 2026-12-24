@@ -5,6 +5,7 @@ import SwiftUI
 /// 登录复用现有 `CoreLoginSheet`（网页登录 / 粘贴 Cookie 导入内核）；
 /// 免登录模式只说明本机/云同步语义，不提供假登录入口。
 struct ModeAccountSheet: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let platform: DiscoverPlatform
     let spec: ModeSpec
     /// 账号变化（登录/切换/移除/退出）后回调，页面刷新登录态与内容。
@@ -132,9 +133,7 @@ struct ModeAccountSheet: View {
             if busy { DSSpinner(tint: STVTheme.accent) }
         }
         .padding(14)
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-            .stroke(STVTheme.hairline, lineWidth: 0.7))
+        .dsCard(DS.Radius.lg)
     }
 
     private var statusText: String {
@@ -224,7 +223,7 @@ struct ModeAccountSheet: View {
                     .accessibilityLabel("移除账号 \(account.name ?? account.id)")
                 }
                 .padding(10)
-                .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                .background(STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
             }
         }
     }

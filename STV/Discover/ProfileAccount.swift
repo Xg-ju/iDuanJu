@@ -763,8 +763,7 @@ struct TagsEditorSheet: View {
                                 }
                             }
                         }
-                        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                        .dsCard(DS.Radius.lg)
                     }
                 }
                 .padding(16)
@@ -803,6 +802,7 @@ struct TagsEditorSheet: View {
 /// 「我的」页的平台账号卡：位置在「片源插件账号」上方。
 /// 副标题那行就是个性签名（没写签名时显示「已登录 x/8 个平台 · 已使用 x 天」）。
 struct PlatformAccountsCard: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     /// true = 只画「账号管理」卡里的一行（自带弹窗），不再单独占一张卡。
     var rowStyle = false
     @ObservedObject private var store = LocalProfileStore.shared
@@ -937,7 +937,7 @@ struct PlatformAccountsCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .background(STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
             .contentShape(Rectangle())
         }

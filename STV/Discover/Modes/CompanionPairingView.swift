@@ -191,9 +191,7 @@ struct CompanionPairingSheet: View {
             }
         }
         .padding(12)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-            .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.lg)
     }
 
     private func statusText(_ status: CoreCompanionStatus) -> String {
@@ -290,9 +288,7 @@ struct CompanionPairingSheet: View {
                     .accessibilityIdentifier("companion.removeSaved.\(saved.peerId)")
                 }
                 .padding(12)
-                .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                .dsCard(DS.Radius.lg)
             }
         }
     }
@@ -354,9 +350,7 @@ struct CompanionPairingSheet: View {
                         Text("填入").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     }
                     .padding(11)
-                    .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                        .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                    .dsCard(DS.Radius.lg)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

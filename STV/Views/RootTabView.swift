@@ -650,6 +650,10 @@ private struct Stack<V: View>: View {
                 // 旧写法只在开启时插入探针，且清底跳过呈现链 VC，
                 // 导致在设置 sheet 里启用后背景不立即显示、要切页才出现。
                 .clearBackdropsWhenBackgroundActive()
+                // 底部雾化遮罩偶发残留：TabView 层的 hideScrollEdgeEffect 传不到
+                // NavigationStack push 页与部分 tab 内层滚动视图，在每个 tab 的
+                // Stack 根再压一层，背景开启时全页一致隐藏。
+                .hideScrollEdgeEffect(background.enabled && background.hasImage)
                 .environment(\.railLeadingInset, leadingRail)
                 .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)

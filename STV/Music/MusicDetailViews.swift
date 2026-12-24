@@ -94,7 +94,7 @@ struct MusicArtistDetailView: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                        .dsCard(DS.Radius.lg)
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, pad)
@@ -351,7 +351,7 @@ struct MusicAlbumDetailView: View {
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                        .dsCard(DS.Radius.lg)
                         .padding(.horizontal, pad)
                     }
                 } else {

@@ -535,13 +535,14 @@ struct NovelSourcesView: View {
 
 /// A list-row background that draws one slice of a rounded card (first / middle / last row).
 struct CardSlice: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     var first: Bool
     var last: Bool
     var radius: CGFloat = 18
     var body: some View {
         CompatUnevenRoundedRectangle(topLeadingRadius: first ? radius : 0, bottomLeadingRadius: last ? radius : 0,
                                bottomTrailingRadius: last ? radius : 0, topTrailingRadius: first ? radius : 0, style: .continuous)
-            .fill(STVTheme.card)
+            .fill(STVTheme.card(opacity: cardOpacity))
     }
 }
 
@@ -686,10 +687,13 @@ struct NovelSearchView: View {
             .dsAmbient(cool: true)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Group.self) { g in
-                switch g.kind {
-                case .legado(let items): NovelWebDetailView(items: items)
-                case .plugin(let pid, _, let item): PluginNovelDetailView(pluginID: pid, item: item)
+                Group {
+                    switch g.kind {
+                    case .legado(let items): NovelWebDetailView(items: items)
+                    case .plugin(let pid, _, let item): PluginNovelDetailView(pluginID: pid, item: item)
+                    }
                 }
+                .pushedPageGround()
             }
             .fullScreenCover(isPresented: $manage) { NovelSourcesView() }
             .compatOnChange(of: query) { value in

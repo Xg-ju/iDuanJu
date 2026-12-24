@@ -320,14 +320,14 @@ struct MusicSourceLoginSheet: View {
                         .font(.stv(15.5, weight: .medium))
                         .padding(.horizontal, 14)
                         .frame(height: 46)
-                        .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .dsCard(DS.Radius.lg)
 
                     SecureField("请输入网易云邮箱密码", text: $phonePassword)
                         .textContentType(.password)
                         .font(.stv(15.5))
                         .padding(.horizontal, 14)
                         .frame(height: 46)
-                        .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .dsCard(DS.Radius.lg)
                 } else {
                     // Country Code + Phone
                     HStack(spacing: 8) {
@@ -342,7 +342,7 @@ struct MusicSourceLoginSheet: View {
                         }
                         .padding(.horizontal, DS.Space.md)
                         .frame(height: 46)
-                        .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .dsCard(DS.Radius.lg)
 
                         TextField("请输入手机号", text: $phoneNumber)
                             .keyboardType(.phonePad)
@@ -350,7 +350,7 @@ struct MusicSourceLoginSheet: View {
                             .font(.stv(15.5, weight: .medium))
                             .padding(.horizontal, 14)
                             .frame(height: 46)
-                            .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                            .dsCard(DS.Radius.lg)
                     }
 
                     if isQQ || isKugou || phoneAuthKind == .sms {
@@ -361,7 +361,7 @@ struct MusicSourceLoginSheet: View {
                                 .font(.stv(15.5, weight: .medium))
                                 .padding(.horizontal, 14)
                                 .frame(height: 46)
-                                .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                                .dsCard(DS.Radius.lg)
 
                             Button {
                                 Task { await sendSMSCode() }
@@ -377,7 +377,7 @@ struct MusicSourceLoginSheet: View {
                                 }
                                 .frame(minWidth: 108, minHeight: 46)
                                 .padding(.horizontal, DS.Space.md)
-                                .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                                .dsCard(DS.Radius.lg)
                             }
                             .buttonStyle(.plain)
                             .disabled(smsSending || smsCooldown > 0 || phoneNumber.filter(\.isNumber).count < 6)
@@ -388,7 +388,7 @@ struct MusicSourceLoginSheet: View {
                             .font(.stv(15.5))
                             .padding(.horizontal, 14)
                             .frame(height: 46)
-                            .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                            .dsCard(DS.Radius.lg)
                     }
                 }
 
@@ -427,7 +427,7 @@ struct MusicSourceLoginSheet: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .dsCard(DS.Radius.md)
                 }
 
                 Button {
@@ -832,7 +832,7 @@ struct MusicSourceLoginSheet: View {
                 .font(.stv(13, design: .monospaced))
                 .frame(height: 140)
                 .padding(8)
-                .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                .dsCard(DS.Radius.lg)
             Button {
                 Task { await finishLogin(cookie: manualCookie) }
             } label: {

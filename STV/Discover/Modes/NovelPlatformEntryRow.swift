@@ -50,9 +50,7 @@ struct NovelPlatformEntryRow: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity)
-                    .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                        .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                    .dsCard(DS.Radius.lg)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

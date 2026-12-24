@@ -894,7 +894,7 @@ private struct MusicImportLXSheet: View {
                         .buttonStyle(.plain).disabled(busy)
                     }
                     .padding(.horizontal, 14)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .dsCard(DS.Radius.lg)
 
                     if let errorMsg {
                         Text(errorMsg)
@@ -1046,7 +1046,7 @@ struct MusicImportMFSheet: View {
                         .buttonStyle(.plain).disabled(busy)
                     }
                     .padding(.horizontal, 14)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .dsCard(DS.Radius.lg)
 
                     if let errorMsg {
                         Text(errorMsg)

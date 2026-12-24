@@ -144,9 +144,7 @@ struct AccentPaletteSheet: View {
             previewTabs
         }
         .padding(16)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
         .animation(DS.select, value: previewKey)
     }
 
@@ -239,9 +237,7 @@ struct AccentPaletteSheet: View {
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 10)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     @ViewBuilder
@@ -411,10 +407,7 @@ struct AccentPaletteSheet: View {
             }
             .padding(.horizontal, DS.Space.page)
             .frame(height: 58)
-            .background(STVTheme.glassBackground,
-                        in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-                .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+            .dsCard(DS.Radius.xl)
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
         }
         .buttonStyle(.plain)

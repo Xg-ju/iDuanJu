@@ -3,6 +3,7 @@ import SwiftUI
 /// 我的 → 片源管理. 红果 is always on; 黄果 (18+) and long-video sites are opt-in and can be
 /// hidden behind Face ID (`SourceGate`).
 struct SourcesView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var pluginStore = PluginStore.shared
     @ObservedObject private var danmaku = DanmakuSettings.shared
@@ -209,7 +210,7 @@ struct SourcesView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 34)
                                 .background(
-                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated,
+                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated(opacity: cardOpacity),
                                     in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                 )
                                 .overlay(
@@ -250,7 +251,7 @@ struct SourcesView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 30)
                                 .background(
-                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated,
+                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated(opacity: cardOpacity),
                                     in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 )
                                 .overlay(
@@ -330,6 +331,7 @@ struct SourcesView: View {
     }
 
     fileprivate struct BottomTabOrderSheet: View {
+        @Environment(\.stvCardOpacity) private var cardOpacity
         @Environment(\.dismiss) private var dismiss
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @ObservedObject private var gate = SourceGate.shared
@@ -432,7 +434,7 @@ struct SourcesView: View {
                                 .frame(height: rowHeight)
                                 .background(
                                     RoundedRectangle(cornerRadius: isDragging ? 14 : 0, style: .continuous)
-                                        .fill(isDragging ? STVTheme.card : Color.clear)
+                                        .fill(isDragging ? STVTheme.card(opacity: cardOpacity) : Color.clear)
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
@@ -452,7 +454,7 @@ struct SourcesView: View {
                             }
                         }
                         .coordinateSpace(name: "bottomTabOrderList")
-                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                        .dsCard(DS.Radius.lg)
 
                         if hasCustomState {
                             Button {
@@ -583,6 +585,7 @@ struct SourcesView: View {
     }
 
     fileprivate struct AdultSourcesManageSheet: View {
+        @Environment(\.stvCardOpacity) private var cardOpacity
         @Environment(\.dismiss) private var dismiss
         @ObservedObject private var pluginStore = PluginStore.shared
         @State private var query = ""
@@ -626,7 +629,7 @@ struct SourcesView: View {
                             subtitle: "JS 插件 · " + (p.manifest.httpDomains.first ?? p.manifest.id)
                         )
                         .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-                        .listRowBackground(STVTheme.card)
+                        .listRowBackground(STVTheme.card(opacity: cardOpacity))
                     }
                 }
                 .listStyle(.plain)

@@ -115,9 +115,7 @@ struct AccentPickerSheet: View {
             }
         }
         .padding(16)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     // MARK: 光谱圆盘
@@ -130,9 +128,7 @@ struct AccentPickerSheet: View {
             hexField
         }
         .padding(16)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     private var wheel: some View {
@@ -219,10 +215,7 @@ struct AccentPickerSheet: View {
         }
         .padding(.horizontal, DS.Space.page)
         .frame(height: 58)
-        .background(STVTheme.glassBackground,
-                    in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-            .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+        .dsCard(DS.Radius.xl)
     }
 
     // MARK: 亮度

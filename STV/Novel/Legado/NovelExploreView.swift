@@ -147,10 +147,13 @@ struct NovelExploreView: View {
             .dsAmbient(cool: true)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ExploreItem.self) { item in
-                switch item.kind {
-                case .legado(let legado): NovelWebDetailView(items: [legado])
-                case .plugin(let pid, let novel): PluginNovelDetailView(pluginID: pid, item: novel)
+                Group {
+                    switch item.kind {
+                    case .legado(let legado): NovelWebDetailView(items: [legado])
+                    case .plugin(let pid, let novel): PluginNovelDetailView(pluginID: pid, item: novel)
+                    }
                 }
+                .pushedPageGround()
             }
             .fullScreenCover(isPresented: $managing) { NovelSourcesView() }
             .fullScreenCover(isPresented: $searching) { NovelSearchView() }

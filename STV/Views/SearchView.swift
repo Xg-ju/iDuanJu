@@ -178,6 +178,7 @@ struct SearchView: View {
     var initialFolderID: String? = nil
     var startEditingHistory = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @State private var query = ""
     @State private var submitted = ""
     @State private var source: DramaSource
@@ -353,6 +354,10 @@ struct SearchView: View {
                         }
                         .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.accent)
+                        // 纯文字按钮命中区只有字形大小（约 30×18），顶栏折叠动画/键盘期间极易点空；
+                        // 撑到 44pt 高并整块可命中，与搜索框同高。
+                        .frame(minWidth: 52, minHeight: 44)
+                        .contentShape(Rectangle())
                         .buttonStyle(.plain)
                         .transition(DS.transition(.move(edge: .trailing).combined(with: .opacity), reduce: reduceMotion))
                     }
@@ -1075,8 +1080,7 @@ private struct SearchGroupSourcesSheet: View {
                                     .foregroundStyle(STVTheme.tertiary)
                             }
                             .padding(10)
-                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
+                            .dsCard(DS.Radius.lg)
                         }
                         .buttonStyle(PressScale(scale: 0.99))
                     }
@@ -1173,7 +1177,7 @@ private struct SearchSourcePickerSheet: View {
                                 }
                                 .foregroundStyle(activeScope == .all ? STVTheme.accent : STVTheme.text)
                                 .padding(.horizontal, 14).frame(minHeight: 42)
-                                .background(activeScope == .all ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                                .background(activeScope == .all ? STVTheme.accentSoft : STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                             }
                             .buttonStyle(PressScale(scale: 0.99))
                         }
@@ -1248,7 +1252,7 @@ private struct SearchSourcePickerSheet: View {
                                 .buttonStyle(.plain)
                             }
                             .padding(.horizontal, DS.Space.md).padding(.vertical, 9)
-                            .background(on ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            .background(on ? STVTheme.accentSoft : STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                     .strokeBorder(on ? STVTheme.accentLine : STVTheme.cardBorder, lineWidth: 0.9)

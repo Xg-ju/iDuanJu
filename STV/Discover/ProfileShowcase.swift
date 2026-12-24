@@ -301,7 +301,7 @@ struct ProfileShowcaseSheet: View {
                     .foregroundStyle(STVTheme.textTertiary)
             }
             .padding(12)
-            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .dsCard(DS.Radius.lg)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -321,7 +321,7 @@ struct ProfileShowcaseSheet: View {
                 }
             }
             .padding(12)
-            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .dsCard(DS.Radius.lg)
 
             Button {
                 DS.tick()
@@ -411,9 +411,7 @@ struct ProfileShowcaseSheet: View {
                 content()
             }
             .padding(12)
-            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-                .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.7))
+            .dsCard(DS.Radius.xl)
         }
     }
 

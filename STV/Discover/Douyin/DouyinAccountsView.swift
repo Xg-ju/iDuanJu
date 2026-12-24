@@ -330,9 +330,7 @@ struct DouyinAccountsView: View {
             }
         }
         .padding(14)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-            .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+        .dsCard(DS.Radius.lg)
     }
 
     /// 「重新登录」只在登录失效时出现；未登录时下方只有一个登录按钮，不重复。
@@ -498,7 +496,7 @@ struct DouyinAccountsView: View {
             }
         }
         .padding(12)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .dsCard(DS.Radius.lg)
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
             .stroke(account.isActive ? STVTheme.accent.opacity(0.5) : STVTheme.borderSubtle,
                     lineWidth: 0.7))

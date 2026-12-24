@@ -434,7 +434,7 @@ private struct ProfileLibrary: View {
                             .foregroundStyle(STVTheme.textTertiary)
                     }
                     .frame(width: 168, height: 123)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .dsCard(DS.Radius.md)
                     .padding(.horizontal, DS.Space.page)
                 } else {
                     ForEach(favorites.prefix(10)) { s in
@@ -535,6 +535,7 @@ private struct FavoritePosterCard: View {
 }
 
 private struct ProfileAppearanceSection: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
@@ -790,7 +791,7 @@ private struct ProfileAppearanceSection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .fill(on ? STVTheme.accentSoft : STVTheme.glass)
+                    .fill(on ? STVTheme.accentSoft : STVTheme.card(opacity: cardOpacity))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)

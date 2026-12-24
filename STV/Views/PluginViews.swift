@@ -60,6 +60,7 @@ func shortPluginOrigin(_ raw: String, subscriptions: [PluginSubscription]) -> St
 
 /// 我的 → 插件：方案 B 频道折叠工作台（健康总览 + 6 大内容频道虚拟化折叠抽屉 + 批量治理 + 两层订阅中心）。
 struct PluginsView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     private enum Mode: String, Hashable {
         case channels, subs
     }
@@ -239,10 +240,10 @@ struct PluginsView: View {
         .scrollContentBackground(.hidden)
         .overlay(alignment: .bottom) { batchActionBar(filtered) }
         .navigationDestination(isPresented: Binding(get: { activePluginID != nil }, set: { if !$0 { activePluginID = nil } })) {
-            if let id = activePluginID { PluginDetailView(id: id).toolbar(.hidden, for: .tabBar) }
+            if let id = activePluginID { PluginDetailView(id: id).pushedPageGround().toolbar(.hidden, for: .tabBar) }
         }
         .navigationDestination(isPresented: Binding(get: { activeSubURL != nil }, set: { if !$0 { activeSubURL = nil } })) {
-            if let url = activeSubURL { PluginSubscriptionDetailView(subURL: url).toolbar(.hidden, for: .tabBar) }
+            if let url = activeSubURL { PluginSubscriptionDetailView(subURL: url).pushedPageGround().toolbar(.hidden, for: .tabBar) }
         }
         .dsNavigation(batchMode ? "已选 \(selectedIDs.count) 项" : "插件") { navTrailing(allVisible: allVisible, updatableCount: updIDs.count) }
         .dsToast($message)
@@ -537,7 +538,7 @@ struct PluginsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, DS.Space.md).padding(.vertical, 10)
-            .background(active ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .background(active ? STVTheme.accentSoft : STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(active ? STVTheme.accentLine : STVTheme.cardBorder, lineWidth: 1))
         }
         .buttonStyle(PressScale(scale: 0.98))
@@ -600,7 +601,7 @@ struct PluginsView: View {
                         .font(.stv(DS.FontSize.chipSmall, weight: .medium)).foregroundStyle(STVTheme.secondary)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .dsCard(DS.Radius.md)
                     .padding(.horizontal, DS.Space.page).padding(.top, 10)
                 } else if !autoExpand && activeTypes.count > 1 {
                     HStack(spacing: 12) {
@@ -973,7 +974,7 @@ struct PluginsView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                .dsCard(DS.Radius.lg)
                 .padding(.horizontal, DS.Space.page)
                 .padding(.top, 12)
 
