@@ -91,8 +91,9 @@ final class PlatformSwitcherCache {
     }
 }
 
-/// 平台切换 sheet：常用置顶 + MyDouyin 式分组，插件市场入口固定在顶部标题区，
-/// 平台再多也不用滑到底。行状态（状态灯/登录/安装）呈现后异步刷新。
+/// 平台切换 sheet（参考 MyDouyin 切换平台弹窗）：顶部固定搜索框（按平台名过滤）
+/// + 片库 + 设置三个入口，插件市场固定在标题区；下方常用置顶 + 分组列表。
+/// 平台再多也能搜、不用滑到底。行状态（状态灯/登录/安装）呈现后异步刷新。
 ///
 /// 两个状态不直接进入：预装插件未装 → 引导去插件市场安装（装好直接进入）；
 /// 需代理且未配 → 先弹代理设置（保存或「仍然进入」后进入）。
@@ -108,28 +109,40 @@ struct PlatformSwitcherSheet: View {
     @State private var showMarket = false
     @State private var proxyFor: DiscoverPlatform?
     @State private var loginFor: DiscoverPlatform?
-    @State private var showProxySettings = false
+    @State private var showLibrary = false
+    @State private var showPlatformSettings = false
     @State private var pendingSelect: DiscoverPlatform?
+    @State private var query = ""
 
     var body: some View {
         DSSheet(
             title: "切换平台",
             trailing: { marketButton },
             content: {
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        if !status.isLinked {
-                            notice("内核未内置：平台内容暂时打不开，先看看都有哪些。")
+                VStack(spacing: 0) {
+                    topBar
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVStack(alignment: .leading, spacing: 18) {
+                            if !status.isLinked {
+                                notice("内核未内置：平台内容暂时打不开，先看看都有哪些。")
+                            }
+                            if filteredGroups.isEmpty && filteredRecents.isEmpty {
+                                DSEmptyState("没有找到「\(trimmedQuery)」",
+                                             systemImage: "magnifyingglass",
+                                             message: "换个平台名试试，或清空搜索看全部平台。")
+                                    .padding(.top, 40)
+                            } else {
+                                if !filteredRecents.isEmpty { recentsRow }
+                                ForEach(filteredGroups, id: \.group) { entry in
+                                    section(group: entry.group, rows: entry.rows)
+                                }
+                            }
                         }
-                        recentsRow
-                        ForEach(snapshot.groups, id: \.group) { entry in
-                            section(group: entry.group, rows: entry.rows)
-                        }
-                        proxyFooterRow
+                        .padding(.horizontal, DS.Space.page)
+                        .padding(.top, 6)
+                        .padding(.bottom, 24)
                     }
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 6)
-                    .padding(.bottom, 24)
+                    .scrollDismissesKeyboard(.interactively)
                 }
             },
             footer: { EmptyView() }
@@ -162,8 +175,11 @@ struct PlatformSwitcherSheet: View {
             CoreLoginSheet(platform: platform)
                 .onDisappear { Task { await status.refresh() } }
         }
-        .sheet(isPresented: $showProxySettings) {
-            CoreProxySettingsSheet()
+        .sheet(isPresented: $showLibrary) {
+            PlatformLibrarySheet()
+        }
+        .sheet(isPresented: $showPlatformSettings) {
+            PlatformSettingsSheet(proxySubtitle: proxySubtitle)
         }
         .accessibilityIdentifier("screen.platformSwitcher")
     }
@@ -193,13 +209,105 @@ struct PlatformSwitcherSheet: View {
         .accessibilityLabel("打开插件市场，\(marketSubtitle)")
     }
 
+    // MARK: Top bar（搜索 + 片库 + 设置，固定不随列表滚动）
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            searchField
+            entryButton(icon: "play.square.stack.fill", title: "片库",
+                        id: "switcher.library") { showLibrary = true }
+            entryButton(icon: "gearshape.fill", title: "设置",
+                        id: "switcher.platformSettings") { showPlatformSettings = true }
+        }
+        .padding(.horizontal, DS.Space.page)
+        .padding(.bottom, 10)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.stv(14, weight: .semibold))
+                .foregroundStyle(STVTheme.tertiary)
+            TextField("搜平台", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.stv(15))
+                .foregroundStyle(STVTheme.text)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    DS.tick()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清空搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .frame(maxWidth: .infinity)
+        .background(STVTheme.glass, in: Capsule())
+        .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
+        .accessibilityIdentifier("switcher.search")
+    }
+
+    private func entryButton(icon: String, title: String, id: String,
+                             action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            action()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.stv(13, weight: .semibold))
+                Text(title).font(.stv(14, weight: .semibold))
+            }
+            .foregroundStyle(STVTheme.text)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .background(STVTheme.glass, in: Capsule())
+            .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityIdentifier(id)
+    }
+
+    // MARK: Search filtering
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func matches(_ platform: DiscoverPlatform, groupTitle: String? = nil) -> Bool {
+        let q = trimmedQuery
+        guard !q.isEmpty else { return true }
+        let haystacks = [platform.name, platform.subtitle, platform.id, platform.mode,
+                         groupTitle ?? ""]
+        return haystacks.contains { $0.localizedCaseInsensitiveContains(q) }
+    }
+
+    private var filteredRecents: [DiscoverPlatform] {
+        snapshot.recents.filter { matches($0) }
+    }
+
+    private var filteredGroups: [(group: PlatformSwitcherGroup, rows: [DiscoverPlatform])] {
+        snapshot.groups.compactMap { entry in
+            let rows = entry.rows.filter { matches($0, groupTitle: entry.group.title) }
+            return rows.isEmpty ? nil : (entry.group, rows)
+        }
+    }
+
     // MARK: Sections
 
     private var recentsRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("常用", symbol: "clock.arrow.circlepath")
             HStack(spacing: 8) {
-                ForEach(snapshot.recents) { platform in
+                ForEach(filteredRecents) { platform in
                     Button {
                         DS.tick()
                         tap(platform)
@@ -270,18 +378,6 @@ struct PlatformSwitcherSheet: View {
         .equatable()
     }
 
-    private var proxyFooterRow: some View {
-        VStack(spacing: 0) {
-            footerRow(icon: "network", title: "代理设置",
-                      subtitle: proxySubtitle) {
-                showProxySettings = true
-            }
-        }
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-            .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
-    }
-
     private var marketSubtitle: String {
         if !status.isLinked { return "内核未内置" }
         let installed = status.market.filter(\.isInstalled).count
@@ -298,34 +394,6 @@ struct PlatformSwitcherSheet: View {
             return "已设置 \(host)\(port)"
         }
         return "已设置"
-    }
-
-    private func footerRow(icon: String, title: String, subtitle: String,
-                           action: @escaping () -> Void) -> some View {
-        Button {
-            DS.tick()
-            action()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.stv(16, weight: .semibold))
-                    .foregroundStyle(STVTheme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(STVTheme.accentSoft,
-                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text)
-                    Text(subtitle).font(.stv(12)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func notice(_ text: String) -> some View {
@@ -476,5 +544,98 @@ private struct PlatformSwitcherRow: View, Equatable {
         } else if needsLogin {
             Text("需登录").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
         }
+    }
+}
+
+/// 片库：收藏 / 观看历史枢纽（复用现有 LibraryListView，详情走全局 routes）。
+private struct PlatformLibrarySheet: View {
+    @State private var kind: LibraryListView.Kind = .favorites
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                SegmentedTabs(items: [.favorites, .history], selection: $kind,
+                              label: { $0 == .favorites ? "我的收藏" : "观看历史" },
+                              idPrefix: "switcher.library")
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.vertical, 10)
+                LibraryListView(kind: kind)
+                    .id(kind)
+            }
+            .background(STVTheme.bg.ignoresSafeArea())
+            .routes()
+        }
+        .dsSheetChrome([.large])
+        .accessibilityIdentifier("screen.platformLibrary")
+    }
+}
+
+/// 平台设置：代理 + 客厅伴侣（从切换弹窗「设置」进入）。
+private struct PlatformSettingsSheet: View {
+    let proxySubtitle: String
+    @State private var showProxy = false
+    @State private var showCompanion = false
+
+    var body: some View {
+        DSSheet(title: "平台设置") {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    row(icon: "network", title: "代理设置", subtitle: proxySubtitle) {
+                        showProxy = true
+                    }
+                    Rectangle().fill(STVTheme.divider).frame(height: 0.6)
+                        .padding(.leading, 64)
+                    row(icon: "desktopcomputer.and.macbook", title: "客厅伴侣",
+                        subtitle: "与电脑端 MyDouyin 配对，点赞/收藏等写操作借电脑签名") {
+                        showCompanion = true
+                    }
+                }
+                .background(STVTheme.bgCard,
+                            in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                    .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                .padding(.horizontal, DS.Space.page)
+                .padding(.top, 6)
+                .padding(.bottom, 24)
+            }
+        }
+        .dsSheetChrome([.medium, .large])
+        .sheet(isPresented: $showProxy) {
+            CoreProxySettingsSheet()
+        }
+        .sheet(isPresented: $showCompanion) {
+            CompanionPairingSheet()
+        }
+        .accessibilityIdentifier("screen.platformSettings")
+    }
+
+    private func row(icon: String, title: String, subtitle: String,
+                     action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.stv(16, weight: .semibold))
+                    .foregroundStyle(STVTheme.accent)
+                    .frame(width: 40, height: 40)
+                    .background(STVTheme.accentSoft,
+                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    Text(subtitle).font(.stv(12)).foregroundStyle(STVTheme.tertiary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
