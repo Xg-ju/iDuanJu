@@ -23,8 +23,6 @@ workflows:
       xcode: latest
       # 变量组在 Codemagic 界面创建：组名 github，内含 secure 变量 GH_TOKEN
       # （GitHub fine-grained PAT，仅 Xg-ju/iDuanJu 仓库 Contents 读写）。
-      groups:
-        - github
       vars:
         # package.sh 开关：只出真机 IPA，不跑模拟器构建/测试（与 GitHub 通道一致）
         STV_RUN_TESTS: "0"
