@@ -48,6 +48,7 @@ struct ScrollTopButtonModifier: ViewModifier {
     }
 
     private struct GlassGround: View {
+        @Environment(\.stvCardOpacity) private var cardOpacity
         var body: some View {
             ZStack {
                 Circle().fill(.ultraThinMaterial)

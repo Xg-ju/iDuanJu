@@ -123,7 +123,7 @@ enum AIPluginFactory {
                 let manifest = lock(manifestRaw, request: request, host: host)
                 try scan(source: source)
                 await note("校验 manifest + 编译检查…")
-                let pending = try PluginStore.validate(manifest: manifest, source: Data(source.utf8),
+                let pending = try PluginInstaller.validate(manifest: manifest, source: Data(source.utf8),
                                                        origin: "AI 插件工厂")
                 await note("冒烟测试（真跑 home/search/detail）…")
                 let smokeNotes = try await smoke(manifest: manifest, source: source)
@@ -409,7 +409,7 @@ enum AIPluginFactory {
         let banned: [(String, String)] = [
             (#"\beval\s*\("#, "eval"),
             (#"\bFunction\s*\("#, "Function 构造器"),
-            (#"^\s*import\s"#, "import"),
+            (#"(?m)^\s*import\s"#, "import"),
             (#"\brequire\s*\("#, "require"),
             (#"\bfetch\s*\("#, "fetch（改用 host.http.get）"),
             (#"XMLHttpRequest"#, "XMLHttpRequest（改用 host.http.get）"),
@@ -417,7 +417,7 @@ enum AIPluginFactory {
             (#"\bprocess\s*\."#, "process"),
         ]
         for (pattern, label) in banned
-        where source.range(of: pattern, options: [.regularExpression, .anchorsMatchLines]) != nil {
+        where source.range(of: pattern, options: [.regularExpression]) != nil {
             throw FactoryError.model("脚本使用了沙箱外能力：\(label)")
         }
         guard source.contains("export default") else {

@@ -160,7 +160,7 @@ struct AvatarFrameLayer: View {
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
-                    .clipShape(AvatarFrameClipShape(kind: kind))
+                    .clipShape(AvatarFrameClipShape(kind: shape))
             }
         }
         .frame(width: size, height: size)
@@ -859,10 +859,11 @@ struct AvatarEditorSheet: View {
         sheetContent(croppedSquare)
     }
 
-    private func sheetContent(_ cropped: UIImage?) -> some View { _ = cropped
+    private func sheetContent(_ cropped: UIImage?) -> some View {
+        _ = cropped
         // 统一弹窗容器：标题栏固定在顶，只有中间内容滚动，卡片自带不透明表面。
         // 「无头像 / 已选图 / 裁剪中」都在同一个容器里换中间内容，不替换弹窗根视图，弹窗不会被解散。
-        AppModalContainer(
+        return AppModalContainer(
             title: "头像",
             onCancel: {
                 DS.tick()

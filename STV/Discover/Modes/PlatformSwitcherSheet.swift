@@ -116,7 +116,7 @@ struct PlatformSwitcherSheet: View {
 
     var body: some View {
         DSSheet(
-            title: "切换平台",
+            "切换平台",
             content: {
                 VStack(spacing: 0) {
                     topBar

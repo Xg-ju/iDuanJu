@@ -94,7 +94,7 @@ private struct FloatingTopBarModifier<Bar: View>: ViewModifier {
 
     private func floating(_ content: Content) -> some View {
         let reserved = height ?? estimatedHeight
-        content
+        return content
             // 首屏让位：透明占位与顶栏等高，内容静止时不被挡；
             // 滚动后内容进入占位区，从悬浮顶栏下穿过。
             .safeAreaInset(edge: .top, spacing: 0) {

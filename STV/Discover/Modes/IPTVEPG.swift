@@ -467,8 +467,9 @@ final class IPTVEPGStore: ObservableObject {
             return
         }
         lastAttemptAt[source.id] = Date()
-        let task = Task { [weak self] in
-            await self?.performLoad(source: source, urls: urls, urlKey: urlKey, force: force)
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.performLoad(source: source, urls: urls, urlKey: urlKey, force: force)
         }
         inFlight[source.id] = task
         await task.value
