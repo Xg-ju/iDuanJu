@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 评论区半屏 sheet（DSSheet，无小白条）：读/写/楼中楼回复/评论点赞/表情面板。
+/// 评论区半屏 sheet（AppModalContainer，无小白条）：读/写/楼中楼回复/评论点赞/表情面板。
 /// 写操作撞风控时走 `DouyinRiskPrompt` 引导验证，不假装发成功。
 struct DouyinCommentsView: View {
     let mode: String
@@ -10,13 +10,13 @@ struct DouyinCommentsView: View {
     var onLogin: () -> Void
 
     @State private var comments: [CoreComment] = []
-    @State private var cursor = ""
-    @State private var hasMore = true
+    @State private var pager = CursorPager()
+    private var hasMore: Bool { pager.hasMore }
     @State private var loading = true
-    @State private var loadingMore = false
+    private var loadingMore: Bool { pager.isLoadingMore }
     @State private var failed: String?
     @State private var canPost = true
-    @State private var loadMoreFailure: String?
+    private var loadMoreFailure: String? { pager.loadMoreFailure }
     @State private var total: Int64?
 
     @State private var draft = ""
@@ -38,19 +38,19 @@ struct DouyinCommentsView: View {
     }
 
     var body: some View {
-        DSSheet(titleText, content: {
+        AppModalContainer(titleText, content: {
             content
         }, footer: {
             inputBar
         })
-        .dsSheetChrome([.fraction(0.60), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .overlay(alignment: .bottom) {
             if let notice {
                 Text(notice)
-                    .font(.stv(12.5, weight: .medium))
+                    .font(.stv(12, weight: .medium))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.vertical, 9)
                     .background(.black.opacity(0.78), in: Capsule())
                     .padding(.horizontal, 24)
@@ -92,7 +92,7 @@ struct DouyinCommentsView: View {
                 .tint(STVTheme.accent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let failed, comments.isEmpty {
-            VStack(spacing: 10) {
+            VStack(spacing: DS.Space.s10) {
                 Image(systemName: "text.bubble")
                     .font(.stv(28, weight: .semibold))
                     .foregroundStyle(STVTheme.tertiary)
@@ -105,7 +105,7 @@ struct DouyinCommentsView: View {
                     DS.tick()
                     Task { await load(reset: true) }
                 } label: {
-                    Text("重新加载")
+                    Text("重试")
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.accentOnPrimary)
                         .padding(.horizontal, 18)
@@ -140,14 +140,14 @@ struct DouyinCommentsView: View {
                     if let loadMoreFailure {
                         VStack(spacing: 8) {
                             Text("加载更多评论失败：\(loadMoreFailure)")
-                                .font(.stv(12.5, weight: .medium))
+                                .font(.stv(12, weight: .medium))
                                 .foregroundStyle(STVTheme.secondary)
                                 .multilineTextAlignment(.center)
                             Button {
                                 DS.tick()
                                 Task { await load(reset: false) }
                             } label: {
-                                Text("重试加载")
+                                Text("重试")
                                     .font(.stv(13, weight: .semibold))
                                     .foregroundStyle(STVTheme.accentOnPrimary)
                                     .padding(.horizontal, 18)
@@ -166,7 +166,7 @@ struct DouyinCommentsView: View {
                             .onAppear { Task { await load(reset: false) } }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
@@ -203,7 +203,7 @@ struct DouyinCommentsView: View {
                     Image(systemName: "person.crop.circle.badge.exclamationmark")
                         .font(.stv(13, weight: .semibold))
                     Text("这条暂时不能发评论，稍后再试。")
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .lineLimit(2)
                     Spacer(minLength: 0)
                     Button {
@@ -211,7 +211,7 @@ struct DouyinCommentsView: View {
                         onLogin()
                     } label: {
                         Text("去登录")
-                            .font(.stv(12.5, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(STVTheme.accent)
                     }
                     .buttonStyle(.plain)
@@ -268,7 +268,7 @@ struct DouyinCommentsView: View {
                 .disabled(!canSend)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 8)
         .padding(.bottom, 10)
     }
@@ -287,7 +287,7 @@ struct DouyinCommentsView: View {
                     .padding(.vertical, 18)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
                         ForEach(emotePackages) { package in
                             if let emotes = package.emotes, !emotes.isEmpty {
                                 Text(package.title)
@@ -341,43 +341,47 @@ struct DouyinCommentsView: View {
     // MARK: 数据
 
     private func load(reset: Bool) async {
+        let gen: Int
         if reset {
             loading = true
-            cursor = ""
-            hasMore = true
             failed = nil
+            gen = pager.reset()
         } else {
-            guard hasMore, !loadingMore else { return }
-            loadingMore = true
-            loadMoreFailure = nil
+            let start = pager.loadMoreFailure != nil ? pager.beginRetryLoadMore() : pager.beginLoadMore()
+            guard let start else { return }
+            gen = start.generation
         }
-        defer {
-            loading = false
-            loadingMore = false
-        }
-        do {
-            let page = try await CoreModeClient.shared.comments(
-                mode: mode, id: card.id, cursor: reset ? "" : cursor
-            )
-            let fresh = page.items ?? []
-            if reset {
-                comments = fresh
-            } else {
-                let known = Set(comments.map(\.id))
-                comments += fresh.filter { !known.contains($0.id) }
-            }
-            cursor = page.nextCursor ?? ""
-            hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
-            loadMoreFailure = nil
-            canPost = page.canPost ?? true
-            if let value = page.total, value > 0 { total = value }
-        } catch {
-            if error.isStaleAccount { return }
-            if reset || comments.isEmpty {
-                failed = error.localizedDescription
-                hasMore = false
-            } else {
-                loadMoreFailure = error.localizedDescription // 保留游标可重试
+        defer { if gen == pager.generation { loading = false } }
+        var cursor = reset ? "" : pager.cursor
+        var replacing = reset
+        while true {
+            do {
+                let page = try await CoreModeClient.shared.comments(
+                    mode: mode, id: card.id, cursor: cursor)
+                guard gen == pager.generation else { return }
+                let incoming = page.items ?? []
+                let outcome = pager.apply(
+                    ids: incoming.map(\.id), nextCursor: page.nextCursor,
+                    pageHasMore: (page.hasMore ?? !(page.nextCursor ?? "").isEmpty) && !incoming.isEmpty,
+                    generation: gen, replacing: replacing)
+                canPost = page.canPost ?? true
+                if let value = page.total, value > 0 { total = value }
+                switch outcome {
+                case .stale: return
+                case .continueLoading:
+                    cursor = pager.cursor; replacing = false; continue
+                case .duplicateLimit: return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshComments = incoming.filter { freshSet.contains($0.id) }
+                    comments = replacing ? freshComments : comments + freshComments
+                    return
+                }
+            } catch {
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                if error.isStaleAccount { return }
+                if replacing || comments.isEmpty { failed = userMessage(error) }
+                return
             }
         }
     }
@@ -520,7 +524,7 @@ private struct DouyinCommentRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: DS.Space.s10) {
             avatar(comment.avatar, name: comment.author, size: 34)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {

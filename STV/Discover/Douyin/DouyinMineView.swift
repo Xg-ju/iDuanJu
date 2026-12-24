@@ -22,16 +22,15 @@ struct DouyinMineView: View {
     @State private var tabs: [CoreFilterOption] = DouyinMineView.fallbackTabs
     @State private var selectedTab = ""
     @State private var items: [CoreMediaCard] = []
-    @State private var cursor = ""
-    @State private var hasMore = true
+    /// 分页状态机（收敛批6 CursorPager）；tabCache 仍按账号+tab 存快照。
+    @State private var pager = CursorPager()
     @State private var loading = true
-    @State private var loadingMore = false
+    private var loadingMore: Bool { pager.isLoadingMore }
+    private var loadMoreFailure: String? { pager.loadMoreFailure }
     @State private var failure: Failure?
     @State private var openingMixId: String?
-    @State private var generation = 0
     /// 合集打开失败单独显形（横幅），不占用 failure、不堵分页。
     @State private var mixFailure: String?
-    @State private var loadMoreFailure: String?
     /// 各 tab 内容缓存：切回已看过的 tab 即显，不空白不延迟重拉。
     /// key 含账号（代次+账号 id，见 cacheKey）：旧账号的缓存永远读不到，
     /// 切账号时整表失效——常驻层不销毁也不能串数据。
@@ -75,7 +74,7 @@ struct DouyinMineView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 header
                 if case .expired = authStore.health {
                     expiredBanner
@@ -86,7 +85,7 @@ struct DouyinMineView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.stv(12, weight: .semibold))
                         Text(mixFailure)
-                            .font(.stv(12.5, weight: .medium))
+                            .font(.stv(12, weight: .medium))
                             .lineLimit(2)
                         Spacer(minLength: 0)
                         Button {
@@ -102,7 +101,7 @@ struct DouyinMineView: View {
                     .padding(.vertical, 10)
                     .background(Color(red: 1.0, green: 0.23, blue: 0.36).opacity(0.82),
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 }
                 content
             }
@@ -172,7 +171,7 @@ struct DouyinMineView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("douyin.mine.accounts")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private var headerTitle: String {
@@ -186,7 +185,7 @@ struct DouyinMineView: View {
         case .unknown:
             return "我的"
         case .kernelUnavailable:
-            return "抖音内核不可用"
+            return "抖音暂时不可用"
         }
     }
 
@@ -216,7 +215,7 @@ struct DouyinMineView: View {
                 Image(systemName: "person.crop.circle.badge.exclamationmark")
                     .font(.stv(13, weight: .semibold))
                 Text("登录已失效（Cookie 被抖音作废）· 重新登录")
-                    .font(.stv(12.5, weight: .semibold))
+                    .font(.stv(12, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.stv(10, weight: .bold))
             }
@@ -226,7 +225,7 @@ struct DouyinMineView: View {
             .background(Color(red: 1.0, green: 0.23, blue: 0.36).opacity(0.85), in: Capsule())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     // MARK: 分组 tab
@@ -241,17 +240,15 @@ struct DouyinMineView: View {
                         DS.tick()
                         // 先存当前 tab，再恢复目标 tab 缓存即显；无缓存才清列表转圈，
                         // 不把旧 tab 内容顶在新 tab 标题下，也不空白干等。
-                        tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
+                        tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: pager.cursor, hasMore: pager.hasMore)
                         // 作废旧 tab 在途加载：回来时不许把旧 tab 数据写进新 tab/新缓存键。
-                        generation += 1
-                        loadingMore = false
+                        pager.invalidate()
                         selectedTab = tab.value
                         failure = nil
-                        loadMoreFailure = nil
                         if let cached = tabCache[cacheKey(tab.value)], !cached.items.isEmpty {
                             items = cached.items
-                            cursor = cached.cursor
-                            hasMore = cached.hasMore
+                            pager.restore(cursor: cached.cursor, hasMore: cached.hasMore,
+                                          seenIDs: cached.items.map(\.id))
                             loading = false
                         } else {
                             items = []
@@ -270,7 +267,7 @@ struct DouyinMineView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
     }
 
@@ -317,7 +314,7 @@ struct DouyinMineView: View {
                      systemImage: failure.needLogin
                          ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark",
                      message: failure.message,
-                     actionTitle: failure.needLogin ? "去登录" : "重新加载",
+                     actionTitle: failure.needLogin ? "去登录" : "重试",
                      secondaryActionTitle: failure.needLogin ? "切换账号" : nil,
                      secondaryAction: failure.needLogin ? { DS.tick(); onAccounts() } : nil,
                      onDark: true) {
@@ -345,7 +342,7 @@ struct DouyinMineView: View {
                             .clipShape(Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(card.title ?? card.author ?? "抖音创作者")
-                                    .font(.stv(14.5, weight: .semibold))
+                                    .font(.stv(15, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                 if let subtitle = card.subtitle, !subtitle.isEmpty {
@@ -374,7 +371,7 @@ struct DouyinMineView: View {
                             ))
                         } label: {
                             Text("直播中")
-                                .font(.stv(11.5, weight: .bold))
+                                .font(.stv(12, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10)
                                 .frame(height: 28)
@@ -384,7 +381,7 @@ struct DouyinMineView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 6)
                 .onAppear {
                     if card.id == items.suffix(8).first?.id { loadMore() }
@@ -397,7 +394,7 @@ struct DouyinMineView: View {
     /// 喜欢/收藏/合集/稍后再看/作品：视频网格，点入全屏流定位。
     private var videoGrid: some View {
         VStack(spacing: 12) {
-            LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
+            LazyVGrid(columns: layout.posterGridItems(spacing: DS.Space.s10), spacing: DS.Space.s14) {
                 ForEach(items, id: \.id) { card in
                     Button {
                         DS.tick()
@@ -430,16 +427,15 @@ struct DouyinMineView: View {
         } else if let loadMoreFailure {
             VStack(spacing: 8) {
                 Text("加载更多失败：\(loadMoreFailure)")
-                    .font(.stv(12.5, weight: .medium))
+                    .font(.stv(12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.72))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
                 Button {
                     DS.tick()
-                    self.loadMoreFailure = nil
-                    loadMore()
+                    retryLoadMore()
                 } label: {
-                    Text("重试加载")
+                    Text("重试")
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 18)
@@ -486,7 +482,7 @@ struct DouyinMineView: View {
                 if error.isStaleAccount { return }
                 authStore.note(error: error)
                 // 合集失败显形为横幅，不写 failure（旧版既看不见又堵死分页）。
-                mixFailure = "合集打开失败：\(error.localizedDescription)"
+                mixFailure = "合集打开失败：\(userMessage(error))"
             }
         }
     }
@@ -494,7 +490,12 @@ struct DouyinMineView: View {
     // MARK: 加载
 
     private func loadMore() {
-        guard hasMore, !loading, !loadingMore else { return }
+        guard !loading, pager.beginLoadMore() != nil else { return }
+        Task { await load(reset: false) }
+    }
+
+    private func retryLoadMore() {
+        guard !loading, pager.beginRetryLoadMore() != nil else { return }
         Task { await load(reset: false) }
     }
 
@@ -511,10 +512,8 @@ struct DouyinMineView: View {
         tabCache = [:]
         mixFailure = nil
         failure = nil
-        loadMoreFailure = nil
         items = []
-        cursor = ""
-        hasMore = true
+        pager.invalidate()
         loading = true
         openingMixId = nil
         Task { await load(reset: true) }
@@ -527,65 +526,72 @@ struct DouyinMineView: View {
             guard inFlightResetKey != resetKey else { return }
             inFlightResetKey = resetKey
         }
-        generation += 1
-        let gen = generation
+        let gen = reset ? pager.reset() : pager.generation
         let accountGen = accountSession.generation(for: mode)
         if reset {
-            cursor = ""
-            hasMore = true
             loading = true
             failure = nil
-            loadMoreFailure = nil
-        } else {
-            guard hasMore, !loadingMore else { return }
-            loadingMore = true
-            loadMoreFailure = nil
         }
         defer {
             if let resetKey, inFlightResetKey == resetKey {
                 inFlightResetKey = nil
             }
-            if gen == generation {
-                loading = false
-                loadingMore = false
-            }
+            if gen == pager.generation { loading = false }
         }
-        do {
-            // filter 串与内核 FeedQuery.Filter 对齐：tab=<分组>，空分组即关注的人。
-            let filter = selectedTab.isEmpty ? "" : "tab=\(selectedTab)"
-            let page = try await CoreModeClient.shared.feed(
-                mode, channel: "mine", cursor: reset ? "" : cursor,
-                filter: filter, photos: true)
-            guard gen == generation,
-                  accountGen == accountSession.generation(for: mode) else { return }
-            if let group = page.filters?.first(where: { $0.key == "tab" }),
-               let options = group.options, !options.isEmpty {
-                tabs = options
-            }
-            let fresh = page.items ?? []
-            if reset {
-                items = fresh
-            } else {
-                let known = Set(items.map(\.id))
-                items += fresh.filter { !known.contains($0.id) }
-            }
-            cursor = page.nextCursor ?? ""
-            hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
-            failure = nil
-            loadMoreFailure = nil
-            // 写入时用当前账号 key：加载期间账号 id 刚解析出来也落到正确的键上。
-            tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
-            authStore.noteSuccess()
-        } catch {
-            guard gen == generation, !error.isStaleAccount,
-                  accountGen == accountSession.generation(for: mode) else { return }
-            authStore.note(error: error)
-            if reset || items.isEmpty {
-                failure = makeFailure(error)
-                items = reset ? [] : items
-                hasMore = false
-            } else {
-                loadMoreFailure = error.localizedDescription // 保留游标可重试
+        var cursor = reset ? "" : pager.cursor
+        var replacing = reset
+        while true {
+            do {
+                // filter 串与内核 FeedQuery.Filter 对齐：tab=<分组>，空分组即关注的人。
+                let filter = selectedTab.isEmpty ? "" : "tab=\(selectedTab)"
+                let page = try await CoreModeClient.shared.feed(
+                    mode, channel: "mine", cursor: cursor,
+                    filter: filter, photos: true)
+                guard gen == pager.generation,
+                      accountGen == accountSession.generation(for: mode) else { return }
+                if let group = page.filters?.first(where: { $0.key == "tab" }),
+                   let options = group.options, !options.isEmpty {
+                    tabs = options
+                }
+                let incoming = page.items ?? []
+                let outcome = pager.apply(
+                    ids: incoming.map(\.id), nextCursor: page.nextCursor,
+                    pageHasMore: (page.hasMore ?? !(page.nextCursor ?? "").isEmpty) && !incoming.isEmpty,
+                    generation: gen, replacing: replacing)
+                switch outcome {
+                case .stale:
+                    return
+                case .continueLoading:
+                    cursor = pager.cursor
+                    replacing = false
+                    continue
+                case .duplicateLimit:
+                    tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: pager.cursor, hasMore: pager.hasMore)
+                    return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshCards = incoming.filter { freshSet.contains($0.id) }
+                    items = replacing ? freshCards : items + freshCards
+                    failure = nil
+                    // 写入时用当前账号 key：加载期间账号 id 刚解析出来也落到正确的键上。
+                    tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: pager.cursor, hasMore: pager.hasMore)
+                    authStore.noteSuccess()
+                    return
+                }
+            } catch {
+                guard gen == pager.generation, !error.isStaleAccount,
+                      accountGen == accountSession.generation(for: mode) else {
+                    _ = pager.fail(error, generation: gen, replacing: replacing)
+                    return
+                }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                authStore.note(error: error)
+                if replacing || items.isEmpty {
+                    failure = makeFailure(error)
+                    if replacing { items = [] }
+                }
+                // 分页失败：pager 保留 cursor，footer 重试。
+                return
             }
         }
     }
@@ -593,12 +599,12 @@ struct DouyinMineView: View {
     private func makeFailure(_ error: Error) -> Failure {
         if error is CoreRuntimeError {
             return Failure(
-                message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
+                message: userMessage(error),
                 needLogin: false, needVerify: false)
         }
         let api = error as? CoreAPIError
         return Failure(
-            message: error.localizedDescription,
+            message: userMessage(error),
             needLogin: api?.isNeedLogin ?? false,
             needVerify: api?.isNeedVerify ?? false)
     }

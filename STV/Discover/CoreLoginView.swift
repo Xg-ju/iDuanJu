@@ -47,7 +47,7 @@ struct CoreLoginSheet: View {
     @State private var showAccounts = false
     @State private var pasteText = ""
     @State private var clipboardHasText = false
-    @State private var detent: PresentationDetent = .fraction(0.9)
+    @State private var detent: PresentationDetent = .fraction(0.8)
     @State private var capability: Capability = .checking
     @State private var qrSession: CoreQRStart?
     @State private var qrStatus = "waiting"
@@ -80,7 +80,7 @@ struct CoreLoginSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 10)
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("login.entry")
@@ -90,7 +90,7 @@ struct CoreLoginSheet: View {
                 }
                 switch capability {
                 case .checking:
-                    VStack(spacing: 10) {
+                    VStack(spacing: DS.Space.s10) {
                         DSSpinner(tint: STVTheme.accent)
                         Text("正在确认登录方式…")
                             .font(.stv(13)).foregroundStyle(STVTheme.secondary)
@@ -110,14 +110,14 @@ struct CoreLoginSheet: View {
                 }
                 bottomBar
             }
-            // 登录网页 sheet 尺寸口径与插件登录弹窗一致：约 90% 高、内容限宽 720 居中。
+            // 登录网页 sheet：detent 0.8 档（可拖满）、内容限宽 720 居中（网页表单需要宽于弹窗 560）。
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle(isAdding ? "添加\(platform.name)账号" : "登录\(platform.name)")
             .navigationBarTitleDisplayMode(.inline)
             .presentationDragIndicator(.hidden)
-            .presentationDetents([.fraction(0.9), .large], selection: $detent)
+            .presentationDetents([.fraction(0.8), .large], selection: $detent)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -152,7 +152,7 @@ struct CoreLoginSheet: View {
     @ViewBuilder
     private var qrPane: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: DS.Space.s14) {
                 Text("免登录也能用全部内容；登录后收藏、追剧与观看历史会与账号云端双向同步，本机已有记录会合并上去。")
                     .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                     .multilineTextAlignment(.center)
@@ -235,7 +235,7 @@ struct CoreLoginSheet: View {
                 guard let sessionId = start.sessionId, !sessionId.isEmpty else {
                     await MainActor.run {
                         qrStatus = "failed"
-                        qrMessage = "内核没返回扫码会话，请刷新二维码再试。"
+                        qrMessage = "没有拿到扫码会话，请刷新二维码再试。"
                     }
                     return
                 }
@@ -266,9 +266,9 @@ struct CoreLoginSheet: View {
                 await MainActor.run {
                     qrStatus = "failed"
                     if let apiError = error as? CoreAPIError, apiError.isUnsupported {
-                        qrMessage = "当前内核不支持扫码登录\(platform.name)：\(apiError.message)"
+                        qrMessage = "此版本暂不支持扫码登录\(platform.name)：\(apiError.message)"
                     } else {
-                        qrMessage = "扫码登录失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                        qrMessage = "扫码登录失败：\(userMessage(error))"
                     }
                 }
             }
@@ -297,7 +297,7 @@ struct CoreLoginSheet: View {
         if let browser {
             LoginWebPane(browser: browser)
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: DS.Space.s10) {
                 DSSpinner(tint: STVTheme.accent)
                 Text("正在确认登录状态…")
                     .font(.stv(13))
@@ -313,7 +313,7 @@ struct CoreLoginSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(entry == .token
-                     ? "粘贴\(platform.name)账号的 token 导入登录（内核按 token 校验并保存）。也可以改用上方扫码登录，更省事。"
+                     ? "粘贴\(platform.name)账号的 token 导入登录（App 按 token 校验并保存）。也可以改用上方扫码登录，更省事。"
                      : platform.supportsCookieLogin
                      ? "在浏览器登录 \(platform.name) 后，把 Cookie 文本粘贴到这里导入。支持 `name=value; name=value` 文本，也支持 JSON。"
                      : "\(platform.name)没有内置网页登录页。在浏览器登录后，把 Cookie 文本粘贴到这里导入；支持 `name=value; name=value` 文本，也支持 JSON。")
@@ -337,13 +337,13 @@ struct CoreLoginSheet: View {
                         Text(entry == .token ? "token 文本" : "sessionid=…; sid_tt=…")
                             .font(.stv(13, design: .monospaced))
                             .foregroundStyle(STVTheme.tertiary)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .padding(.vertical, 16)
                             .allowsHitTesting(false)
                     }
                 }
 
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     Button {
                         DS.tick()
                         if let text = UIPasteboard.general.string, !text.isEmpty {
@@ -361,7 +361,7 @@ struct CoreLoginSheet: View {
                                 .font(.stv(13, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .frame(height: 36)
                         .background(STVTheme.accentSoft, in: Capsule())
                     }
@@ -376,7 +376,7 @@ struct CoreLoginSheet: View {
                             Text("清空")
                                 .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(STVTheme.secondary)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, DS.Space.page)
                                 .frame(height: 36)
                                 .background(STVTheme.glass, in: Capsule())
                         }
@@ -393,7 +393,7 @@ struct CoreLoginSheet: View {
     // MARK: 底部按钮栏（不透明、贴底，不浮在网页上遮表单）
 
     private var bottomBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: DS.Space.s10) {
             if let error {
                 Text(error)
                     .font(.stv(13))
@@ -409,7 +409,7 @@ struct CoreLoginSheet: View {
                 HStack(spacing: 8) {
                     if busy { DSSpinner(tint: STVTheme.onAccent) }
                     Text(primaryTitle)
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.onAccent)
                 .frame(maxWidth: .infinity)
@@ -443,14 +443,14 @@ struct CoreLoginSheet: View {
             }
 
             Text(entry == .qr
-                 ? "扫码确认后登录信息只存在本机内核里，不上传。"
-                 : "只取 \(platform.cookieHost ?? platform.name) 的登录信息，存在本机内核里，不上传。")
+                 ? "扫码确认后登录信息只存在本机，不上传。"
+                 : "只取 \(platform.cookieHost ?? platform.name) 的登录信息，存在本机，不上传。")
                 .font(.stv(11))
                 .foregroundStyle(STVTheme.tertiary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 12)
         .padding(.bottom, 10)
         .background(
@@ -494,7 +494,7 @@ struct CoreLoginSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.vertical, 8)
             .background(STVTheme.warmSoft)
             .accessibilityIdentifier("login.isolationFailed")
@@ -503,7 +503,7 @@ struct CoreLoginSheet: View {
                 .font(.stv(12, weight: .medium))
                 .foregroundStyle(STVTheme.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 8)
                 .background(STVTheme.accentSoft)
                 .accessibilityIdentifier("login.isolationUnconfirmed")
@@ -512,7 +512,7 @@ struct CoreLoginSheet: View {
                 .font(.stv(12, weight: .medium))
                 .foregroundStyle(STVTheme.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 8)
                 .background(STVTheme.accentSoft)
         }
@@ -555,7 +555,7 @@ struct CoreLoginSheet: View {
         if platform.isLocal {
             capability = .unsupported("\(platform.name)是本地平台：频道来自你导入的 m3u，没有平台账号，收藏与历史都保存在本机。")
         } else if !MyDouyinCoreBuiltin.isLinked {
-            capability = .unsupported("当前安装包没有内置内核，无法登录\(platform.name)。编入内核后这里可以直接登录。")
+            capability = .unsupported("此版本暂不支持登录\(platform.name)。更新 App 后这里可以直接登录。")
         } else {
             let canQr = authState?.canQr ?? false
             // auth 查询失败时按静态配置兜底：有网页登录页的平台至少能导入 Cookie。
@@ -571,9 +571,9 @@ struct CoreLoginSheet: View {
                     entry = platform.mode == "renren" ? .token : .paste
                 }
             } else if platform.mode == "tvbox" {
-                capability = .unsupported("\(platform.name)没有平台账号：内容来自你添加的订阅片源，在片源管理里添加/切换即可，收藏与历史保存在本机。")
+                capability = .unsupported("\(platform.name)没有平台账号：内容来自你添加的 TVBox 订阅片源，在设置里添加/切换即可，收藏与历史保存在本机。")
             } else {
-                capability = .unsupported("当前内核不支持登录\(platform.name)（没有扫码或导入登录能力）。免登录内容照常可用，收藏与历史保存在本机；更新内核后可再试。")
+                capability = .unsupported("此版本暂不支持登录\(platform.name)（没有扫码或导入登录能力）。免登录内容照常可用，收藏与历史保存在本机；更新 App 后可再试。")
             }
         }
         if platform.supportsCookieLogin, browser == nil {
@@ -635,8 +635,8 @@ struct CoreLoginSheet: View {
             guard state.signedIn ?? false else {
                 busy = false
                 error = fromPaste
-                    ? "内核没认出这份 Cookie：请确认粘贴的是登录 \(platform.name) 后完整的 Cookie（不要只粘一小段）。"
-                    : "内核没认出这份 Cookie，请确认登录的是 \(platform.name) 的主站。"
+                    ? "没有认出这份 Cookie：请确认粘贴的是登录 \(platform.name) 后完整的 Cookie（不要只粘一小段）。"
+                    : "没有认出这份 Cookie，请确认登录的是 \(platform.name) 的主站。"
                 return
             }
             // 导入成功后主动拉 accounts 确认保存，不只信 import 的回包。
@@ -645,14 +645,14 @@ struct CoreLoginSheet: View {
                 savedAccountCount = list.count
                 guard !list.isEmpty else {
                     busy = false
-                    error = "内核返回已登录，但账号列表里没查到已保存账号，保存可能没成功。请重试导入，或关闭后到账号管理确认。"
+                    error = "平台返回已登录，但账号列表里没查到已保存账号，保存可能没成功。请重试导入，或关闭后回平台页确认当前账号。"
                     return
                 }
             } catch let apiError as CoreAPIError where apiError.isUnsupported || apiError.status == 404 {
                 // 旧内核没有多账号接口：import 已确认登录，按成功处理。
             } catch let verifyError {
                 busy = false
-                error = "已导入登录，但确认账号保存时失败：\((verifyError as? LocalizedError)?.errorDescription ?? verifyError.localizedDescription)。可关闭后到账号管理确认。"
+                error = "已导入登录，但确认账号保存时失败：\(userMessage(verifyError))。可关闭后回平台页确认当前账号。"
                 return
             }
             busy = false
@@ -661,11 +661,11 @@ struct CoreLoginSheet: View {
             busy = false
             if error.isStaleAccount {
                 // 导入期间账号已被另一次变更取代：不写错误态，关闭后按新账号确认。
-                self.error = "账号状态已变化，请关闭登录页后到账号管理确认当前账号。"
+                self.error = "账号状态已变化，请关闭登录页后回平台页确认当前账号。"
             } else if let apiError = error as? CoreAPIError, apiError.isUnsupported || apiError.status == 404 {
-                self.error = "当前内核不支持为\(platform.name)导入登录（\(apiError.message)），请更新内核后再试。"
+                self.error = "此版本暂不支持为\(platform.name)导入登录（\(apiError.message)），请更新 App 后再试。"
             } else {
-                self.error = "导入失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                self.error = "导入失败：\(userMessage(error))"
             }
         }
     }
@@ -676,18 +676,18 @@ struct CoreLoginSheet: View {
             let state = try await CoreModeClient.shared.importToken(platform.mode, token: token)
             busy = false
             guard state.signedIn ?? false else {
-                error = "内核没认出这份 token，请确认粘贴的是登录\(platform.name)后的完整 token，或改用扫码登录。"
+                error = "没有认出这份 token，请确认粘贴的是登录\(platform.name)后的完整 token，或改用扫码登录。"
                 return
             }
             account = state.account ?? "已登录"
         } catch {
             busy = false
             if error.isStaleAccount {
-                self.error = "账号状态已变化，请关闭登录页后到账号管理确认当前账号。"
+                self.error = "账号状态已变化，请关闭登录页后回平台页确认当前账号。"
             } else if let apiError = error as? CoreAPIError, apiError.isUnsupported || apiError.status == 404 {
-                self.error = "当前内核不支持为\(platform.name)导入登录（\(apiError.message)），请更新内核后再试。"
+                self.error = "此版本暂不支持为\(platform.name)导入登录（\(apiError.message)），请更新 App 后再试。"
             } else {
-                self.error = "导入失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                self.error = "导入失败：\(userMessage(error))"
             }
         }
     }
@@ -803,7 +803,7 @@ private struct LoginWebPane: View {
                         .font(.stv(13))
                         .foregroundStyle(STVTheme.accentWarm)
                     Text("登录页加载失败：\(lastError)")
-                        .font(.stv(12.5))
+                        .font(.stv(12))
                         .foregroundStyle(STVTheme.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -863,7 +863,7 @@ final class CookieBrowser: NSObject, ObservableObject, WKNavigationDelegate {
             return
         }
         // 加载前先探一遍 Cookie：干净的隔离仓里不该有目标站登录 Cookie，
-        // 有就说明会话被共享了（旧账号登录态）。探完再加载，避免站点
+        // 有就说明会话被共享了（旧账号登录态）。探完再加载，避免片源
         // 新下的访客 Cookie 误报。
         let suffix = hostSuffix.lowercased()
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
@@ -916,7 +916,7 @@ final class CookieBrowser: NSObject, ObservableObject, WKNavigationDelegate {
         // 跳转/重定向触发的取消不是加载失败，不上屏吓人。
         if (error as NSError).code == NSURLErrorCancelled { return }
         loading = false
-        lastError = error.localizedDescription
+        lastError = userMessage(error)
     }
 
     /// 拼 Cookie 头：只取目标域名（及其子域）的 Cookie，同名去重只留一份——

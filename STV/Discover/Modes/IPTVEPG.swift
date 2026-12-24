@@ -528,7 +528,7 @@ final class IPTVEPGStore: ObservableObject {
                 return
             } catch {
                 lastError = (error as? LocalizedError)?.errorDescription
-                    ?? error.localizedDescription
+                    ?? userMessage(error)
             }
         }
         // 刷新失败但有旧缓存：保留旧数据与它的更新时间，不冒充新鲜。

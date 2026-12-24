@@ -471,7 +471,7 @@ struct DouyinSlideView: View {
         if let failed = pool.failed[card.id], entry == nil {
             VStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.stv(26, weight: .semibold))
+                    .font(.stv(24, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.86))
                 Text(failed)
                     .font(.stv(12, weight: .medium))
@@ -632,7 +632,7 @@ struct DouyinSlideView: View {
                 startPoint: .top, endPoint: .bottom
             ))
             Text(String(authorText.prefix(1)))
-                .font(.stv(16, weight: .bold))
+                .font(.stv(15, weight: .bold))
                 .foregroundStyle(.black.opacity(0.62))
         }
     }
@@ -652,13 +652,13 @@ struct DouyinSlideView: View {
                     .frame(width: 40, height: 32)
                 if let text = DouyinCount.text(count) ?? caption {
                     Text(text)
-                        .font(.stv(11.5, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.94))
                         .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                         .lineLimit(1)
                 } else {
                     Text("0")
-                        .font(.stv(11.5, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.94))
                         .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 }
@@ -687,12 +687,12 @@ struct DouyinSlideView: View {
     private var shareLabel: some View {
         VStack(spacing: 1) {
             Image(systemName: "arrowshape.turn.up.right.fill")
-                .font(.stv(26, weight: .regular))
+                .font(.stv(24, weight: .regular))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 .frame(width: 40, height: 32)
             Text(DouyinCount.text(state.shareCount) ?? "转发")
-                .font(.stv(11.5, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.94))
                 .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 .lineLimit(1)
@@ -792,7 +792,7 @@ struct DouyinSlideView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.stv(22, weight: .bold))
+                .font(.stv(20, weight: .bold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 .frame(width: 54, height: 36)
@@ -850,7 +850,7 @@ struct DouyinSlideView: View {
                 }
                 if isLive {
                     Text("直播中")
-                        .font(.stv(10.5, weight: .bold))
+                        .font(.stv(11, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -858,14 +858,14 @@ struct DouyinSlideView: View {
                 }
                 if isPhotos {
                     Text("图文 · \(card.photoCount ?? Int64(photos.count))张")
-                        .font(.stv(10.5, weight: .semibold))
+                        .font(.stv(11, weight: .semibold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 }
             }
 
             Text(attributedTitle)
-                .font(.stv(13.5))
+                .font(.stv(13))
                 .foregroundStyle(.white.opacity(0.94))
                 .shadow(color: .black.opacity(0.36), radius: 5, y: 1)
                 .lineLimit(2)
@@ -883,12 +883,12 @@ struct DouyinSlideView: View {
                             .font(.stv(13, weight: .bold))
                         if let viewers = liveViewerText {
                             Text(viewers)
-                                .font(.stv(11.5, weight: .medium))
+                                .font(.stv(12, weight: .medium))
                                 .opacity(0.85)
                         }
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .frame(height: 36)
                     .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Capsule())
                 }
@@ -899,7 +899,7 @@ struct DouyinSlideView: View {
                     Image(systemName: "music.note")
                         .font(.stv(10, weight: .semibold))
                     Text(music)
-                        .font(.stv(11.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .lineLimit(1)
                 }
                 .foregroundStyle(.white.opacity(0.86))
@@ -954,7 +954,7 @@ struct DouyinSlideView: View {
                 encoded.remove(charactersIn: "&=+")
                 let query = keyword.addingPercentEncoding(withAllowedCharacters: encoded) ?? keyword
                 result[lower..<upper].link = URL(string: "aidenk-douyin://search?q=\(query)")
-                result[lower..<upper].font = .stv(13.5, weight: .semibold)
+                result[lower..<upper].font = .stv(13, weight: .semibold)
                 result[lower..<upper].foregroundColor = .white
             }
         }

@@ -12,6 +12,8 @@ struct XimalayaHomeView: View {
     /// 发现页顶栏对喜马拉雅不画搜索时为 true（页面自带搜索框）；
     /// 音乐页顶栏是歌曲搜索，听书频道也必须自带。恒为 true，保留参数备查。
     var showsOwnSearch: Bool = true
+    /// 发现页下传的平台胶囊（双层顶栏合并）。
+    var discoverSwitcher: AnyView? = nil
 
     @State private var kernelState: LiveAudioKernelState = .checking
     @State private var channels: [CoreChannelTab] = []
@@ -23,13 +25,11 @@ struct XimalayaHomeView: View {
     @State private var items: [CoreMediaCard] = []
     @State private var filters: [CoreFilterGroup] = []
     @State private var filterSelection: [String: String] = [:]
-    @State private var nextCursor = ""
-    @State private var hasMore = false
-    @State private var loading = false
+    @State private var pager = CursorPager()
+    private var hasMore: Bool { pager.hasMore }
+    private var loading: Bool { pager.isLoadingFirst || pager.isLoadingMore }
     @State private var loadError: String?
     @State private var didBootstrap = false
-    /// Bumped on every reload; stale responses never overwrite a newer channel/search.
-    @State private var generation = 0
 
     @State private var keyword = ""
     @State private var searchTerm: String?
@@ -60,9 +60,25 @@ struct XimalayaHomeView: View {
         return result
     }
 
-    private var rowItems: [CoreMediaCard] {
+    /// 单榜/单货架内按 id 去重（跨榜不管），保留首个。
+    private func deduped(_ cards: [CoreMediaCard]) -> [CoreMediaCard] {
+        var seen = Set<String>()
+        return cards.filter { seen.insert($0.id).inserted }
+    }
+
+    /// 货架实际展示的卡（扣 hero、货架内去重），音频行与货架共用这一口径。
+    private func shelfCards(_ shelf: CoreShelf) -> [CoreMediaCard] {
         let shown = Set(heroItems.map(\.id))
-        return items.filter { !shown.contains($0.id) }
+        return deduped((shelf.items ?? []).filter { !shown.contains($0.id) })
+    }
+
+    /// 音频行：items 扣掉 hero 与全部货架已展示的，自身按 id 去重。
+    private var rowItems: [CoreMediaCard] {
+        var shown = Set(heroItems.map(\.id))
+        for shelf in shelves {
+            for card in shelfCards(shelf) { shown.insert(card.id) }
+        }
+        return deduped(items.filter { !shown.contains($0.id) })
     }
 
     var body: some View {
@@ -79,6 +95,7 @@ struct XimalayaHomeView: View {
                 content
             }
         }
+        .floatingTopBar(estimatedHeight: showsOwnSearch ? 96 : 52) { topBar }
         .background {
             if !embeddedInMusic {
                 STVTheme.bg.ignoresSafeArea()
@@ -112,10 +129,15 @@ struct XimalayaHomeView: View {
             .padding(.bottom, player.hasSession ? 170 : 110)
         }
         .scrollIndicators(.hidden)
-        // 悬浮顶栏：搜索胶囊 + 频道 tab 浮在内容之上，内容从渐变遮罩下穿过
-        // （嵌入音乐页时叠在音乐顶栏之下）。
-        .floatingTopBar(estimatedHeight: showsOwnSearch ? 96 : 52) {
-            VStack(alignment: .leading, spacing: 0) {
+        .refreshable { await reload() }
+    }
+
+    /// 顶栏单层（收敛批4）：平台胶囊+搜索一行、频道行第二行。
+    /// checking/unavailable 态也挂同一栏，平台切换不消失。
+    private var topBar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DS.Space.sm) {
+                if let discoverSwitcher { discoverSwitcher }
                 if showsOwnSearch {
                     LiveAudioSearchField(
                         placeholder: "搜专辑 / 有声书 / 播客",
@@ -123,40 +145,40 @@ struct XimalayaHomeView: View {
                         onSubmit: submitSearch,
                         onClear: { searchTerm = nil; Task { await reload() } }
                     )
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 4)
-                }
-
-                if searchTerm == nil {
-                    ModeChannelTabs(channels: channels,
-                                    selectedId: selectedChannelId ?? "",
-                                    accent: accent) { channel in
-                        guard channel.id != selectedChannelId else { return }
-                        selectedChannelId = channel.id
-                        filterSelection = [:]
-                        heroPage = 0
-                        Task { await reload() }
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        Text("搜索「\(searchTerm ?? "")」")
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(STVTheme.text)
-                        Button("清除") {
-                            keyword = ""
-                            searchTerm = nil
-                            Task { await reload() }
-                        }
-                        .font(.stv(13, weight: .semibold))
-                        .foregroundStyle(STVTheme.accent)
-                    }
-                    .padding(.horizontal, DS.Space.page)
                 }
             }
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, 4)
+
+            if searchTerm == nil {
+                ModeChannelTabs(channels: channels,
+                                selectedId: selectedChannelId ?? "",
+                                accent: accent) { channel in
+                    guard channel.id != selectedChannelId else { return }
+                    selectedChannelId = channel.id
+                    filterSelection = [:]
+                    heroPage = 0
+                    Task { await reload() }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Text("搜索「\(searchTerm ?? "")」")
+                        .font(.stv(14, weight: .semibold))
+                        .foregroundStyle(STVTheme.text)
+                    Button("清除") {
+                        keyword = ""
+                        searchTerm = nil
+                        Task { await reload() }
+                    }
+                    .font(.stv(13, weight: .semibold))
+                    .foregroundStyle(STVTheme.accent)
+                }
+                .padding(.horizontal, DS.Space.page)
+                .frame(height: 44)
+            }
         }
-        .refreshable { await reload() }
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -168,9 +190,25 @@ struct XimalayaHomeView: View {
             }
             .padding(.top, 40)
         } else if loading && items.isEmpty && shelves.isEmpty {
-            DSSpinner(tint: STVTheme.accent)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 60)
+            // 骨架镜像音频行：64 方封面 + 三行文字 + 播放圆，按行画满一屏。
+            VStack(spacing: DS.Space.s10) {
+                ForEach(0..<6, id: \.self) { _ in
+                    HStack(spacing: 12) {
+                        ShimmerBlock(corner: 12).frame(width: 64, height: 64)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: 180)
+                            ShimmerBlock(corner: DS.Radius.xs).frame(width: 120, height: 11)
+                            ShimmerBlock(corner: DS.Radius.xs).frame(width: 88, height: 11)
+                        }
+                        Spacer(minLength: 0)
+                        ShimmerBlock(corner: 18).frame(width: 36, height: 36)
+                    }
+                    .padding(12)
+                    .dsCard(14)
+                }
+            }
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, 8)
         } else if items.isEmpty && shelves.allSatisfy({ ($0.items ?? []).isEmpty }) {
             emptyState
         } else {
@@ -184,8 +222,8 @@ struct XimalayaHomeView: View {
                 .padding(.bottom, 12)
             }
             ForEach(shelves, id: \.shelfKey) { shelf in
-                // 顶部重复卡片去掉：货架扣掉 hero 已展示的。
-                let shelfItems = (shelf.items ?? []).filter { !Set(heroItems.map(\.id)).contains($0.id) }
+                // 顶部重复卡片去掉：货架扣掉 hero 已展示的（见 shelfCards）。
+                let shelfItems = shelfCards(shelf)
                 if !shelfItems.isEmpty {
                     shelfSection(shelf, items: shelfItems)
                 }
@@ -196,7 +234,7 @@ struct XimalayaHomeView: View {
                    let title = channels.first(where: { $0.id == selectedChannelId })?.title {
                     ModeSectionHeader(title: title)
                 }
-                LazyVGrid(columns: rowColumns, spacing: 10) {
+                LazyVGrid(columns: rowColumns, spacing: DS.Space.s10) {
                     ForEach(rowItems) { card in
                         Button {
                             DS.tick()
@@ -216,8 +254,22 @@ struct XimalayaHomeView: View {
                 .padding(.horizontal, DS.Space.page)
                 .padding(.top, 8)
             }
-            if loading {
+            if let failure = pager.loadMoreFailure {
+                VStack(spacing: 8) {
+                    Text("加载更多失败：\(failure)")
+                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                    Button { retryLoadMore() } label: { MiniButtonLabel(title: "重试") }
+                        .buttonStyle(PressScale())
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 16)
+            } else if loading {
                 DSSpinner(tint: accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+            } else if hasMore && rowItems.isEmpty && !items.isEmpty {
+                // 去重后音频行为空时没有触发行，给手动加载更多，别把分页堵死。
+                Button { loadMore() } label: { MiniButtonLabel(title: "加载更多") }
+                    .buttonStyle(PressScale())
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
             }
@@ -225,9 +277,10 @@ struct XimalayaHomeView: View {
     }
 
     private var rowColumns: [GridItem] {
-        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0) - DS.Space.page * 2
         return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
-                     count: width >= 760 ? 2 : 1)
+                     count: LayoutMetrics.columns(containerWidth: width, target: 420,
+                                                  spacing: 12, minCols: 1, maxCols: 3))
     }
 
     /// 货架照上游 shelf layout：方封面卡宽 138/156、间距 12、左右 16。
@@ -256,10 +309,10 @@ struct XimalayaHomeView: View {
         }
     }
 
-    /// Hero 轮播同 ModeBrowserView（CinematicHeroCell 规格），点按开专辑页。
+    /// Hero 轮播同 ModeBrowserView（inset 16/圆角 16/高上限 240·320），点按开专辑页。
     private var heroCarousel: some View {
         let width = layout.width - (layout.useRail ? layout.railWidth : 0)
-        let height: CGFloat = width >= 700 ? 420 : min(360, max(300, width * 0.84))
+        let height: CGFloat = width >= 700 ? 320 : 240
         return TabView(selection: $heroPage) {
             ForEach(Array(heroItems.enumerated()), id: \.element.id) { index, card in
                 Button {
@@ -276,12 +329,12 @@ struct XimalayaHomeView: View {
                         HStack(alignment: .bottom, spacing: 16) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(heroEyebrow(card))
-                                    .font(.stv(11.5, weight: .medium).monospacedDigit())
+                                    .font(.stv(12, weight: .medium).monospacedDigit())
                                     .foregroundStyle(Color.white.opacity(0.84))
                                     .lineLimit(1)
                                     .shadow(color: .black.opacity(0.36), radius: 3, y: 1)
                                 Text(card.title ?? "")
-                                    .font(.stv(22, weight: .bold))
+                                    .font(.stv(20, weight: .bold))
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
@@ -300,7 +353,7 @@ struct XimalayaHomeView: View {
                             .frame(maxWidth: 480, alignment: .leading)
                             Spacer(minLength: 0)
                             Image(systemName: "headphones")
-                                .font(.stv(16, weight: .semibold))
+                                .font(.stv(15, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 44, height: 44)
                                 .background(Color.white.opacity(0.12), in: Circle())
@@ -318,6 +371,8 @@ struct XimalayaHomeView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .padding(.horizontal, DS.Space.page)
         .padding(.bottom, 12)
     }
 
@@ -363,7 +418,7 @@ struct XimalayaHomeView: View {
     @ViewBuilder
     private var emptyState: some View {
         if searchTerm != nil {
-            DSEmptyState("没搜到专辑", systemImage: "magnifyingglass",
+            DSEmptyState("没有找到专辑", systemImage: "magnifyingglass",
                          message: "换个书名或主播名试试。")
                 .padding(.top, 40)
         } else if selectedChannelId == "mine" {
@@ -405,20 +460,18 @@ struct XimalayaHomeView: View {
     }
 
     private func reload() async {
-        // Never swallowed by an in-flight load: a fast channel switch bumps
-        // the generation and the older response is discarded on arrival.
-        generation += 1
-        let gen = generation
-        nextCursor = ""
-        hasMore = false
+        let gen = pager.reset()
         await fetch(cursor: "", replacing: true, generation: gen)
     }
 
     private func loadMore() {
-        guard hasMore, !loading, !nextCursor.isEmpty else { return }
-        let cursor = nextCursor
-        let gen = generation
-        Task { await fetch(cursor: cursor, replacing: false, generation: gen) }
+        guard let start = pager.beginLoadMore() else { return }
+        Task { await fetch(cursor: start.cursor, replacing: false, generation: start.generation) }
+    }
+
+    private func retryLoadMore() {
+        guard let start = pager.beginRetryLoadMore() else { return }
+        Task { await fetch(cursor: start.cursor, replacing: false, generation: start.generation) }
     }
 
     private var filterQuery: String {
@@ -432,71 +485,79 @@ struct XimalayaHomeView: View {
             .joined(separator: "&")
     }
 
-    private func fetch(cursor: String, replacing: Bool, generation gen: Int) async {
-        if !replacing, loading { return }
-        loading = true
+    private func fetch(cursor startCursor: String, replacing: Bool, generation gen: Int) async {
         if replacing { loadError = nil }
-        // Snapshot the request identity so a mid-flight switch can't mix pages.
         let term = searchTerm
         let channel = selectedChannelId ?? "home"
         let filter = filterQuery
-        do {
-            if let term {
-                let sections = try await CoreModeClient.shared.searchSections(
-                    mode, keyword: term, cursor: cursor)
-                if let sectionError = sections.first(where: { !($0.error ?? "").isEmpty })?.error,
-                   sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
-                    throw ProviderError.upstream(sectionError)
+        var cursor = startCursor
+        var replacing = replacing
+        while true {
+            do {
+                let pageItems: [CoreMediaCard]
+                let pageCursor: String?
+                let pageHasMore: Bool
+                if let term {
+                    let sections = try await CoreModeClient.shared.searchSections(
+                        mode, keyword: term, cursor: cursor)
+                    if let sectionError = sections.first(where: { !($0.error ?? "").isEmpty })?.error,
+                       sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
+                        throw ProviderError.upstream(sectionError)
+                    }
+                    pageItems = sections.flatMap { $0.items ?? [] }
+                    pageCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty }
+                    pageHasMore = pageCursor != nil
+                } else {
+                    let page = try await CoreModeClient.shared.feed(
+                        mode, channel: channel, cursor: cursor, filter: filter)
+                    guard gen == pager.generation else { return }
+                    if replacing {
+                        shelves = page.shelves ?? []
+                        hero = page.hero
+                        if let pageFilters = page.filters, !pageFilters.isEmpty {
+                            filters = pageFilters
+                        } else if cursor.isEmpty {
+                            filters = []
+                        }
+                    }
+                    pageItems = page.items ?? []
+                    pageCursor = page.nextCursor
+                    pageHasMore = page.hasMore ?? false
                 }
-                guard gen == generation else { return }
-                let pageItems = sections.flatMap { $0.items ?? [] }
-                let pageCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
+                guard gen == pager.generation else { return }
+                let outcome = pager.apply(ids: pageItems.map(\.id), nextCursor: pageCursor,
+                                          pageHasMore: pageHasMore && !pageItems.isEmpty,
+                                          generation: gen, replacing: replacing)
+                switch outcome {
+                case .stale: return
+                case .continueLoading:
+                    cursor = pager.cursor; replacing = false; continue
+                case .duplicateLimit: return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshCards = pageItems.filter { freshSet.contains($0.id) }
+                    if replacing {
+                        if term != nil { shelves = []; hero = nil }
+                        items = freshCards
+                    } else {
+                        items += freshCards
+                    }
+                    loadError = nil
+                    return
+                }
+            } catch {
+                guard gen == pager.generation else { return }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                if error.isStaleAccount { return }
                 if replacing {
                     shelves = []
                     hero = nil
-                    items = pageItems
-                } else {
-                    let known = Set(items.map(\.id))
-                    items += pageItems.filter { !known.contains($0.id) }
+                    items = []
+                    loadError = liveAudioErrorText(error)
                 }
-                nextCursor = pageCursor
-                hasMore = !pageCursor.isEmpty && !pageItems.isEmpty
-            } else {
-                let page = try await CoreModeClient.shared.feed(
-                    mode, channel: channel,
-                    cursor: cursor, filter: filter)
-                guard gen == generation else { return }
-                if replacing {
-                    shelves = page.shelves ?? []
-                    hero = page.hero
-                    items = page.items ?? []
-                    if let pageFilters = page.filters, !pageFilters.isEmpty {
-                        filters = pageFilters
-                    } else if cursor.isEmpty {
-                        filters = []
-                    }
-                } else {
-                    let known = Set(items.map(\.id))
-                    items += (page.items ?? []).filter { !known.contains($0.id) }
-                }
-                nextCursor = page.nextCursor ?? ""
-                hasMore = (page.hasMore ?? false) && !nextCursor.isEmpty
-                    && !(page.items ?? []).isEmpty
+                return
             }
-            loadError = nil
-        } catch {
-            // stale-account 失败不写错误态，但本地 loading 必须清，否则永久转圈堵分页。
-            if gen == generation, error.isStaleAccount { loading = false; return }
-            guard gen == generation else { return }
-            if replacing {
-                shelves = []
-                hero = nil
-                items = []
-                loadError = liveAudioErrorText(error)
-            }
-            hasMore = false
         }
-        if gen == generation { loading = false }
     }
 }
 

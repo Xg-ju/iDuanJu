@@ -141,7 +141,7 @@ final class DouyinPlayerPool: ObservableObject {
                 // 切账号前预取的旧账号会话：静默丢弃，不写失败态、不进池。
             } catch {
                 if !Task.isCancelled, self.entries[id] == nil {
-                    self.failed[id] = error.localizedDescription
+                    self.failed[id] = userMessage(error)
                 }
             }
         }

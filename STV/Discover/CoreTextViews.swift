@@ -77,7 +77,7 @@ struct CorePlatformDetailView: View {
     // MARK: Header
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             stvBackButton(pop, dismiss: dismiss)
             VStack(alignment: .leading, spacing: 1) {
                 Text(platform?.name ?? series.title)
@@ -97,7 +97,7 @@ struct CorePlatformDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: DS.Space.s14) {
             CoverView(url: detail?.cover.isEmpty == false ? (detail?.cover ?? "") : series.cover,
                       corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
                 .dsPosterFrame(DS.Poster.standard)
@@ -126,7 +126,7 @@ struct CorePlatformDetailView: View {
     // MARK: Book
 
     private var chapters: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             if let desc = detail?.desc, !desc.isEmpty {
                 Text(desc)
                     .dsFont(13, relativeTo: .footnote)
@@ -151,7 +151,7 @@ struct CorePlatformDetailView: View {
                                 platformName: platform?.name ?? series.title
                             )
                         } label: {
-                            HStack(spacing: 10) {
+                            HStack(spacing: DS.Space.s10) {
                                 Text("\(pair.offset + 1)")
                                     .dsFont(12, .semibold, relativeTo: .caption)
                                     .foregroundStyle(STVTheme.tertiary)
@@ -179,10 +179,10 @@ struct CorePlatformDetailView: View {
     // MARK: Note
 
     private var noteBody: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
             let cover = detail?.cover.isEmpty == false ? (detail?.cover ?? "") : series.cover
             if !cover.isEmpty {
-                CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: 1400)
+                CoverView(url: cover, corner: DS.Radius.md, maxPixelSize: 1400)
                     .frame(maxWidth: .infinity)
                     .frame(height: max(260, (layout.width - 44) * 1.2))
             }
@@ -199,7 +199,7 @@ struct CorePlatformDetailView: View {
             let related = detail?.relatedSeries ?? []
             if !related.isEmpty {
                 Text("更多笔记").dsFont(15, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text)
-                LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 12) {
+                LazyVGrid(columns: layout.posterGridItems(spacing: DS.Space.s10), spacing: 12) {
                     ForEach(related) { item in
                         NavigationLink(value: Route.series(item)) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -222,7 +222,7 @@ struct CorePlatformDetailView: View {
 
     private func load() async {
         guard !MyDouyinCoreBuiltin.isLinked else { return await fetch() }
-        failed = "抖音内核没有编进这个包，文本平台打不开。"
+        failed = "此版本暂不支持该平台，文本平台打不开。"
         loading = false
     }
 
@@ -241,7 +241,7 @@ struct CorePlatformDetailView: View {
             }
         } catch {
             if !error.isStaleAccount {
-                failed = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                failed = userMessage(error)
             }
         }
         loading = false
@@ -279,9 +279,9 @@ struct CoreChapterReaderView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 Text(chapter?.title ?? current.title)
-                    .dsFont(22, .bold, relativeTo: .title2)
+                    .dsFont(20, .bold, relativeTo: .title2)
                     .foregroundStyle(STVTheme.text)
                     .padding(.top, 70)
                 if let notice = chapter?.notice, !notice.isEmpty {
@@ -316,7 +316,7 @@ struct CoreChapterReaderView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             stvBackButton(pop, dismiss: dismiss)
             Text(current.platformName)
                 .dsFont(15, .semibold, relativeTo: .subheadline)
@@ -352,7 +352,7 @@ struct CoreChapterReaderView: View {
             }
         }
         if let images = chapter?.images, !images.isEmpty {
-            VStack(spacing: 10) {
+            VStack(spacing: DS.Space.s10) {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, img in
                     CoverView(url: absolute(img.url), corner: DS.Radius.sm, maxPixelSize: 1600)
                         .aspectRatio(img.ratio.map { 1 / max($0, 0.2) } ?? 1.4, contentMode: .fit)
@@ -399,7 +399,7 @@ struct CoreChapterReaderView: View {
             chapter = try await CoreModeClient.shared.chapter(mode: current.mode, book: current.book, item: current.item)
         } catch {
             if !error.isStaleAccount {
-                failed = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                failed = userMessage(error)
             }
         }
         loading = false

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 通用模式浏览器的状态：频道（内核 channels 全量，含 mine/live/short_feed，
-/// 不再像旧 PlatformHomeView 那样过滤掉）+ feed 返回的 filters 筛选组 +
+/// 全量保留，不再过滤）+ feed 返回的 filters 筛选组 +
 /// items 网格 / shelves 分区 + 游标分页 + 平台内搜索。
 ///
 /// 无内核优雅降级：`coreState` 区分未内置/启动失败/可用，页面据此显示
@@ -34,9 +34,13 @@ final class ModeBrowserModel: ObservableObject {
     /// 首屏 items 条数：Top 10 只在首屏扣掉 hero 后仍剩 >10 时出现，
     /// 且只排首屏（上游 appendTop10），翻页不重排。
     @Published private(set) var firstPageCount = 0
-    @Published private(set) var loading = false
-    @Published private(set) var loadingMore = false
-    @Published private(set) var hasMore = false
+    /// 分页状态机（收敛批6 CursorPager）：generation/cursor/去重/重复页续拉/
+    /// 分页失败保留 cursor 统一在这里，feed 与 search 共用一份（同一时刻只一种）。
+    @Published private(set) var pager = CursorPager()
+    var loading: Bool { pager.isLoadingFirst }
+    var loadingMore: Bool { pager.isLoadingMore }
+    var hasMore: Bool { pager.hasMore }
+    var loadMoreFailure: String? { pager.loadMoreFailure }
     @Published private(set) var error: Error?
     /// 内核明确要求登录（need_login）：页面显示登录引导而不是普通错误。
     @Published private(set) var needsLogin = false
@@ -49,9 +53,6 @@ final class ModeBrowserModel: ObservableObject {
     private var collectedAccountKey = "guest"
     @Published var toast: String?
 
-    private var nextCursor = ""
-    private var searchCursor = ""
-    private var generation = 0
     private var bootstrapped = false
     /// 搜索词（nil = 频道浏览）。由页面把 PlatformSearchModel.term 同步进来。
     private(set) var searchTerm: String?
@@ -178,6 +179,19 @@ final class ModeBrowserModel: ObservableObject {
 
     func bootstrap() async {
         guard !bootstrapped else { return }
+        await runBootstrap()
+    }
+
+    /// 启动失败后的真重试（收敛批6 修假重试：此前 bootstrapped 已置位，
+    /// 再 bootstrap 直接 return，失败卡没有任何能恢复的入口）。
+    func retryBootstrap() async {
+        guard coreState != .ready else { return }
+        bootstrapped = false
+        coreState = .checking
+        await runBootstrap()
+    }
+
+    private func runBootstrap() async {
         bootstrapped = true
         guard MyDouyinCoreBuiltin.isLinked else {
             coreState = .notLinked
@@ -187,7 +201,7 @@ final class ModeBrowserModel: ObservableObject {
             _ = try await MyDouyinCoreRuntime.shared.info()
             coreState = .ready
         } catch {
-            coreState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            coreState = .failed(userMessage(error))
             return
         }
         await refreshAuth()
@@ -211,9 +225,19 @@ final class ModeBrowserModel: ObservableObject {
     }
 
     /// 登录/切账号后：刷新登录态并重拉当前频道（动态/我的/追剧内容随账号变）。
+    /// 此前启动失败时也走这里恢复（装插件/登录回来不再卡在失败卡）。
     func authChanged() async {
+        if isFailed {
+            await retryBootstrap()
+            return
+        }
         await refreshAuth()
         if coreState == .ready { reload() }
+    }
+
+    private var isFailed: Bool {
+        if case .failed = coreState { return true }
+        return false
     }
 
     // MARK: 频道 / 筛选 / 搜索
@@ -244,11 +268,7 @@ final class ModeBrowserModel: ObservableObject {
 
     func reload(keepFilters: Bool = false) {
         guard coreState == .ready else { return }
-        generation += 1
-        let gen = generation
-        // 分页中刷新：旧 fetchMore 的 defer 因 generation 变不清 loadingMore，
-        // 不在这里清会永久堵死 loadMore。
-        loadingMore = false
+        let gen = pager.reset()
         items = []
         shelves = []
         hero = nil
@@ -256,21 +276,40 @@ final class ModeBrowserModel: ObservableObject {
         firstPageCount = 0
         error = nil
         needsLogin = false
-        hasMore = false
-        nextCursor = ""
-        searchCursor = ""
         // 切频道/搜索时筛选组由新 feed 决定（调用方已清）；同频道内改筛选
         // keepFilters=true，保留 chip 行不闪烁。
         _ = keepFilters
-        loading = true
         Task { await fetchFirst(generation: gen) }
     }
 
+    /// 下拉刷新：失败态先真重试启动；就绪态重拉首屏并等它结束
+    /// （.refreshable 等待首屏，菊花跟着真实请求走）。
+    func reloadAndWait() async {
+        if isFailed {
+            await retryBootstrap()
+        }
+        guard coreState == .ready else { return }
+        await refreshAuth()
+        reload()
+        await waitUntilIdle()
+    }
+
+    private func waitUntilIdle() async {
+        for _ in 0..<150 {
+            if !pager.isLoadingFirst && !pager.isLoadingMore { return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+    }
+
     func loadMore() {
-        guard coreState == .ready, hasMore, !loading, !loadingMore else { return }
-        loadingMore = true
-        let gen = generation
-        Task { await fetchMore(generation: gen) }
+        guard coreState == .ready, let start = pager.beginLoadMore() else { return }
+        Task { await fetchMore(generation: start.generation, cursor: start.cursor) }
+    }
+
+    /// 分页失败 footer 重试：保留 cursor 原地续拉，不重拉首屏。
+    func retryLoadMore() {
+        guard coreState == .ready, let start = pager.beginRetryLoadMore() else { return }
+        Task { await fetchMore(generation: start.generation, cursor: start.cursor) }
     }
 
     // MARK: 取数
@@ -284,52 +323,67 @@ final class ModeBrowserModel: ObservableObject {
     }
 
     private func fetchFirst(generation gen: Int) async {
-        do {
-            if let term = searchTerm {
-                let sections = try await CoreModeClient.shared.searchSections(
-                    spec.mode, keyword: term, cursor: "")
-                guard gen == generation else { return }
-                applySearch(sections, append: false)
-            } else {
-                let page = try await CoreModeClient.shared.feed(
-                    spec.mode, channel: channelId, cursor: "", filter: filterQuery)
-                guard gen == generation else { return }
-                applyFeed(page, append: false)
+        var cursor = ""
+        var replacing = true
+        while true {
+            do {
+                if let term = searchTerm {
+                    let sections = try await CoreModeClient.shared.searchSections(
+                        spec.mode, keyword: term, cursor: cursor)
+                    guard gen == pager.generation else { return }
+                    let outcome = applySearch(sections, append: !replacing, generation: gen)
+                    if outcome == .continueLoading { cursor = pager.cursor; replacing = false; continue }
+                    return
+                } else {
+                    let page = try await CoreModeClient.shared.feed(
+                        spec.mode, channel: channelId, cursor: cursor, filter: filterQuery)
+                    guard gen == pager.generation else { return }
+                    let outcome = applyFeed(page, append: !replacing, generation: gen)
+                    if outcome == .continueLoading { cursor = pager.cursor; replacing = false; continue }
+                    return
+                }
+            } catch {
+                guard gen == pager.generation else { return }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                // 旧账号在途失败不写新账号的错误态（切账号后 authChanged 会重拉）。
+                if replacing, !error.isStaleAccount { applyError(error) }
+                return
             }
-            loading = false
-        } catch {
-            guard gen == generation else { return }
-            loading = false
-            // 旧账号在途失败不写新账号的错误态（切账号后 authChanged 会重拉）。
-            if !error.isStaleAccount { applyError(error) }
         }
     }
 
-    private func fetchMore(generation gen: Int) async {
-        defer { if gen == generation { loadingMore = false } }
-        do {
-            if let term = searchTerm {
-                guard !searchCursor.isEmpty else { hasMore = false; return }
-                let sections = try await CoreModeClient.shared.searchSections(
-                    spec.mode, keyword: term, cursor: searchCursor)
-                guard gen == generation else { return }
-                applySearch(sections, append: true)
-            } else {
-                guard !nextCursor.isEmpty else { hasMore = false; return }
-                let page = try await CoreModeClient.shared.feed(
-                    spec.mode, channel: channelId, cursor: nextCursor, filter: filterQuery)
-                guard gen == generation else { return }
-                applyFeed(page, append: true)
+    private func fetchMore(generation gen: Int, cursor startCursor: String) async {
+        var cursor = startCursor
+        while true {
+            do {
+                if let term = searchTerm {
+                    let sections = try await CoreModeClient.shared.searchSections(
+                        spec.mode, keyword: term, cursor: cursor)
+                    guard gen == pager.generation else { return }
+                    let outcome = applySearch(sections, append: true, generation: gen)
+                    if outcome == .continueLoading { cursor = pager.cursor; continue }
+                    return
+                } else {
+                    let page = try await CoreModeClient.shared.feed(
+                        spec.mode, channel: channelId, cursor: cursor, filter: filterQuery)
+                    guard gen == pager.generation else { return }
+                    let outcome = applyFeed(page, append: true, generation: gen)
+                    if outcome == .continueLoading { cursor = pager.cursor; continue }
+                    return
+                }
+            } catch {
+                guard gen == pager.generation, !error.isStaleAccount else {
+                    _ = pager.fail(error, generation: gen, replacing: false)
+                    return
+                }
+                // 翻页失败不清空已加载内容，footer 重试保留 cursor。
+                _ = pager.fail(error, generation: gen, replacing: false)
+                return
             }
-        } catch {
-            guard gen == generation, !error.isStaleAccount else { return }
-            // 翻页失败不清空已加载内容，只停分页并提示。
-            hasMore = false
-            toast = (error as? LocalizedError)?.errorDescription ?? "加载更多失败"
         }
     }
 
-    private func applyFeed(_ page: CoreFeedPage, append: Bool) {
+    private func applyFeed(_ page: CoreFeedPage, append: Bool, generation gen: Int) -> CursorPager.Outcome {
         error = nil
         needsLogin = false
         if !append {
@@ -360,13 +414,20 @@ final class ModeBrowserModel: ObservableObject {
                               assumeCollected: title.contains("收藏") || title.contains("追剧"))
             }
         }
-        items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
-        if !append { firstPageCount = items.count }
-        nextCursor = page.nextCursor ?? ""
-        hasMore = (page.hasMore ?? false) && !nextCursor.isEmpty && !incoming.isEmpty
+        let outcome = pager.apply(ids: incoming.map(\.id),
+                                  nextCursor: page.nextCursor,
+                                  pageHasMore: (page.hasMore ?? false) && !incoming.isEmpty,
+                                  generation: gen, replacing: !append)
+        if case .applied(let fresh) = outcome {
+            let freshSet = Set(fresh)
+            let freshCards = Self.deduped(incoming.filter { freshSet.contains($0.id) })
+            items = append ? items + freshCards : freshCards
+            if !append { firstPageCount = items.count }
+        }
+        return outcome
     }
 
-    private func applySearch(_ sections: [CoreSearchSection], append: Bool) {
+    private func applySearch(_ sections: [CoreSearchSection], append: Bool, generation gen: Int) -> CursorPager.Outcome {
         error = nil
         needsLogin = false
         shelves = []
@@ -374,12 +435,20 @@ final class ModeBrowserModel: ObservableObject {
         filters = []
         let incoming = sections.flatMap { $0.items ?? [] }
         seedCollected(from: incoming)
-        items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
+        let searchCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty }
+        let outcome = pager.apply(ids: incoming.map(\.id),
+                                  nextCursor: searchCursor,
+                                  pageHasMore: !incoming.isEmpty,
+                                  generation: gen, replacing: !append)
+        guard case .applied(let fresh) = outcome else { return outcome }
+        let freshSet = Set(fresh)
+        let freshCards = Self.deduped(incoming.filter { freshSet.contains($0.id) })
+        items = append ? items + freshCards : freshCards
         // 分区原样保留给呈现层（label/kind）；翻页的新分区按 label 合并追加，
         // 分区内同样去重并过滤图文死胡同卡（与 deduped 同规则）。
         let cleaned = sections.map { section -> CoreSearchSection in
             var copy = section
-            copy.items = Self.deduped(section.items ?? [])
+            copy.items = Self.deduped((section.items ?? []).filter { freshSet.contains($0.id) })
             return copy
         }.filter { !($0.items ?? []).isEmpty }
         if append {
@@ -396,11 +465,10 @@ final class ModeBrowserModel: ObservableObject {
         } else {
             searchSections = cleaned
         }
-        searchCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
-        hasMore = !searchCursor.isEmpty && !incoming.isEmpty
         if items.isEmpty, let failure = sections.first(where: { !($0.error ?? "").isEmpty }) {
             error = ProviderError.upstream(failure.error ?? "搜索失败")
         }
+        return outcome
     }
 
     private func applyError(_ error: Error) {
@@ -410,7 +478,6 @@ final class ModeBrowserModel: ObservableObject {
         } else {
             self.error = error
         }
-        hasMore = false
     }
 
     private static func deduped(_ cards: [CoreMediaCard]) -> [CoreMediaCard] {
@@ -518,6 +585,6 @@ final class ModeBrowserModel: ObservableObject {
             if core.isNeedVerify { return "需要在\(platform.name)官方渠道完成验证后再试" }
             return core.message
         }
-        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        return userMessage(error)
     }
 }

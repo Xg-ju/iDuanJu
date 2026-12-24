@@ -95,18 +95,8 @@ struct MemberStatusPill: View {
         )
         .overlay {
             Capsule()
-                .strokeBorder(color.onColor.opacity(0.45),
-                              style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [4, 3]))
+                .strokeBorder(color.onColor.opacity(0.45), lineWidth: 0.8)
                 .allowsHitTesting(false)
-        }
-        .overlay(alignment: .topTrailing) {
-            YMDoodleSparkle()
-                .fill(color.gradient[0])
-                .frame(width: 9, height: 9)
-                .rotationEffect(.degrees(12))
-                .offset(x: 3, y: -4)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
         }
         .fixedSize()
         .accessibilityLabel("会员状态 \(text.isEmpty ? "会员" : text)")
@@ -147,9 +137,6 @@ final class LocalProfileStore: ObservableObject {
         didSet {
             UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey)
             if avatarShape != .circle { AchievementCenter.shared.note("decor.shape") }
-            if !avatarFrame.supports(avatarShape) {
-                avatarFrame = avatarShape == .circle ? .gradient : .none
-            }
         }
     }
 
@@ -161,15 +148,12 @@ final class LocalProfileStore: ObservableObject {
     /// 用户上传的自定义头像框（透明 PNG，存独立目录，删头像不误删框）。
     @Published private(set) var customFrameImage: UIImage?
 
-    /// 头像框（无边框 / 彩虹 / 自定义，入口在自定义外观页），持久化在 UserDefaults；跟随任意形状轮廓。
+    /// 头像框（无框 / 彩虹 / 自定义，入口在头像页），持久化在 UserDefaults；跟随任意形状轮廓。
+    /// 形状与框互不联动（收敛批5删死联动）：改形状不改框、改框不改形状。
     @Published var avatarFrame: AvatarFrame {
         didSet {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
             if avatarFrame != .none { AchievementCenter.shared.note("decor.frame") }
-            if !avatarFrame.supports(avatarShape) {
-                avatarFrame = avatarShape == .circle ? .gradient : .none
-                return
-            }
         }
     }
 
@@ -187,7 +171,6 @@ final class LocalProfileStore: ObservableObject {
     private static let tagsKey = "stv.profile.tags"
     private static let birthdayKey = "stv.profile.birthday"
     private static let mbtiKey = "stv.profile.mbti"
-    private static let showDaysKey = "stv.profile.showDays"
     private static let showStreakKey = "stv.profile.showStreak"
     private static let showBirthdayDateKey = "stv.profile.showBirthdayDate"
     private static let showZodiacKey = "stv.profile.showZodiac"
@@ -204,9 +187,6 @@ final class LocalProfileStore: ObservableObject {
     /// 旧的「观看历史分组」开关：1.0.48 起不再存在，只做迁移清理。
     private static let legacyShowHistoryKey = "stv.profile.showHistoryGroup"
     static let maxTags = 8
-    /// 显示开关总数（「我的」页可隐藏的六块）。
-    static let showFlagCount = 6
-
     /// 16 型 MBTI：只允许这 16 个值，写入前校验。
     static let mbtiTypes: [String] = [
         "INTJ", "INTP", "ENTJ", "ENTP", "INFJ", "INFP", "ENFJ", "ENFP",
@@ -242,10 +222,7 @@ final class LocalProfileStore: ObservableObject {
             }
         }
     }
-    /// 「我的」页显示开关：关掉后对应内容整块隐藏，且不留空白。
-    @Published var showDays: Bool {
-        didSet { UserDefaults.standard.set(showDays, forKey: Self.showDaysKey) }
-    }
+    /// 资料卡显示开关：关掉后对应内容整块隐藏，且不留空白（入口在资料编辑页）。
     @Published var showStreak: Bool {
         didSet { UserDefaults.standard.set(showStreak, forKey: Self.showStreakKey) }
     }
@@ -287,7 +264,7 @@ final class LocalProfileStore: ObservableObject {
     private static var avatarDirectory: URL? {
         directoryURL?.appendingPathComponent("Avatars", isDirectory: true)
     }
-    /// 自定义头像框目录：与头像成品图分开，「恢复默认头像」清 Avatars 时不连带删框。
+    /// 自定义头像框目录：与头像成品图分开，「移除照片」清 Avatars 时不连带删框。
     private static var customFrameDirectory: URL? {
         directoryURL?.appendingPathComponent("CustomAvatarFrame", isDirectory: true)
     }
@@ -302,7 +279,7 @@ final class LocalProfileStore: ObservableObject {
         signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
         let shape = AvatarShape.sanitized(UserDefaults.standard.string(forKey: Self.shapeKey))
         avatarShape = shape
-        // 先载自定义框图：选了自定义但图已丢（清数据/换机无备份）时回落彩虹/无边框，不留空框。
+        // 先载自定义框图：选了自定义但图已丢（清数据/换机无备份）时统一回落无框，不留空框。
         var loadedCustomFrame: UIImage?
         if let name = UserDefaults.standard.string(forKey: Self.customFrameFileKey),
            let dir = Self.customFrameDirectory,
@@ -310,10 +287,14 @@ final class LocalProfileStore: ObservableObject {
             loadedCustomFrame = UIImage(data: data)
         }
         customFrameImage = loadedCustomFrame
-        let savedFrame = AvatarFrame.sanitized(UserDefaults.standard.string(forKey: Self.frameKey), shape: shape)
-        avatarFrame = (savedFrame == .custom && loadedCustomFrame == nil)
-            ? (shape == .circle ? .gradient : .none)
-            : savedFrame
+        // 新装默认无框；老用户没存过框 key 时按旧默认（圆形彩虹 / 圆角方形无框）原样保留，
+        // 靠 firstLaunch 是否已存在区分（新装此刻还没写入 firstLaunch）。
+        let isExistingInstall = UserDefaults.standard.object(forKey: Self.firstLaunchKey) != nil
+        let savedFrameRaw = UserDefaults.standard.string(forKey: Self.frameKey)
+        let savedFrame = savedFrameRaw == nil && isExistingInstall
+            ? (shape == .circle ? AvatarFrame.gradient : AvatarFrame.none)
+            : AvatarFrame.sanitized(savedFrameRaw, shape: shape)
+        avatarFrame = (savedFrame == .custom && loadedCustomFrame == nil) ? .none : savedFrame
         let defaults = UserDefaults.standard
         if let scale = defaults.object(forKey: Self.cropScaleKey) as? Double {
             avatarCrop = AvatarCropParams(
@@ -333,7 +314,6 @@ final class LocalProfileStore: ObservableObject {
         let savedMBTI = UserDefaults.standard.string(forKey: Self.mbtiKey)
         mbti = savedMBTI.flatMap { Self.mbtiTypes.contains($0) ? $0 : nil }
         let d = UserDefaults.standard
-        showDays = d.object(forKey: Self.showDaysKey) as? Bool ?? true
         showStreak = d.object(forKey: Self.showStreakKey) as? Bool ?? true
         // 旧版只有一个「生日 / 星座 / MBTI」合并开关：升级后按它的值铺到三个独立开关上。
         let legacyTraits = d.object(forKey: Self.legacyShowTraitsKey) as? Bool
@@ -341,7 +321,9 @@ final class LocalProfileStore: ObservableObject {
         showZodiac = d.object(forKey: Self.showZodiacKey) as? Bool ?? (legacyTraits ?? true)
         showMBTI = d.object(forKey: Self.showMBTIKey) as? Bool ?? (legacyTraits ?? true)
         showBadgeRow = d.object(forKey: Self.showBadgeRowKey) as? Bool ?? true
-        memberEnabled = d.object(forKey: Self.memberEnabledKey) as? Bool ?? true
+        // 会员 pill 默认关只改新装：老用户没存过 key 时此前默认开，原样保留。
+        memberEnabled = d.object(forKey: Self.memberEnabledKey) as? Bool
+            ?? (d.object(forKey: Self.firstLaunchKey) != nil)
         memberText = d.string(forKey: Self.memberTextKey) ?? "SVIP"
         memberIcon = d.string(forKey: Self.memberIconKey).flatMap(MemberBadgeIcon.init(rawValue:)) ?? .crown
         memberColor = d.string(forKey: Self.memberColorKey).flatMap(MemberBadgeColor.init(rawValue:)) ?? .gold
@@ -387,11 +369,6 @@ final class LocalProfileStore: ObservableObject {
     /// 由生日即时算出的星座；没设生日时为空。
     var zodiac: String? {
         birthdayDate.map { Self.zodiacName(for: $0) }
-    }
-
-    /// 当前打开了几个显示开关。
-    var showFlagsEnabledCount: Int {
-        [showStreak, showBirthdayDate, showZodiac, showMBTI, showBadgeRow].filter { $0 }.count
     }
 
     /// 星座：按每月起始日扫描，12/22 之后落回摩羯。
@@ -484,7 +461,7 @@ final class LocalProfileStore: ObservableObject {
         AchievementCenter.shared.note("identity.avatar")
     }
 
-    /// 自定义外观页改头像形状：落盘后用源图 + 裁剪参数按新形状重新渲染，
+    /// 改头像形状（备份还原用）：落盘后用源图 + 裁剪参数按新形状重新渲染，
     /// 否则成品 PNG 还是旧形状的透明角（圆→圆角方形会缺角）。无源图（老数据）只改形状，
     /// 展示层 AvatarView 会按新形状裁剪。
     func setAvatarShape(_ shape: AvatarShape) {
@@ -554,7 +531,7 @@ final class LocalProfileStore: ObservableObject {
         if keepSelection != .custom { avatarFrame = keepSelection }
     }
 
-    /// 「恢复默认头像」：清掉源图、裁剪参数与成品图；形状 / 头像框保持不变。
+    /// 「移除照片」：清掉源图、裁剪参数与成品图；形状 / 头像框保持不变。
     func removeAvatar() {
         avatar = nil
         avatarThumb = nil
@@ -736,7 +713,7 @@ struct ProfileAccountSection: View {
     // MARK: 资料区（头像左、信息右、顶部对齐）
 
     private var identity: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: DS.Space.s14) {
             avatar
             // 昵称 / 签名 / 标签行：统一 6pt 行距，整体与头像顶部对齐。
             VStack(alignment: .leading, spacing: 6) {
@@ -771,7 +748,7 @@ struct ProfileAccountSection: View {
 
     private var nicknameText: some View {
         Text(store.nickname)
-            .dsFont(23, .heavy, relativeTo: .title2)
+            .dsFont(24, .heavy, relativeTo: .title2)
             .foregroundStyle(STVTheme.textPrimary)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -864,7 +841,7 @@ struct ProfileAccountSection: View {
 
     private var medalRow: some View {
         // mini 30pt：资料卡从属元素（头像 72pt），不喧宾夺主；成就页仍 regular 52。
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             ForEach(center.wornBadges) { spec in
                 BadgeMedal(spec: spec, tier: .mini, lit: true, showsLock: false, worn: true)
                     .accessibilityLabel(spec.name)
@@ -948,7 +925,7 @@ struct TagsEditorSheet: View {
             confirmTitle: "完成",
             onConfirm: { dismiss() }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 HStack(spacing: 8) {
                     TextField(editing == nil ? "新标签（1～12 字）" : "修改标签", text: $draft)
                         .font(.stv(15))
@@ -965,7 +942,7 @@ struct TagsEditorSheet: View {
                         Text(editing == nil ? "添加" : "保存")
                             .font(.stv(14, weight: .semibold))
                             .foregroundStyle(canAdd ? STVTheme.accentOnPrimary : STVTheme.textTertiary)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .frame(height: 42)
                             .background(canAdd ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
                     }
@@ -974,7 +951,7 @@ struct TagsEditorSheet: View {
                 }
 
                 if store.tags.isEmpty {
-                    Text("暂无标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
+                    Text("还没有标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
                         .font(.stv(12))
                         .foregroundStyle(STVTheme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -982,7 +959,7 @@ struct TagsEditorSheet: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(store.tags, id: \.self) { tag in
-                            HStack(spacing: 10) {
+                            HStack(spacing: DS.Space.s10) {
                                 Text(tag)
                                     .font(.stv(15))
                                     .foregroundStyle(STVTheme.textPrimary)
@@ -1014,7 +991,7 @@ struct TagsEditorSheet: View {
                                 .accessibilityLabel("删除标签 \(tag)")
                             }
                             .padding(.vertical, 6)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             if tag != store.tags.last {
                                 Hairline().padding(.leading, 14)
                             }
@@ -1058,179 +1035,5 @@ struct TagsEditorSheet: View {
                 toast = "标签重复或超长"
             }
         }
-    }
-}
-
-/// 「我的」页的平台账号卡：位置在「片源插件账号」上方。
-/// 副标题那行就是个性签名（没写签名时显示「已登录 x/8 个平台 · 已使用 x 天」）。
-struct PlatformAccountsCard: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
-    /// true = 只画「账号管理」卡里的一行（自带弹窗），不再单独占一张卡。
-    var rowStyle = false
-    @ObservedObject private var store = LocalProfileStore.shared
-    @StateObject private var status = DiscoverStatusStore()
-    @State private var signed: [String: Bool] = [:]
-    @State private var loginPlatform: DiscoverPlatform?
-    @State private var showManage = false
-    @State private var toast: String?
-
-    /// 数有账号体系的平台（免登录平台的可选登录也算）；本地平台与
-    /// TVBox（片源管理、无账号）不进分母。
-    private var total: Int {
-        DiscoverPlatform.all.filter { $0.offersOptionalLogin && $0.mode != "tvbox" }.count
-    }
-    private var signedCount: Int {
-        DiscoverPlatform.all.filter {
-            $0.offersOptionalLogin && $0.mode != "tvbox" && signed[$0.mode] == true
-        }.count
-    }
-
-    private var subtitle: String {
-        guard MyDouyinCoreBuiltin.isLinked else { return "内核未内置，平台账号暂不可用" }
-        return signedCount == 0 ? "还没有登录任何平台" : "已登录 \(signedCount)/\(total) 个平台"
-    }
-
-    var body: some View {
-        if rowStyle {
-            Button {
-                DS.tick()
-                showManage = true
-            } label: {
-                DSRowLabel(title: "平台账号", icon: "person.2.badge.key", subtitle: subtitle, chevron: true).dsRow()
-            }
-            .buttonStyle(DSRowPress())
-            .task { await refreshAuth() }
-            .sheet(isPresented: $showManage) { manageSheet }
-            .accessibilityIdentifier("profile.platformAccounts")
-        } else {
-            cardBody
-        }
-    }
-
-    private var cardBody: some View {
-        Button {
-            DS.tick()
-            showManage = true
-        } label: {
-            HStack(spacing: 12) {
-                IconWell(systemName: "person.2.badge.key", size: 46)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("平台账号")
-                        .dsFont(16, .semibold, relativeTo: .headline)
-                        .foregroundStyle(STVTheme.text)
-                    Text(subtitle)
-                        .dsFont(12, relativeTo: .caption)
-                        .foregroundStyle(STVTheme.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.stv(13, weight: .semibold))
-                    .foregroundStyle(STVTheme.tertiary)
-            }
-            .padding(14)
-            .dsCard(DS.Radius.xl)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, DS.Space.page)
-        .task { await refreshAuth() }
-        .sheet(isPresented: $showManage) { manageSheet }
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
-        .accessibilityIdentifier("profile.platformAccounts")
-    }
-
-    // MARK: Sheet
-
-    private var manageSheet: some View {
-        AppModalContainer(
-            title: "平台账号",
-            cancelTitle: nil,
-            confirmTitle: "完成",
-            onConfirm: { showManage = false }
-        ) {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("平台登录")
-                                .dsFont(13, .semibold, relativeTo: .footnote)
-                                .foregroundStyle(STVTheme.secondary)
-                            Spacer()
-                            Text("已登录 \(signedCount)/\(total)")
-                                .dsFont(12, relativeTo: .caption2)
-                                .foregroundStyle(STVTheme.tertiary)
-                        }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                            ForEach(DiscoverPlatform.all) { platform in
-                                platformTile(platform)
-                            }
-                        }
-                    }
-                    Text("各平台登录态由内核保存在本机，不经过任何服务端。头像、昵称与个性签名请在「我的」账号卡片里编辑。")
-                        .dsFont(11, relativeTo: .caption2)
-                        .foregroundStyle(STVTheme.tertiary)
-                }
-                .padding(16)
-        }
-        .presentationDetents([.fraction(0.60), .large])
-        .sheet(item: $loginPlatform) { platform in
-            CoreLoginSheet(platform: platform)
-                .onDisappear { Task { await refreshAuth() } }
-        }
-    }
-
-    private func platformTile(_ platform: DiscoverPlatform) -> some View {
-        let isSigned = signed[platform.mode] ?? false
-        let linked = status.state(for: platform) != .notLinked
-        return Button {
-            // 所有平台都可点：免登录平台进可选登录（扫码同步），已登录进
-            // 添加/管理，内核不支持登录的平台在登录页给诚实说明，不再无反应。
-            DS.tick()
-            loginPlatform = platform
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(isSigned ? STVTheme.ok : platform.tint.opacity(0.85))
-                        .frame(width: 8, height: 8)
-                    Text(platform.name)
-                        .dsFont(14, .medium, relativeTo: .subheadline)
-                        .foregroundStyle(STVTheme.text)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                Text(isSigned ? "已登录 · 点此管理"
-                         : status.state(for: platform) == .notInstalled ? "需安装插件"
-                         : platform.isLocal ? "本地平台 · 无账号"
-                         : platform.mode == "tvbox" ? "片源管理 · 无账号"
-                         : !linked ? "未内置"
-                         : (platform.mode == "hongguo" || platform.mode == "renren")
-                             ? "免登录可用 · 可选登录同步" : "点此登录")
-                    .dsFont(11, relativeTo: .caption2)
-                    .foregroundStyle(isSigned ? STVTheme.ok : STVTheme.tertiary)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("profile.platform.\(platform.id)")
-    }
-
-
-
-    @MainActor
-    private func refreshAuth() async {
-        guard MyDouyinCoreBuiltin.isLinked else { return }
-        var map: [String: Bool] = [:]
-        for platform in DiscoverPlatform.all {
-            if let state = try? await CoreModeClient.shared.authState(platform.mode),
-               let value = state.signedIn {
-                map[platform.mode] = value
-            }
-        }
-        signed = map
-        await status.refresh()
     }
 }

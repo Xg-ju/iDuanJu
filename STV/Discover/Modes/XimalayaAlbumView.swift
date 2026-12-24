@@ -54,7 +54,7 @@ struct XimalayaAlbumView: View {
                 }
             }
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.8), .large])
         .task { await load() }
         .accessibilityIdentifier("screen.ximalayaAlbum")
     }
@@ -68,13 +68,13 @@ struct XimalayaAlbumView: View {
                         .font(.stv(13))
                         .foregroundStyle(STVTheme.secondary)
                         .lineLimit(6)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                 }
                 if let actionError {
                     Text(actionError)
                         .font(.stv(12))
                         .foregroundStyle(STVTheme.accentWarm)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                 }
                 episodeHeader
                 episodeList
@@ -86,7 +86,7 @@ struct XimalayaAlbumView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: DS.Space.s14) {
             LiveAudioCover(url: detail?.card.cover ?? card.cover, symbol: "headphones")
                 .dsPosterFrame(DS.Poster.standard)
             VStack(alignment: .leading, spacing: 6) {
@@ -119,7 +119,7 @@ struct XimalayaAlbumView: View {
                                 .font(.stv(14, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.onAccent)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, DS.Space.page)
                         .frame(height: 40)
                         .background(STVTheme.accent, in: Capsule())
                     }
@@ -137,7 +137,7 @@ struct XimalayaAlbumView: View {
                                 .font(.stv(14, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .frame(height: 40)
                         .background(STVTheme.accentSoft, in: Capsule())
                     }
@@ -147,7 +147,7 @@ struct XimalayaAlbumView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private var continueLabel: String {
@@ -166,7 +166,7 @@ struct XimalayaAlbumView: View {
     private var episodeHeader: some View {
         HStack(spacing: 8) {
             Text("声音列表")
-                .font(.stv(16, weight: .semibold))
+                .font(.stv(15, weight: .semibold))
                 .foregroundStyle(STVTheme.text)
             Text("\(episodes.count) 集")
                 .font(.stv(12))
@@ -186,7 +186,7 @@ struct XimalayaAlbumView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     @ViewBuilder
@@ -249,10 +249,10 @@ struct XimalayaAlbumView: View {
             }
             Spacer(minLength: 4)
             Image(systemName: "play.circle")
-                .font(.stv(18, weight: .light))
+                .font(.stv(17, weight: .light))
                 .foregroundStyle(STVTheme.tertiary)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 11)
         .contentShape(Rectangle())
         .background(isCurrent ? STVTheme.accentSoft.opacity(0.5) : Color.clear)

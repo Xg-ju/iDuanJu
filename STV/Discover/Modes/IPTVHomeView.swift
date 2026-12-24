@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 /// 来自用户粘贴 / 链接 / 文件。播放复用现有播放器（`PlayerScreen` +
 /// 直播频道骨架，见 `IPTVPlayback`），不在这里另造播放页。
 struct IPTVHomeView: View {
+    /// 发现页下传的平台胶囊（双层顶栏合并）。
+    var discoverSwitcher: AnyView? = nil
     @Environment(\.layoutMetrics) private var layout
     @ObservedObject private var store = IPTVStore.shared
     @ObservedObject private var epg = IPTVEPGStore.shared
@@ -18,6 +20,7 @@ struct IPTVHomeView: View {
     @State private var showSources = false
     @State private var epgSettingsSourceID: String?
     @State private var playing: Playing?
+    @State private var toast: String?
 
     private enum Filter: Hashable {
         case all
@@ -45,11 +48,17 @@ struct IPTVHomeView: View {
         Group {
             if store.sources.isEmpty {
                 emptyState
+                    .floatingTopBar(estimatedHeight: 56) {
+                        if let discoverSwitcher {
+                            DSTopBar(verticalPadding: DS.Space.sm) { discoverSwitcher }
+                        }
+                    }
             } else if let source {
                 content(source)
             }
         }
         .background(STVTheme.bg.ignoresSafeArea())
+        .dsToast($toast)
         .onAppear {
             IPTVEPGStore.installLiveHooks()
             if selectedSourceID == nil {
@@ -114,7 +123,7 @@ struct IPTVHomeView: View {
     private var emptyState: some View {
         ScrollView {
             VStack(spacing: 16) {
-                DSEmptyState("暂无直播源", systemImage: "tv",
+                DSEmptyState("还没有直播源", systemImage: "tv",
                              message: "这里不内置任何直播源。导入你自己的 m3u 频道列表（粘贴、链接或文件）后，频道会出现在这里。")
                 Button {
                     DS.tick()
@@ -140,6 +149,10 @@ struct IPTVHomeView: View {
             .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
+        .refreshable {
+            store.refreshFavorites()
+            refilter()
+        }
     }
 
     // MARK: 内容
@@ -147,101 +160,57 @@ struct IPTVHomeView: View {
     private func content(_ source: IPTVSource) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                // EPG 条 + 搜索留在滚动区：源工具行 + 分组胶囊已悬浮，
-                // 再叠这两行会让常驻顶栏过高（发现顶栏之下已是第二层）。
                 epgBar(source)
-                LiveAudioSearchField(placeholder: "搜频道",
-                                     keyword: $keyword,
-                                     onSubmit: {},
-                                     onClear: {})
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 4)
                 grid(source)
             }
             .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
-        // 悬浮顶栏：源切换/导入/管理 + 分组胶囊浮在频道网格之上，
-        // 内容从渐变遮罩下穿过。
-        .floatingTopBar(estimatedHeight: 92) {
+        .refreshable { await refresh(source) }
+        // 顶栏单层（收敛批4）：平台胶囊+搜索+导入/管理一行、
+        // 源切换+分组 chip 第二行；EPG 条留在滚动区。
+        .floatingTopBar(estimatedHeight: 100) {
             VStack(alignment: .leading, spacing: 8) {
-                toolbar(source)
+                HStack(spacing: 8) {
+                    if let discoverSwitcher { discoverSwitcher }
+                    LiveAudioSearchField(placeholder: "搜频道",
+                                         keyword: $keyword,
+                                         onSubmit: {},
+                                         onClear: {})
+                    Button {
+                        DS.tick()
+                        showImport = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.stv(15, weight: .semibold))
+                            .foregroundStyle(STVTheme.accent)
+                            .frame(width: 40, height: 40)
+                            .background(STVTheme.accentSoft, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("导入直播源")
+                    .accessibilityIdentifier("iptv.import")
+                    Button {
+                        DS.tick()
+                        showSources = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.stv(15, weight: .semibold))
+                            .foregroundStyle(STVTheme.accent)
+                            .frame(width: 40, height: 40)
+                            .background(STVTheme.accentSoft, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("源管理")
+                    .accessibilityIdentifier("iptv.sources")
+                }
+                .padding(.horizontal, DS.Space.page)
+                .padding(.top, 4)
                 filterBar(source)
             }
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func toolbar(_ source: IPTVSource) -> some View {
-        HStack(spacing: 8) {
-            if store.sources.count > 1 {
-                Menu {
-                    ForEach(store.sources) { item in
-                        Button {
-                            selectedSourceID = item.id
-                        } label: {
-                            if item.id == source.id {
-                                Label(item.name, systemImage: "checkmark")
-                            } else {
-                                Text(item.name)
-                            }
-                        }
-                    }
-                } label: {
-                    AdaptiveChip(leadingSymbol: "tv", symbolSize: 14,
-                                 horizontalPadding: 14, height: DS.Metric.menuHeight) {
-                        Text(source.name)
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(STVTheme.text)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.stv(10, weight: .bold))
-                            .foregroundStyle(STVTheme.tertiary)
-                    }
-                }
-                .accessibilityIdentifier("iptv.sourcePicker")
-            } else {
-                Text(source.name)
-                    .font(.stv(15, weight: .semibold))
-                    .foregroundStyle(STVTheme.text)
-                    .lineLimit(1)
-            }
-            Text("\(source.channels.count) 个频道")
-                .font(.stv(12))
-                .foregroundStyle(STVTheme.tertiary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            Spacer(minLength: 4)
-            Button {
-                DS.tick()
-                showImport = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.stv(15, weight: .semibold))
-                    .foregroundStyle(STVTheme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(STVTheme.accentSoft, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("导入直播源")
-            .accessibilityIdentifier("iptv.import")
-            Button {
-                DS.tick()
-                showSources = true
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.stv(15, weight: .semibold))
-                    .foregroundStyle(STVTheme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(STVTheme.accentSoft, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("源管理")
-            .accessibilityIdentifier("iptv.sources")
-        }
-        .padding(.horizontal, DS.Space.page)
-        .padding(.top, 4)
     }
 
     /// 节目单状态行：已接入 / 未接入 / 失败都明说，点开可填手动地址。
@@ -282,13 +251,46 @@ struct IPTVHomeView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .accessibilityIdentifier("iptv.epg.status")
     }
 
     private func filterBar(_ source: IPTVSource) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                if store.sources.count > 1 {
+                    Menu {
+                        ForEach(store.sources) { item in
+                            Button {
+                                selectedSourceID = item.id
+                            } label: {
+                                if item.id == source.id {
+                                    Label(item.name, systemImage: "checkmark")
+                                } else {
+                                    Text(item.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        AdaptiveChip(leadingSymbol: "tv", symbolSize: 14,
+                                     horizontalPadding: 14, height: DS.Metric.menuHeight) {
+                            Text(source.name)
+                                .font(.stv(14, weight: .semibold))
+                                .foregroundStyle(STVTheme.text)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.stv(10, weight: .bold))
+                                .foregroundStyle(STVTheme.tertiary)
+                        }
+                    }
+                    .accessibilityIdentifier("iptv.sourcePicker")
+                } else {
+                    Text("\(source.name) · \(source.channels.count) 个频道")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.tertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
                 filterChip("全部", active: filter == .all) { filter = .all }
                 filterChip("收藏", symbol: "star.fill", active: filter == .favorites) {
                     filter = .favorites
@@ -324,7 +326,7 @@ struct IPTVHomeView: View {
         // 切源 / 刷新后 refilter 还没跑的那一帧，旧索引可能越界，先过滤。
         let safeRows = rows.filter { source.channels.indices.contains($0) }
         if safeRows.isEmpty {
-            DSEmptyState(filter == .favorites ? "暂无收藏频道" : "没有匹配的频道",
+            DSEmptyState(filter == .favorites ? "还没有收藏频道" : "没有匹配的频道",
                          systemImage: filter == .favorites ? "star" : "magnifyingglass",
                          message: filter == .favorites
                             ? "在频道卡片上点星标，或播放时在播放器里收藏。"
@@ -352,6 +354,23 @@ struct IPTVHomeView: View {
             }
             .padding(.horizontal, layout.pagePadding)
         }
+    }
+
+    /// 下拉刷新（收敛批6 补）：链接订阅重新拉 m3u，节目单强制刷新，
+    /// 失败给人话 toast 且保留旧频道表。
+    private func refresh(_ source: IPTVSource) async {
+        if source.kind == .url {
+            do {
+                try await store.refreshSource(id: source.id)
+            } catch {
+                toast = "直播源刷新失败：\(userMessage(error))"
+            }
+        }
+        if let current = self.source {
+            await epg.load(current, force: true)
+        }
+        store.refreshFavorites()
+        refilter()
     }
 
     private func refilter() {
@@ -459,7 +478,7 @@ private struct IPTVChannelCard: View {
                 Color.clear.frame(height: 3)
             } else {
                 // 节目单已载入但这个频道没被覆盖：明说，不拿分组冒充节目。
-                Text("暂无节目信息")
+                Text("还没有节目信息")
                     .font(.stv(12))
                     .foregroundStyle(STVTheme.tertiary)
                     .lineLimit(1)
@@ -490,9 +509,9 @@ struct IPTVImportSheet: View {
     }
 
     var body: some View {
-        DSSheet("导入直播源", subtitle: "只导入你自己的 m3u 频道列表，App 不提供任何直播源。") {
+        AppModalContainer("导入直播源", subtitle: "只导入你自己的 m3u 频道列表，App 不提供任何直播源。") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DS.Space.s14) {
                     SegmentedTabs(items: [.paste, .url, .file], selection: $mode,
                                   label: {
                                       switch $0 {
@@ -564,7 +583,7 @@ struct IPTVImportSheet: View {
                         HStack(spacing: 8) {
                             if busy { DSSpinner(tint: STVTheme.onAccent) }
                             Text(busy ? "正在导入…" : (mode == .file ? "选择文件导入" : "导入"))
-                                .font(.stv(16, weight: .semibold))
+                                .font(.stv(15, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.onAccent)
                         .frame(maxWidth: .infinity)
@@ -582,7 +601,7 @@ struct IPTVImportSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .accessibilityIdentifier("screen.iptvImport")
     }
 
@@ -618,7 +637,7 @@ struct IPTVImportSheet: View {
                 let urlString = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
                 let fetched = try await IPTVStore.fetchList(urlString: urlString)
                 source = store.addSource(
-                    name: displayName(fallback: M3UImport.name(fromURL: urlString) ?? "订阅列表"),
+                    name: displayName(fallback: M3UImport.name(fromURL: urlString) ?? "直播列表"),
                     kind: .url, urlString: urlString, channels: fetched.channels,
                     epgURLs: fetched.epgURLs)
             case .file:
@@ -644,7 +663,7 @@ struct IPTVImportSheet: View {
             dismiss()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription
-                ?? error.localizedDescription
+                ?? userMessage(error)
         }
     }
 
@@ -673,7 +692,7 @@ struct IPTVSourcesSheet: View {
     private struct EPGTarget: Identifiable { let id: String }
 
     var body: some View {
-        DSSheet("源管理", subtitle: "直播源只存在本机；收藏按频道名保存，删源后重新导入仍在。") {
+        AppModalContainer("源管理", subtitle: "直播源只存在本机；收藏按频道名保存，删源后重新导入仍在。") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let errorMessage {
@@ -707,7 +726,7 @@ struct IPTVSourcesSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .sheet(item: Binding(
             get: { epgSettingsSourceID.map { EPGTarget(id: $0) } },
             set: { epgSettingsSourceID = $0?.id }
@@ -755,7 +774,7 @@ struct IPTVSourcesSheet: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "tv")
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(STVTheme.accent.opacity(source.id == selectedSourceID ? 1 : 0.45),
@@ -819,7 +838,7 @@ struct IPTVSourcesSheet: View {
                         .frame(width: 36, height: 36)
                 } else {
                     Image(systemName: "ellipsis.circle")
-                        .font(.stv(18))
+                        .font(.stv(17))
                         .foregroundStyle(STVTheme.secondary)
                         .frame(width: 36, height: 36)
                 }
@@ -839,7 +858,7 @@ struct IPTVSourcesSheet: View {
             try await store.refreshSource(id: source.id)
         } catch {
             errorMessage = "刷新「\(source.name)」失败："
-                + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                + (userMessage(error))
         }
         refreshingID = nil
     }

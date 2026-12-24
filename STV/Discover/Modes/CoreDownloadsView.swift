@@ -28,7 +28,7 @@ struct CoreDownloadsSection: View {
             if let loadError = store.loadError, store.items.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("离线下载暂时打不开：\(loadError)")
-                        .dsFont(12.5, relativeTo: .caption)
+                        .dsFont(12, relativeTo: .caption)
                         .foregroundStyle(STVTheme.secondary)
                     Button {
                         Task { await store.refresh() }
@@ -45,7 +45,7 @@ struct CoreDownloadsSection: View {
                 if store.loading {
                     DSLoading(label: "正在读取下载列表…")
                 } else {
-                    DSEmptyState("暂无离线下载", systemImage: "arrow.down.circle",
+                    DSEmptyState("还没有离线下载", systemImage: "arrow.down.circle",
                                  message: "在抖音视频的「更多」里点「下载视频」，或长按其他平台的卡片选择下载，进度会出现在这里。",
                                  compact: true)
                 }
@@ -90,7 +90,7 @@ struct CoreDownloadsSection: View {
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(1)
                     Text(item.sourceLabel)
-                        .font(.stv(10.5, weight: .bold))
+                        .font(.stv(11, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -109,7 +109,7 @@ struct CoreDownloadsSection: View {
             Spacer(minLength: 0)
             actions(item)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 10)
         .accessibilityIdentifier("downloads.core.\(item.identity)")
     }
@@ -217,7 +217,7 @@ struct CoreDownloadsSection: View {
                 try await TGDownloads.saveToPhotos(url, video: true)
                 onMessage("已保存到相册")
             } catch {
-                onMessage("保存到相册失败：\(error.localizedDescription)")
+                onMessage("保存到相册失败：\(userMessage(error))")
             }
         }
     }
@@ -250,7 +250,7 @@ struct CoreDownloadsSheet: View {
         NavigationStack {
             ScrollView {
                 CoreDownloadsSection { message = $0 }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.vertical, 16)
             }
             .dsToast($message)

@@ -43,6 +43,7 @@ enum SyncDefaultsKeys {
         "homeAliases": "stv.home.sourceAliases",
         "bottomTabOrder": "stv.home.bottomTabOrder",
         "bottomTabLabels": "stv.home.bottomTabLabels",
+        "bottomTabHidden": "stv.home.bottomTabHidden",
         "pinnedSearchSources": "stv.search.pinnedSources",
         "showChannelsTab": "stv.home.showChannels",
         "showMangaTab": "stv.home.showManga",

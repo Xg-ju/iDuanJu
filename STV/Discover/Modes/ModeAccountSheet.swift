@@ -43,7 +43,7 @@ struct ModeAccountSheet: View {
         ) {
             // AppModalContainer 自带 ScrollView，这里不再套一层（双层滚动
             // 会让量高量到视口高而不是内容高，detent 就收不下来）。
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 statusCard
                 if spec.loginOptional {
                     Text(signedIn
@@ -60,7 +60,7 @@ struct ModeAccountSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if signedIn { logoutButton }
-                Text("登录信息只保存在本机内核里，不上传。")
+                Text("登录信息只保存在本机，不上传。")
                     .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 if let message {
                     Text(message)
@@ -130,7 +130,7 @@ struct ModeAccountSheet: View {
                 .frame(width: 44, height: 44)
                 .background(platform.tint, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(platform.name).font(.stv(16, weight: .semibold))
+                Text(platform.name).font(.stv(15, weight: .semibold))
                     .foregroundStyle(STVTheme.text)
                 HStack(spacing: 4) {
                     Circle().fill(signedIn ? STVTheme.ok : STVTheme.tertiary)
@@ -148,7 +148,7 @@ struct ModeAccountSheet: View {
     }
 
     private var statusText: String {
-        if !MyDouyinCoreBuiltin.isLinked { return "内核未内置" }
+        if !MyDouyinCoreBuiltin.isLinked { return "此版本暂不支持" }
         if signedIn {
             let name = auth?.account ?? ""
             return name.isEmpty ? "已登录" : "已登录 · \(name)"
@@ -164,7 +164,7 @@ struct ModeAccountSheet: View {
                 Text("已保存账号")
                     .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
                 Text(accountsUnsupportedMessage ?? "这个平台是单账号登录，没有已保存账号列表。")
-                    .font(.stv(12.5)).foregroundStyle(STVTheme.tertiary)
+                    .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -173,7 +173,7 @@ struct ModeAccountSheet: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.stv(13)).foregroundStyle(STVTheme.accentWarm)
                 Text(accountsError)
-                    .font(.stv(12.5)).foregroundStyle(STVTheme.text)
+                    .font(.stv(12)).foregroundStyle(STVTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button("重试") {
@@ -195,7 +195,7 @@ struct ModeAccountSheet: View {
             Text("已保存账号")
                 .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
             ForEach(accounts) { account in
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     CoverView(url: account.avatar ?? "", corner: 18, maxPixelSize: 96)
                         .frame(width: 36, height: 36)
                         .clipShape(Circle())
@@ -244,7 +244,7 @@ struct ModeAccountSheet: View {
             // 没有网页登录页的平台（动态插件等）也给入口：登录页里走粘贴导入，
             // 不在这里把人挡死在「暂不支持」。
             guard MyDouyinCoreBuiltin.isLinked else {
-                message = "内核未内置，无法登录"
+                message = "此版本暂不支持登录"
                 return
             }
             DS.tick()
@@ -311,7 +311,7 @@ struct ModeAccountSheet: View {
                 accountsError = nil
             } else {
                 // 其他错误显形并保留旧列表，不装作没账号。
-                accountsError = "账号列表加载失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                accountsError = "账号列表加载失败：\(userMessage(error))"
             }
         }
     }
@@ -418,14 +418,14 @@ struct ModeFolderSheet: View {
                     .lineLimit(2)
                 if let folders {
                     if folders.isEmpty {
-                        DSEmptyState("暂无收藏夹", systemImage: "folder", message: "新建一个吧。", compact: true)
+                        DSEmptyState("还没有收藏夹", systemImage: "folder", message: "新建一个吧。", compact: true)
                     }
                     ForEach(folders) { folder in
                         Button {
                             onCollectFolder(folder, !(folder.contains ?? false))
                             dismiss()
                         } label: {
-                            HStack(spacing: 10) {
+                            HStack(spacing: DS.Space.s10) {
                                 Image(systemName: folder.contains == true ? "checkmark.circle.fill" : "folder")
                                     .foregroundStyle(folder.contains == true ? STVTheme.accent : STVTheme.secondary)
                                 Text(folder.title ?? "收藏夹")
@@ -465,7 +465,7 @@ struct ModeFolderSheet: View {
             }
             .padding(16)
         }
-        .presentationDetents([.fraction(0.44), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.hidden)
         .task { await load() }
     }
@@ -479,7 +479,7 @@ struct ModeFolderSheet: View {
                 .overlay(Capsule().stroke(STVTheme.hairline, lineWidth: 0.7))
             Button("新建") { create() }
                 .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight)
+                .padding(.horizontal, DS.Space.page).frame(height: DS.Metric.menuHeight)
                 .background(STVTheme.accentSoft, in: Capsule())
                 .buttonStyle(.plain)
                 .disabled(busy || newTitle.trimmingCharacters(in: .whitespaces).isEmpty)

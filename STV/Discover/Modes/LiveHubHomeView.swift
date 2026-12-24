@@ -8,6 +8,8 @@ import SwiftUI
 /// 这是内核的既有语义（feedFollowed vs feedRec*），空态里把这件事说清楚，
 /// 并给「去看热门 / 粘贴链接加关注」两个出口，不让人对着空网格猜。
 struct LiveHubHomeView: View {
+    /// 发现页下传的平台胶囊（双层顶栏合并）。
+    var discoverSwitcher: AnyView? = nil
     @Environment(\.layoutMetrics) private var layout
     @State private var kernelState: LiveAudioKernelState = .checking
     @State private var channels: [CoreChannelTab] = []
@@ -15,13 +17,10 @@ struct LiveHubHomeView: View {
     @State private var items: [CoreMediaCard] = []
     /// 内核货架（上游 live 编排：货架在前，网格标题「全部直播间」）。
     @State private var shelves: [CoreShelf] = []
-    @State private var nextCursor = ""
-    @State private var hasMore = false
-    @State private var loading = false
+    @State private var pager = CursorPager()
+    private var loading: Bool { pager.isLoadingFirst || pager.isLoadingMore }
     @State private var loadError: String?
     @State private var didBootstrap = false
-    /// Bumped on every reload; stale responses never overwrite a newer channel/search.
-    @State private var generation = 0
 
     @State private var keyword = ""
     @State private var searchTerm: String?
@@ -48,6 +47,7 @@ struct LiveHubHomeView: View {
                 content
             }
         }
+        .floatingTopBar(estimatedHeight: 96) { topBar }
         .background(STVTheme.bg.ignoresSafeArea())
         .task {
             guard !didBootstrap else { return }
@@ -75,62 +75,64 @@ struct LiveHubHomeView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
-        // 悬浮顶栏：搜索胶囊 + 频道 tab 浮在内容之上，内容从渐变遮罩下穿过。
-        .floatingTopBar(estimatedHeight: 96) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    LiveAudioSearchField(
-                        placeholder: "搜直播间 / 主播（粘贴链接点右上角 +）",
-                        keyword: $keyword,
-                        onSubmit: submitSearch,
-                        onClear: { searchTerm = nil; Task { await reload() } }
-                    )
-                    Spacer(minLength: 0)
-                    Button {
-                        DS.tick()
-                        followMessage = nil
-                        showFollowByLink = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.stv(15, weight: .semibold))
-                            .foregroundStyle(STVTheme.accent)
-                            .frame(width: 40, height: 40)
-                            .background(STVTheme.accentSoft, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("粘贴链接加关注")
-                }
-                .padding(.horizontal, DS.Space.page)
-                .padding(.top, 4)
+        .refreshable { await reload() }
+    }
 
-                if searchTerm == nil {
-                    ModeChannelTabs(channels: channels,
-                                    selectedId: selectedChannelId ?? "",
-                                    accent: ModeBrowseKit.accent(mode: mode, fallback: STVTheme.accent)) { channel in
-                        guard channel.id != selectedChannelId else { return }
-                        selectedChannelId = channel.id
+    /// 顶栏单层（收敛批4）：平台胶囊+搜索+加关注一行、频道行第二行。
+    private var topBar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                if let discoverSwitcher { discoverSwitcher }
+                LiveAudioSearchField(
+                    placeholder: "搜直播间 / 主播（粘贴链接点右上角 +）",
+                    keyword: $keyword,
+                    onSubmit: submitSearch,
+                    onClear: { searchTerm = nil; Task { await reload() } }
+                )
+                Button {
+                    DS.tick()
+                    followMessage = nil
+                    showFollowByLink = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.stv(15, weight: .semibold))
+                        .foregroundStyle(STVTheme.accent)
+                        .frame(width: 40, height: 40)
+                        .background(STVTheme.accentSoft, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("粘贴链接加关注")
+            }
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, 4)
+
+            if searchTerm == nil {
+                ModeChannelTabs(channels: channels,
+                                selectedId: selectedChannelId ?? "",
+                                accent: ModeBrowseKit.accent(mode: mode, fallback: STVTheme.accent)) { channel in
+                    guard channel.id != selectedChannelId else { return }
+                    selectedChannelId = channel.id
+                    Task { await reload() }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Text("搜索「\(searchTerm ?? "")」")
+                        .font(.stv(14, weight: .semibold))
+                        .foregroundStyle(STVTheme.text)
+                    Button("清除") {
+                        keyword = ""
+                        searchTerm = nil
                         Task { await reload() }
                     }
-                } else {
-                    HStack(spacing: 6) {
-                        Text("搜索「\(searchTerm ?? "")」")
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(STVTheme.text)
-                        Button("清除") {
-                            keyword = ""
-                            searchTerm = nil
-                            Task { await reload() }
-                        }
-                        .font(.stv(13, weight: .semibold))
-                        .foregroundStyle(STVTheme.accent)
-                    }
-                    .padding(.horizontal, DS.Space.page)
+                    .font(.stv(13, weight: .semibold))
+                    .foregroundStyle(STVTheme.accent)
                 }
+                .padding(.horizontal, DS.Space.page)
+                .frame(height: 44)
             }
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .refreshable { await reload() }
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -172,18 +174,32 @@ struct LiveHubHomeView: View {
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
-            if loading {
+            if let failure = pager.loadMoreFailure {
+                VStack(spacing: 8) {
+                    Text("加载更多失败：\(failure)")
+                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                    Button { retryLoadMore() } label: { MiniButtonLabel(title: "重试") }
+                        .buttonStyle(PressScale())
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 16)
+            } else if loading {
                 DSSpinner(tint: STVTheme.accent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
+            } else if !pager.hasMore && !items.isEmpty {
+                Text("没有更多了")
+                    .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 16)
             }
         }
     }
 
     private var liveColumns: [GridItem] {
-        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0) - 20
         return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top),
-                     count: width >= 960 ? 3 : 2)
+                     count: LayoutMetrics.columns(containerWidth: width,
+                                                  target: DS.Poster.Wide.gridTargetWidth,
+                                                  spacing: 8, minCols: 2))
     }
 
     /// orderedLiveCards：状态序稳定排序，不打乱同状态的内核顺序。
@@ -227,7 +243,7 @@ struct LiveHubHomeView: View {
     @ViewBuilder
     private var emptyState: some View {
         if searchTerm != nil {
-            DSEmptyState("没搜到直播间", systemImage: "magnifyingglass",
+            DSEmptyState("没有找到直播间", systemImage: "magnifyingglass",
                          message: "换个主播名试试；也可以直接粘贴直播间链接，点右上角 + 加关注。")
                 .padding(.top, 40)
         } else if selectedChannelId == "rec_bili" || selectedChannelId == "rec_dy" {
@@ -235,10 +251,10 @@ struct LiveHubHomeView: View {
                          message: "平台接口没返回，下拉刷新再试。")
                 .padding(.top, 40)
         } else {
-            VStack(spacing: 14) {
+            VStack(spacing: DS.Space.s14) {
                 DSEmptyState("还没有开播的关注主播", systemImage: "person.2",
                              message: "粘贴虎牙、斗鱼、B 站、抖音的直播间链接或房间号来关注，或到「B站热门」「抖音热门」逛逛。")
-                ChipFlowLayout(spacing: 10, centered: true) {
+                ChipFlowLayout(spacing: DS.Space.s10, centered: true) {
                     ForEach(channels.filter { $0.id == "rec_bili" || $0.id == "rec_dy" }, id: \.id) { channel in
                         Button {
                             selectedChannelId = channel.id
@@ -275,7 +291,7 @@ struct LiveHubHomeView: View {
 
     private var followByLinkSheet: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 Text("粘贴虎牙 / 斗鱼 / B站 / 抖音的直播间链接、分享口令或房间号（如 hy:660000），关注后会出现在对应平台频道里。")
                     .font(.stv(13))
                     .foregroundStyle(STVTheme.secondary)
@@ -299,7 +315,7 @@ struct LiveHubHomeView: View {
                     HStack(spacing: 8) {
                         if followBusy { DSSpinner(tint: STVTheme.onAccent) }
                         Text(followBusy ? "正在识别…" : "加关注")
-                            .font(.stv(16, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                     }
                     .foregroundStyle(STVTheme.onAccent)
                     .frame(maxWidth: .infinity)
@@ -320,7 +336,7 @@ struct LiveHubHomeView: View {
                 }
             }
         }
-        .presentationDetents([.fraction(0.44), .large])
+        .presentationDetents([.fraction(0.64), .large])
     }
 
     private func submitFollowByLink() async {
@@ -376,77 +392,91 @@ struct LiveHubHomeView: View {
     private func reload() async {
         // Never swallowed by an in-flight load: a fast channel switch bumps
         // the generation and the older response is discarded on arrival.
-        generation += 1
-        let gen = generation
-        nextCursor = ""
-        hasMore = false
+        let gen = pager.reset()
         await fetch(cursor: "", replacing: true, generation: gen)
     }
 
     private func loadMore() {
-        guard hasMore, !loading, !nextCursor.isEmpty else { return }
-        let cursor = nextCursor
-        let gen = generation
-        Task { await fetch(cursor: cursor, replacing: false, generation: gen) }
+        guard let start = pager.beginLoadMore() else { return }
+        Task { await fetch(cursor: start.cursor, replacing: false, generation: start.generation) }
     }
 
-    private func fetch(cursor: String, replacing: Bool, generation gen: Int) async {
-        if !replacing, loading { return }
-        loading = true
+    private func retryLoadMore() {
+        guard let start = pager.beginRetryLoadMore() else { return }
+        Task { await fetch(cursor: start.cursor, replacing: false, generation: start.generation) }
+    }
+
+    private func fetch(cursor startCursor: String, replacing: Bool, generation gen: Int) async {
         if replacing { loadError = nil }
         // Snapshot the request identity so a mid-flight switch can't mix pages.
         let term = searchTerm
         let channel = selectedChannelId ?? "live"
-        do {
-            let pageItems: [CoreMediaCard]
-            let pageCursor: String
-            let pageHasMore: Bool
-            var pageShelves: [CoreShelf] = []
-            if let term {
-                let sections = try await CoreModeClient.shared.searchSections(
-                    mode, keyword: term, cursor: cursor)
-                if let sectionError = sections.first(where: { !($0.error ?? "").isEmpty })?.error,
-                   sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
-                    throw ProviderError.upstream(sectionError)
+        var cursor = startCursor
+        var replacing = replacing
+        while true {
+            do {
+                let pageItems: [CoreMediaCard]
+                let pageCursor: String?
+                let pageHasMore: Bool
+                var pageShelves: [CoreShelf] = []
+                if let term {
+                    let sections = try await CoreModeClient.shared.searchSections(
+                        mode, keyword: term, cursor: cursor)
+                    if let sectionError = sections.first(where: { !($0.error ?? "").isEmpty })?.error,
+                       sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
+                        throw ProviderError.upstream(sectionError)
+                    }
+                    pageItems = sections.flatMap { $0.items ?? [] }
+                    pageCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty }
+                    pageHasMore = pageCursor != nil
+                } else {
+                    let page = try await CoreModeClient.shared.feed(
+                        mode, channel: channel, cursor: cursor)
+                    // 上游把 hero 并入直播网格首位，货架单独成区。
+                    var merged = page.items ?? []
+                    if let hero = page.hero, !merged.contains(where: { $0.id == hero.id }) {
+                        merged.insert(hero, at: 0)
+                    }
+                    pageItems = merged
+                    pageShelves = (page.shelves ?? []).filter { !($0.items ?? []).isEmpty }
+                    pageCursor = page.nextCursor
+                    pageHasMore = page.hasMore ?? false
                 }
-                pageItems = sections.flatMap { $0.items ?? [] }
-                pageCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
-                pageHasMore = !pageCursor.isEmpty
-            } else {
-                let page = try await CoreModeClient.shared.feed(
-                    mode, channel: channel, cursor: cursor)
-                // 上游把 hero 并入直播网格首位，货架单独成区。
-                var merged = page.items ?? []
-                if let hero = page.hero, !merged.contains(where: { $0.id == hero.id }) {
-                    merged.insert(hero, at: 0)
+                guard gen == pager.generation else { return }
+                let outcome = pager.apply(ids: pageItems.map(\.id), nextCursor: pageCursor,
+                                          pageHasMore: pageHasMore && !pageItems.isEmpty,
+                                          generation: gen, replacing: replacing)
+                switch outcome {
+                case .stale: return
+                case .continueLoading:
+                    cursor = pager.cursor; replacing = false; continue
+                case .duplicateLimit: return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshCards = pageItems.filter { freshSet.contains($0.id) }
+                    if replacing {
+                        items = freshCards
+                        shelves = term == nil ? pageShelves : []
+                        if term == nil {
+                            pager.noteSeen(pageShelves.flatMap { ($0.items ?? []).map(\.id) })
+                        }
+                    } else {
+                        items += freshCards
+                    }
+                    loadError = nil
+                    return
                 }
-                pageItems = merged
-                pageShelves = (page.shelves ?? []).filter { !($0.items ?? []).isEmpty }
-                pageCursor = page.nextCursor ?? ""
-                pageHasMore = (page.hasMore ?? false) && !pageCursor.isEmpty
+            } catch {
+                guard gen == pager.generation else { return }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                if error.isStaleAccount { return }
+                if replacing {
+                    items = []
+                    shelves = []
+                    loadError = liveAudioErrorText(error)
+                }
+                return
             }
-            guard gen == generation else { return }
-            if replacing {
-                items = pageItems
-                shelves = term == nil ? pageShelves : []
-            } else {
-                let known = Set(items.map(\.id))
-                items += pageItems.filter { !known.contains($0.id) }
-            }
-            nextCursor = pageCursor
-            hasMore = pageHasMore && !pageItems.isEmpty
-            loadError = nil
-        } catch {
-            // stale-account 失败不写错误态，但本地 loading 必须清，否则永久转圈堵分页。
-            if gen == generation, error.isStaleAccount { loading = false; return }
-            guard gen == generation else { return }
-            if replacing {
-                items = []
-                shelves = []
-                loadError = liveAudioErrorText(error)
-            }
-            hasMore = false
         }
-        if gen == generation { loading = false }
     }
 }

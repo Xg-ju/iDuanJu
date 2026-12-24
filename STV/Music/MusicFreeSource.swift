@@ -185,7 +185,7 @@ final class MusicFreePluginStore: ObservableObject {
         do {
             (data, resp) = try await URLSession.shared.data(for: req)
         } catch {
-            throw MusicFreeError.network("下载失败：\(error.localizedDescription)")
+            throw MusicFreeError.network("下载失败：\(userMessage(error))")
         }
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -247,7 +247,7 @@ final class MusicFreePluginStore: ObservableObject {
             }
         }
         guard !imported.isEmpty else {
-            throw MusicFreeError.invalidScript("订阅中未能成功导入任何有效 MusicFree 插件（失败 \(failed) 个）")
+            throw MusicFreeError.invalidScript("MusicFree 订阅中未能成功导入任何有效 MusicFree 插件（失败 \(failed) 个）")
         }
         let sub = MusicFreeSubscription(
             id: subscriptions.first(where: { $0.url == subURL })?.id ?? UUID().uuidString,

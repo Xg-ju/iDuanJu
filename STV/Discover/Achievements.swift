@@ -84,14 +84,14 @@ struct BadgeSpec: Identifiable, Hashable {
 extension BadgeSpec {
     static let all: [BadgeSpec] = [
         // 时间里程碑
-        .init(id: "d1", name: "初来乍到", detail: "第一次打开 i短剧，故事从这里开始。", icon: "sparkles", rarity: .bronze, category: .time, hidden: false, days: 1),
+        .init(id: "d1", name: "初来乍到", detail: "第一次打开 AidenK，故事从这里开始。", icon: "sparkles", rarity: .bronze, category: .time, hidden: false, days: 1),
         .init(id: "d3", name: "小试牛刀", detail: "连续三天回来，已经有点上头了。", icon: "flame", rarity: .bronze, category: .time, hidden: false, days: 3),
-        .init(id: "d7", name: "一周相伴", detail: "整整一周，i短剧成了日常。", icon: "calendar", rarity: .bronze, category: .time, hidden: false, days: 7),
+        .init(id: "d7", name: "一周相伴", detail: "整整一周，AidenK 成了日常。", icon: "calendar", rarity: .bronze, category: .time, hidden: false, days: 7),
         .init(id: "d15", name: "半月同行", detail: "半个月的陪伴，习惯正在长出来。", icon: "moon.stars", rarity: .silver, category: .time, hidden: false, days: 15),
         .init(id: "d30", name: "满月纪念", detail: "满一个月，你已经是常驻观众。", icon: "moon.circle", rarity: .silver, category: .time, hidden: false, days: 30),
         .init(id: "d60", name: "双月常客", detail: "两个月不短，谢谢你把时间给了这里。", icon: "calendar.badge.clock", rarity: .silver, category: .time, hidden: false, days: 60),
         .init(id: "d100", name: "百日老友", detail: "一百天，够把一部剧从开头追到结尾。", icon: "rosette", rarity: .gold, category: .time, hidden: false, days: 100),
-        .init(id: "d180", name: "半年忠实", detail: "半年了，i短剧已经在你手机里扎根。", icon: "shield.lefthalf.filled", rarity: .gold, category: .time, hidden: false, days: 180),
+        .init(id: "d180", name: "半年忠实", detail: "半年了，AidenK 已经在你手机里扎根。", icon: "shield.lefthalf.filled", rarity: .gold, category: .time, hidden: false, days: 180),
         .init(id: "d365", name: "一周年纪念", detail: "整整一年，感谢一路同行。", icon: "party.popper", rarity: .gold, category: .time, hidden: false, days: 365),
         .init(id: "d500", name: "五百之约", detail: "五百天，这不是巧合，是选择。", icon: "infinity", rarity: .platinum, category: .time, hidden: false, days: 500),
         .init(id: "d730", name: "两载时光", detail: "两年，足够让一个习惯变成默契。", icon: "hourglass", rarity: .platinum, category: .time, hidden: false, days: 730),
@@ -102,17 +102,17 @@ extension BadgeSpec {
         .init(id: "d5000", name: "岁月留声", detail: "有些陪伴不需要被看见，但一直被记得。", icon: "moonphase.last.quarter", rarity: .legend, category: .time, hidden: true, days: 5000),
 
         // 趣味 / 行为
-        .init(id: "streak7", name: "全勤一周", detail: "连续 7 天打开 i短剧，一天都没落下。", icon: "flame.fill", rarity: .silver, category: .fun, hidden: false),
+        .init(id: "streak7", name: "全勤一周", detail: "连续 7 天打开 AidenK，一天都没落下。", icon: "flame.fill", rarity: .silver, category: .fun, hidden: false),
         .init(id: "streak30", name: "月度全勤", detail: "连续 30 天，把追剧变成了打卡。", icon: "calendar.badge.checkmark", rarity: .gold, category: .fun, hidden: false),
         .init(id: "fav10", name: "片单收藏家", detail: "收藏 / 追剧满 10 部，片单开始有规模。", icon: "bookmark.fill", rarity: .silver, category: .fun, hidden: false),
         .init(id: "bg", name: "个性派", detail: "开启过自定义背景，让界面像自己的房间。", icon: "photo.on.rectangle.angled", rarity: .bronze, category: .fun, hidden: false),
         .init(id: "identity", name: "我的名片", detail: "设置过头像或个性标签。", icon: "person.crop.circle.badge.checkmark", rarity: .bronze, category: .fun, hidden: false),
-        .init(id: "nightowl", name: "夜猫子观影", detail: "在 23:00–04:59 打开过 i短剧。", icon: "moon.zzz.fill", rarity: .silver, category: .fun, hidden: false),
+        .init(id: "nightowl", name: "夜猫子观影", detail: "在 23:00–04:59 打开过 AidenK。", icon: "moon.zzz.fill", rarity: .silver, category: .fun, hidden: false),
 
         // 隐藏成就
         .init(id: "h_midnight", name: "午夜放映员", detail: "在 00:00–04:59 打开 App。", icon: "film", rarity: .gold, category: .hidden, hidden: true),
         .init(id: "h_dawn", name: "破晓追剧人", detail: "在 05:00–06:59 打开 App。", icon: "sunrise", rarity: .silver, category: .hidden, hidden: true),
-        .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 找剧 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, hidden: true),
+        .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 分类 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, hidden: true),
         .init(id: "h_platform", name: "平台巡游", detail: "切换使用过人人视频、懂片帝、红果短剧、抖音。", icon: "airplane.departure", rarity: .gold, category: .hidden, hidden: true),
         .init(id: "h_decor", name: "装修大师", detail: "开过自定义背景、换过头像形状、加过标签、切过浅/深色。", icon: "paintbrush.pointed.fill", rarity: .platinum, category: .hidden, hidden: true),
         .init(id: "h_egg", name: "彩蛋猎人", detail: "连续点击关于 / 版本号 7 次。", icon: "wand.and.stars", rarity: .silver, category: .hidden, hidden: true),
@@ -309,7 +309,6 @@ final class AchievementCenter: ObservableObject {
         case 4: key = "profile"
         case 6: key = "novel"
         case RootTabView.platformsTabId: key = "discover"
-        case RootTabView.searchTabId: key = "search"
         default: return
         }
         if visitedTabs.insert(key).inserted {
@@ -733,10 +732,12 @@ struct AchievementsView: View {
 
     @Environment(\.layoutMetrics) private var layout
 
-    /// 手机 3 列，宽屏 4 列，避免文字被挤。
+    /// 徽章格列数按目标宽 110 反推（弹窗限宽 560 内 3–4 列）。
     private var columns: [GridItem] {
-        let count = layout.tier == .compact ? 3 : 4
-        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+        let count = LayoutMetrics.columns(containerWidth: min(layout.contentWidth, 528),
+                                          target: 110, spacing: DS.Space.s10,
+                                          minCols: 3, maxCols: 4)
+        return Array(repeating: GridItem(.flexible(), spacing: DS.Space.s10), count: count)
     }
 
     private var items: [BadgeSpec] {
@@ -760,7 +761,7 @@ struct AchievementsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 filterRow
-                LazyVGrid(columns: columns, spacing: 14) {
+                LazyVGrid(columns: columns, spacing: DS.Space.s14) {
                     ForEach(items) { spec in
                         badgeCell(spec)
                     }
@@ -777,7 +778,7 @@ struct AchievementsView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("已陪伴")
                     .font(.stv(12))
@@ -825,7 +826,7 @@ struct AchievementsView: View {
             limitRow
         }
         .padding(14)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     /// 佩戴上限调节：1～全部徽章数量，滑杆 + 步进，显示「当前上限 X / 共 Y 枚」。
@@ -975,10 +976,10 @@ struct BadgeDetailSheet: View {
     private var blocked: Bool { !isPinned && center.isAtWornLimit }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.s14) {
             BadgeMedal(spec: spec, tier: .hero, lit: date != nil, progress: date == nil ? center.progress(for: spec) : nil)
             Text(date != nil || !spec.hidden ? spec.name : "???")
-                .font(.stv(19, weight: .bold))
+                .font(.stv(20, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
             Text(spec.rarity.title)
                 .font(.stv(11, weight: .semibold))
@@ -1022,7 +1023,7 @@ struct BadgeDetailSheet: View {
                         .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                         .multilineTextAlignment(.center)
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Text("佩戴上限")
                             .font(.stv(11))
                             .foregroundStyle(STVTheme.textSecondary)
@@ -1045,7 +1046,7 @@ struct BadgeDetailSheet: View {
         }
         .padding(20)
         .background(STVTheme.sheet.ignoresSafeArea())
-        .presentationDetents([.fraction(0.44), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.hidden)
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }
@@ -1067,7 +1068,7 @@ struct BadgeCelebrationOverlay: View {
                 Text(badges.count > 1 ? "解锁 \(badges.count) 枚成就" : "解锁新成就")
                     .font(.stv(12, weight: .semibold))
                     .foregroundStyle(STVTheme.textTertiary)
-                HStack(spacing: 14) {
+                HStack(spacing: DS.Space.s14) {
                     ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, spec in
                         VStack(spacing: 6) {
                             BadgeMedal(spec: spec, tier: .celebration, lit: true, showsLock: false, worn: true)
@@ -1096,7 +1097,7 @@ struct BadgeCelebrationOverlay: View {
                 .buttonStyle(.plain)
             }
             .padding(22)
-            .dsCard(DS.Radius.xxl)
+            .dsCard(DS.Radius.lg)
             .scaleEffect(shown ? 1 : (reduceMotion ? 1 : 0.9))
             .opacity(shown ? 1 : 0)
         }

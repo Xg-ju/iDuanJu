@@ -2,12 +2,13 @@ import SwiftUI
 import PhotosUI
 import UIKit
 import ImageIO
+import UniformTypeIdentifiers
 
 // 头像编辑体系：完整图片预览 + 图内形状裁剪框。
 // 旧版「1:1 正方形视口 + 强制外接正方形缩放 + 硬钳制拖拽偏移 + 黑色画布底色」全部撤销，
 // 预览不再裁掉原图，裁剪框只在图片实际边界内移动/缩放，导出直接用源图 + 归一化参数重新渲染。
 
-// MARK: - 头像形状（圆形 / 圆角方形，均为单一闭合 Path；选择入口在自定义外观页）
+// MARK: - 头像形状（圆形 / 圆角方形，均为单一闭合 Path；选择入口在头像页）
 
 enum AvatarShape: String, CaseIterable, Identifiable {
     case circle, rounded
@@ -61,7 +62,7 @@ struct AvatarMaskShape: Shape {
     }
 }
 
-// MARK: - 头像框（无边框 / 彩虹 / 自定义上传 PNG，选择入口在自定义外观页）
+// MARK: - 头像框（无框 / 彩虹 / 自定义上传 PNG，选择入口在头像页）
 //
 // 彩虹框沿当前形状轮廓描边（AvatarFrameLayer 按 shape 的 AvatarMaskShape 画）；
 // 自定义框是用户上传的透明 PNG，整图叠在头像上方，头像内缩到中间约 80%。
@@ -73,20 +74,15 @@ enum AvatarFrame: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .none: return "无边框"
+        case .none: return "无框"
         case .gradient: return "彩虹"
         case .custom: return "自定义"
         }
     }
 
-    /// 两种框都跟随任意形状轮廓（保留此判断供旧调用点兼容，恒为真）。
-    func supports(_ shape: AvatarShape) -> Bool { true }
-
-    static func available(for shape: AvatarShape) -> [AvatarFrame] { allCases }
-
-    /// 读持久化值：无边框保持无边框；已下线的装饰框 / 单色框一律映射到彩虹
-    /// （原来有框的继续有框）；更早映射为无框的角标 / 圆角方框保持无框；
-    /// 无存量时圆形默认彩虹、圆角方形默认无边框（与旧默认观感一致）。
+    /// 读持久化值：无框保持无框；已下线的装饰框 / 单色框一律映射到彩虹
+    /// （原来有框的继续有框，老用户原样保留）；更早映射为无框的角标 / 圆角方框保持无框；
+    /// 无存量（新用户）统一无框（收敛批5：删框 / 还原回落也统一无框）。
     static func sanitized(_ raw: String?, shape: AvatarShape) -> AvatarFrame {
         switch raw {
         case "none", "corner", "roundedFrame":
@@ -99,7 +95,7 @@ enum AvatarFrame: String, CaseIterable, Identifiable {
         case .some(let value) where !value.isEmpty:
             return .gradient
         default:
-            return shape == .circle ? .gradient : .none
+            return .none
         }
     }
 
@@ -139,6 +135,8 @@ struct AvatarFrameLayer: View {
     let size: CGFloat
     /// 形状矩形相对视图外框的内缩量（= overflow + contentInset 对应的像素）。
     var inset: CGFloat = 0
+    /// 草稿预览用：暂存的自定义框图（未落盘）优先于 store 里已保存的那张。
+    var customImageOverride: UIImage? = nil
 
     /// 描边按显示尺寸动态调细：小头像 1pt 起、大预览封顶，避免粗边压图。
     private var line: CGFloat { min(max(size * 0.014, 1), 2.5) }
@@ -152,7 +150,7 @@ struct AvatarFrameLayer: View {
                                             center: .center),
                             lineWidth: line * 1.4)
             }
-            if frame == .custom, let image = store.customFrameImage {
+            if frame == .custom, let image = customImageOverride ?? store.customFrameImage {
                 // 按头像形状适配裁切：蒙版是外扩 6% 的当前形状轮廓，
                 // 方形 PNG 的四角按圆形/圆角方形切掉，边缘装饰（皇冠等）不被削。
                 // 改形状时这里自动跟随，同一张框图两种形状都贴合。
@@ -444,6 +442,7 @@ struct AvatarView: View {
     var size: CGFloat = 64
     var shapeOverride: AvatarShape? = nil
     var frameOverride: AvatarFrame? = nil
+    var customFrameOverride: UIImage? = nil
 
     private var kind: AvatarShape { shapeOverride ?? store.avatarShape }
     private var frame: AvatarFrame { frameOverride ?? store.avatarFrame }
@@ -492,7 +491,8 @@ struct AvatarView: View {
                         .shadow(color: .black.opacity(0.18), radius: 2, y: 1))
                     .clipShape(AvatarMaskShape(kind: kind))
             }
-            AvatarFrameLayer(frame: frame, shape: kind, size: size, inset: inset)
+            AvatarFrameLayer(frame: frame, shape: kind, size: size, inset: inset,
+                             customImageOverride: customFrameOverride)
         }
         .frame(width: size, height: size)
         .shadow(color: STVTheme.shadowSoft, radius: 6, y: 2)
@@ -505,6 +505,7 @@ struct AvatarTile: View {
     var shape: AvatarShape
     var frame: AvatarFrame
     var size: CGFloat
+    var customFrameOverride: UIImage? = nil
 
     private var inset: CGFloat { (frame.overflow + frame.contentInset) * size }
     private var inner: CGFloat { max(size - inset * 2, 1) }
@@ -525,7 +526,8 @@ struct AvatarTile: View {
                     .frame(width: inner * 0.78, height: inner * 0.78)
                     .clipShape(AvatarMaskShape(kind: shape))
             }
-            AvatarFrameLayer(frame: frame, shape: shape, size: size, inset: inset)
+            AvatarFrameLayer(frame: frame, shape: shape, size: size, inset: inset,
+                             customImageOverride: customFrameOverride)
         }
         .frame(width: size, height: size)
     }
@@ -571,6 +573,7 @@ struct AvatarCropCanvas: View {
     @Binding var crop: AvatarCropParams
     /// 预览里按真实合成逻辑叠一层头像框（和卡片 / 缩略图一致），不再只给一个「选中态」光圈。
     var frame: AvatarFrame = .none
+    var customFrameOverride: UIImage? = nil
     var corner: CGFloat = 18
 
     @State private var dragOrigin: AvatarCropParams?
@@ -623,7 +626,8 @@ struct AvatarCropCanvas: View {
                     let ratio = frame.overflow + frame.contentInset
                     let outer = ratio < 0.5 ? cropRect.width / (1 - ratio * 2) : cropRect.width
                     AvatarFrameLayer(frame: frame, shape: shape, size: outer,
-                                     inset: ratio * outer)
+                                     inset: ratio * outer,
+                                     customImageOverride: customFrameOverride)
                         .position(x: cropRect.midX, y: cropRect.midY)
                 }
             }
@@ -638,9 +642,9 @@ struct AvatarCropCanvas: View {
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "person.crop.circle.badge.plus")
-                    .font(.stv(32, weight: .light))
+                    .font(.stv(28, weight: .light))
                     .foregroundStyle(STVTheme.textTertiary)
-                Text("暂无头像")
+                Text("还没有头像")
                     .font(.stv(13, weight: .medium))
                     .foregroundStyle(STVTheme.textSecondary)
                 Text("点右下角相机，从相册选一张")
@@ -764,6 +768,12 @@ final class AvatarDraftStore: ObservableObject {
     @Published var baselineCrop: AvatarCropParams = .default
     /// 本次编辑的基准图（打开时/换图时定格）：重置时恢复它，撤销旋转/翻转烘焙。
     @Published var baseSource: UIImage?
+    /// 暂存的自定义框（相册上传 / 文件导入 / AI 生成）：只进草稿预览，
+    /// 点「完成」才落盘；取消则旧框原样保留，误传不丢框。
+    @Published var stagedFrameImage: UIImage?
+    @Published var stagedFrameData: Data?
+    /// 本次编辑里删了已保存的自定义框：完成时才真删并回落无框，取消不删。
+    @Published var customFrameRemoved = false
 
     func begin(source: UIImage?, crop: AvatarCropParams, shape: AvatarShape, frame: AvatarFrame) {
         self.source = source
@@ -774,6 +784,9 @@ final class AvatarDraftStore: ObservableObject {
         clearedAvatar = false
         baselineCrop = crop
         baseSource = source
+        stagedFrameImage = nil
+        stagedFrameData = nil
+        customFrameRemoved = false
         isActive = true
     }
 
@@ -783,15 +796,20 @@ final class AvatarDraftStore: ObservableObject {
         baseSource = nil
         pickedNewImage = false
         clearedAvatar = false
+        stagedFrameImage = nil
+        stagedFrameData = nil
+        customFrameRemoved = false
     }
 }
 
-// MARK: - 头像编辑弹窗（小窗口，不铺满全屏）
+// MARK: - 头像页（一个入口一个页面，草稿制取消 / 完成）
 
-/// - 底部 Sheet 小窗，最大高度受限，保留安全边距；系统遮罩压暗底层页面，弹窗自身语义背景不透明穿透；
-/// - 打开即基于已保存的源图 / 裁剪参数 / 形状 / 头像框继续调整；
-/// - 换图只用右下角小相机，不再有整行「更换头像」大按钮；
-/// - 只管图片与裁剪；形状 / 头像框在「自定义外观」页选，预览按当前形状与框实时合成。
+/// 头像的唯一编辑页（收敛批5）：点头像、资料编辑头像行都进这里。
+/// 照片 / 裁剪 / 形状 / 头像框全在同一页同一份草稿里：顶部 120pt 成品大预览，
+/// 换照片（相机徽标 + 从相册选择）、裁剪画布 + 缩放滑杆（旋转 / 翻转降为行尾小图标）、
+/// 形状二选一、头像框三选一（自定义展开相册上传 / 文件导入 / AI 帮我做）。
+/// 上传与 AI 生成的框只暂存草稿，点「完成」才落盘，取消旧框不丢；
+/// 恢复默认收右上角菜单（移除照片保留形状和框 / 全部恢复默认），不再有红色大胶囊。
 struct AvatarEditorSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var theme = AppThemeStore.shared
@@ -801,7 +819,10 @@ struct AvatarEditorSheet: View {
 
     /// 编辑草稿放在稳定 Store 里：切后台 / 拉起系统相册再回来，弹窗与编辑进度都不丢。
     @ObservedObject private var draft = AvatarDraftStore.shared
-    @State private var pickerItem: PhotosPickerItem?
+    @State private var photoPickerItem: PhotosPickerItem?
+    @State private var framePickerItem: PhotosPickerItem?
+    @State private var showFrameImporter = false
+    @State private var showAIFrame = false
     @State private var toast: String?
     @State private var errorText: String?
     /// 长按缩放的重复定时器。
@@ -828,7 +849,7 @@ struct AvatarEditorSheet: View {
         get { draft.pickedNewImage }
         nonmutating set { draft.pickedNewImage = newValue }
     }
-    /// 本次弹窗里点了「恢复默认头像」：取消不落盘，完成时才真正清掉。
+    /// 本次编辑里点了「移除照片 / 全部恢复默认」：取消不落盘，完成时才真正清掉。
     private var clearedAvatar: Bool {
         get { draft.clearedAvatar }
         nonmutating set { draft.clearedAvatar = newValue }
@@ -844,8 +865,13 @@ struct AvatarEditorSheet: View {
     }
 
     private var screenHeight: CGFloat { layout.height > 320 ? layout.height : 844 }
-    private var previewHeight: CGFloat { min(max(screenHeight * 0.32, 210), 330) }
-    private var sheetHeight: CGFloat { min(max(screenHeight * 0.72, 500), 620) }
+    private var canvasHeight: CGFloat { min(max(screenHeight * 0.30, 200), 300) }
+
+    /// 草稿里实际生效的自定义框图：暂存优先，其次已保存（删框草稿下视为无）。
+    private var draftCustomFrameImage: UIImage? {
+        if let staged = draft.stagedFrameImage { return staged }
+        return draft.customFrameRemoved ? nil : store.customFrameImage
+    }
 
     private var hasChanges: Bool {
         pickedNewImage
@@ -853,60 +879,45 @@ struct AvatarEditorSheet: View {
             || !crop.isClose(to: baselineCrop)
             || shape != store.avatarShape
             || frame != store.avatarFrame
+            || draft.stagedFrameData != nil
+            || draft.customFrameRemoved
     }
 
     var body: some View {
-        sheetContent(croppedSquare)
-    }
-
-    private func sheetContent(_ cropped: UIImage?) -> some View {
-        _ = cropped
-        // 统一弹窗容器：标题栏固定在顶，只有中间内容滚动，卡片自带不透明表面。
-        // 「无头像 / 已选图 / 裁剪中」都在同一个容器里换中间内容，不替换弹窗根视图，弹窗不会被解散。
-        return AppModalContainer(
+        // 统一弹窗容器：标题栏固定在顶（取消 / 头像 / 恢复菜单 / 完成），只有中间内容滚动。
+        AppModalContainer(
             title: "头像",
             onCancel: {
                 DS.tick()
                 draft.finish()
                 dismiss()
             },
-            onConfirm: { commit() }
+            onConfirm: { commit() },
+            trailing: { resetMenu }
         ) {
-            VStack(spacing: 0) {
-                AvatarCropCanvas(source: source, shape: shape, crop: cropBinding, frame: frame)
-                    .frame(height: previewHeight)
-                    // iPad/宽屏收窄居中，形状框占满可用高度，两边不再大片空白。
-                    .frame(maxWidth: 520)
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
-                    .padding(.horizontal, DS.Space.page)
-                    .accessibilityIdentifier("profile.avatar.editor.preview")
-                zoomRow
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 10)
-                transformRow
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 2)
-                VStack(spacing: 12) {
-                    // 形状 / 头像框是外观设置，统一在「自定义外观」页选；这里只管图片与裁剪。
-                    resetSection
+            VStack(alignment: .leading, spacing: 18) {
+                previewBlock
+                if source != nil {
+                    cropBlock
                 }
-                .padding(.horizontal, DS.Space.page)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
+                shapeBlock
+                frameBlock
             }
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
         }
-        .presentationDetents([.height(sheetHeight)])
+        .presentationDetents([.fraction(0.8), .large])
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(hasChanges)
         .onAppear(perform: loadExisting)
-        .onChange(of: pickerItem) { item in
+        .onChange(of: photoPickerItem) { item in
             guard let item else { return }
             Task {
                 let data = try? await item.loadTransferable(type: Data.self)
                 let image = data.flatMap { AvatarImagePipeline.preparedSource(from: $0) }
                 await MainActor.run {
-                    pickerItem = nil
+                    photoPickerItem = nil
                     guard let image else {
                         errorText = "这张图片读不出来（可能是损坏的 HEIC / JPEG / PNG），换一张再试。"
                         return
@@ -915,15 +926,56 @@ struct AvatarEditorSheet: View {
                     draft.baseSource = image
                     pickedNewImage = true
                     clearedAvatar = false
-                    // 换图重置位置与缩放，保留当前形状与头像框（框跟随任意形状，无需回退）。
+                    // 换图重置位置与缩放，保留当前形状与头像框。
                     crop = AvatarCropParams.default.clamped(for: image.size)
                     toast = "已更换图片，可继续调整"
                 }
             }
         }
+        .onChange(of: framePickerItem) { item in
+            guard let item else { return }
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                await MainActor.run {
+                    framePickerItem = nil
+                    if let data {
+                        stageFrame(data: data)
+                    } else {
+                        errorText = "这张图读不出来，换一张试试。"
+                    }
+                }
+            }
+        }
+        .fileImporter(isPresented: $showFrameImporter,
+                      allowedContentTypes: [.png],
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    stageFrame(data: data)
+                } else {
+                    errorText = "这个文件读不出来，换一个试试。"
+                }
+            case .failure(let error):
+                errorText = "打开文件失败：\(userMessage(error))"
+            }
+        }
+        .sheet(isPresented: $showAIFrame) {
+            AIAvatarFrameView(shape: shape, previewImage: croppedSquare) { data in
+                stageFrame(data: data)
+            }
+            .presentationDetents([.fraction(0.8), .large])
+        }
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
-        .onDisappear { stopZoomRepeat() }
-        .alert("无法读取这张图片", isPresented: Binding(get: { errorText != nil },
+        .onDisappear {
+            stopZoomRepeat()
+            // 下滑关闭（无改动时才允许）也要清草稿，下次打开重新从已保存头像载入。
+            if !hasChanges { draft.finish() }
+        }
+        .alert("无法使用这张图片", isPresented: Binding(get: { errorText != nil },
                                                   set: { if !$0 { errorText = nil } })) {
             Button("好", role: .cancel) {}
         } message: {
@@ -932,10 +984,77 @@ struct AvatarEditorSheet: View {
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }
 
-    // MARK: 右下角小相机
+    // MARK: 右上角恢复菜单
+
+    private var resetMenu: some View {
+        Menu {
+            Button {
+                DS.tick()
+                removePhoto()
+            } label: {
+                Label("移除照片（保留形状和框）", systemImage: "person.crop.circle.badge.xmark")
+            }
+            .disabled(source == nil)
+            Button(role: .destructive) {
+                DS.tick()
+                resetAll()
+            } label: {
+                Label("全部恢复默认", systemImage: "arrow.counterclockwise")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.stv(17, weight: .medium))
+                .foregroundStyle(STVTheme.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("恢复默认")
+        .accessibilityIdentifier("profile.avatar.editor.resetMenu")
+    }
+
+    /// 只改草稿；点「完成」才清掉本机头像，点「取消」不会误删。
+    private func removePhoto() {
+        source = nil
+        draft.baseSource = nil
+        pickedNewImage = false
+        clearedAvatar = true
+        crop = .default
+        toast = "将移除照片（保留形状和框），记得点完成"
+    }
+
+    /// 全部恢复默认：照片清掉、圆形、无框、自定义框删除，完成才落盘。
+    private func resetAll() {
+        removePhoto()
+        shape = .circle
+        frame = .none
+        draft.stagedFrameImage = nil
+        draft.stagedFrameData = nil
+        draft.customFrameRemoved = store.customFrameImage != nil
+        toast = "将全部恢复默认，记得点完成"
+    }
+
+    // MARK: 顶部成品大预览 + 换照片
+
+    private var previewBlock: some View {
+        VStack(spacing: 10) {
+            finishedPreview(size: 120)
+                .overlay(alignment: .bottomTrailing) { cameraButton.offset(x: 6, y: 6) }
+                .accessibilityIdentifier("profile.avatar.editor.preview")
+            PhotosPicker(selection: $photoPickerItem, matching: .images, photoLibrary: .shared()) {
+                Text("从相册选择")
+                    .font(.stv(14, weight: .semibold))
+                    .foregroundStyle(STVTheme.accentPrimary)
+                    .frame(minWidth: 120, minHeight: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile.avatar.editor.pickPhoto")
+        }
+        .frame(maxWidth: .infinity)
+    }
 
     private var cameraButton: some View {
-        PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
+        PhotosPicker(selection: $photoPickerItem, matching: .images, photoLibrary: .shared()) {
             AvatarCameraBadge(size: 30)
         }
         .buttonStyle(.plain)
@@ -943,11 +1062,52 @@ struct AvatarEditorSheet: View {
         .accessibilityIdentifier("profile.avatar.editor.camera")
     }
 
-    // MARK: 缩放滑块
+    /// 成品合成：裁剪结果 / 默认首字 + 草稿形状 + 草稿框，与资料卡显示同几何。
+    private func finishedPreview(size: CGFloat) -> some View {
+        let inset = (frame.overflow + frame.contentInset) * size
+        let inner = max(size - inset * 2, 1)
+        return ZStack {
+            if let cropped = croppedSquare {
+                Image(uiImage: cropped)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: inner, height: inner)
+                    .clipShape(AvatarMaskShape(kind: shape))
+            } else {
+                // 无图默认首字：与 AvatarView 同一套昵称渐变。
+                LinearGradient(colors: AvatarView.defaultGradient(for: store.nickname),
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(width: inner, height: inner)
+                    .overlay(Text(String(store.nickname.prefix(1)))
+                        .font(.stv(inner * 0.4, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.18), radius: 2, y: 1))
+                    .clipShape(AvatarMaskShape(kind: shape))
+            }
+            AvatarFrameLayer(frame: frame, shape: shape, size: size, inset: inset,
+                             customImageOverride: draftCustomFrameImage)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: STVTheme.shadowSoft, radius: 6, y: 2)
+    }
 
+    // MARK: 裁剪
+
+    private var cropBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            groupTitle("裁剪")
+            AvatarCropCanvas(source: source, shape: shape, crop: cropBinding, frame: frame,
+                             customFrameOverride: draftCustomFrameImage)
+                .frame(height: canvasHeight)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            zoomRow
+        }
+    }
+
+    /// 缩放滑杆一行：步进钮 + 滑杆 + 旋转 / 翻转小图标 + 重置。
     private var zoomRow: some View {
-        HStack(spacing: 8) {
-            // 图片缩小 / 放大：点按一档，长按连续步进（热区 44pt）。
+        HStack(spacing: 4) {
             zoomStepButton("minus.magnifyingglass", zoomIn: false)
             ThrottledSlider(value: Binding(get: { Double(scaleBinding.wrappedValue) },
                                            set: { scaleBinding.wrappedValue = CGFloat($0) }),
@@ -957,13 +1117,15 @@ struct AvatarEditorSheet: View {
                 .disabled(source == nil)
                 .accessibilityLabel("裁剪框大小")
             zoomStepButton("plus.magnifyingglass", zoomIn: true)
+            transformIconButton("rotate.right", label: "旋转") { rotateSource() }
+            transformIconButton("arrow.left.and.right", label: "翻转") { flipSource() }
             Button {
                 resetCrop()
             } label: {
                 Text("重置")
                     .font(.stv(12, weight: .semibold))
                     .foregroundStyle(source == nil ? STVTheme.textTertiary : STVTheme.accentPrimary)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 40, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -972,31 +1134,21 @@ struct AvatarEditorSheet: View {
         }
     }
 
-    // MARK: 旋转 / 翻转
-
-    private var transformRow: some View {
-        HStack(spacing: 10) {
-            transformButton("旋转", icon: "rotate.right") { rotateSource() }
-            transformButton("翻转", icon: "arrow.left.and.right") { flipSource() }
-        }
-    }
-
-    private func transformButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func transformIconButton(_ symbol: String, label: String,
+                                     action: @escaping () -> Void) -> some View {
         Button {
             DS.tick()
             action()
         } label: {
-            Label(title, systemImage: icon)
-                .font(.stv(13, weight: .medium))
+            Image(systemName: symbol)
+                .font(.stv(14, weight: .medium))
                 .foregroundStyle(source == nil ? STVTheme.textTertiary : STVTheme.text)
-                .frame(maxWidth: .infinity)
-                .frame(height: 38)
-                .background(STVTheme.glass, in: Capsule())
+                .frame(width: 40, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(source == nil)
-        .accessibilityLabel(title)
+        .accessibilityLabel(label)
     }
 
     /// 顺时针旋转 90°：烘焙进编辑图，裁剪中心随之旋转（(x,y) -> (1-y, x)），框大小不变。
@@ -1032,7 +1184,7 @@ struct AvatarEditorSheet: View {
             Image(systemName: symbol)
                 .font(.stv(13, weight: .semibold))
                 .foregroundStyle(source == nil ? STVTheme.textTertiary : STVTheme.textSecondary)
-                .frame(width: 44, height: 44)
+                .frame(width: 40, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1078,50 +1230,248 @@ struct AvatarEditorSheet: View {
         )
     }
 
-    // MARK: 恢复
-
-    private var resetSection: some View {
-        resetButton(title: "恢复默认头像", tint: STVTheme.danger) {
-            DS.tick()
-            // 只改弹窗内状态；点「完成」才清掉本机头像，点「取消」不会误删。
-            source = nil
-            pickedNewImage = false
-            clearedAvatar = true
-            crop = .default
-            toast = "将恢复默认头像，记得点完成"
+    /// 重置：恢复基准图（撤销旋转/翻转）+ 居中默认缩放。
+    private func resetCrop() {
+        guard source != nil else { return }
+        DS.tick()
+        if let base = draft.baseSource { source = base }
+        guard let restored = source else { return }
+        withAnimation(DS.motion(DS.select, reduce: false)) {
+            crop = AvatarCropParams.default.clamped(for: restored.size)
         }
     }
 
-    private func resetButton(title: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.stv(13, weight: .medium))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(STVTheme.glassBackground, in: Capsule())
-                .contentShape(Rectangle())
+    // MARK: 形状 / 头像框
+
+    private var shapeBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            groupTitle("形状")
+            HStack(spacing: DS.Space.s10) {
+                ForEach(AvatarShape.allCases) { item in
+                    // 形状预览带当前框，所见即成品。
+                    choiceTile(title: item.title, selected: shape == item) {
+                        tilePreview(shape: item, frame: frame)
+                    } action: {
+                        shape = item
+                    }
+                    .accessibilityIdentifier("profile.avatar.shape.\(item.rawValue)")
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var frameBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            groupTitle("头像框")
+            HStack(spacing: DS.Space.s10) {
+                ForEach(AvatarFrame.allCases) { item in
+                    choiceTile(title: item.title, selected: frame == item) {
+                        tilePreview(shape: shape, frame: item)
+                    } action: {
+                        frame = item
+                    }
+                    .accessibilityIdentifier("profile.avatar.frame.\(item.rawValue)")
+                }
+                Spacer(minLength: 0)
+            }
+            if frame == .custom {
+                customFrameRows
+            }
+        }
+    }
+
+    /// 自定义框次级行：相册上传 / 文件导入 / AI 帮我做，全部先暂存草稿。
+    private var customFrameRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PhotosPicker(selection: $framePickerItem, matching: .images, photoLibrary: .shared()) {
+                secondaryRow(icon: "photo.on.rectangle.angled",
+                             title: draftCustomFrameImage == nil ? "从相册上传" : "从相册更换",
+                             subtitle: "透明底 PNG，中间镂空；头像居中约占 80%")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile.avatar.customFrame.photos")
+            Hairline().padding(.leading, 44)
+            Button {
+                DS.tick()
+                showFrameImporter = true
+            } label: {
+                secondaryRow(icon: "folder", title: "从文件导入",
+                             subtitle: "选一个透明底 PNG 头像框文件")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile.avatar.customFrame.files")
+            Hairline().padding(.leading, 44)
+            Button {
+                DS.tick()
+                showAIFrame = true
+            } label: {
+                secondaryRow(icon: "sparkles", title: "AI 帮我做",
+                             subtitle: "按当前形状生成，生成结果先回填草稿")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile.avatar.customFrame.ai")
+            if draftCustomFrameImage != nil {
+                Hairline().padding(.leading, 44)
+                Button(role: .destructive) {
+                    DS.tick()
+                    deleteCustomFrame()
+                } label: {
+                    secondaryRow(icon: "trash", title: "删除自定义框",
+                                 subtitle: "删掉后回落无框；点完成才生效，取消可恢复",
+                                 tint: STVTheme.accentWarm)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("profile.avatar.customFrame.delete")
+            }
+            Text(customFrameStatus)
+                .font(.stv(11))
+                .foregroundStyle(STVTheme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, DS.Space.page)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+        }
+        .dsCard(DS.Radius.lg)
+    }
+
+    private var customFrameStatus: String {
+        if draft.stagedFrameData != nil {
+            return "新框已暂存草稿，点「完成」才保存；点「取消」旧框不丢。"
+        }
+        if draftCustomFrameImage != nil {
+            return "已上传自定义框，按圆形 / 圆角方形自动适配裁切。"
+        }
+        return "还没有自定义框：上传或 AI 生成一张，点「完成」后保存。"
+    }
+
+    private func secondaryRow(icon: String, title: String, subtitle: String,
+                              tint: Color = STVTheme.text) -> some View {
+        HStack(spacing: DS.Space.s10) {
+            Image(systemName: icon)
+                .font(.stv(15, weight: .medium))
+                .foregroundStyle(tint == STVTheme.text ? STVTheme.textSecondary : tint)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.stv(14, weight: .medium))
+                    .foregroundStyle(tint)
+                Text(subtitle)
+                    .font(.stv(11))
+                    .foregroundStyle(STVTheme.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.stv(11, weight: .semibold))
+                .foregroundStyle(STVTheme.textTertiary)
+        }
+        .padding(.horizontal, DS.Space.page)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+    }
+
+    /// 上传 / AI 生成的框先校验再暂存草稿，不落盘；误传点取消即可，旧框不丢。
+    private func stageFrame(data: Data) {
+        let result = AvatarImagePipeline.customFrameImage(from: data)
+        guard let image = result.image, let png = image.pngData() else {
+            errorText = result.error ?? "头像框导入失败，换一张试试。"
+            return
+        }
+        draft.stagedFrameImage = image
+        draft.stagedFrameData = png
+        draft.customFrameRemoved = false
+        frame = .custom
+        toast = "新框已暂存，点完成保存"
+    }
+
+    /// 删框只改草稿并回落无框；完成才真删文件，取消旧框还在。
+    private func deleteCustomFrame() {
+        draft.stagedFrameImage = nil
+        draft.stagedFrameData = nil
+        draft.customFrameRemoved = store.customFrameImage != nil
+        frame = .none
+        toast = "将删除自定义框并回落无框，记得点完成"
+    }
+
+    /// 选择块预览：有图用裁剪图，无图用默认首字（与顶部成品预览一致），都带框。
+    private func tilePreview(shape tileShape: AvatarShape, frame tileFrame: AvatarFrame) -> some View {
+        let size: CGFloat = 44
+        let inset = (tileFrame.overflow + tileFrame.contentInset) * size
+        let inner = max(size - inset * 2, 1)
+        return ZStack {
+            if let cropped = croppedSquare {
+                Image(uiImage: cropped)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: inner, height: inner)
+                    .clipShape(AvatarMaskShape(kind: tileShape))
+            } else {
+                LinearGradient(colors: AvatarView.defaultGradient(for: store.nickname),
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(width: inner, height: inner)
+                    .overlay(Text(String(store.nickname.prefix(1)))
+                        .font(.stv(inner * 0.4, weight: .heavy))
+                        .foregroundStyle(.white))
+                    .clipShape(AvatarMaskShape(kind: tileShape))
+            }
+            AvatarFrameLayer(frame: tileFrame, shape: tileShape, size: size, inset: inset,
+                             customImageOverride: draftCustomFrameImage)
+        }
+        .frame(width: size, height: size)
+    }
+
+    /// 形状 / 头像框选择块：真实成品预览 + 名称，选中外圈高亮。
+    private func choiceTile<Preview: View>(title: String, selected: Bool,
+                                           @ViewBuilder preview: () -> Preview,
+                                           action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            withAnimation(DS.motion(DS.select, reduce: false)) { action() }
+        } label: {
+            VStack(spacing: 5) {
+                preview()
+                    .frame(width: 52, height: 52)
+                Text(title)
+                    .font(.stv(11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? STVTheme.accentPrimary : STVTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            .frame(width: 72)
+            .padding(.vertical, 8)
+            .background(selected ? STVTheme.accentSoft : STVTheme.glass,
+                        in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
+                        lineWidth: selected ? 1.6 : 0.7))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.stv(12, weight: .semibold))
+            .foregroundStyle(STVTheme.textSecondary)
     }
 
     // MARK: 状态
 
-    /// 当前裁剪结果的实时预览（正方形裁切，已降到缩略图尺寸）。
+    /// 当前裁剪结果的实时预览（正方形裁切，已降到预览尺寸）。
     private var croppedSquare: UIImage? {
         guard let source else { return nil }
         guard let cropped = AvatarImagePipeline.squareCrop(source, params: crop) else { return nil }
-        return AvatarImagePipeline.resized(cropped, to: AvatarImagePipeline.thumbPixel)
+        return AvatarImagePipeline.resized(cropped, to: 360)
     }
 
     private func loadExisting() {
         // 草稿还在（比如刚从相册 / 后台回来）：什么都不做，直接接着编辑。
         guard !draft.isActive else { return }
         let savedShape = store.avatarShape
-        let savedFrame = AvatarFrame.sanitized(store.avatarFrame.rawValue, shape: savedShape)
+        var savedFrame = AvatarFrame.sanitized(store.avatarFrame.rawValue, shape: savedShape)
+        if savedFrame == .custom, store.customFrameImage == nil { savedFrame = .none }
         // 优先用源图 + 上次归一化参数继续编辑；
         // 老数据只剩裁好的成品小图时，用它当源图（框取满整张，先保持原观感）。
         var startSource: UIImage?
@@ -1136,28 +1486,31 @@ struct AvatarEditorSheet: View {
         draft.begin(source: startSource, crop: startCrop, shape: savedShape, frame: savedFrame)
     }
 
-    /// 重置：恢复基准图（撤销旋转/翻转）+ 居中默认缩放。
-    private func resetCrop() {
-        guard source != nil else { return }
-        DS.tick()
-        if let base = draft.baseSource { source = base }
-        guard let restored = source else { return }
-        withAnimation(DS.motion(DS.select, reduce: false)) {
-            crop = AvatarCropParams.default.clamped(for: restored.size)
-        }
-    }
-
+    /// 完成才落盘：暂存框先落（或删框回落无框），再写照片 / 形状 / 框。
+    /// 选了自定义但框图不存在（删了又选回等）统一回落无框，不留空框。
     private func commit() {
-        defer { draft.finish() }
-        guard let source, !clearedAvatar else {
+        var finalFrame = frame
+        if finalFrame == .custom, let staged = draft.stagedFrameData {
+            if let error = store.setCustomFrame(data: staged) {
+                errorText = error
+                return
+            }
+        } else if draft.customFrameRemoved {
+            store.removeCustomFrame()
+            if finalFrame == .custom { finalFrame = .none }
+        }
+        if finalFrame == .custom, store.customFrameImage == nil {
+            finalFrame = .none
+        }
+        if let source, !clearedAvatar {
+            store.commitAvatar(source: source, crop: crop, shape: shape, frame: finalFrame)
+        } else {
             if clearedAvatar { store.removeAvatar() }
             store.avatarShape = shape
-            store.avatarFrame = frame
-            dismiss()
-            return
+            store.avatarFrame = finalFrame
         }
-        store.commitAvatar(source: source, crop: crop, shape: shape, frame: frame)
         DS.tick()
+        draft.finish()
         dismiss()
     }
 }

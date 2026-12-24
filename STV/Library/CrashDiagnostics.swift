@@ -92,7 +92,7 @@ enum CrashDiagnostics {
         if !metricFiles.isEmpty {
             parts.append("MetricKit 诊断 \(metricFiles.count) 份（最新 \(metricFiles.last ?? "")）")
         }
-        return parts.isEmpty ? "暂无崩溃记录" : parts.joined(separator: "\n")
+        return parts.isEmpty ? "还没有崩溃记录" : parts.joined(separator: "\n")
     }
 
     static func clear() {

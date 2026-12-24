@@ -9,6 +9,7 @@ struct TVBoxHomeView: View {
     let platform: DiscoverPlatform
     @ObservedObject private var search: PlatformSearchModel
     private let reloadToken: Int
+    private let discoverSwitcher: AnyView?
 
     @State private var sources: CoreTVBoxSources?
     @State private var loadError: String?
@@ -18,10 +19,12 @@ struct TVBoxHomeView: View {
     /// 源变更后 +1，驱动通用网格重拉（换订阅后内容必须跟着换）。
     @State private var localReload = 0
 
-    init(platform: DiscoverPlatform, search: PlatformSearchModel, reloadToken: Int = 0) {
+    init(platform: DiscoverPlatform, search: PlatformSearchModel, reloadToken: Int = 0,
+         discoverSwitcher: AnyView? = nil) {
         self.platform = platform
         self._search = ObservedObject(wrappedValue: search)
         self.reloadToken = reloadToken
+        self.discoverSwitcher = discoverSwitcher
     }
 
     var body: some View {
@@ -31,23 +34,30 @@ struct TVBoxHomeView: View {
                 // 只会报错；如实说明并给管理入口，不进空壳。
                 noSubscriptionGuide(sources)
             } else if let sources, !sources.isEmpty {
-                // 悬浮顶栏：片源管理条浮在网格之上（其下分类胶囊再悬浮一层），
-                // 内容从渐变遮罩下穿过。
-                PlatformHomeView(platform: platform, search: search,
-                                 showsOwnSearch: false,
-                                 reloadToken: reloadToken + localReload)
-                    .id(platform.id)
-                    .floatingTopBar(estimatedHeight: 48) { manageBar(sources) }
+                // 顶栏单层（收敛批4）：平台胶囊+搜索+登录 / 片源管理条 /
+                // 频道 chip 全并入 ModeBrowser 同一 floatingTopBar。
+                ModeBrowserView(platform: platform, search: search,
+                                showsOwnSearch: false,
+                                reloadToken: reloadToken + localReload,
+                                discoverSwitcher: discoverSwitcher,
+                                topExtraRow: AnyView(manageBar(sources)))
             } else if sources != nil {
                 guide
             } else if let loadError {
                 errorGuide(loadError)
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: DS.Space.s10) {
                     DSSpinner(tint: STVTheme.accent)
                     Text("正在读取片源…").font(.stv(13)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        // 引导/错误/加载态：只挂平台胶囊一行，切换入口不消失
+        // （有源态胶囊已并入 ModeBrowser 顶栏，不重复挂）。
+        .floatingTopBar(estimatedHeight: 56, enabled: !(sources?.isEmpty == false && sources?.subs.isEmpty == false)) {
+            if let discoverSwitcher {
+                DSTopBar(verticalPadding: DS.Space.sm) { discoverSwitcher }
             }
         }
         .background(STVTheme.bg.ignoresSafeArea())
@@ -64,7 +74,7 @@ struct TVBoxHomeView: View {
 
     private func load() async {
         guard MyDouyinCoreBuiltin.isLinked else {
-            loadError = "内核未内置，TVBox 片源由内核解析，当前构建暂时用不了。"
+            loadError = "此版本暂不支持 TVBox，暂时用不了。"
             sources = nil
             return
         }
@@ -82,7 +92,7 @@ struct TVBoxHomeView: View {
     }
 
     static func message(_ error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        userMessage(error)
     }
 
     // MARK: 有源：管理条
@@ -133,14 +143,14 @@ struct TVBoxHomeView: View {
                 Image(systemName: "play.square.stack")
                     .font(.stv(44, weight: .light)).foregroundStyle(STVTheme.accent)
                     .padding(.top, 48)
-                Text("暂无 TVBox 片源")
-                    .font(.stv(19, weight: .bold)).foregroundStyle(STVTheme.text)
-                Text("TVBox 不自带内容：添加一个订阅地址（TVBox 配置链接），内核会解析出站点、影视与直播；也可以添加 M3U/TXT 直播列表，或 OpenList / WebDAV 网盘。添加时内核会先真实加载校验，地址不对会直接报错。")
+                Text("还没有 TVBox 片源")
+                    .font(.stv(20, weight: .bold)).foregroundStyle(STVTheme.text)
+                Text("TVBox 不自带内容：添加一个 TVBox 订阅地址（TVBox 配置链接），App 会解析出站点、影视与直播；也可以添加 m3u/TXT 直播列表，或 OpenList / WebDAV 网盘。添加时会先真实加载校验，地址不对会直接报错。")
                     .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 10) {
-                    guideButton("添加订阅", symbol: "link.badge.plus", filled: true) {
+                VStack(spacing: DS.Space.s10) {
+                    guideButton("添加 TVBox 订阅", symbol: "link.badge.plus", filled: true) {
                         manageIntent = .add(.sub)
                     }
                     guideButton("粘贴链接 / 文本导入", symbol: "doc.on.clipboard", filled: false) {
@@ -151,7 +161,7 @@ struct TVBoxHomeView: View {
                     }
                 }
                 .padding(.top, 6)
-                Text("订阅同时只启用一个；源数据保存在本机内核里，随备份一起走。")
+                Text("TVBox 订阅同时只启用一个；源数据保存在本机，随备份一起走。")
                     .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                     .multilineTextAlignment(.center)
             }
@@ -182,19 +192,19 @@ struct TVBoxHomeView: View {
     }
 
     private func noSubscriptionGuide(_ sources: CoreTVBoxSources) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.s14) {
             manageBar(sources)
             Spacer()
             Image(systemName: "play.square.stack")
                 .font(.stv(40, weight: .light)).foregroundStyle(STVTheme.accent)
-            Text("暂无订阅源")
-                .font(.stv(18, weight: .bold)).foregroundStyle(STVTheme.text)
+            Text("还没有 TVBox 订阅")
+                .font(.stv(17, weight: .bold)).foregroundStyle(STVTheme.text)
             Text("已添加\(sources.liveList.isEmpty ? "" : " \(sources.liveList.count) 个直播源")\(sources.diskList.isEmpty ? "" : " \(sources.diskList.count) 个网盘源")，但发现/片库需要一个 TVBox 订阅才能出内容。添加订阅后直播与网盘会一起聚合。")
                 .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 28)
-            guideButton("添加订阅", symbol: "link.badge.plus", filled: true) {
+            guideButton("添加 TVBox 订阅", symbol: "link.badge.plus", filled: true) {
                 manageIntent = .add(.sub)
             }
             .padding(.horizontal, 28)
@@ -204,10 +214,10 @@ struct TVBoxHomeView: View {
     }
 
     private func errorGuide(_ message: String) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.s14) {
             DSEmptyState("片源读取失败", systemImage: "wifi.exclamationmark",
                          message: message)
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 Button {
                     DS.tick()
                     Task { await load() }
@@ -276,7 +286,7 @@ struct TVBoxSourcesSheet: View {
                 if let error { banner(error, icon: "exclamationmark.triangle.fill", warm: true) }
                 if let notice { banner(notice, icon: "checkmark.circle.fill", warm: false) }
                 content
-                Text("订阅同时只启用一个：启用另一个即禁用当前，全部停用请删除。直播与网盘没有启用开关，添加后全部参与聚合。编辑订阅会重新校验地址，校验不过旧源不受影响。")
+                Text("TVBox 订阅同时只启用一个：启用另一个即禁用当前，全部停用请删除。直播与网盘没有启用开关，添加后全部参与聚合。编辑 TVBox 订阅会重新校验地址，校验不过旧源不受影响。")
                     .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -307,7 +317,7 @@ struct TVBoxSourcesSheet: View {
                    isPresented: Binding(get: { removing != nil },
                                         set: { if !$0 { removing = nil } }),
                    message: removing?.kind == .sub
-                       ? "删除后这个订阅的站点与内容会消失；若它正启用，内核会切到下一个订阅（没有则回到无源状态）。"
+                       ? "删除后这个 TVBox 订阅的站点与内容会消失；若它正启用，会自动切到下一个 TVBox 订阅（没有则回到无源状态）。"
                        : "删除后这个源不再参与聚合，重新添加可恢复。",
                    confirm: "删除") {
             if let target = removing { remove(target) }
@@ -328,7 +338,7 @@ struct TVBoxSourcesSheet: View {
 
     private func load() async {
         guard linked else {
-            error = "内核未内置，TVBox 片源由内核解析，当前构建暂时管理不了。"
+            error = "此版本暂不支持 TVBox，暂时管理不了。"
             return
         }
         loading = true
@@ -347,7 +357,7 @@ struct TVBoxSourcesSheet: View {
         // 两行等宽：一行塞四个添加钮 + 刷新在 iPhone 上必截断（约 370pt > 可用 338pt）。
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                addButton("订阅", symbol: "link.badge.plus") { editor = TVBoxEditorState(kind: .sub) }
+                addButton("TVBox 订阅", symbol: "link.badge.plus") { editor = TVBoxEditorState(kind: .sub) }
                 addButton("直播", symbol: "dot.radiowaves.left.and.right") { editor = TVBoxEditorState(kind: .live) }
                 addButton("网盘", symbol: "externaldrive.badge.plus") { editor = TVBoxEditorState(kind: .disk) }
             }
@@ -409,8 +419,8 @@ struct TVBoxSourcesSheet: View {
     @ViewBuilder
     private var content: some View {
         if !linked {
-            DSEmptyState("内核未内置", systemImage: "minus.circle",
-                         message: "TVBox 片源由内核解析与保存；当前构建没有内置内核。")
+            DSEmptyState("此版本暂不支持", systemImage: "minus.circle",
+                         message: "此版本暂不支持 TVBox。")
         } else if sources == nil {
             HStack(spacing: 8) {
                 DSSpinner(tint: STVTheme.accent)
@@ -420,10 +430,10 @@ struct TVBoxSourcesSheet: View {
         } else if let sources {
             if sources.isEmpty {
                 DSEmptyState("还没有片源", systemImage: "play.square.stack",
-                             message: "点上方「订阅」添加 TVBox 配置链接，或「粘贴导入」一次导入多个。")
+                             message: "点上方「TVBox 订阅」添加 TVBox 配置链接，或「粘贴导入」一次导入多个。")
             }
             if !sources.subs.isEmpty {
-                section("订阅") {
+                section("TVBox 订阅") {
                     ForEach(sources.subs) { sub in subscriptionRow(sub) }
                 }
             }
@@ -438,7 +448,7 @@ struct TVBoxSourcesSheet: View {
                 }
             }
             if !sources.siteList.isEmpty || !(sources.skippedType3 ?? []).isEmpty {
-                section("启用订阅的站点") { sitesBlock(sources) }
+                section("启用 TVBox 订阅的站点") { sitesBlock(sources) }
             }
         }
     }
@@ -483,9 +493,9 @@ struct TVBoxSourcesSheet: View {
     private func subscriptionRow(_ sub: CoreTVBoxSubscription) -> some View {
         card(highlight: sub.isActive) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: DS.Space.s10) {
                     Image(systemName: TVBoxSourceKind.sub.symbol)
-                        .font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                        .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent)
                         .frame(width: 36, height: 36)
                         .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
@@ -515,7 +525,7 @@ struct TVBoxSourcesSheet: View {
                         set: { on in
                             if on { activate(sub) }
                             else {
-                                error = "内核同时只启用一个订阅：启用另一个即禁用「\(sub.displayName)」；想全部停用请删除它。"
+                                error = "同时只启用一个订阅：启用另一个即禁用「\(sub.displayName)」；想全部停用请删除它。"
                                 notice = nil
                             }
                         })) {
@@ -526,14 +536,14 @@ struct TVBoxSourcesSheet: View {
                     .disabled(busyID != nil)
                     .accessibilityIdentifier("tvbox.sub.toggle.\(sub.id)")
                     Spacer(minLength: 0)
-                    iconButton("arrow.clockwise", label: "刷新订阅 \(sub.displayName)") { refresh(sub) }
-                    iconButton("pencil", label: "编辑订阅 \(sub.displayName)") {
+                    iconButton("arrow.clockwise", label: "刷新 TVBox 订阅 \(sub.displayName)") { refresh(sub) }
+                    iconButton("pencil", label: "编辑 TVBox 订阅 \(sub.displayName)") {
                         editor = TVBoxEditorState(kind: .sub, editingID: sub.id,
                                                   name: sub.name ?? "", url: sub.url ?? "",
                                                   userAgent: sub.userAgent ?? "",
                                                   wasActive: sub.isActive)
                     }
-                    iconButton("trash", label: "删除订阅 \(sub.displayName)", destructive: true) {
+                    iconButton("trash", label: "删除 TVBox 订阅 \(sub.displayName)", destructive: true) {
                         removing = TVBoxRemoval(kind: .sub, id: sub.id, name: sub.displayName)
                     }
                 }
@@ -544,9 +554,9 @@ struct TVBoxSourcesSheet: View {
 
     private func liveRow(_ live: CoreTVBoxLive) -> some View {
         card {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: DS.Space.s10) {
                 Image(systemName: TVBoxSourceKind.live.symbol)
-                    .font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     .frame(width: 36, height: 36)
                     .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
@@ -555,7 +565,7 @@ struct TVBoxSourcesSheet: View {
                             .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text)
                             .lineLimit(1)
                         if live.isFromSub {
-                            Text("订阅自带")
+                            Text("TVBox 订阅自带")
                                 .font(.stv(10, weight: .medium)).foregroundStyle(STVTheme.tertiary)
                                 .padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(STVTheme.glass, in: Capsule())
@@ -585,9 +595,9 @@ struct TVBoxSourcesSheet: View {
 
     private func diskRow(_ disk: CoreTVBoxDisk) -> some View {
         card {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: DS.Space.s10) {
                 Image(systemName: TVBoxSourceKind.disk.symbol)
-                    .font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     .frame(width: 36, height: 36)
                     .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
@@ -627,7 +637,7 @@ struct TVBoxSourcesSheet: View {
         card {
             VStack(alignment: .leading, spacing: 6) {
                 if sources.siteList.isEmpty {
-                    Text("启用订阅还没加载出站点，点订阅的刷新重新加载。")
+                    Text("启用 TVBox 订阅还没加载出站点，点 TVBox 订阅的刷新重新加载。")
                         .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 } else {
                     Text(sources.siteList.map { $0.name ?? $0.key }.joined(separator: " · "))
@@ -816,11 +826,11 @@ struct TVBoxSourceEditorSheet: View {
             onCancel: { dismiss() },
             onConfirm: { save() }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 Text(hint)
                     .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                field("名称（可空）", text: $name, placeholder: "如：我的订阅")
+                field("名称（可空）", text: $name, placeholder: "如：我的 TVBox 订阅")
                 field(urlLabel, text: $url, placeholder: "https://…", mono: true)
                 if !trimmedURL.isEmpty, !urlLooksValid {
                     Text("地址需要以 http:// 或 https:// 开头。")
@@ -852,13 +862,13 @@ struct TVBoxSourceEditorSheet: View {
                         secureField("Token（可空）", text: $token)
                     }
                     if state.isEditing {
-                        Text("内核不回显已存的密码/Token，编辑保存时请重新填写，否则会按空密码校验。")
+                        Text("已存的密码/Token 不会回显，编辑保存时请重新填写，否则会按空密码校验。")
                             .font(.stv(11)).foregroundStyle(STVTheme.accentWarm)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     field("User-Agent（可空）", text: $userAgent,
-                          placeholder: "订阅要求特定 UA 时填", mono: true)
+                          placeholder: "TVBox 订阅要求特定 UA 时填", mono: true)
                 }
                 if let error {
                     HStack(alignment: .top, spacing: 7) {
@@ -873,7 +883,7 @@ struct TVBoxSourceEditorSheet: View {
                 if busy {
                     HStack(spacing: 8) {
                         DSSpinner(tint: STVTheme.accent)
-                        Text("内核正在加载校验这个源，订阅可能需要几秒…")
+                        Text("正在加载校验这个源，TVBox 订阅可能需要几秒…")
                             .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     }
                 }
@@ -881,7 +891,7 @@ struct TVBoxSourceEditorSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.46), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .accessibilityIdentifier("screen.tvboxEditor")
     }
 
@@ -889,18 +899,18 @@ struct TVBoxSourceEditorSheet: View {
         switch state.kind {
         case .sub:
             return state.isEditing
-                ? "保存时内核会重新下载并解析订阅；校验不过不会改动旧源。改地址等于换一个订阅，旧的会在新订阅校验通过后删除。"
-                : "粘贴 TVBox 订阅（配置）链接。保存时内核会真实下载并解析，成功后自动启用；解析失败会把原因显示在这里。"
+                ? "保存时会重新下载并解析 TVBox 订阅；校验不过不会改动旧源。改地址等于换一个 TVBox 订阅，旧的会在新 TVBox 订阅校验通过后删除。"
+                : "粘贴 TVBox 订阅（配置）链接。保存时会真实下载并解析，成功后自动启用；解析失败会把原因显示在这里。"
         case .live:
-            return "粘贴 M3U / TXT 直播列表链接。保存时内核会加载频道列表校验，成功后参与直播聚合。"
+            return "粘贴 m3u / TXT 直播列表链接。保存时会加载频道列表校验，成功后参与直播聚合。"
         case .disk:
-            return "OpenList / WebDAV 服务器地址。保存时内核会列一次根目录校验连通与账号。"
+            return "OpenList / WebDAV 服务器地址。保存时会列一次根目录校验连通与账号。"
         }
     }
 
     private var urlLabel: String {
         switch state.kind {
-        case .sub: return "订阅地址"
+        case .sub: return "TVBox 订阅地址"
         case .live: return "直播列表地址"
         case .disk: return "服务器地址"
         }
@@ -1012,15 +1022,15 @@ struct TVBoxImportSheet: View {
             onCancel: { dismiss() },
             onConfirm: { runImport() }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("粘贴一个或多个链接（一行一个，可带名称，如「名称,链接」），或整段分享文本 / JSON。M3U/M3U8 会自动识别为直播源，其余按下面选的类型导入；每个源都会经内核真实校验，失败的会逐条显示原因；导入多个订阅时最后一个成为启用订阅。")
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
+                Text("粘贴一个或多个链接（一行一个，可带名称，如「名称,链接」），或整段分享文本 / JSON。m3u/m3u8 会自动识别为直播源，其余按下面选的类型导入；每个源都会真实校验，失败的会逐条显示原因；导入多个 TVBox 订阅时最后一个成为启用 TVBox 订阅。")
                     .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 SegmentedTabs(items: [TVBoxSourceKind.sub, .live], selection: $defaultKind,
                               label: \.title, idPrefix: "tvbox.importKind")
                 DSTextEditor(placeholder: "https://…", text: $text, mono: true)
                     .frame(minHeight: 130)
-                HStack(spacing: 14) {
+                HStack(spacing: DS.Space.s14) {
                     Button {
                         DS.tick()
                         if let clip = UIPasteboard.general.string, !clip.isEmpty {

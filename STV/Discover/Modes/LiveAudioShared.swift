@@ -13,7 +13,7 @@ struct LiveAudioKernelGate: View {
     var retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.s14) {
             Image(systemName: "antenna.radiowaves.left.and.right.slash")
                 .font(.stv(34, weight: .light))
                 .foregroundStyle(STVTheme.tertiary)
@@ -75,7 +75,7 @@ struct LiveAudioCover: View {
 
     private var placeholder: some View {
         Image(systemName: symbol)
-            .font(.stv(22, weight: .light))
+            .font(.stv(20, weight: .light))
             .foregroundStyle(STVTheme.tertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -132,7 +132,7 @@ func liveAudioClock(_ seconds: Int) -> String {
 
 /// 错误文案：内核错误原样展示（need_login / unsupported 等都有人话 message）。
 func liveAudioErrorText(_ error: Error) -> String {
-    (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    userMessage(error)
 }
 
 /// 内核可用性预检结果：两个页面进门先查，查不过就整页降级而不是转圈到超时。
@@ -145,7 +145,7 @@ enum LiveAudioKernelState: Equatable {
 /// 查内核是否内置、能否启动、且包含指定 mode。mode 不存在时 modeInfo 返回 nil。
 func liveAudioCheckKernel(mode: String, modeName: String) async -> LiveAudioKernelState {
     guard MyDouyinCoreBuiltin.isLinked else {
-        return .unavailable("抖音内核未内置，\(modeName)需要内核提供内容。先跑一遍「Build core + IPA」把 MyDouyinCore.xcframework 编出来再打包。")
+        return .unavailable("此版本暂不支持，\(modeName)此版本暂不支持该平台。")
     }
     do {
         _ = try await MyDouyinCoreRuntime.shared.info()
@@ -154,10 +154,10 @@ func liveAudioCheckKernel(mode: String, modeName: String) async -> LiveAudioKern
     }
     do {
         guard try await CoreModeClient.shared.modeInfo(mode) != nil else {
-            return .unavailable("当前内核里没有 \(mode) 模式（\(modeName)），升级内核后再试。")
+            return .unavailable("此版本暂不支持 \(mode) （\(modeName)），更新 App 后再试。")
         }
     } catch {
-        return .unavailable("连不上本机内核：\(liveAudioErrorText(error))")
+        return .unavailable("连不上本机：\(liveAudioErrorText(error))")
     }
     return .ready
 }

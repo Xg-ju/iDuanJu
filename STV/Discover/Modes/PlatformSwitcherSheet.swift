@@ -2,13 +2,14 @@ import SwiftUI
 
 /// 平台切换的分组（参考 MyDouyin 侧栏）：按内容类型而非形态粗分。
 /// 只列内核内置/预装的静态目录平台；已装插件动态生成的入口不在这里出现
-/// （插件只在插件市场/片源里），市场未装插件也不再占行。
+/// （插件只在平台插件/片源里），未装插件也不再占行。
 enum PlatformSwitcherGroup: CaseIterable {
     case shortVideo
     case hongguo
     case videoCommunity
     case drama
     case live
+    case notes
     case readListen
 
     var title: String {
@@ -18,6 +19,7 @@ enum PlatformSwitcherGroup: CaseIterable {
         case .videoCommunity: return "视频社区"
         case .drama: return "影视剧集"
         case .live: return "直播"
+        case .notes: return "图文"
         case .readListen: return "阅读听书"
         }
     }
@@ -29,6 +31,7 @@ enum PlatformSwitcherGroup: CaseIterable {
         case .videoCommunity: return "play.tv.fill"
         case .drama: return "tv.fill"
         case .live: return "dot.radiowaves.left.and.right"
+        case .notes: return "square.text.square.fill"
         case .readListen: return "books.vertical.fill"
         }
     }
@@ -40,6 +43,7 @@ enum PlatformSwitcherGroup: CaseIterable {
         case .videoCommunity: return ["bili", "youtube"]
         case .drama: return ["renren", "tvbox", "dongpian"]
         case .live: return ["live", "iptv"]
+        case .notes: return ["xhs", "zhihu"]
         case .readListen: return ["fanqie", "ximalaya", "weread"]
         }
     }
@@ -91,12 +95,12 @@ final class PlatformSwitcherCache {
     }
 }
 
-/// 平台切换 sheet（参考 MyDouyin 切换平台弹窗）：顶部一行「搜平台 + 插件市场 + 设置」
+/// 平台切换 sheet（参考 MyDouyin 切换平台弹窗）：顶部一行「搜平台 + 平台插件 + 设置」
 /// （DSTopBar，无「全搜」）；下方常用置顶 + 分组列表。
 /// 收藏/历史不再汇聚成片库，回各平台页内查看。
 /// 平台再多也能搜、不用滑到底。行状态（状态灯/登录/安装）呈现后异步刷新。
 ///
-/// 两个状态不直接进入：预装插件未装 → 引导去插件市场安装（装好直接进入）；
+/// 两个状态不直接进入：预装插件未装 → 引导去平台插件安装（装好直接进入）；
 /// 需代理且未配 → 先弹代理设置（保存或「仍然进入」后进入）。
 /// 其余状态（含未登录、内核未内置）照常进入，页面内有对应空态。
 struct PlatformSwitcherSheet: View {
@@ -115,7 +119,7 @@ struct PlatformSwitcherSheet: View {
     @State private var query = ""
 
     var body: some View {
-        DSSheet(
+        AppModalContainer(
             "切换平台",
             content: {
                 VStack(spacing: 0) {
@@ -123,12 +127,12 @@ struct PlatformSwitcherSheet: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: 18) {
                             if !status.isLinked {
-                                notice("内核未内置：平台内容暂时打不开，先看看都有哪些。")
+                                notice("此版本暂不支持这些平台，内容暂时打不开，先看看都有哪些。")
                             }
                             if filteredGroups.isEmpty && filteredRecents.isEmpty {
                                 DSEmptyState("没有找到「\(trimmedQuery)」",
                                              systemImage: "magnifyingglass",
-                                             message: "换个平台名试试，或清空搜索看全部平台。")
+                                             message: "换个平台名试试，或清除搜索看全部平台。")
                                     .padding(.top, 40)
                             } else {
                                 if !filteredRecents.isEmpty { recentsRow }
@@ -146,7 +150,7 @@ struct PlatformSwitcherSheet: View {
             },
             footer: { EmptyView() }
         )
-        .dsSheetChrome([.fraction(0.78), .large])
+        .dsSheetChrome([.fraction(0.8), .large])
         // 打开即呈现预计算快照；状态异步刷新（新鲜则跳过），不阻塞首帧。
         .task { await status.refreshIfStale() }
         .sheet(isPresented: $showMarket, onDismiss: {
@@ -180,7 +184,7 @@ struct PlatformSwitcherSheet: View {
         .accessibilityIdentifier("screen.platformSwitcher")
     }
 
-    /// 插件市场入口：顶部一行第二位（搜平台之后、设置之前）。
+    /// 平台插件入口：顶部一行第二位（搜平台之后、设置之前）。
     private var marketButton: some View {
         Button {
             DS.tick()
@@ -190,7 +194,7 @@ struct PlatformSwitcherSheet: View {
             HStack(spacing: 5) {
                 Image(systemName: "shippingbox.fill")
                     .font(.stv(12, weight: .semibold))
-                Text("插件市场")
+                Text("平台插件")
                     .font(.stv(13, weight: .semibold))
             }
             .foregroundStyle(STVTheme.accent)
@@ -202,10 +206,10 @@ struct PlatformSwitcherSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("switcher.pluginMarket")
-        .accessibilityLabel("打开插件市场，\(marketSubtitle)")
+        .accessibilityLabel("打开平台插件，\(marketSubtitle)")
     }
 
-    // MARK: Top bar（搜平台 + 插件市场 + 设置，一行固定不随列表滚动）
+    // MARK: Top bar（搜平台 + 平台插件 + 设置，一行固定不随列表滚动）
 
     private var topBar: some View {
         DSTopBar(verticalPadding: 0) {
@@ -315,10 +319,8 @@ struct PlatformSwitcherSheet: View {
     private func sectionTitle(_ title: String, symbol: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: symbol).font(.stv(12, weight: .semibold))
-                .foregroundStyle(STVTheme.accent)
+                .foregroundStyle(STVTheme.secondary)
             Text(title).font(.stv(13, weight: .bold)).foregroundStyle(STVTheme.text)
-            YMDoodleSparkle().fill(STVTheme.accent).frame(width: 9, height: 9)
-                .rotationEffect(.degrees(12)).accessibilityHidden(true)
         }
         .accessibilityAddTraits(.isHeader)
     }
@@ -343,14 +345,14 @@ struct PlatformSwitcherSheet: View {
     }
 
     private var marketSubtitle: String {
-        if !status.isLinked { return "内核未内置" }
+        if !status.isLinked { return "此版本暂不支持" }
         let installed = status.market.filter(\.isInstalled).count
         return status.market.isEmpty ? "小红书 / 知乎等插件在这里装"
             : "已装 \(installed) 个 · 共 \(status.market.count) 个"
     }
 
     private var proxySubtitle: String {
-        guard status.isLinked else { return "内核未内置" }
+        guard status.isLinked else { return "此版本暂不支持" }
         guard let proxy = status.proxyUrl else { return "TikTok / YouTube 需要" }
         if proxy.isEmpty { return "未设置 · TikTok / YouTube 需要" }
         if let host = URL(string: proxy)?.host {
@@ -423,7 +425,7 @@ private struct PlatformSwitcherRow: View, Equatable {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: platform.symbol)
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(platform.tint.opacity(installed ? 1 : 0.45),
@@ -515,7 +517,7 @@ private struct PlatformSettingsSheet: View {
     @State private var showCompanion = false
 
     var body: some View {
-        DSSheet("平台设置") {
+        AppModalContainer("平台设置") {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     row(icon: "network", title: "代理设置", subtitle: proxySubtitle) {
@@ -552,7 +554,7 @@ private struct PlatformSettingsSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.stv(16, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(STVTheme.accent)
                     .frame(width: 40, height: 40)
                     .background(STVTheme.accentSoft,

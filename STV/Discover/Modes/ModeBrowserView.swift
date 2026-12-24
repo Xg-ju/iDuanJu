@@ -12,6 +12,10 @@ struct ModeBrowserView: View {
     @ObservedObject private var search: PlatformSearchModel
     private let showsOwnSearch: Bool
     private let reloadToken: Int
+    /// 发现页下传的平台胶囊（双层顶栏合并）：与搜索/登录拼一行。
+    private let discoverSwitcher: AnyView?
+    /// 顶栏附加行（TVBox 管理条等，收敛批6 并入 ModeBrowser 后保留）。
+    private let topExtraRow: AnyView?
 
     @StateObject private var model: ModeBrowserModel
     @State private var showAccount = false
@@ -23,11 +27,15 @@ struct ModeBrowserView: View {
     init(platform: DiscoverPlatform,
          search: PlatformSearchModel = PlatformSearchModel(),
          showsOwnSearch: Bool = true,
-         reloadToken: Int = 0) {
+         reloadToken: Int = 0,
+         discoverSwitcher: AnyView? = nil,
+         topExtraRow: AnyView? = nil) {
         self.platform = platform
         self._search = ObservedObject(wrappedValue: search)
         self.showsOwnSearch = showsOwnSearch
         self.reloadToken = reloadToken
+        self.discoverSwitcher = discoverSwitcher
+        self.topExtraRow = topExtraRow
         // 入口已按 ModeSpec 分流；兜底规格保证误入时也不崩。
         let spec = ModeSpec.spec(for: platform) ?? ModeSpec(
             mode: platform.mode, fallbackChannels: [], defaultChannel: "",
@@ -54,11 +62,12 @@ struct ModeBrowserView: View {
             .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
-        // 悬浮顶栏：频道 tab（+自带搜索时搜索胶囊）浮在内容之上，
-        // 在发现页时叠在发现悬浮顶栏之下，内容从两层渐变遮罩下穿过。
-        .floatingTopBar(estimatedHeight: showsOwnSearch ? 96 : 48) {
+        // 悬浮顶栏单层（收敛批4）：平台胶囊+搜索+登录一行、
+        // 频道行第二行，内容从一层渐变遮罩下穿过。
+        .floatingTopBar(estimatedHeight: 104) {
             VStack(spacing: 0) {
-                if showsOwnSearch { ownSearchRow }
+                topRow
+                if let topExtraRow { topExtraRow }
                 channelStrip
             }
             .padding(.bottom, 4)
@@ -73,8 +82,7 @@ struct ModeBrowserView: View {
             Task { await model.authChanged() }
         }
         .refreshable {
-            await model.refreshAuth()
-            model.reload()
+            await model.reloadAndWait()
         }
         .sheet(isPresented: $showAccount) {
             ModeAccountSheet(platform: platform, spec: model.spec) {
@@ -100,40 +108,40 @@ struct ModeBrowserView: View {
         .accessibilityIdentifier("screen.modeBrowser.\(platform.id)")
     }
 
-    // MARK: 顶栏（自带搜索时）
+    // MARK: 顶栏一行（平台胶囊 + 搜索 + 登录，登录只留这一处）
 
-    private var ownSearchRow: some View {
+    private var topRow: some View {
         DSTopBar(verticalPadding: DS.Space.sm) {
+            if let discoverSwitcher { discoverSwitcher }
+        } center: {
+            if showsOwnSearch || discoverSwitcher != nil {
             DSTopBarSearchField(
                 placeholder: "在\(platform.name)里搜",
                 text: $search.keyword,
+                accessibilityID: discoverSwitcher == nil ? nil : "discover.search",
                 onSubmit: { search.submit() },
                 onClear: { search.clear() }
             )
-        }
-    }
-
-    // MARK: 频道 tab + 账号入口
-
-    private var channelStrip: some View {
-        // 分类横滑 + 账号入口一行（DSTopBar）；横滑容器自带 inset，顶栏不叠页面边距。
-        DSTopBar(horizontalPadding: 0, verticalPadding: DS.Space.xs) {
-            ModeChannelTabs(
-                channels: model.channels,
-                selectedId: model.searchTerm == nil ? model.channelId : "",
-                accent: accent
-            ) { channel in
-                if search.term != nil { search.clear() }
-                model.selectChannel(channel.id)
             }
         } trailing: {
-            accountButton
-                .padding(.trailing, DS.Space.page)
+            if model.spec.showsAccount { accountButton }
         }
     }
 
-    /// 账号入口：上游顶栏只有搜索/快捷钮，账号在「我的」；本 App 的平台账号
-    /// 入口保留在频道行右侧（多账号切换是既有功能），样式收成小胶囊。
+    // MARK: 频道 tab（第二行，纯频道）
+
+    private var channelStrip: some View {
+        ModeChannelTabs(
+            channels: model.channels,
+            selectedId: model.searchTerm == nil ? model.channelId : "",
+            accent: accent
+        ) { channel in
+            if search.term != nil { search.clear() }
+            model.selectChannel(channel.id)
+        }
+    }
+
+    /// 账号/登录入口只留顶栏一行右侧（多账号切换是既有功能），小胶囊。
     private var accountButton: some View {
         Button {
             DS.tick()
@@ -203,10 +211,16 @@ struct ModeBrowserView: View {
         switch model.coreState {
         case .notLinked:
             degradedCard(
-                title: "内核未内置",
-                message: "\(platform.name)由 MyDouyin 内核提供内容；当前安装包没有内置内核，频道先保留，编入内核后这里直接可用。")
+                title: "此版本暂不支持",
+                message: "\(platform.name)的内容暂时打不开；此版本暂不支持该平台，频道先保留，更新 App 后这里直接可用。")
         case .failed(let message):
-            degradedCard(title: "内核启动失败", message: message)
+            VStack(spacing: 12) {
+                degradedCard(title: "平台服务启动失败", message: message)
+                Button {
+                    Task { await model.retryBootstrap() }
+                } label: { PillButtonLabel(title: "重试", small: true) }
+                .buttonStyle(PressScale())
+            }
         case .checking:
             DSSpinner(tint: accent)
                 .frame(maxWidth: .infinity).padding(.top, 60)
@@ -218,7 +232,7 @@ struct ModeBrowserView: View {
     private func degradedCard(title: String, message: String) -> some View {
         DSEmptyState(title, systemImage: "shippingbox", message: message)
             .padding(.top, 40)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
     }
 
     @ViewBuilder
@@ -242,7 +256,7 @@ struct ModeBrowserView: View {
                 }
             }
             .padding(.top, 40)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         } else if let error = model.error, model.isEmpty {
             ErrorStateView(error: error) { model.reload() }
                 .padding(.top, 40)
@@ -253,7 +267,7 @@ struct ModeBrowserView: View {
             }
         } else if model.isEmpty {
             DSEmptyState(
-                model.searchTerm == nil ? "这个频道还没有内容" : "没搜到相关结果",
+                model.searchTerm == nil ? "这个频道还没有内容" : "没有找到相关结果",
                 systemImage: "film.stack",
                 message: model.searchTerm == nil
                     ? "换一个频道或筛选试试。"
@@ -303,7 +317,8 @@ struct ModeBrowserView: View {
     private var top10Items: [CoreMediaCard] {
         guard model.spec.top10Title(channelId: model.channelId) != nil else { return [] }
         let heroIds = Set(heroItems.map(\.id))
-        let remaining = model.items.filter { !heroIds.contains($0.id) }
+        var seenIds = Set<String>()
+        let remaining = model.items.filter { !heroIds.contains($0.id) && seenIds.insert($0.id).inserted }
         let firstPage = model.firstPageCount - (model.items.count - remaining.count)
         guard firstPage > 10 else { return [] }
         var pool = Array(remaining.prefix(firstPage))
@@ -318,10 +333,25 @@ struct ModeBrowserView: View {
         return Array(pool.prefix(10))
     }
 
-    /// 网格条目：items 扣掉 hero 与 Top 10 已展示的。
-    private var gridItems: [CoreMediaCard] {
+    /// 单榜/单货架内按 id 去重（跨榜不管），保留首个。
+    private func deduped(_ cards: [CoreMediaCard]) -> [CoreMediaCard] {
+        var seen = Set<String>()
+        return cards.filter { seen.insert($0.id).inserted }
+    }
+
+    /// 货架实际展示的卡（扣 hero/Top10、货架内去重），网格与货架共用这一口径。
+    private func shelfCards(_ shelf: CoreShelf) -> [CoreMediaCard] {
         let shown = Set(heroItems.map(\.id) + top10Items.map(\.id))
-        return model.items.filter { !shown.contains($0.id) }
+        return deduped((shelf.items ?? []).filter { !shown.contains($0.id) })
+    }
+
+    /// 网格条目：items 扣掉 hero、Top 10 与全部货架已展示的，自身按 id 去重。
+    private var gridItems: [CoreMediaCard] {
+        var shown = Set(heroItems.map(\.id) + top10Items.map(\.id))
+        for shelf in model.shelves {
+            for card in shelfCards(shelf) { shown.insert(card.id) }
+        }
+        return deduped(model.items.filter { !shown.contains($0.id) })
     }
 
     private var editorialContent: some View {
@@ -347,8 +377,23 @@ struct ModeBrowserView: View {
 
     @ViewBuilder
     private var loadingFooter: some View {
-        if model.loadingMore {
+        if let failure = model.loadMoreFailure {
+            // 分页失败 footer 重试（保留 cursor，不重拉首屏）。
+            VStack(spacing: 8) {
+                Text("加载更多失败：\(failure)")
+                    .font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                    .multilineTextAlignment(.center)
+                Button { model.retryLoadMore() } label: { MiniButtonLabel(title: "重试") }
+                    .buttonStyle(PressScale())
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 16)
+        } else if model.loadingMore {
             DSSpinner(tint: accent)
+                .frame(maxWidth: .infinity).padding(.vertical, 16)
+        } else if model.hasMore && model.searchTerm == nil && gridItems.isEmpty && !model.items.isEmpty {
+            // 去重后网格为空时没有触发格，给手动加载更多，别把分页堵死。
+            Button { model.loadMore() } label: { MiniButtonLabel(title: "加载更多") }
+                .buttonStyle(PressScale())
                 .frame(maxWidth: .infinity).padding(.vertical, 16)
         } else if !model.hasMore && !model.items.isEmpty {
             Text("没有更多了")
@@ -358,12 +403,11 @@ struct ModeBrowserView: View {
         }
     }
 
-    // MARK: Hero 轮播（CinematicHeroCell：高 min(360,max(300,宽×0.84))，
-    // 眉行 11.5 + 标题 22 bold + 右下 44 毛玻璃播放圆 + 页点 14/3.5）
+    // MARK: Hero 轮播（收敛批4：左右 inset 16、圆角 16、
+    // 高上限手机 240 / 宽屏 320，不再整宽 300–420 压首屏）
 
     private var heroCarousel: some View {
-        let height: CGFloat = contentWidth >= 700 ? 420
-            : min(360, max(300, contentWidth * 0.84))
+        let height: CGFloat = contentWidth >= 700 ? 320 : 240
         return TabView(selection: $heroPage) {
             ForEach(Array(heroItems.enumerated()), id: \.element.id) { index, card in
                 heroCard(card, index: index)
@@ -372,6 +416,8 @@ struct ModeBrowserView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .padding(.horizontal, DS.Space.page)
         .padding(.bottom, 12)
     }
 
@@ -388,13 +434,13 @@ struct ModeBrowserView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if !heroEyebrow(card).isEmpty {
                             Text(heroEyebrow(card))
-                                .font(.stv(11.5, weight: .medium).monospacedDigit())
+                                .font(.stv(12, weight: .medium).monospacedDigit())
                                 .foregroundStyle(Color.white.opacity(0.84))
                                 .lineLimit(1)
                                 .shadow(color: .black.opacity(0.36), radius: 3, y: 1)
                         }
                         Text(card.title ?? "")
-                            .font(.stv(22, weight: .bold))
+                            .font(.stv(20, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -413,7 +459,7 @@ struct ModeBrowserView: View {
                     .frame(maxWidth: 480, alignment: .leading)
                     Spacer(minLength: 0)
                     Image(systemName: "play.fill")
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(.white)
                         .offset(x: 1.5)
                         .frame(width: 44, height: 44)
@@ -473,7 +519,7 @@ struct ModeBrowserView: View {
                         .frame(width: DS.Poster.Ranked.cardWidth(wide: contentWidth >= 600))
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
             }
@@ -484,9 +530,8 @@ struct ModeBrowserView: View {
     /// 货架卡宽照上游 shelf layout：横版 min(268,宽×0.70)/304、方 138/156、
     /// 竖版 128/148，间距 12，左右 16。
     private func shelfSection(_ shelf: CoreShelf) -> some View {
-        // 顶部重复卡片去掉：货架里与 hero/Top10 已展示的同一条不再重复出现。
-        let shown = Set(heroItems.map(\.id) + top10Items.map(\.id))
-        let cards = (shelf.items ?? []).filter { !shown.contains($0.id) }
+        // 顶部重复卡片去掉：货架里与 hero/Top10 已展示的同一条不再重复出现（见 shelfCards）。
+        let cards = shelfCards(shelf)
         let landscape = shelf.aspect == "16:9"
             || (shelf.aspect == nil && cards.first?.aspect == "16:9")
         let square = shelf.aspect == "1:1"
@@ -507,7 +552,7 @@ struct ModeBrowserView: View {
                         .frame(width: width)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
             }
@@ -530,14 +575,15 @@ struct ModeBrowserView: View {
         }
     }
 
-    /// 网格列数：竖版走全站直播网格档（DS.Poster.gridColumns，手机 3 列、
-    /// iPad 横屏约 6 列），与首页/分类/直播网格同规格，间距 10、行距 16；
-    /// 横版 2/3 列照上游，间距 8、行距 8；左右一律页面边距 `DS.Space.page`。
+    /// 网格列数按目标卡宽反推（收敛批4）：竖 132、横 240，
+    /// 删横版写死 2/3；左右一律页面边距 `DS.Space.page`。
     private func itemsGrid(_ cards: [CoreMediaCard]) -> some View {
         let landscape = model.spec.landscapeGrid
         let columns: Int = landscape
-            ? (contentWidth >= 960 ? 3 : 2)
-            : DS.Poster.gridColumns(containerWidth: contentWidth - 32, spacing: 10)
+            ? LayoutMetrics.columns(containerWidth: contentWidth - 32,
+                                    target: DS.Poster.Wide.gridTargetWidth,
+                                    spacing: 8, minCols: 2)
+            : DS.Poster.gridColumns(containerWidth: contentWidth - 32, spacing: DS.Space.s10)
         let gutter: CGFloat = landscape ? 8 : 10
         let cols = Array(repeating: GridItem(.flexible(), spacing: gutter, alignment: .top),
                          count: columns)
@@ -571,13 +617,13 @@ struct ModeBrowserView: View {
     private var searchContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.searchSections.count <= 1 {
-                itemsGrid(model.items)
+                itemsGrid(deduped(model.items))
             } else {
                 ForEach(Array(model.searchSections.enumerated()), id: \.offset) { _, section in
                     if let label = section.label, !label.isEmpty {
                         ModeSectionHeader(title: label)
                     }
-                    itemsGrid(section.items ?? [])
+                    itemsGrid(deduped(section.items ?? []))
                 }
             }
             loadingFooter
@@ -624,23 +670,24 @@ struct ModeBrowserView: View {
         }
     }
 
+    /// 骨架镜像网格：列数同 itemsGrid 公式，卡数满两行；
+    /// 横版 16:10 tile + 页脚行等高，竖版封面+标题+副行。
     private var skeletonGrid: some View {
         let landscape = model.spec.landscapeGrid
         let columns: Int = landscape
-            ? (contentWidth >= 960 ? 3 : 2)
-            : DS.Poster.gridColumns(containerWidth: contentWidth - 32, spacing: 10)
+            ? LayoutMetrics.columns(containerWidth: contentWidth - 32,
+                                    target: DS.Poster.Wide.gridTargetWidth,
+                                    spacing: 8, minCols: 2)
+            : DS.Poster.gridColumns(containerWidth: contentWidth - 32, spacing: DS.Space.s10)
         let gutter: CGFloat = landscape ? 8 : 10
         let cols = Array(repeating: GridItem(.flexible(), spacing: gutter, alignment: .top),
                          count: columns)
         return LazyVGrid(columns: cols, spacing: landscape ? 8 : 16) {
-            ForEach(0..<9, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 6) {
-                    ShimmerBlock(corner: landscape ? 10 : 12)
-                        .aspectRatio(landscape ? DS.Poster.wideAspect : model.spec.posterAspect,
-                                     contentMode: .fit)
-                    ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
-                    ShimmerBlock(corner: DS.Radius.xs).frame(width: 60, height: 10)
-                }
+            ForEach(0..<(columns * 2), id: \.self) { _ in
+                DSSkeletonCard(
+                    aspect: landscape ? DS.Poster.tileAspect : model.spec.posterAspect,
+                    corner: landscape ? 10 : 12,
+                    tileFooter: landscape)
             }
         }
         .padding(.horizontal, DS.Space.page)
@@ -652,7 +699,7 @@ struct ModeBrowserView: View {
         if let toast = model.toast {
             Text(toast)
                 .font(.stv(13, weight: .medium)).foregroundStyle(STVTheme.text)
-                .padding(.horizontal, 16).frame(minHeight: DS.Metric.menuHeight)
+                .padding(.horizontal, DS.Space.page).frame(minHeight: DS.Metric.menuHeight)
                 .background(STVTheme.glass, in: Capsule())
                 .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
                 .padding(.bottom, DS.Metric.toastBottom)

@@ -15,6 +15,33 @@ struct WatchProgress: Codable, Hashable, Identifiable {
     var resumeLabel: String { series.source.isLongVideo ? "看到 " + Fmt.clock(Int(seconds)) : "看到第\(episodeNumber)集" }
 }
 
+/// 续播定位唯一口径：按集号（`HGEpisode.ep`）在目标集列表里找，不按旧 index 推算。
+/// 线路/片源不同集列表顺序与缺集都不同，旧 index 只在集号找不到时作兜底（夹紧到列表内）。
+/// 详情页选集/播放按钮、播放器起播、线路切换、续播秒数匹配共用这一处。
+enum EpisodeResume {
+    /// 集号在列表中的下标；找不到且给了兜底下标时返回夹紧后的兜底，没给兜底返回 nil。
+    static func index(in episodes: [HGEpisode], episodeNumber: Int, fallbackIndex: Int?) -> Int? {
+        guard !episodes.isEmpty else { return nil }
+        if episodeNumber > 0 {
+            // 集号重复时优先旧下标那一集（同一集），否则取第一个同集号。
+            if let f = fallbackIndex, episodes.indices.contains(f), episodes[f].ep == episodeNumber { return f }
+            if let i = episodes.firstIndex(where: { $0.ep == episodeNumber }) { return i }
+        }
+        guard let f = fallbackIndex else { return nil }
+        return min(max(0, f), episodes.count - 1)
+    }
+
+    static func index(in episodes: [HGEpisode], progress: WatchProgress?) -> Int? {
+        guard let progress else { return nil }
+        return index(in: episodes, episodeNumber: progress.episodeNumber, fallbackIndex: progress.episodeIndex)
+    }
+
+    /// 进度是否落在列表的第 `i` 集（续播秒数只对这一集生效）。
+    static func matches(_ progress: WatchProgress, in episodes: [HGEpisode], at i: Int) -> Bool {
+        index(in: episodes, progress: progress) == i
+    }
+}
+
 /// LWW tombstone metadata so deleted or cleared search history never resurrects on WebDAV / backup sync.
 struct SearchHistoryMeta: Codable, Equatable {
     var added: [String: Int64] = [:]
@@ -71,8 +98,22 @@ final class LibraryStore: ObservableObject {
         searchHistoryMeta = load("stv.searchHistoryMeta") ?? SearchHistoryMeta()
     }
 
+    /// 观看历史全量（片库/历史页口径），按最近观看排序。名字沿用旧名，调用方勿再拿它当「继续观看」。
     var continueWatching: [WatchProgress] {
         progress.merging(live) { $1 }.values.filter { SourceGate.shared.isVisible($0.series) }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// 「继续观看」唯一口径：未看完的历史，首页与我的页共用这一处定义。
+    var continueItems: [WatchProgress] {
+        continueWatching.filter { Self.isUnfinished($0) }
+    }
+
+    /// 数据模型无「已看完」标记（WatchProgress 只有集号/秒数/时长），按可推导口径判未看完：
+    /// 当前集进度 <95% 视为未看完；≥95% 时若已知总集数且还没到最后一集，仍算未看完（还有下一集），
+    /// 已到最后一集（或总集数未知、按单集/长视频算）则视为看完，不再进「继续观看」。
+    nonisolated static func isUnfinished(_ p: WatchProgress) -> Bool {
+        guard p.duration > 0, p.fraction >= 0.95 else { return true }
+        return p.series.episodeCount > 0 && p.episodeNumber < p.series.episodeCount
     }
 
     func progress(for s: HGSeries) -> WatchProgress? { live[s.id] ?? progress[s.id] }
@@ -147,6 +188,113 @@ final class LibraryStore: ObservableObject {
         live[s.id] = nil
         progress[s.id] = nil
         saveProgress()
+    }
+
+    /// 换源迁移（详情页/播放器内换源共用）：把旧条目的观看进度与收藏搬到目标条目并删旧条目，
+    /// 不留同名重复。目标已有进度时保留较新的一份（同刻取集号/秒数更靠前的），不覆盖更新的进度。
+    /// 集数映射按集号在 `targetEpisodes` 里找；目标集列表还没加载时先按集号存，起播/详情再按
+    /// 集号定位（`EpisodeResume`），下一次记录会把 index 写正。
+    /// 墓碑同步：旧条目进度/收藏写删除墓碑（其他设备同步后删旧），目标条目时间戳抬到
+    /// 目标墓碑/清空线之上（否则同步合并会把搬过去的条目当已删吞掉）。
+    /// 目标无效或旧条目无进度无收藏时不做任何事、保留旧条目，宁可不迁也不丢数据。
+    @discardableResult
+    func migrate(from old: HGSeries, to target: HGSeries, targetEpisodes: [HGEpisode] = []) -> Bool {
+        guard old.id != target.id, !old.seriesId.isEmpty, !target.seriesId.isEmpty else { return false }
+        publish()
+        let oldProg = progress[old.id]
+        let targetProg = progress[target.id]
+        let oldFav = isFavorite(old)
+        let targetFav = isFavorite(target)
+        guard oldProg != nil || oldFav else { return false }
+
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+        let oldPsid = Self.portableSid(for: old)
+        let targetPsid = Self.portableSid(for: target)
+        let sameCanonical = oldPsid == targetPsid
+
+        // 进度：取较新一份搬到目标。
+        if let winner = Self.newerProgress(oldProg, targetProg) {
+            var series = target
+            if series.title.isEmpty { series.title = winner.series.title }
+            if series.cover.isEmpty { series.cover = winner.series.cover }
+            if series.episodeCount <= 0 {
+                series.episodeCount = targetEpisodes.isEmpty ? winner.series.episodeCount : targetEpisodes.count
+            }
+            let index: Int
+            if targetEpisodes.isEmpty {
+                // 目标集列表未知：赢家本就是目标进度时 index 不动；从旧条目搬来的先按集号占位，
+                // 起播/详情按集号定位后下一次记录写正。
+                index = winner == targetProg ? winner.episodeIndex : max(0, winner.episodeNumber - 1)
+            } else {
+                index = EpisodeResume.index(
+                    in: targetEpisodes,
+                    episodeNumber: winner.episodeNumber,
+                    fallbackIndex: max(0, winner.episodeNumber - 1)
+                ) ?? 0
+            }
+            let floorMs = max(progressMeta.deleted[targetPsid] ?? 0, progressMeta.clearedAt)
+            let stampMs = max(nowMs, floorMs + 1)
+            progress[target.id] = WatchProgress(
+                series: series,
+                episodeIndex: index,
+                episodeNumber: max(1, winner.episodeNumber),
+                seconds: winner.seconds,
+                duration: winner.duration,
+                updatedAt: Date(timeIntervalSince1970: Double(stampMs) / 1000.0)
+            )
+            live[target.id] = nil
+            progressMeta.deleted.removeValue(forKey: targetPsid)
+        }
+        if oldProg != nil {
+            let oldMs = Int64((oldProg!.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+            progress[old.id] = nil
+            live[old.id] = nil
+            if !sameCanonical {
+                progressMeta.deleted[oldPsid] = max(nowMs, oldMs + 1, (progressMeta.deleted[oldPsid] ?? 0) + 1)
+            }
+        }
+
+        // 收藏：任一已收藏则目标收藏，删旧收藏条目。
+        if oldFav || targetFav {
+            let oldPosition = allFavorites.firstIndex(where: { $0.id == old.id })
+            allFavorites.removeAll { $0.id == old.id }
+            if !allFavorites.contains(where: { $0.id == target.id }) {
+                var series = target
+                if series.title.isEmpty { series.title = old.title }
+                if series.cover.isEmpty { series.cover = old.cover }
+                if series.episodeCount <= 0 { series.episodeCount = old.episodeCount }
+                let at = min(oldPosition ?? 0, allFavorites.count)
+                allFavorites.insert(series, at: at)
+            }
+            let prevAddedOld = favoritesMeta.added[oldPsid] ?? 0
+            let floorMs = max(favoritesMeta.deleted[targetPsid] ?? 0, favoritesMeta.clearedAt)
+            favoritesMeta.added[targetPsid] = max(nowMs, floorMs + 1)
+            favoritesMeta.deleted.removeValue(forKey: targetPsid)
+            if !sameCanonical {
+                favoritesMeta.added.removeValue(forKey: oldPsid)
+                favoritesMeta.deleted[oldPsid] = max(nowMs, prevAddedOld + 1, (favoritesMeta.deleted[oldPsid] ?? 0) + 1)
+            }
+        }
+
+        saveProgress()
+        saveFavoritesState()
+        if oldFav || targetFav {
+            if let pid = target.source.pluginID {
+                PluginAccountManager.shared.syncFavoriteAsync(pluginID: pid, seriesId: target.seriesId, favorite: true)
+            }
+            if oldFav, let pid = old.source.pluginID, !(pid == target.source.pluginID && old.seriesId == target.seriesId) {
+                PluginAccountManager.shared.syncFavoriteAsync(pluginID: pid, seriesId: old.seriesId, favorite: false)
+            }
+        }
+        return true
+    }
+
+    private nonisolated static func newerProgress(_ a: WatchProgress?, _ b: WatchProgress?) -> WatchProgress? {
+        guard let a else { return b }
+        guard let b else { return a }
+        if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt ? a : b }
+        if a.episodeNumber != b.episodeNumber { return a.episodeNumber > b.episodeNumber ? a : b }
+        return a.seconds >= b.seconds ? a : b
     }
 
     /// Clears the visible history (hidden / locked sources keep theirs, like continueWatching).

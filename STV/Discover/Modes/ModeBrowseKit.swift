@@ -234,7 +234,7 @@ extension CoreMediaCard {
 }
 
 // MARK: - 频道 tab 条（ChannelTabCell：选中 15 semibold / 未选 14.5 medium，
-/// 指示条 18×2.5 模式强调色，间距 12，行高 44）
+/// 指示条选中态波浪 28×5 模式强调色，间距 12，行高 44）
 
 struct ModeChannelTabs: View {
     let channels: [CoreChannelTab]
@@ -258,9 +258,18 @@ struct ModeChannelTabs: View {
                                 .font(.stv(on ? 15 : 14.5, weight: on ? .semibold : .medium))
                                 .foregroundStyle(on ? STVTheme.text : STVTheme.secondary)
                                 .lineLimit(1)
-                            RoundedRectangle(cornerRadius: 1.25, style: .continuous)
-                                .fill(on ? accent : Color.clear)
-                                .frame(width: 18, height: 2.5)
+                            // 选中态波浪下划线（手绘预算点睛位，与 UnderlineTabLabel
+                            // 同口径，两主题一致，颜色走平台强调色）。
+                            Group {
+                                if on {
+                                    DSHandDrawnUnderline()
+                                        .stroke(accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                        .frame(width: 28, height: 5)
+                                } else {
+                                    Color.clear.frame(width: 28, height: 5)
+                                }
+                            }
+                            .frame(height: 5)
                         }
                         .frame(height: 44)
                         .contentShape(Rectangle())
@@ -325,7 +334,7 @@ struct ModeFilterBar: View {
         } label: {
             HStack(spacing: 2) {
                 Text(foldedSetCount > 0 && !expanded ? "筛选·\(foldedSetCount)" : "筛选")
-                    .font(.stv(12.5, weight: .medium))
+                    .font(.stv(12, weight: .medium))
                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
                     .font(.stv(10, weight: .semibold))
             }
@@ -352,7 +361,7 @@ struct ModeFilterBar: View {
                         onSelect(group, option.value)
                     } label: {
                         Text(option.label.isEmpty ? "全部" : option.label)
-                            .font(.stv(12.5, weight: on ? .semibold : .medium))
+                            .font(.stv(12, weight: on ? .semibold : .medium))
                             .foregroundStyle(on ? accent : STVTheme.secondary)
                             .lineLimit(1)
                             .padding(.horizontal, 10)
@@ -385,7 +394,7 @@ struct ModeSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
-                .font(.stv(18, weight: .semibold))
+                .font(.stv(17, weight: .semibold))
                 .foregroundStyle(STVTheme.text)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -509,46 +518,36 @@ struct ModePosterCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear
-                .aspectRatio(coverAspect, contentMode: .fit)
-                .overlay {
-                    CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                              corner: 12, maxPixelSize: CoverPixels.poster)
+        DSPosterCard(
+            variant: .portrait,
+            aspect: coverAspect,
+            title: card.title ?? "未命名",
+            subtitle: card.modePosterMeta,
+            reserveSubtitle: true,
+            titleWeight: .medium
+        ) {
+            CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
+                      corner: 12, maxPixelSize: CoverPixels.poster)
+        } coverOverlay: {
+            ZStack {
+                if let tag = card.modeHongguoTopLeft {
+                    ModeOverlayPill(text: tag.text, fill: tag.fill)
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .overlay(alignment: .topLeading) {
-                    if let tag = card.modeHongguoTopLeft {
-                        ModeOverlayPill(text: tag.text, fill: tag.fill)
-                            .padding(6)
-                    }
+                if let tag = card.modePosterBottomTag {
+                    ModeOverlayPill(text: tag)
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if let tag = card.modePosterBottomTag {
-                        ModeOverlayPill(text: tag)
-                            .padding(6)
-                    }
+                if card.modeProgressFraction > 0 {
+                    ModeCoverProgress(fraction: card.modeProgressFraction, accent: accent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .overlay(alignment: .bottom) {
-                    if card.modeProgressFraction > 0 {
-                        ModeCoverProgress(fraction: card.modeProgressFraction, accent: accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text(card.title ?? "未命名")
-                .font(.stv(14, weight: .medium))
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(1)
-                .padding(.horizontal, 2)
-                .padding(.top, 7)
-            Text(card.modePosterMeta.isEmpty ? " " : card.modePosterMeta)
-                .font(.stv(12))
-                .foregroundStyle(STVTheme.secondary)
-                .lineLimit(1)
-                .padding(.horizontal, 2)
-                .padding(.top, 2)
+            }
+        } footer: {
+            EmptyView()
         }
-        .contentShape(Rectangle())
     }
 }
 
@@ -563,83 +562,25 @@ struct ModeRankedPosterCard: View {
     let accent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                Color.clear
-                    .aspectRatio(DS.Poster.aspect, contentMode: .fit)
-                    .overlay {
-                        CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                                  corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        if let tag = card.modePosterBottomTag {
-                            ModeOverlayPill(text: tag).padding(6)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                    .padding(.leading, DS.Poster.Ranked.posterLeading)
-                // 数字在海报之后绘制：压住海报左下角 5pt（上游 rankLabel
-                // 在 posterView 之前加入、靠透明填充透出海报；这里填充
-                // 同样近透明，压在上面视觉等价且描边不被海报切掉）。
-                RankedNumeralLabel(rank: rank)
-                    .frame(width: DS.Poster.Ranked.numeralWidth,
-                           height: DS.Poster.Ranked.numeralFontSize * 1.2)
-                    .offset(y: DS.Poster.Ranked.numeralBottomDrop)
-                    .accessibilityHidden(true)
+        DSPosterCard(
+            variant: .ranked(rank),
+            aspect: DS.Poster.aspect,
+            title: card.title ?? "未命名",
+            subtitle: card.modeRankedMeta,
+            reserveSubtitle: true,
+            titleWeight: .medium,
+            accessibilityLabel: "第 \(rank) 名，\(card.title ?? "未命名")"
+        ) {
+            CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
+                      corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
+        } coverOverlay: {
+            if let tag = card.modePosterBottomTag {
+                ModeOverlayPill(text: tag).padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
-            Text(card.title ?? "未命名")
-                .font(.stv(14, weight: .medium))
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(1)
-                .padding(.leading, DS.Poster.Ranked.posterLeading + 2)
-                .padding(.top, 7)
-            Text(card.modeRankedMeta.isEmpty ? " " : card.modeRankedMeta)
-                .font(.stv(12))
-                .foregroundStyle(STVTheme.secondary)
-                .lineLimit(1)
-                .padding(.leading, DS.Poster.Ranked.posterLeading + 2)
-                .padding(.top, 2)
+        } footer: {
+            EmptyView()
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("第 \(rank) 名，\(card.title ?? "未命名")")
-    }
-}
-
-/// 描边镂空排名数字：SwiftUI Text 没有描边，用 UILabel 的
-/// NSAttributedString stroke（负 strokeWidth = 填充+描边）逐字照上游
-/// `applyRankTypography`：monospacedDigit heavy 58、右对齐、
-/// adjustsFontSizeToFitWidth（min 0.62，10 会缩进 39 宽的框）。
-private struct RankedNumeralLabel: UIViewRepresentable {
-    let rank: Int
-    @Environment(\.colorScheme) private var scheme
-
-    func makeUIView(context: Context) -> UILabel {
-        let label = UILabel()
-        label.textAlignment = .right
-        label.adjustsFontSizeToFitWidth = true
-        label.minimumScaleFactor = 0.62
-        label.lineBreakMode = .byClipping
-        label.backgroundColor = .clear
-        label.isAccessibilityElement = false
-        return label
-    }
-
-    func updateUIView(_ label: UILabel, context: Context) {
-        let isDark = scheme == .dark
-        // 上游 baseInk = Theme.textPrimary；本 App 对应 STVTheme.text。
-        let ink = UIColor(STVTheme.text)
-        let fill = isDark ? UIColor(white: 1, alpha: 0.10) : ink.withAlphaComponent(0.08)
-        let stroke = isDark ? UIColor(white: 1, alpha: 0.44) : ink.withAlphaComponent(0.34)
-        label.attributedText = NSAttributedString(
-            string: "\(rank)",
-            attributes: [
-                .font: UIFont.monospacedDigitSystemFont(
-                    ofSize: DS.Poster.Ranked.numeralFontSize, weight: .heavy),
-                .foregroundColor: fill,
-                .strokeColor: stroke,
-                .strokeWidth: -2.0,
-            ])
     }
 }
 
@@ -647,49 +588,46 @@ private struct RankedNumeralLabel: UIViewRepresentable {
 /// 左下播放/弹幕统计、右下时长、标题 13.5 两行预留、页脚 badge+头像+作者）
 
 struct ModeLandscapeCard: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     let card: CoreMediaCard
     let accent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear
-                .aspectRatio(DS.Poster.tileAspect, contentMode: .fit)
-                .overlay {
-                    CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                              corner: 0, maxPixelSize: CoverPixels.wide)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    HStack(spacing: 10) {
-                        if !card.modeViewCountStatText.isEmpty {
-                            stat(symbol: "play.rectangle", text: card.modeViewCountStatText)
-                        }
-                        if !card.modeDanmakuCountText.isEmpty {
-                            stat(symbol: "text.bubble", text: card.modeDanmakuCountText)
-                        }
+        DSPosterCard(
+            variant: .tile,
+            aspect: DS.Poster.tileAspect,
+            title: card.title ?? "未命名",
+            titleLines: 2,
+            reserveTitleLines: true,
+            titleSize: 13,
+            titleWeight: .regular
+        ) {
+            CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
+                      corner: 0, maxPixelSize: CoverPixels.wide)
+        } coverOverlay: {
+            ZStack {
+                HStack(spacing: DS.Space.s10) {
+                    if !card.modeViewCountStatText.isEmpty {
+                        stat(symbol: "play.rectangle", text: card.modeViewCountStatText)
                     }
-                    .padding(.leading, 7)
-                    .padding(.bottom, 6)
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if !card.modeFormattedDuration.isEmpty {
-                        ModeOverlayPill(text: card.modeFormattedDuration)
-                            .padding(.trailing, 7)
-                            .padding(.bottom, 6)
+                    if !card.modeDanmakuCountText.isEmpty {
+                        stat(symbol: "text.bubble", text: card.modeDanmakuCountText)
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    if card.modeProgressFraction > 0 {
-                        ModeCoverProgress(fraction: card.modeProgressFraction, accent: accent)
-                    }
+                .padding(.leading, 7)
+                .padding(.bottom, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                if !card.modeFormattedDuration.isEmpty {
+                    ModeOverlayPill(text: card.modeFormattedDuration)
+                        .padding(.trailing, 7)
+                        .padding(.bottom, 6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-            Text(card.title ?? "未命名")
-                .font(.stv(13.5))
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(2, reservesSpace: true)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 8)
-                .padding(.top, 7)
+                if card.modeProgressFraction > 0 {
+                    ModeCoverProgress(fraction: card.modeProgressFraction, accent: accent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+        } footer: {
             HStack(spacing: 5) {
                 if let badge = card.badge, !badge.isEmpty {
                     Text(badge)
@@ -705,19 +643,14 @@ struct ModeLandscapeCard: View {
                     ModeAuthorAvatar(card: card)
                 }
                 Text((card.author ?? "").isEmpty ? (card.subtitle ?? "") : (card.author ?? ""))
-                    .font(.stv(11.5))
+                    .font(.stv(12))
                     .foregroundStyle(STVTheme.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .frame(height: 16)
-            .padding(.horizontal, 8)
             .padding(.top, 6)
-            .padding(.bottom, 9)
         }
-        .background(STVTheme.surface(opacity: cardOpacity))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .contentShape(Rectangle())
     }
 
     private func stat(symbol: String, text: String) -> some View {
@@ -736,44 +669,41 @@ struct ModeLandscapeCard: View {
 /// 右下观众数、标题 13.5 单行、页脚头像+主播+质量/副标题，未开播封面 0.65）
 
 struct ModeLiveCard: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     let card: CoreMediaCard
 
     private var state: ModeLiveState { card.modeLiveState }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear
-                .aspectRatio(DS.Poster.tileAspect, contentMode: .fit)
-                .overlay {
-                    CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                              corner: 0, maxPixelSize: CoverPixels.wide)
-                        .opacity(state == .offline ? 0.65 : 1)
+        DSPosterCard(
+            variant: .tile,
+            aspect: DS.Poster.tileAspect,
+            title: card.title ?? "直播间",
+            titleSize: 13,
+            titleWeight: .regular,
+            ink: state == .offline ? STVTheme.secondary : STVTheme.text
+        ) {
+            CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
+                      corner: 0, maxPixelSize: CoverPixels.wide)
+                .opacity(state == .offline ? 0.65 : 1)
+        } coverOverlay: {
+            ZStack {
+                statePill.padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if let tag = card.modeLivePlatformTag {
+                    ModeOverlayPill(text: tag).padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                .overlay(alignment: .topLeading) {
-                    statePill.padding(8)
+                if state != .offline, !card.modeViewerCountText.isEmpty {
+                    ModeOverlayPill(text: card.modeViewerCountText, symbol: "person.2.fill")
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                .overlay(alignment: .topTrailing) {
-                    if let tag = card.modeLivePlatformTag {
-                        ModeOverlayPill(text: tag).padding(8)
-                    }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if state != .offline, !card.modeViewerCountText.isEmpty {
-                        ModeOverlayPill(text: card.modeViewerCountText, symbol: "person.2.fill")
-                            .padding(8)
-                    }
-                }
-            Text(card.title ?? "直播间")
-                .font(.stv(13.5))
-                .foregroundStyle(state == .offline ? STVTheme.secondary : STVTheme.text)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .padding(.top, 7)
+            }
+        } footer: {
             HStack(spacing: 5) {
                 ModeAuthorAvatar(card: card)
                 Text(card.author ?? "")
-                    .font(.stv(11.5))
+                    .font(.stv(12))
                     .foregroundStyle(state == .offline ? STVTheme.tertiary : STVTheme.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -783,13 +713,8 @@ struct ModeLiveCard: View {
                     .lineLimit(1)
             }
             .frame(height: 16)
-            .padding(.horizontal, 8)
             .padding(.top, 6)
-            .padding(.bottom, 9)
         }
-        .background(STVTheme.surface(opacity: cardOpacity))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .contentShape(Rectangle())
     }
 
     private var statePill: some View {
@@ -836,7 +761,7 @@ struct ModeAudioRow: View {
                     .foregroundStyle(STVTheme.secondary)
                     .lineLimit(1)
                 Text(metaLine)
-                    .font(.stv(11.5).monospacedDigit())
+                    .font(.stv(12).monospacedDigit())
                     .foregroundStyle(STVTheme.tertiary)
                     .lineLimit(1)
             }

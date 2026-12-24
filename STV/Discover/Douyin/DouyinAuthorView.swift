@@ -7,68 +7,65 @@ struct DouyinGridCard: View {
     var showsAuthor = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            ZStack(alignment: .bottomLeading) {
-                Rectangle()
-                    .fill(Color(white: 0.14))
-                    .aspectRatio(DS.Poster.aspect, contentMode: .fit)
-                    .overlay {
-                        if card.isLiveCard {
-                            // 直播卡多为横版封面：完整显示 + 上下模糊填充
-                            // （明亮不压黑），不 fill 裁成特写。
-                            ZStack {
-                                CoverBackdrop(url: card.cover ?? "")
-                                    .saturation(1.15)
-                                    .brightness(0.03)
-                                DouyinRemoteImage(rawURL: card.cover, contentMode: .fit,
-                                                  maxPixelSize: CoverPixels.poster) {
-                                    Color.clear
-                                }
-                            }
-                        } else {
-                            DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+        DSPosterCard(
+            variant: .portrait,
+            aspect: DS.Poster.aspect,
+            title: card.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                ? card.title! : "无标题",
+            subtitle: showsAuthor && !(card.author ?? "").isEmpty ? "@\(card.author ?? "")" : "",
+            titleLines: 2,
+            titleSize: 12,
+            titleWeight: .medium,
+            subtitleSize: 11,
+            ink: .white.opacity(0.94),
+            subInk: .white.opacity(0.55)
+        ) {
+            Rectangle()
+                .fill(Color(white: 0.14))
+                .overlay {
+                    if card.isLiveCard {
+                        // 直播卡多为横版封面：完整显示 + 上下模糊填充，不 fill 裁成特写。
+                        ZStack {
+                            CoverBackdrop(url: card.cover ?? "")
+                                .saturation(1.15)
+                                .brightness(0.03)
+                            DouyinRemoteImage(rawURL: card.cover, contentMode: .fit,
                                               maxPixelSize: CoverPixels.poster) {
                                 Color.clear
                             }
                         }
-                    }
-                    .clipped()
-                HStack(spacing: 4) {
-                    if card.isLiveCard {
-                        badge("直播中", fill: Color(red: 1.0, green: 0.23, blue: 0.36))
-                    } else if card.isPhotosPost {
-                        badge("图文 \(card.photoCount ?? 0)", fill: .black.opacity(0.55))
-                    }
-                    Spacer(minLength: 0)
-                    if let likes = DouyinCount.text(card.likeCount) {
-                        HStack(spacing: 2) {
-                            Image(systemName: "heart.fill")
-                                .font(.stv(9, weight: .bold))
-                            Text(likes)
-                                .font(.stv(10.5, weight: .semibold))
+                    } else {
+                        DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+                                          maxPixelSize: CoverPixels.poster) {
+                            Color.clear
                         }
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                     }
                 }
-                .padding(6)
+                .clipped()
+        } coverOverlay: {
+            HStack(spacing: 4) {
+                if card.isLiveCard {
+                    badge("直播中", fill: Color(red: 1.0, green: 0.23, blue: 0.36))
+                } else if card.isPhotosPost {
+                    badge("图文 \(card.photoCount ?? 0)", fill: .black.opacity(0.55))
+                }
+                Spacer(minLength: 0)
+                if let likes = DouyinCount.text(card.likeCount) {
+                    HStack(spacing: 2) {
+                        Image(systemName: "heart.fill")
+                            .font(.stv(9, weight: .bold))
+                        Text(likes)
+                            .font(.stv(11, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            Text(card.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                 ? card.title! : "无标题")
-                .font(.stv(12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.94))
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if showsAuthor, let author = card.author, !author.isEmpty {
-                Text("@\(author)")
-                    .font(.stv(11))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
-            }
+            .padding(6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        } footer: {
+            EmptyView()
         }
-        .contentShape(Rectangle())
     }
 
     private func badge(_ text: String, fill: Color) -> some View {
@@ -94,16 +91,15 @@ struct DouyinAuthorView: View {
 
     @State private var hero: CoreMediaCard?
     @State private var items: [CoreMediaCard] = []
-    @State private var cursor = ""
-    @State private var hasMore = true
+    @State private var pager = CursorPager()
     @State private var loading = true
-    @State private var loadingMore = false
+    private var loadingMore: Bool { pager.isLoadingMore }
     @State private var failed: String?
-    @State private var loadMoreFailure: String?
+    private var loadMoreFailure: String? { pager.loadMoreFailure }
     @State private var liveShelf: [CoreMediaCard] = []
     @Environment(\.layoutMetrics) private var layout
 
-    private var columns: [GridItem] { layout.posterGridItems(spacing: 10) }
+    private var columns: [GridItem] { layout.posterGridItems(spacing: DS.Space.s10) }
 
     private var displayName: String {
         let name = hero?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -116,19 +112,19 @@ struct DouyinAuthorView: View {
     }
 
     var body: some View {
-        DSSheet(displayName, content: {
+        AppModalContainer(displayName, content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     worksSection
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
             .background(Color.black)
         })
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
         .task { await load(reset: true) }
         .alert(item: $store.riskPrompt) { prompt in
             riskAlert(prompt)
@@ -137,11 +133,11 @@ struct DouyinAuthorView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
+            HStack(spacing: DS.Space.s14) {
                 avatarView
                 VStack(alignment: .leading, spacing: 4) {
                     Text(displayName)
-                        .font(.stv(18, weight: .bold))
+                        .font(.stv(17, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if let handle = hero?.extra?["handle"]?.stringValue, !handle.isEmpty {
@@ -189,7 +185,7 @@ struct DouyinAuthorView: View {
                             .font(.stv(13, weight: .bold))
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .frame(height: 36)
                     .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Capsule())
                 }
@@ -270,7 +266,7 @@ struct DouyinAuthorView: View {
                 .padding(.top, 36)
         } else if let failed, items.isEmpty {
             DSEmptyState("作品加载失败", systemImage: "exclamationmark.triangle", message: failed,
-                         actionTitle: "重新加载", onDark: true) {
+                         actionTitle: "重试", onDark: true) {
                 DS.tick()
                 Task { await load(reset: true) }
             }
@@ -279,7 +275,7 @@ struct DouyinAuthorView: View {
             DSEmptyState("这位作者暂时没有公开作品", systemImage: "film.stack", compact: true, onDark: true)
                 .padding(.top, 20)
         } else {
-            LazyVGrid(columns: columns, spacing: 14) {
+            LazyVGrid(columns: columns, spacing: DS.Space.s14) {
                 ForEach(items, id: \.id) { card in
                     Button {
                         DS.tick()
@@ -303,14 +299,14 @@ struct DouyinAuthorView: View {
             } else if let loadMoreFailure {
                 VStack(spacing: 8) {
                     Text("加载更多失败：\(loadMoreFailure)")
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
                         .multilineTextAlignment(.center)
                     Button {
                         DS.tick()
                         Task { await load(reset: false) }
                     } label: {
-                        Text("重试加载")
+                        Text("重试")
                             .font(.stv(13, weight: .semibold))
                             .foregroundStyle(.black)
                             .padding(.horizontal, 18)
@@ -326,50 +322,56 @@ struct DouyinAuthorView: View {
     }
 
     private func load(reset: Bool) async {
+        let gen: Int
         if reset {
             loading = true
-            cursor = ""
-            hasMore = true
             failed = nil
+            gen = pager.reset()
         } else {
-            guard hasMore, !loadingMore else { return }
-            loadingMore = true
-            loadMoreFailure = nil
+            let start = pager.loadMoreFailure != nil ? pager.beginRetryLoadMore() : pager.beginLoadMore()
+            guard let start else { return }
+            gen = start.generation
         }
-        defer {
-            loading = false
-            loadingMore = false
-        }
-        do {
-            let page = try await CoreModeClient.shared.feed(
-                mode, channel: "author:\(authorId)",
-                cursor: reset ? "" : cursor, photos: true
-            )
-            if let heroCard = page.hero {
-                hero = heroCard
-                if let heroFollowed = heroCard.extra?["followed"]?.boolValue {
-                    store.seedFollowed(authorId: authorId, followed: heroFollowed)
+        defer { if gen == pager.generation { loading = false } }
+        var cursor = reset ? "" : pager.cursor
+        var replacing = reset
+        while true {
+            do {
+                let page = try await CoreModeClient.shared.feed(
+                    mode, channel: "author:\(authorId)", cursor: cursor, photos: true)
+                guard gen == pager.generation else { return }
+                if let heroCard = page.hero {
+                    hero = heroCard
+                    if let heroFollowed = heroCard.extra?["followed"]?.boolValue {
+                        store.seedFollowed(authorId: authorId, followed: heroFollowed)
+                    }
                 }
-            }
-            // 正在直播的 shelf 单独给入口，不混进作品网格也不丢弃。
-            liveShelf = (page.shelves ?? []).flatMap { $0.items ?? [] }.filter(\.isLiveCard)
-            let fresh = page.items ?? []
-            if reset {
-                items = fresh
-            } else {
-                let known = Set(items.map(\.id))
-                items += fresh.filter { !known.contains($0.id) }
-            }
-            cursor = page.nextCursor ?? ""
-            hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
-            loadMoreFailure = nil
-        } catch {
-            if error.isStaleAccount { return }
-            if reset || items.isEmpty {
-                failed = error.localizedDescription
-                hasMore = false
-            } else {
-                loadMoreFailure = error.localizedDescription // 保留游标可重试
+                // 正在直播的 shelf 单独给入口，不混进作品网格也不丢弃。
+                liveShelf = (page.shelves ?? []).flatMap { $0.items ?? [] }.filter(\.isLiveCard)
+                let incoming = page.items ?? []
+                let outcome = pager.apply(
+                    ids: incoming.map(\.id), nextCursor: page.nextCursor,
+                    pageHasMore: (page.hasMore ?? !(page.nextCursor ?? "").isEmpty) && !incoming.isEmpty,
+                    generation: gen, replacing: replacing)
+                switch outcome {
+                case .stale: return
+                case .continueLoading:
+                    cursor = pager.cursor; replacing = false; continue
+                case .duplicateLimit: return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshCards = incoming.filter { freshSet.contains($0.id) }
+                    items = replacing ? freshCards : items + freshCards
+                    return
+                }
+            } catch {
+                if error.isStaleAccount {
+                    _ = pager.fail(error, generation: gen, replacing: replacing)
+                    return
+                }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                if replacing || items.isEmpty { failed = userMessage(error) }
+                return
             }
         }
     }

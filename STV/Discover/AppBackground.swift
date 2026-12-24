@@ -4,19 +4,8 @@ import PhotosUI
 import CoreImage
 import ImageIO
 
-/// 背景图与窗口宽高比不一致时的边缘填充方式。主图恒铺满整窗（裁切），
-/// 填充层只作主图加载/旋转瞬间兜底，四周不再露纯色空白。
-enum BackgroundFillMode: String, CaseIterable, Identifiable {
-    case blur, solid, gradient
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .blur: return "模糊填充"
-        case .solid: return "纯色"
-        case .gradient: return "渐变"
-        }
-    }
-}
+// 边缘填充三档已删（收敛批3）：主图恒铺满整窗（裁切），垫底恒为同图模糊层，
+// 只作主图加载/旋转瞬间兜底，不再给用户三选一。
 
 /// 自定义背景：从相册挑一张图，铺在整个 App 底下（模糊 + 压暗可调）。
 /// 图片存在 Application Support/STVBackground.jpg，参数存 UserDefaults。
@@ -35,7 +24,15 @@ final class AppBackgroundStore: ObservableObject {
     /// 备份图本体存在同目录 STVBackgroundSharedBackup.jpg，重启后仍可恢复。
     static let sharedBackupSchemeKey = "stv.bg.sharedBackupScheme"
     static let cardOpacityKey = "stv.bg.cardOpacity"
-    static let fillModeKey = "stv.bg.fillMode"
+    /// 新默认（收敛批3）：开启即模糊 12、压暗深 0.45/浅 0.35、卡片不透明度 0.88。
+    /// 存量用户已调数值不覆盖；存量值恰等于旧默认（0 / 0.18 / 0.72）的迁移到新默认。
+    static let defaultBlur: Double = 12
+    static let defaultDim: Double = 0.45
+    /// 浅色压暗 = dim × 此系数（默认档 0.45 × 0.778 ≈ 0.35）。
+    static let lightDimFactor: Double = 0.35 / 0.45
+    static let defaultCardOpacity: Double = 0.88
+    /// 卡片不透明度滑杆下限（再低文字压在背景图上不可读）。
+    static let minCardOpacity: Double = 0.65
 
     @Published private(set) var lightImage: UIImage?
     @Published private(set) var darkImage: UIImage?
@@ -68,7 +65,7 @@ final class AppBackgroundStore: ObservableObject {
     /// 旧实现松手才写 store + 每次 didSet 同步落盘，拖动中全站卡片纹丝不动。
     @Published var cardOpacity: Double {
         didSet {
-            let v = min(max(cardOpacity, 0.25), 1)
+            let v = min(max(cardOpacity, Self.minCardOpacity), 1)
             if v != cardOpacity { cardOpacity = v }
             cardOpacityPersistWork?.cancel()
             let work = DispatchWorkItem {
@@ -80,20 +77,12 @@ final class AppBackgroundStore: ObservableObject {
     }
     private var cardOpacityPersistWork: DispatchWorkItem?
 
-    /// 边缘填充方式（模糊填充默认 / 纯色 / 渐变），预览与实际背景同逻辑。
-    @Published var fillMode: BackgroundFillMode {
-        didSet { UserDefaults.standard.set(fillMode.rawValue, forKey: Self.fillModeKey) }
-    }
-
     /// 预渲染好的「模糊 + 压暗」合成图：滚动、切页、开弹窗时不再实时模糊。
     @Published private(set) var renderedLight: UIImage?
     @Published private(set) var renderedDark: UIImage?
     /// 模糊填充用的小图（长边 ≤384、模糊 + 压暗）：GPU 拉伸铺满边缘，开销可忽略。
     @Published private(set) var renderedFillLight: UIImage?
     @Published private(set) var renderedFillDark: UIImage?
-    /// 纯色/渐变填充的取色：原图平均色（未压暗，显示层按 dim 折算）。
-    @Published private(set) var fillColorLight: UIColor?
-    @Published private(set) var fillColorDark: UIColor?
     private let renderQueue = DispatchQueue(label: "stv.bg.render", qos: .userInitiated)
     private var renderWork: DispatchWorkItem?
     private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
@@ -115,10 +104,6 @@ final class AppBackgroundStore: ObservableObject {
     func renderedFillImage(for scheme: ColorScheme) -> UIImage? {
         scheme == .dark ? (renderedFillDark ?? renderedFillLight ?? renderedImage(for: scheme))
                         : (renderedFillLight ?? renderedFillDark ?? renderedImage(for: scheme))
-    }
-
-    func fillColor(for scheme: ColorScheme) -> UIColor? {
-        scheme == .dark ? (fillColorDark ?? fillColorLight) : (fillColorLight ?? fillColorDark)
     }
 
     /// 浅色/深色没分别设置时，另一模式的图兜底，避免出现「开了背景却空白」。
@@ -238,13 +223,18 @@ final class AppBackgroundStore: ObservableObject {
     private init() {
         let d = UserDefaults.standard
         enabled = d.object(forKey: Self.enabledKey) as? Bool ?? false
-        let savedBlur = d.object(forKey: Self.blurKey) as? Double ?? 0
-        blur = min(max(savedBlur, 0), 30)
-        let savedDim = d.object(forKey: Self.dimKey) as? Double ?? 0.18
-        dim = min(max(savedDim, 0), 0.8)
+        // 新默认迁移（收敛批3）：未存过用新默认；存量值恰等于旧默认
+        // （模糊 0 / 压暗 0.18 / 卡片 0.72，含旧版启动即落盘的默认值）
+        // 迁移到新默认；用户自己调过的值原样保留。
+        let savedBlur = d.object(forKey: Self.blurKey) as? Double
+        blur = min(max(savedBlur == nil || savedBlur == 0 ? Self.defaultBlur : savedBlur!, 0), 30)
+        let savedDim = d.object(forKey: Self.dimKey) as? Double
+        dim = min(max(savedDim == nil || savedDim == 0.18 ? Self.defaultDim : savedDim!, 0), 0.8)
         sharedImage = d.object(forKey: Self.sharedKey) as? Bool ?? false
-        cardOpacity = min(max(d.object(forKey: Self.cardOpacityKey) as? Double ?? 0.72, 0.25), 1)
-        fillMode = BackgroundFillMode(rawValue: d.string(forKey: Self.fillModeKey) ?? "") ?? .blur
+        let savedOpacity = d.object(forKey: Self.cardOpacityKey) as? Double
+        cardOpacity = min(max(savedOpacity == nil || savedOpacity == 0.72
+                              ? Self.defaultCardOpacity : savedOpacity!,
+                              Self.minCardOpacity), 1)
         migrateLegacyImageIfNeeded()
         for scheme in [ColorScheme.light, .dark] {
             guard let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) else { continue }
@@ -280,10 +270,33 @@ final class AppBackgroundStore: ObservableObject {
 
     var hasImage: Bool { lightImage != nil || darkImage != nil }
 
-    /// 备份恢复后重读卡片透明度（其余背景参数不进备份，不在此重读）。
+    /// 备份恢复 / 同步后重读全部背景参数并重载图片，立即生效不等重启（收敛批7）。
+    /// 数值口径与 init 的存量迁移一致（旧默认 0/0.18/0.72 迁新默认，用户调过的值保留）。
     func reloadFromDefaults() {
-        let v = min(max(UserDefaults.standard.object(forKey: Self.cardOpacityKey) as? Double ?? 0.72, 0.25), 1)
+        let d = UserDefaults.standard
+        let savedBlur = d.object(forKey: Self.blurKey) as? Double
+        let newBlur = min(max(savedBlur == nil || savedBlur == 0 ? Self.defaultBlur : savedBlur!, 0), 30)
+        if blur != newBlur { blur = newBlur }
+        let savedDim = d.object(forKey: Self.dimKey) as? Double
+        let newDim = min(max(savedDim == nil || savedDim == 0.18 ? Self.defaultDim : savedDim!, 0), 0.8)
+        if dim != newDim { dim = newDim }
+        let savedOpacity = d.object(forKey: Self.cardOpacityKey) as? Double
+        let v = min(max(savedOpacity == nil || savedOpacity == 0.72 ? Self.defaultCardOpacity : savedOpacity!,
+                        Self.minCardOpacity), 1)
         if cardOpacity != v { cardOpacity = v }
+        let newShared = d.object(forKey: Self.sharedKey) as? Bool ?? false
+        if sharedImage != newShared { sharedImage = newShared }
+        // 图片文件可能被恢复写回：重读两张图（读不到就置空，不留旧图冒充）。
+        for scheme in [ColorScheme.light, .dark] {
+            var img: UIImage? = nil
+            if let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) {
+                img = UIImage(data: data)
+            }
+            if scheme == .dark { darkImage = img } else { lightImage = img }
+        }
+        let newEnabled = (d.object(forKey: Self.enabledKey) as? Bool ?? false) && hasImage
+        if enabled != newEnabled { enabled = newEnabled } else { refreshActive() }
+        scheduleRender()
     }
 
     /// 给某个颜色模式设置背景图；`shared` 为真时两个模式共用同一张。
@@ -339,8 +352,6 @@ final class AppBackgroundStore: ObservableObject {
             renderedDark = nil
             renderedFillLight = nil
             renderedFillDark = nil
-            fillColorLight = nil
-            fillColorDark = nil
             if let l = Self.fileURL(.light) { try? FileManager.default.removeItem(at: l) }
             if let dk = Self.fileURL(.dark) { try? FileManager.default.removeItem(at: dk) }
             clearBackup()
@@ -350,12 +361,10 @@ final class AppBackgroundStore: ObservableObject {
                 darkImage = nil
                 renderedDark = nil
                 renderedFillDark = nil
-                fillColorDark = nil
             } else {
                 lightImage = nil
                 renderedLight = nil
                 renderedFillLight = nil
-                fillColorLight = nil
             }
         }
         if !hasImage {
@@ -390,42 +399,39 @@ final class AppBackgroundStore: ObservableObject {
             guard let source = (scheme == .dark ? (darkImage ?? lightImage) : (lightImage ?? darkImage)) else {
                 DispatchQueue.main.async { [weak self] in
                     if scheme == .dark {
-                        self?.renderedDark = nil; self?.renderedFillDark = nil; self?.fillColorDark = nil
+                        self?.renderedDark = nil; self?.renderedFillDark = nil
                     } else {
-                        self?.renderedLight = nil; self?.renderedFillLight = nil; self?.fillColorLight = nil
+                        self?.renderedLight = nil; self?.renderedFillLight = nil
                     }
                 }
                 continue
             }
-            // 浅色模式压暗弱一点，避免整屏发灰。
-            let schemeDim = dm * (scheme == .dark ? 1.0 : 0.8)
+            // 浅色模式压暗弱一点（默认深 0.45 / 浅 0.35），避免整屏发灰。
+            let schemeDim = dm * (scheme == .dark ? 1.0 : Self.lightDimFactor)
             let composed = Self.compose(source, blur: b, dim: schemeDim)
             let fill = Self.composeFill(source, dim: schemeDim)
-            let average = Self.averageColor(source)
             DispatchQueue.main.async { [weak self] in
                 if scheme == .dark {
-                    self?.renderedDark = composed; self?.renderedFillDark = fill; self?.fillColorDark = average
+                    self?.renderedDark = composed; self?.renderedFillDark = fill
                 } else {
-                    self?.renderedLight = composed; self?.renderedFillLight = fill; self?.fillColorLight = average
+                    self?.renderedLight = composed; self?.renderedFillLight = fill
                 }
             }
         }
     }
 
-    /// 设置页预览的合成结果：与实际背景层走完全相同的 compose/composeFill/
-    /// averageColor + BackgroundLayerRepresentable，预览即实际（WYSIWYG）。
+    /// 设置页预览的合成结果：与实际背景层走完全相同的 compose/composeFill
+    /// + BackgroundLayerRepresentable，预览即实际（WYSIWYG）。
     /// 主图先降到长边 900 再 compose：模糊半径公式与图宽成正比，相对模糊
     /// 程度与全尺寸合成严格一致，只是合成更快。
     struct PreviewRender {
         var main: UIImage?
         var fill: UIImage?
-        var color: UIColor?
     }
 
     static func previewRender(source: UIImage, blur: Double, dim: Double,
                               scheme: ColorScheme) -> PreviewRender {
-        previewRender(thumb: previewThumb(source), color: averageColor(source),
-                      blur: blur, dim: dim, scheme: scheme)
+        previewRender(thumb: previewThumb(source), blur: blur, dim: dim, scheme: scheme)
     }
 
     /// 预览小图（长边 900）：设置页按图片 identity 缓存一份，拖动实时层与
@@ -434,18 +440,12 @@ final class AppBackgroundStore: ObservableObject {
         downscaled(source, maxPixel: 900)
     }
 
-    /// 预览取色（原图平均色）：只跟图片有关，设置页缓存，拖滑杆不重算。
-    static func previewAverageColor(_ source: UIImage) -> UIColor? {
-        averageColor(source)
-    }
-
-    static func previewRender(thumb: UIImage, color: UIColor?, blur: Double, dim: Double,
+    static func previewRender(thumb: UIImage, blur: Double, dim: Double,
                               scheme: ColorScheme) -> PreviewRender {
-        let schemeDim = dim * (scheme == .dark ? 1.0 : 0.8)
+        let schemeDim = dim * (scheme == .dark ? 1.0 : lightDimFactor)
         return PreviewRender(
             main: compose(thumb, blur: blur, dim: schemeDim),
-            fill: composeFill(thumb, dim: schemeDim),
-            color: color)
+            fill: composeFill(thumb, dim: schemeDim))
     }
 
     private static func compose(_ image: UIImage, blur: Double, dim: Double) -> UIImage? {
@@ -476,23 +476,6 @@ final class AppBackgroundStore: ObservableObject {
         return compose(small, blur: 12, dim: dim)
     }
 
-    /// 原图平均色（CIAreaAverage），供纯色/渐变填充取色；失败返回 nil，显示层回落主题底色。
-    private static func averageColor(_ image: UIImage) -> UIColor? {
-        guard let ci = CIImage(image: image) else { return nil }
-        let extent = ci.extent
-        guard extent.width > 0, extent.height > 0,
-              let filter = CIFilter(name: "CIAreaAverage", parameters: [
-                  kCIInputImageKey: ci,
-                  kCIInputExtentKey: CIVector(cgRect: extent),
-              ]),
-              let out = filter.outputImage else { return nil }
-        var pixel: [UInt8] = [0, 0, 0, 0]
-        ciContext.render(out, toBitmap: &pixel, rowBytes: 4,
-                         bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-                         format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        return UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255,
-                       blue: CGFloat(pixel[2]) / 255, alpha: 1)
-    }
 
     /// 从相册数据降采样读图：ImageIO 直接出长边 ≤1600 的缩略图并修正 EXIF 方向，
     /// 不全图 decode。失败返回 nil（设置页 toast 提示换图），不用全图解码兜底冒 OOM 险。
@@ -539,7 +522,7 @@ final class AppBackgroundStore: ObservableObject {
 
 /// 铺在最底层的背景图，只有开启并有图时才画。
 /// 显示逻辑与设置页预览一致（WYSIWYG）：主图铺满整窗（resizeAspectFill 裁切），
-/// 四周都应用图片；填充层（模糊/纯色/渐变）只在主图未就绪时兜底。
+/// 四周都应用图片；同图模糊垫底层只在主图未就绪时兜底。
 /// 渲染走 UIView + CALayer：旋转/分屏时只改 layer frame，contentsGravity
 /// 由 GPU 做变换，不再让 SwiftUI 对整屏 Image 逐帧重排重绘。
 struct AppBackgroundLayer: View {
@@ -551,10 +534,7 @@ struct AppBackgroundLayer: View {
             if store.enabled, let image = store.renderedImage(for: scheme) ?? store.resolvedImage(for: scheme) {
                 BackgroundLayerRepresentable(
                     image: image,
-                    fillImage: store.renderedFillImage(for: scheme),
-                    mode: store.fillMode,
-                    fillColor: store.fillColor(for: scheme),
-                    dim: store.dim * (scheme == .dark ? 1.0 : 0.8)
+                    fillImage: store.renderedFillImage(for: scheme)
                 )
                 // 显式吃满父级提案（外层 ignoresSafeArea 后即整窗含安全区外）：
                 // 纯 UIView 的 representable 不写 frame/sizeThatFits 时尺寸靠系统
@@ -570,19 +550,16 @@ struct AppBackgroundLayer: View {
     }
 }
 
-/// 双层 CALayer 背景：垫底填充层（拉伸铺满）+ 主图层（完整显示）。
-/// 只在图/模式/取色真正变化时才写 layer contents，布局只动 frame。
+/// 双层 CALayer 背景：同图模糊垫底层（拉伸铺满）+ 主图层（铺满裁切）。
+/// 只在图真正变化时才写 layer contents，布局只动 frame。
 struct BackgroundLayerRepresentable: UIViewRepresentable {
     var image: UIImage
     var fillImage: UIImage?
-    var mode: BackgroundFillMode
-    var fillColor: UIColor?
-    var dim: Double
 
     func makeUIView(context: Context) -> BackgroundLayerView { BackgroundLayerView() }
 
     func updateUIView(_ view: BackgroundLayerView, context: Context) {
-        view.apply(image: image, fillImage: fillImage, mode: mode, fillColor: fillColor, dim: dim)
+        view.apply(image: image, fillImage: fillImage)
     }
 
     /// 尺寸恒等于父级提案：根层/PushedPageGround 的提案是整窗，预览的提案是
@@ -598,7 +575,6 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
     }
 
     final class BackgroundLayerView: UIView {
-        private let gradientLayer = CAGradientLayer()
         private let fillLayer = CALayer()
         private let mainLayer = CALayer()
         private var appliedImage: UIImage?
@@ -619,8 +595,8 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
             setContentHuggingPriority(.defaultLow, for: .vertical)
             setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-            // 垫底在下、主图在上；渐变层与模糊填充层二选一显隐。
-            layer.addSublayer(gradientLayer)
+            // 模糊垫底在下、主图在上。
+            backgroundColor = .black
             layer.addSublayer(fillLayer)
             layer.addSublayer(mainLayer)
             fillLayer.contentsGravity = .resizeAspectFill
@@ -628,8 +604,6 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
             // 铺满裁切：竖图在横屏也覆盖四周，不再只剩中间一条、两侧纯色。
             mainLayer.contentsGravity = .resizeAspectFill
             mainLayer.masksToBounds = true
-            gradientLayer.startPoint = CGPoint(x: 0.5, y: 0)
-            gradientLayer.endPoint = CGPoint(x: 0.5, y: 1)
         }
 
         @available(*, unavailable)
@@ -640,59 +614,25 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
             // 旋转/分屏只改 frame：contentsGravity 的缩放由 GPU 完成，不重绘位图。
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            gradientLayer.frame = bounds
             fillLayer.frame = bounds
             mainLayer.frame = bounds
             CATransaction.commit()
         }
 
-        func apply(image: UIImage, fillImage: UIImage?, mode: BackgroundFillMode,
-                   fillColor: UIColor?, dim: Double) {
+        func apply(image: UIImage, fillImage: UIImage?) {
             // contents 只在图 identity 变化（或还没写过）时写：静态 CALayer 纹理，
-            // 滚动/旋转不重传位图。显隐/底色/渐变每次同步（只是 layer 属性赋值），
-            // 不用「模式+取色没变就早退」的守卫——那会让填充层停在旧显隐状态，
-            // 边缘露出纯色底而非模糊填充。
+            // 滚动/旋转不重传位图。
             if appliedImage !== image || mainLayer.contents == nil {
                 appliedImage = image
                 mainLayer.contents = image.cgImage
                 mainLayer.contentsScale = image.scale
             }
-            let base = fillColor ?? .black
-            // 三档填充都铺满 bounds（frame 在 layoutSubviews 跟随 bounds）：
-            // blur=同图预渲染模糊 resizeAspectFill，solid=取色底，gradient=取色渐变层。
-            backgroundColor = Self.dimmed(base, by: dim)
-            switch mode {
-            case .blur:
-                gradientLayer.isHidden = true
-                fillLayer.isHidden = false
-                let fill = fillImage ?? image
-                if appliedFillImage !== fill || fillLayer.contents == nil {
-                    appliedFillImage = fill
-                    fillLayer.contents = fill.cgImage
-                    fillLayer.contentsScale = fill.scale
-                }
-            case .solid:
-                gradientLayer.isHidden = true
-                fillLayer.isHidden = true
-            case .gradient:
-                fillLayer.isHidden = true
-                gradientLayer.isHidden = false
-                gradientLayer.colors = [
-                    Self.scaled(base, by: 1.25, dim: dim).cgColor,
-                    Self.scaled(base, by: 0.55, dim: dim).cgColor,
-                ]
+            let fill = fillImage ?? image
+            if appliedFillImage !== fill || fillLayer.contents == nil {
+                appliedFillImage = fill
+                fillLayer.contents = fill.cgImage
+                fillLayer.contentsScale = fill.scale
             }
-        }
-
-        private static func dimmed(_ color: UIColor, by dim: Double) -> UIColor {
-            scaled(color, by: 1, dim: dim)
-        }
-
-        private static func scaled(_ color: UIColor, by factor: CGFloat, dim: Double) -> UIColor {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else { return color }
-            let k = factor * CGFloat(1 - min(max(dim, 0), 0.8))
-            return UIColor(red: min(r * k, 1), green: min(g * k, 1), blue: min(b * k, 1), alpha: 1)
         }
     }
 }
@@ -710,7 +650,7 @@ enum BackgroundWindowSize {
     }
 }
 
-/// 设置 - 外观与背景 里的「自定义背景」面板。
+/// 外观页「背景」面板：顶部实时预览 + 图片段 + 效果段同页（收敛批5）。
 struct AppBackgroundSettingsView: View {
     @ObservedObject private var store = AppBackgroundStore.shared
     @Environment(\.colorScheme) private var scheme
@@ -719,22 +659,22 @@ struct AppBackgroundSettingsView: View {
     @State private var busy = false
     @State private var cropItem: BackgroundCropItem?
     @State private var showSharedConfirm = false
+    @State private var showAIBackground = false
     @State private var toast: String?
     @State private var toastIcon = "checkmark.circle.fill"
     // 滑块草稿：模糊/压暗拖动中只更新本页预览实时层（不写 store、不触发
     // 根树重排/整屏重渲染），松手全量应用；卡片透明度拖动中节流直写 store，
     // 全站卡片实时跟随。初值在 onAppear 从 store 播种。
-    @State private var draftBlur: Double = 0
-    @State private var draftDim: Double = 0.18
-    @State private var draftCardOpacity: Double = 0.72
+    @State private var draftBlur: Double = AppBackgroundStore.defaultBlur
+    @State private var draftDim: Double = AppBackgroundStore.defaultDim
+    @State private var draftCardOpacity: Double = AppBackgroundStore.defaultCardOpacity
     @State private var editingSlider: String?
     @State private var previewRender: AppBackgroundStore.PreviewRender?
     @State private var previewRenderKey = ""
     @State private var previewRenderImageID = 0
-    // 预览小图 + 取色按图片 identity 缓存：拖动实时层与松手精确合成共用，
-    // 换图才重算，拖滑杆零降采样/零取色开销。
+    // 预览小图按图片 identity 缓存：拖动实时层与松手精确合成共用，
+    // 换图才重算，拖滑杆零降采样开销。
     @State private var previewThumb: UIImage?
-    @State private var previewColor: UIColor?
     @State private var previewThumbImageID = 0
     // 卡片透明度拖动直写 store 的节流状态（前沿+尾随，约 30fps 上限，
     // 全站卡片经 environment 实时失效重绘；落盘防抖在 store 内）。
@@ -793,15 +733,17 @@ struct AppBackgroundSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
             preview
+
+            segmentTitle("图片")
 
             // 顺序按约定：「启用自定义背景」在上，「浅色/深色共用一张图」在下一行。
             // 但顺序不锁死：共用开关、滑块、填充方式在背景关闭时也能先配好，
             // 开启后立即按已配好的样子生效（预览有「未启用」角标，不误导已生效）。
             Toggle(isOn: $store.enabled) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("启用自定义背景")
+                    Text("启用背景")
                         .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.text)
                     Text(store.hasImage ? "已选好背景图，可随时开关" : "先选一张图片，开关才会亮起")
@@ -869,17 +811,29 @@ struct AppBackgroundSettingsView: View {
                 .accessibilityIdentifier("profile.background.crop")
             }
 
-            fillModePicker
-                .disabled(!store.hasImage)
-                .opacity(store.hasImage ? 1 : 0.45)
+            // AI 生成次级入口：生成后在 AI 工具里点「设为背景」，回来预览即时跟随。
+            Button {
+                DS.tick()
+                showAIBackground = true
+            } label: {
+                Label("AI 生成背景", systemImage: "sparkles")
+                    .font(.stv(15, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 42)
+                    .background(STVTheme.glass, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile.background.ai")
 
+            segmentTitle("效果")
             slider("模糊", value: $draftBlur, range: 0...30) { applyDrafts() }
                 .disabled(!store.hasImage)
                 .opacity(store.hasImage ? 1 : 0.45)
             slider("压暗", value: $draftDim, range: 0...0.8) { applyDrafts() }
                 .disabled(!store.hasImage)
                 .opacity(store.hasImage ? 1 : 0.45)
-            slider("卡片透明度", value: $draftCardOpacity, range: 0.25...1,
+            slider("卡片透明度", value: $draftCardOpacity, range: AppBackgroundStore.minCardOpacity...1,
                    onDraftChange: { commitCardOpacityLive($0) }) { applyDrafts() }
                 .disabled(!store.hasImage)
                 .opacity(store.hasImage ? 1 : 0.45)
@@ -892,7 +846,7 @@ struct AppBackgroundSettingsView: View {
                         ? editScheme
                         : (store.fallbackSource(for: editScheme) ?? editScheme)
                     store.removeImage(scheme: target)
-                    showToast(store.hasImage ? "已移除背景图" : "已移除背景图，自定义背景已关闭",
+                    showToast(store.hasImage ? "已移除背景图" : "已移除背景图，背景已关闭",
                               icon: "trash")
                 } label: {
                     Text(removeTitle)
@@ -906,6 +860,10 @@ struct AppBackgroundSettingsView: View {
             }
         }
         .padding(16)
+        .sheet(isPresented: $showAIBackground) {
+            AISuiteView(initialTool: .background)
+                .presentationDetents([.fraction(0.8), .large])
+        }
         .sheet(item: $cropItem) { item in
             BackgroundCropEditor(source: item.image) { cropped in
                 store.setImage(cropped, scheme: editScheme, shared: store.sharedImage)
@@ -916,8 +874,8 @@ struct AppBackgroundSettingsView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
         }
-        .background(STVTheme.card(opacity: draftCardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+        .background(STVTheme.card(opacity: draftCardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
         .onAppear {
             draftBlur = store.blur
             draftDim = store.dim
@@ -962,6 +920,13 @@ struct AppBackgroundSettingsView: View {
         .dsToast($toast, icon: toastIcon, bottom: DS.Metric.toastSheetBottom)
     }
 
+    /// 三段同页的段标题（预览 / 图片 / 效果）。
+    private func segmentTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.stv(12, weight: .semibold))
+            .foregroundStyle(STVTheme.textSecondary)
+    }
+
     /// 松手全量应用：三项一起写 store（落盘 + 预渲染防抖都在 store 内）。
     private func applyDrafts() {
         if store.blur != draftBlur { store.blur = draftBlur }
@@ -969,25 +934,8 @@ struct AppBackgroundSettingsView: View {
         if store.cardOpacity != draftCardOpacity { store.cardOpacity = draftCardOpacity }
     }
 
-    private var fillModePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("边缘填充")
-                .font(.stv(14))
-                .foregroundStyle(STVTheme.secondary)
-            Picker("边缘填充", selection: $store.fillMode) {
-                ForEach(BackgroundFillMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            Text("图片铺满整屏（超出部分裁切）；边缘填充只作加载兜底，预览与实际一致。")
-                .font(.stv(11))
-                .foregroundStyle(STVTheme.tertiary)
-        }
-    }
-
     /// 预览真实窗口比例（WYSIWYG）：预览框宽高比 = 当前窗口宽高比，
-    /// 填充方式/模糊/压暗/卡片透明度都按草稿值实时画，和实际背景同逻辑。
+    /// 模糊/压暗/卡片透明度都按草稿值实时画，和实际背景同逻辑。
     /// 背景未启用时降饱和 + 「未启用」角标，不误导为已生效。
     private var preview: some View {
         GeometryReader { geo in
@@ -1024,16 +972,13 @@ struct AppBackgroundSettingsView: View {
                 .fill(STVTheme.surface(opacity: draftCardOpacity))
             if let image = store.resolvedImage(for: editScheme), store.hasImage {
                 // 静止/松手：与实际背景层同一组件、同一合成管线（草稿值），
-                // 模糊/压暗/三档边缘填充/取色严格一致（WYSIWYG）。
+                // 模糊/压暗严格一致（WYSIWYG）。
                 // 换图后旧合成图作废（不拿上一张图冒充）。
                 let render = previewRenderImageID == ObjectIdentifier(image).hashValue
                     ? previewRender : nil
                 BackgroundLayerRepresentable(
                     image: render?.main ?? image,
-                    fillImage: render?.fill,
-                    mode: store.fillMode,
-                    fillColor: render?.color,
-                    dim: draftDim * (editDark ? 1.0 : 0.8)
+                    fillImage: render?.fill
                 )
                 // 与实际层同口径显式吃满提案（预览框），旋转后预览框变比例时跟随。
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1043,7 +988,7 @@ struct AppBackgroundSettingsView: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
-                        .font(.stv(22, weight: .regular))
+                        .font(.stv(20, weight: .regular))
                         .foregroundStyle(STVTheme.tertiary)
                     Text("还没有背景图")
                         .font(.stv(12))
@@ -1125,7 +1070,7 @@ struct AppBackgroundSettingsView: View {
     /// 相对模糊程度与松手后的精确合成一致，落定时无可见跳变；
     /// 压暗遮罩与 compose 的黑 alpha 合成数学等价。
     /// SwiftUI blur 边缘会透出下层：按半径微放大盖住边缘，下层精确合成图
-    /// 垫底兜底（填充层/取色不变），不露空白。
+    /// 垫底兜底，不露空白。
     @ViewBuilder
     private func livePreviewLayer(image: UIImage, size: CGSize) -> some View {
         let thumb = previewThumbImageID == ObjectIdentifier(image).hashValue
@@ -1139,7 +1084,7 @@ struct AppBackgroundSettingsView: View {
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(edgeScale)
                 .blur(radius: blurRadius)
-            Color.black.opacity(draftDim * (editDark ? 1.0 : 0.8))
+            Color.black.opacity(draftDim * (editDark ? 1.0 : AppBackgroundStore.lightDimFactor))
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -1156,18 +1101,16 @@ struct AppBackgroundSettingsView: View {
         let key = previewTaskKey
         guard let source = store.resolvedImage(for: editScheme), store.hasImage else { return }
         let imageID = ObjectIdentifier(source).hashValue
-        // 小图 + 取色缓存：换图才重算（后台），拖滑杆不重复降采样/取色。
+        // 小图缓存：换图才重算（后台），拖滑杆不重复降采样。
         if previewThumbImageID != imageID {
             let cached = await Task.detached(priority: .userInitiated) {
-                (AppBackgroundStore.previewThumb(source),
-                 AppBackgroundStore.previewAverageColor(source))
+                AppBackgroundStore.previewThumb(source)
             }.value
             guard !Task.isCancelled else { return }
             // 期间换了图：不把旧图缓存写进来，等新图自己的 task。
             guard store.resolvedImage(for: editScheme).map({ ObjectIdentifier($0).hashValue }) == imageID
             else { return }
-            previewThumb = cached.0
-            previewColor = cached.1
+            previewThumb = cached
             previewThumbImageID = imageID
         }
         // 拖模糊/压暗中：实时层已逐帧反馈，不做 CI 合成（旧实现停手 70ms
@@ -1175,10 +1118,8 @@ struct AppBackgroundSettingsView: View {
         guard !previewLiveEditing, key != previewRenderKey else { return }
         let blur = draftBlur, dim = draftDim, scheme = editScheme
         let thumb = previewThumb ?? source
-        let color = previewColor
         let render = await Task.detached(priority: .userInitiated) {
-            AppBackgroundStore.previewRender(thumb: thumb, color: color,
-                                             blur: blur, dim: dim, scheme: scheme)
+            AppBackgroundStore.previewRender(thumb: thumb, blur: blur, dim: dim, scheme: scheme)
         }.value
         guard !Task.isCancelled, key == previewTaskKey else { return }
         previewRender = render
@@ -1301,9 +1242,9 @@ struct BackgroundCropEditor: View {
                 }
             }
         ) {
-            VStack(spacing: 14) {
+            VStack(spacing: DS.Space.s14) {
                 cropArea
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     toolButton("旋转", icon: "rotate.right") { rotate() }
                     toolButton("翻转", icon: "arrow.left.and.right") { flip() }
                     toolButton("重置", icon: "arrow.counterclockwise") { reset() }

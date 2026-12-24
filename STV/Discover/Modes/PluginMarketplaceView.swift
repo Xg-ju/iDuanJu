@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 插件市场：内核 `plugins/market` 的列表 / 安装 / 更新 / 删除。
+/// 平台插件：内核 `plugins/market` 的列表 / 安装 / 更新 / 删除。
 ///
 /// 装好的插件立刻成为一个 mode，回到发现页就是形态分组里的一个入口；
 /// 小红书 / 知乎这类未装平台的引导安装也落到这里（`focusID` 高亮那一行）。
@@ -43,30 +43,31 @@ struct PluginMarketplaceSheet: View {
 
     var body: some View {
         AppModalContainer(
-            title: "插件市场",
+            title: "平台插件",
             cancelTitle: nil,
             confirmTitle: "完成",
             onConfirm: { dismiss() }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 Text("插件装好后会成为发现页里的一个平台入口，按视频 / 直播 / 阅读 / 图文 / 听分组。")
                     .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !linked {
                     emptyState(icon: "minus.circle",
-                               title: "内核未内置",
-                               message: "插件市场由内核提供；当前构建没有内置内核，暂时装不了插件。")
+                               title: "此版本暂不支持",
+                               message: "平台插件暂时装不了；此版本暂不支持平台插件，暂时装不了插件。")
                 } else if !loadedOnce && status.market.isEmpty {
                     HStack(spacing: 8) {
                         DSSpinner(tint: STVTheme.accent)
-                        Text("正在拉取插件市场…").font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                        Text("正在拉取平台插件…").font(.stv(13)).foregroundStyle(STVTheme.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 32)
                 } else if status.market.isEmpty {
+                    // 拉不到与市场真空分开说（marketFailure 留痕，不再 try? 吞）。
                     emptyState(icon: "shippingbox",
-                               title: "市场暂时没有插件",
-                               message: error ?? "拉不到市场列表，检查网络或代理后重试。")
+                               title: status.marketFailure == nil ? "市场还没有插件" : "插件市场加载失败",
+                               message: error ?? status.marketFailure ?? "市场还没有上架插件，稍后再来看看。")
                     retryButton
                 } else {
                     searchField
@@ -100,7 +101,7 @@ struct PluginMarketplaceSheet: View {
         .dsConfirm("删除「\(removing?.displayName ?? "")」？",
                    isPresented: Binding(get: { removing != nil },
                                         set: { if !$0 { removing = nil } }),
-                   message: "删除后发现页里这个平台入口会消失，登录状态与本地数据由内核保留，重新安装可恢复。",
+                   message: "删除后发现页里这个平台入口会消失，登录状态与本地数据会保留在本机，重新安装可恢复。",
                    confirm: "删除") {
             if let plugin = removing { remove(plugin) }
             removing = nil
@@ -116,7 +117,7 @@ struct PluginMarketplaceSheet: View {
         let tint = Color(accentHex: plugin.accentColor) ?? STVTheme.accent
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: kind.symbol)
-                .font(.stv(18, weight: .semibold))
+                .font(.stv(17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background(tint, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
@@ -267,13 +268,14 @@ struct PluginMarketplaceSheet: View {
             DS.tick()
             Task { await status.refresh() }
         } label: {
-            Text("重试")
+            Text(status.refreshing ? "正在重试…" : "重试")
                 .font(.stv(14, weight: .semibold))
                 .foregroundStyle(STVTheme.accent)
                 .frame(maxWidth: .infinity).frame(height: DS.Metric.pillButtonHeight)
                 .background(STVTheme.accentSoft, in: Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(status.refreshing)
     }
 
     private func emptyState(icon: String, title: String, message: String) -> some View {
@@ -314,7 +316,7 @@ struct PluginMarketplaceSheet: View {
             } catch {
                 await MainActor.run {
                     busyID = nil
-                    self.error = "安装「\(plugin.displayName)」失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                    self.error = "安装「\(plugin.displayName)」失败：\(userMessage(error))"
                 }
             }
         }
@@ -337,7 +339,7 @@ struct PluginMarketplaceSheet: View {
             } catch {
                 await MainActor.run {
                     busyID = nil
-                    self.error = "删除「\(plugin.displayName)」失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                    self.error = "删除「\(plugin.displayName)」失败：\(userMessage(error))"
                 }
             }
         }

@@ -1,15 +1,49 @@
 import SwiftUI
 
+/// 平台内搜索状态（每平台一份，切平台保留搜索词）。
+@MainActor
+final class PlatformSearchModel: ObservableObject {
+    @Published var keyword = "" {
+        didSet {
+            // 删光输入即退出搜索态，不留已提交 term 继续展示旧结果。
+            if keyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { term = nil }
+        }
+    }
+    @Published var term: String?
+
+    func submit() {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        term = trimmed.isEmpty ? nil : trimmed
+    }
+
+    func clear() {
+        keyword = ""
+        term = nil
+    }
+}
+
 /// 导航栏「发现」页：默认落地抖音全屏流（记住上次平台/频道，首次抖音/推荐），
 /// 其他平台是「切换平台」按钮 + 网格内容。平台是一条数据（`DiscoverPlatform`），
 /// 换平台只换 `current`，页面本身不跳转，导航状态始终是干净的。
 struct PlatformDiscoverView: View {
     @ObservedObject private var status = DiscoverStatusStore.shared
-    @StateObject private var search = PlatformSearchModel()
+    @Environment(\.appVisualTheme) private var visualTheme
+    /// 每平台一份搜索模型（收敛批6 切平台保留状态：搜索词/频道/滚动都不销毁）。
+    @State private var searchModels: [String: PlatformSearchModel] = {
+        let current = DouyinPrefs.lastPlatformId
+        return current == "douyin" ? [:] : [current: PlatformSearchModel()]
+    }()
+    @StateObject private var fallbackSearch = PlatformSearchModel()
+    /// 已访问的非抖音平台（常驻层，上限 6 个最近的，防内存无限涨）。
+    @State private var visited: [String] = {
+        let current = DouyinPrefs.lastPlatformId
+        return current == "douyin" ? [] : [current]
+    }()
     @State private var current: String = DouyinPrefs.lastPlatformId
     @State private var showLogin = false
     @State private var showSwitcher = false
     @State private var showMarket = false
+    @State private var showProxy = false
     @State private var reloadToken = 0
 
     private var platform: DiscoverPlatform {
@@ -22,13 +56,17 @@ struct PlatformDiscoverView: View {
         DiscoverPlatform.find("douyin")
     }
 
-    /// 账号入口：免登录平台也给（可选登录扫码同步），本地平台不给。
-    private var canLogin: Bool {
-        platform.offersOptionalLogin && MyDouyinCoreBuiltin.isLinked
-    }
-
     private func switchPlatform(_ item: DiscoverPlatform) {
-        search.clear()
+        // 不再 clear 搜索、不再销毁页面：切回来频道/滚动/搜索词原样。
+        if item.id != "douyin" {
+            if searchModels[item.id] == nil { searchModels[item.id] = PlatformSearchModel() }
+            visited.removeAll { $0 == item.id }
+            visited.append(item.id)
+            while visited.count > 6 {
+                let evicted = visited.removeFirst()
+                if evicted != item.id { searchModels[evicted] = nil }
+            }
+        }
         current = item.id
         DouyinPrefs.lastPlatformId = item.id
         PlatformRecents.note(item.id)
@@ -53,43 +91,23 @@ struct PlatformDiscoverView: View {
                 .allowsHitTesting(platform.id == "douyin")
                 .accessibilityHidden(platform.id != "douyin")
             }
-            if platform.id != "douyin" {
-                // 悬浮顶栏：平台胶囊/搜索浮在模式内容之上，内容从渐变遮罩下穿过
-                // （抖音层本身已是沉浸式顶栏，不重复处理）。
-                ZStack {
-                    if status.isLinked && !status.isInstalled(platform) {
-                        notInstalledGuide
-                    } else if platform.id == "tvbox" {
-                        // TVBox：无源引导 / 片源管理 / 通用网格（源走内核原生解析）。
-                        TVBoxHomeView(platform: platform, search: search,
-                                      reloadToken: reloadToken)
-                            .id(platform.id)
-                    } else if platform.id == "live" {
-                        LiveHubHomeView()
-                            .id(platform.id)
-                    } else if platform.id == "iptv" {
-                        // 电视直播：用户自备 m3u，本机解析，不经内核（无内置源）。
-                        IPTVHomeView()
-                            .id(platform.id)
-                    } else if platform.id == "ximalaya" {
-                        XimalayaHomeView()
-                            .id(platform.id)
-                    } else if ModeSpec.usesModeBrowser(platform) {
-                        // 阶段 C-1：红果/B站走通用模式浏览器（频道全量+筛选+收藏夹/多账号）。
-                        ModeBrowserView(platform: platform,
-                                        search: search,
-                                        showsOwnSearch: false,
-                                        reloadToken: reloadToken)
-                            .id(platform.id)
-                    } else {
-                        PlatformHomeView(platform: platform,
-                                         search: search,
-                                         showsOwnSearch: false,
-                                         reloadToken: reloadToken)
-                            .id(platform.id)
-                    }
+            // 非抖音平台常驻层（收敛批6）：访问过的平台不销毁，切回保留
+            // 频道/滚动/搜索词；隐藏层不吃点击、不进无障碍树。
+            ForEach(visited, id: \.self) { id in
+                if let item = DiscoverPlatform.find(id) {
+                    platformLayer(item)
+                        .opacity(platform.id == id ? 1 : 0)
+                        .allowsHitTesting(platform.id == id)
+                        .accessibilityHidden(platform.id != id)
                 }
-                .floatingTopBar(estimatedHeight: 56) { header }
+            }
+            if platform.id != "douyin", status.isLinked, !status.isInstalled(platform) {
+                // 未装插件引导盖在常驻层上（不替换内容层，装好后原地恢复）。
+                notInstalledGuide
+                    .background(STVTheme.bg)
+                    .floatingTopBar(estimatedHeight: 56) {
+                        DSTopBar(verticalPadding: DS.Space.sm) { switcher }
+                    }
             }
         }
         .background((platform.id == "douyin" ? Color.black : STVTheme.bg).ignoresSafeArea())
@@ -118,39 +136,62 @@ struct PlatformDiscoverView: View {
                 onChanged: { reloadToken += 1 }
             )
         }
+        .sheet(isPresented: $showProxy) {
+            CoreProxySettingsSheet()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .stvOpenPlatformTools)) { note in
+            // 我的页状态行跳转：平台插件/代理只在发现页设置（收敛批7）。
+            switch note.object as? String {
+            case "market": showMarket = true
+            case "proxy": showProxy = true
+            default: break
+            }
+        }
         .accessibilityIdentifier("screen.discover")
     }
 
-    /// 模式顶栏一行（DSTopBar）：源切换 + 平台内搜索 + 登录图标同行。
-    private var header: some View {
-        DSTopBar(verticalPadding: DS.Space.sm) {
-            switcher
-        } center: {
-            if platform.id != "live" && platform.id != "iptv" && platform.id != "ximalaya" {
-                searchField
-            }
-        } trailing: {
-            if canLogin {
-                DSTopBarIconButton(systemName: "person.crop.circle", tint: STVTheme.accent,
-                                   accessibilityLabel: "登录\(platform.name)") {
-                    showLogin = true
-                }
-            }
+    @ViewBuilder
+    private func platformLayer(_ item: DiscoverPlatform) -> some View {
+        let search = searchModels[item.id] ?? fallbackSearch
+        if item.id == "tvbox" {
+            TVBoxHomeView(platform: item, search: search,
+                          reloadToken: reloadToken,
+                          discoverSwitcher: AnyView(switcherButton(for: item)))
+        } else if item.id == "live" {
+            LiveHubHomeView(discoverSwitcher: AnyView(switcherButton(for: item)))
+        } else if item.id == "iptv" {
+            IPTVHomeView(discoverSwitcher: AnyView(switcherButton(for: item)))
+        } else if item.id == "ximalaya" {
+            XimalayaHomeView(discoverSwitcher: AnyView(switcherButton(for: item)))
+        } else {
+            // 全部平台模式统一 ModeBrowser（PlatformHome 旧路径已删除合并）。
+            ModeBrowserView(platform: item,
+                            search: search,
+                            showsOwnSearch: false,
+                            reloadToken: reloadToken,
+                            discoverSwitcher: AnyView(switcherButton(for: item)))
         }
     }
 
     /// 「切换平台」按钮：点开形态分组 sheet（常用置顶 + 状态灯 + 登录态），
     /// 选中即刻换成该平台的内容。按钮上直接显示当前平台名。
-    private var switcher: some View {
+    private var switcher: some View { switcherButton(for: platform) }
+
+    private func switcherButton(for item: DiscoverPlatform) -> some View {
         Button {
             DS.tick()
             showSwitcher = true
         } label: {
             // 平台名 + 平台图标，高度随字号自适应（不再写死 40pt，放大字号不裁字）。
-            AdaptiveChip(leadingSymbol: platform.symbol, symbolSize: 15, horizontalPadding: 16, height: DS.Metric.menuHeight) {
-                Text(platform.name)
+            AdaptiveChip(leadingSymbol: item.symbol, symbolSize: 15, horizontalPadding: 16, height: DS.Metric.menuHeight) {
+                Text(item.name)
                     .dsFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(STVTheme.text)
+                // 手绘金发现页标题点睛：平台名后一颗金星星（一屏一处）；
+                // 默认主题靠频道波浪下划线点睛，不重复。
+                if visualTheme == .doodleGold {
+                    DSHandDrawnSparkle(size: 11)
+                }
                 Image(systemName: "chevron.down")
                     .font(.stv(11, weight: .bold))
                     .foregroundStyle(STVTheme.tertiary)
@@ -164,23 +205,23 @@ struct PlatformDiscoverView: View {
     /// 当前平台的插件还没装（比如上次停在小红书、之后把插件删了）：
     /// 不进空壳页，给安装引导。
     private var notInstalledGuide: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.s14) {
             Image(systemName: platform.symbol)
-                .font(.stv(30, weight: .semibold))
+                .font(.stv(28, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
                 .background(platform.tint.opacity(0.55),
                             in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             Text("\(platform.name)还没安装")
                 .font(.stv(17, weight: .bold)).foregroundStyle(STVTheme.text)
-            Text("\(platform.name)由内核插件提供，装好后这里就能直接打开。")
+            Text("\(platform.name)由平台插件提供，装好后这里就能直接打开。")
                 .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                 .multilineTextAlignment(.center)
             Button {
                 DS.tick()
                 showMarket = true
             } label: {
-                Text("去插件市场安装")
+                Text("去平台插件安装")
                     .font(.stv(15, weight: .semibold))
                     .foregroundStyle(STVTheme.onAccent)
                     .padding(.horizontal, 22)
@@ -201,16 +242,5 @@ struct PlatformDiscoverView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 32)
         .accessibilityIdentifier("discover.notInstalled")
-    }
-
-    /// 搜索框在切换按钮右侧：当前平台内的搜索（DSTopBarSearchField 统一形态）。
-    private var searchField: some View {
-        DSTopBarSearchField(
-            placeholder: "在\(platform.name)里搜",
-            text: $search.keyword,
-            accessibilityID: "discover.search",
-            onSubmit: { search.submit() },
-            onClear: { search.clear() }
-        )
     }
 }

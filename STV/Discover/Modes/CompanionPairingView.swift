@@ -29,7 +29,7 @@ struct CompanionSettingsSection: View {
               let status = try? await CoreModeClient.shared.companionStatus() else {
             subtitle = MyDouyinCoreBuiltin.isLinked
                 ? "与电脑端 MyDouyin 配对，借用安卓源引擎"
-                : "内核未内置，暂不可用"
+                : "此版本暂不支持，暂不可用"
             return
         }
         if status.isPaired {
@@ -73,14 +73,14 @@ struct CompanionPairingSheet: View {
             onConfirm: { dismiss() }
         ) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("在电脑上打开 MyDouyin 的客厅伴侣服务，与手机连同一局域网后配对。配对后 TVBox 里需要安卓源引擎的站点可以借电脑运行，电脑的配置、登录与观看记录也会同步过来。")
+                Text("在电脑上打开 MyDouyin 的客厅伴侣服务，与手机连同一局域网后配对。配对后 TVBox 里需要安卓源引擎的站点可以借电脑运行，电脑的配置、登录与观看历史也会同步过来。")
                     .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let error { banner(error, icon: "exclamationmark.triangle.fill", warm: true) }
                 if let notice { banner(notice, icon: "checkmark.circle.fill", warm: false) }
                 if !linked {
-                    DSEmptyState("内核未内置", systemImage: "minus.circle",
-                                 message: "客厅伴侣由内核连接；当前构建没有内置内核，暂时配不了对。")
+                    DSEmptyState("此版本暂不支持", systemImage: "minus.circle",
+                                 message: "客厅伴侣暂时连不上；此版本暂不支持，暂时配不了对。")
                 } else if status == nil {
                     HStack(spacing: 8) {
                         DSSpinner(tint: STVTheme.accent)
@@ -145,10 +145,10 @@ struct CompanionPairingSheet: View {
     // MARK: 状态
 
     private func statusCard(_ status: CoreCompanionStatus) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
+            HStack(spacing: DS.Space.s10) {
                 Image(systemName: "desktopcomputer")
-                    .font(.stv(18, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     .frame(width: 42, height: 42)
                     .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
@@ -242,7 +242,7 @@ struct CompanionPairingSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("已保存的伴侣").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
             ForEach(status.savedList) { saved in
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(saved.displayName)
@@ -266,7 +266,7 @@ struct CompanionPairingSheet: View {
                         } label: {
                             Text("切换")
                                 .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                                .padding(.horizontal, 14).frame(height: 32)
+                                .padding(.horizontal, DS.Space.page).frame(height: 32)
                                 .background(STVTheme.accentSoft, in: Capsule())
                                 .contentShape(Capsule())
                         }
@@ -336,7 +336,7 @@ struct CompanionPairingSheet: View {
                     notice = "已填入「\(peer.displayName)」的地址，再输入电脑上显示的 6 位配对码。"
                     error = nil
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Image(systemName: "desktopcomputer")
                             .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.accent)
                             .frame(width: 36, height: 36)
@@ -364,7 +364,7 @@ struct CompanionPairingSheet: View {
     // MARK: 手填配对
 
     private var pairSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             Text(status?.isPaired == true ? "配对另一台电脑" : "手填地址配对")
                 .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
             field("电脑地址（IP 或 IP:端口）", text: $host,
@@ -393,7 +393,7 @@ struct CompanionPairingSheet: View {
             .buttonStyle(.plain)
             .disabled(!canPair)
             .accessibilityIdentifier("companion.pair")
-            Text("地址只填 IP 时内核会自己探测端口。配对码一次性使用，不会保存在本机。")
+            Text("地址只填 IP 时会自动探测端口。配对码一次性使用，不会保存在本机。")
                 .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
         }
     }
@@ -472,7 +472,7 @@ struct CompanionPairingSheet: View {
                 await load()
                 await MainActor.run {
                     busy = nil
-                    notice = "已从电脑同步 \(result.files ?? 0) 项配置与登录、\(result.history ?? 0) 条观看记录。"
+                    notice = "已从电脑同步 \(result.files ?? 0) 项配置与登录、\(result.history ?? 0) 条观看历史。"
                 }
             } catch {
                 await MainActor.run {

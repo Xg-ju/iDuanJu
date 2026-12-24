@@ -281,7 +281,7 @@ final class AppUpdater: ObservableObject {
             defaults.set(norm, forKey: Self.keyMirror)
             return nil
         } catch {
-            return error.localizedDescription
+            return userMessage(error)
         }
     }
 
@@ -321,7 +321,7 @@ final class AppUpdater: ObservableObject {
             return "已是最新版本（\(currentVersionString)）"
         } catch {
             let hint = mirrorPrefix.isEmpty ? "（国内网络可在「更新加速镜像」配置加速前缀）" : ""
-            return "检查更新失败：\(error.localizedDescription)\(hint)"
+            return "检查更新失败：\(userMessage(error))\(hint)"
         }
     }
 

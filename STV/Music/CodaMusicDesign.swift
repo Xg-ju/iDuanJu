@@ -102,16 +102,7 @@ enum CodaTheme {
         s == .dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : .white
     }
 
-    enum Radius {
-        static let rowArt: CGFloat = 10
-        static let smallCard: CGFloat = 14
-        static let shelfCover: CGFloat = 18
-        static let tile: CGFloat = 16
-        static let panel: CGFloat = CodaConcentric.outer(inner: tile, inset: 12) // 28pt = 16 + 12
-        static let featured: CGFloat = CodaConcentric.outerForCircle(diameter: 32, inset: 10) // 26pt = 16 + 10
-        static let sidebar: CGFloat = 24
-        static let iPadBar: CGFloat = CodaConcentric.outer(inner: 12, inset: 10) // 22pt = 12 + 10
-    }
+    // Radius 已并入 DS.Radius（收敛批3）：海报 12 / 卡 16 / sheet 24。
 
     static func rgb(_ hex: UInt32) -> Color {
         Color(
@@ -344,21 +335,15 @@ struct CodaSectionHeader<Trailing: View>: View {
 
     private var titleContent: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // 分区标题纯文字（手绘预算）：星星/涂鸦下划线不进分区标题。
             HStack(spacing: 5) {
-                YMDoodleSparkle().fill(STVTheme.accent).frame(width: 11, height: 11)
-                    .rotationEffect(.degrees(-10)).accessibilityHidden(true)
                 Text(title)
-                    .font(.stv(21, weight: .bold))
+                    .font(.stv(20, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
-                    .overlay(alignment: .bottomLeading) {
-                        YMScribbleUnderline()
-                            .stroke(STVTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                            .frame(width: 24, height: 4).offset(y: 4)
-                    }
                 if showChevron {
                     Image(systemName: "chevron.right")
                         .font(.stv(14, weight: .bold))
-                        .foregroundStyle(CodaTheme.accent)
+                        .foregroundStyle(CodaTheme.secondary(scheme))
                 }
             }
             if let subtitle, !subtitle.isEmpty {
@@ -451,7 +436,7 @@ struct CodaQualityCapsule: View {
                     .frame(width: 14, height: 10)
             }
             Text(label)
-                .font(.stv(10.5, weight: .medium))
+                .font(.stv(11, weight: .medium))
                 .foregroundStyle(onDark ? Color.white.opacity(0.76) : CodaTheme.accent)
                 .lineLimit(1)
         }
@@ -597,7 +582,7 @@ struct CodaFeaturedCard: View {
                         .lineLimit(1)
                     if !isMix {
                         Text(headline)
-                            .font(.stv(16.5, weight: .bold))
+                            .font(.stv(17, weight: .bold))
                             .lineLimit(1)
                     }
                     Text(detail)
@@ -641,12 +626,12 @@ struct CodaFeaturedCard: View {
             }
             .foregroundStyle(.white)
             .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: CodaTheme.Radius.featured, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: CodaTheme.Radius.featured, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
             )
-            .codaConcentricContainer(radius: CodaTheme.Radius.featured)
+            .codaConcentricContainer(radius: DS.Radius.lg)
             .shadow(color: primaryTint.opacity(0.24), radius: 14, y: 7)
         }
         .buttonStyle(PressScale(scale: 0.975))
@@ -748,7 +733,7 @@ struct CodaListeningModeCard: View {
 
     var body: some View {
         let p = spec.palette
-        let shape = RoundedRectangle(cornerRadius: CodaTheme.Radius.tile, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
         Button(action: onTap) {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [p[0], p[3]], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -785,11 +770,11 @@ struct CodaListeningModeCard: View {
             }
             .frame(maxWidth: flexibleWidth ? .infinity : nil)
             .frame(width: flexibleWidth ? nil : side, height: side)
-            .codaConcentricClip(fallback: CodaTheme.Radius.tile)
-            .codaConcentricBorder(Color.white.opacity(0.18), lineWidth: 0.5, fallback: CodaTheme.Radius.tile)
+            .codaConcentricClip(fallback: DS.Radius.lg)
+            .codaConcentricBorder(Color.white.opacity(0.18), lineWidth: 0.5, fallback: DS.Radius.lg)
             .overlay {
                 if isCurrent {
-                    RoundedRectangle(cornerRadius: CodaConcentric.inner(outer: CodaTheme.Radius.tile, inset: 3), style: .continuous)
+                    RoundedRectangle(cornerRadius: CodaConcentric.inner(outer: DS.Radius.lg, inset: 3), style: .continuous)
                         .strokeBorder(Color.white.opacity(0.92), lineWidth: 1.5)
                         .padding(3)
                 }
@@ -951,9 +936,9 @@ struct CodaCoverFlowStage: View {
                                     if isCenter {
                                         HStack(spacing: 4) {
                                             Image(systemName: CodaTheme.sourceSymbol(for: track.source))
-                                                .font(.stv(10.5, weight: .bold))
+                                                .font(.stv(11, weight: .bold))
                                             Text(track.sourceDisplayLabel)
-                                                .font(.stv(10.5, weight: .bold))
+                                                .font(.stv(11, weight: .bold))
                                         }
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, DS.Space.sm)

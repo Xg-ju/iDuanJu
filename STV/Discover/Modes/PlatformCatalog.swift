@@ -39,7 +39,7 @@ extension DiscoverPlatform {
             id: info.id,
             name: name,
             subtitle: form.title + " · 插件",
-            detail: "插件市场安装的\(name)",
+            detail: "平台插件安装的\(name)",
             symbol: kind.symbol,
             tint: Color(accentHex: info.accentColor) ?? STVTheme.accent,
             source: .coreMode(info.id),

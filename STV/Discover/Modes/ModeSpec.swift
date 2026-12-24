@@ -30,6 +30,9 @@ struct ModeSpec {
     var posterAspect: CGFloat = DS.Poster.aspect
     /// Top 10 横滑榜（上游只有红果与 poster 类模式有；B站/YouTube 横版没有）。
     var showsTop10: Bool = false
+    /// 顶栏账号胶囊：通用规格平台只在支持网页登录时给（与旧 PlatformHome 一致），
+    /// 已知模式恒给（账号页含多账号切换）。
+    var showsAccount: Bool = true
 
     /// 网格分区标题（上游 editorialSections 的 gridTitle）；nil = 不画标题。
     func gridTitle(channelId: String) -> String? {
@@ -108,7 +111,7 @@ struct ModeSpec {
                 mode: "renren",
                 fallbackChannels: [
                     CoreChannelTab(id: "home", title: "精选", kind: "shelves"),
-                    CoreChannelTab(id: "filter", title: "片库", kind: "grid"),
+                    CoreChannelTab(id: "filter", title: "分类", kind: "grid"),
                     CoreChannelTab(id: "rank", title: "榜单", kind: "grid"),
                     CoreChannelTab(id: "mine", title: "追剧", kind: "mine")
                 ],
@@ -143,11 +146,30 @@ struct ModeSpec {
                 landscapeGrid: true
             )
         default:
-            return nil
+            // 通用规格（收敛批6：PlatformHome 旧路径删除合并到这里）：
+            // 懂片帝/TikTok/番茄/微信读书/小红书/知乎/TVBox 与动态插件平台
+            // 都是平台模式，feed/search 同一接口；频道以平台下发为准，
+            // 兜底用上次缓存的频道，没有就先给「首页」占位等下发覆盖。
+            let cached = CoreChannelCache.shared.channels(platform.mode)
+            let fallback = cached.isEmpty
+                ? [CoreChannelTab(id: "home", title: "首页", kind: "grid")]
+                : cached.map { CoreChannelTab(id: $0.id, title: $0.title, kind: "grid") }
+            return ModeSpec(
+                mode: platform.mode,
+                fallbackChannels: fallback,
+                defaultChannel: fallback.first?.id ?? "home",
+                collectLabel: "收藏",
+                loginOptional: false,
+                signedOutHint: nil,
+                supportsFolders: false,
+                landscapeGrid: platform.kind == .video && !platform.isVertical,
+                showsAccount: platform.supportsCookieLogin
+            )
         }
     }
 
-    /// 是否走通用模式浏览器（发现页入口分流用）。
+    /// 是否走通用模式浏览器：全部平台模式都走（特殊页抖音/直播/IPTV/喜马拉雅
+    /// 在发现页先行分流，不到这里）。
     static func usesModeBrowser(_ platform: DiscoverPlatform) -> Bool {
         spec(for: platform) != nil
     }

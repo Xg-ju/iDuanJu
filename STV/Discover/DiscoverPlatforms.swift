@@ -64,7 +64,7 @@ enum DiscoverForm: String, CaseIterable, Hashable {
 }
 
 /// 「发现」里的一张平台卡：以后接新平台只往 `all` 里加一条，不改界面结构。
-/// 插件市场装的插件不在 `all` 里，由 `DiscoverStatusStore` 按内核模式列表
+/// 平台插件装的插件不在 `all` 里，由 `DiscoverStatusStore` 按内核模式列表
 /// 动态生成（见 `Modes/PlatformCatalog.swift`），装上即成为入口。
 struct DiscoverPlatform: Identifiable, Hashable {
     let id: String
@@ -85,7 +85,7 @@ struct DiscoverPlatform: Identifiable, Hashable {
     let cookieHost: String?
     /// 需要海外代理才能用（TikTok / YouTube）：未配代理时先弹代理设置。
     var requiresProxy: Bool = false
-    /// 由内核插件提供：未安装时不进空壳页，引导去插件市场安装。
+    /// 由内核插件提供：未安装时不进空壳页，引导去平台插件安装。
     /// 懂片帝 / 微信读书是预装插件，同样适用（被卸载后走同一引导）。
     var pluginBacked: Bool = false
     /// 本地平台（电视直播）：内容来自用户导入、本机解析，不经内核，
@@ -101,7 +101,7 @@ struct DiscoverPlatform: Identifiable, Hashable {
             id: "douyin",
             name: "抖音",
             subtitle: "短剧 · 推荐 · 精选 · 直播",
-            detail: "内核直连抖音，竖屏短剧与合集都在",
+            detail: "直连抖音，竖屏短剧与合集都在",
             symbol: "play.rectangle.fill",
             tint: Color(red: 0.98, green: 0.13, blue: 0.32),
             source: .douyin,
@@ -159,7 +159,7 @@ struct DiscoverPlatform: Identifiable, Hashable {
             id: "dongpian",
             name: "懂片帝",
             subtitle: "短剧 · 合集",
-            detail: "懂片短剧源",
+            detail: "懂片短剧片源",
             symbol: "film.fill",
             tint: Color(red: 0.35, green: 0.72, blue: 0.95),
             source: .dongpian,
@@ -173,8 +173,8 @@ struct DiscoverPlatform: Identifiable, Hashable {
         DiscoverPlatform(
             id: "tvbox",
             name: "TVBox",
-            subtitle: "订阅源 · 影视 · 直播",
-            detail: "TVBox 订阅片源，片源在内核里管理",
+            subtitle: "TVBox 订阅 · 影视 · 直播",
+            detail: "TVBox 订阅片源，片源在本机管理",
             symbol: "play.square.stack.fill",
             tint: Color(red: 0.05, green: 0.65, blue: 0.91),
             source: .tvbox,
@@ -319,7 +319,7 @@ struct DiscoverPlatform: Identifiable, Hashable {
         )
     ]
 
-    /// 插件市场装好后动态生成的平台（内核模式列表里有、静态目录里没有的）。
+    /// 平台插件装好后动态生成的平台（内核模式列表里有、静态目录里没有的）。
     /// 冷启动先读上次持久化的，状态店刷新后再覆盖。
     nonisolated(unsafe) static var dynamic: [DiscoverPlatform] = DiscoverPlatform.loadDynamicCache()
 
@@ -373,7 +373,7 @@ final class DiscoverStatusStore: ObservableObject {
             case .ready: return "可用"
             case .needsLogin: return "可用 · 登录后更全"
             case .notInstalled: return "需安装插件"
-            case .notLinked: return "内核未内置"
+            case .notLinked: return "此版本暂不支持"
             case .failed(let m): return m
             }
         }
@@ -402,11 +402,14 @@ final class DiscoverStatusStore: ObservableObject {
 
     /// 内核模式表（内置 + 已装插件）；nil = 还没拉到。
     @Published private(set) var modeInfos: [String: CoreModeInfo]?
-    /// 插件市场列表；拉取失败时为空（不影响已装模式的状态灯）。
+    /// 平台插件列表；拉取失败时为空（不影响已装模式的状态灯）。
     @Published private(set) var market: [CoreMarketPlugin] = []
     /// 内核当前代理（`settings.proxyUrl`）；nil = 还没拉到，空串 = 未设置。
     @Published private(set) var proxyUrl: String?
     @Published private(set) var failure: String?
+    /// 市场列表拉取失败原因（收敛批6：不再 try? 吞掉——空市场与拉不到
+    /// 必须可区分，市场页据此给人话 + 真重试）。
+    @Published private(set) var marketFailure: String?
     @Published private(set) var refreshing = false
     private var lastRefreshAt: Date?
 
@@ -475,18 +478,28 @@ final class DiscoverStatusStore: ObservableObject {
         } catch {
             // 切账号期间的旧汇总结果被丢弃：不写失败态，下轮刷新拿新账号状态。
             if !error.isStaleAccount {
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                let message = userMessage(error)
                 if modeInfos == nil { failure = message }
             }
         }
         lastRefreshAt = Date()
-        // 市场与代理是附加信息：拉不到不拖垮状态灯。
-        if let plugins = try? await CoreModeClient.shared.marketPlugins() {
+        // 市场与代理是附加信息：拉不到不拖垮状态灯，但失败原因要留痕，
+        // 旧列表/旧代理不清空（不把「拉不到」伪装成「没有」）。
+        do {
+            let plugins = try await CoreModeClient.shared.marketPlugins()
             market = plugins
+            marketFailure = nil
             CoreModeLabels.remember(Dictionary(plugins.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first }))
+        } catch {
+            if !error.isStaleAccount { marketFailure = userMessage(error) }
         }
-        if let settings = try? await CoreModeClient.shared.coreSettings() {
+        do {
+            let settings = try await CoreModeClient.shared.coreSettings()
             proxyUrl = settings.proxyUrl ?? ""
+        } catch {
+            // 代理读不到保留旧认知；首次读不到 proxyUrl 保持 nil（未知），
+            // 设置页据此显示「还没读到」而不是误报未设置。
+            NSLog("[STV] coreSettings refresh failed: %@", userMessage(error))
         }
     }
 

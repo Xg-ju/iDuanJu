@@ -23,6 +23,7 @@ struct DouyinFeedView: View {
     @State private var scrollID: String?
     @State private var dragOffset: CGFloat = 0
     @State private var toast: String?
+    @State private var dismissChain = DismissChain()
     @State private var showSearch = false
     @State private var showSwitcher = false
     @State private var searchKeyword = ""
@@ -146,7 +147,7 @@ struct DouyinFeedView: View {
                         Text("加载更多失败 · 点按重试")
                             .font(.stv(12, weight: .semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .padding(.vertical, 9)
                             .background(.black.opacity(0.68), in: Capsule())
                             .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 0.7))
@@ -159,7 +160,7 @@ struct DouyinFeedView: View {
                     Text(toast)
                         .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.vertical, 9)
                         .background(.black.opacity(0.62), in: Capsule())
                         .padding(.bottom, bottomPad + 72)
@@ -170,13 +171,13 @@ struct DouyinFeedView: View {
             }
             // 只让内容层忽略底部安全区：GeometryReader 本身仍读得到真实 bottom inset。
             .ignoresSafeArea(edges: .bottom)
-            .sheet(item: $commentsCard) { card in
+            .sheet(item: $commentsCard, onDismiss: { dismissChain.runPending() }) { card in
                 DouyinCommentsView(mode: platform.mode, card: card, store: store) {
+                    dismissChain.schedule { onLogin() }
                     commentsCard = nil
-                    presentAfterDismiss { onLogin() }
                 }
             }
-            .sheet(item: $authorTarget) { target in
+            .sheet(item: $authorTarget, onDismiss: { dismissChain.runPending() }) { target in
                 DouyinAuthorView(
                     mode: platform.mode,
                     authorId: target.authorId,
@@ -184,25 +185,25 @@ struct DouyinFeedView: View {
                     authorAvatar: target.avatar,
                     store: store,
                     onPick: { card, items in
-                        authorTarget = nil
                         if card.isLiveCard {
-                            presentAfterDismiss { liveCard = card }
+                            dismissChain.schedule { liveCard = card }
                         } else {
                             openOverride(items: items, startAt: card, title: target.name)
                         }
+                        authorTarget = nil
                     },
                     onLogin: {
+                        dismissChain.schedule { onLogin() }
                         authorTarget = nil
-                        presentAfterDismiss { onLogin() }
                     }
                 )
             }
-            .sheet(isPresented: $showAccounts) {
+            .sheet(isPresented: $showAccounts, onDismiss: { dismissChain.runPending() }) {
                 DouyinAccountsView(
                     mode: platform.mode,
                     onLogin: {
+                        dismissChain.schedule { onLogin() }
                         showAccounts = false
-                        presentAfterDismiss { onLogin() }
                     },
                     onChanged: {
                         handleAccountChange()
@@ -213,33 +214,33 @@ struct DouyinFeedView: View {
                     Task { await authStore.refresh(mode: platform.mode) }
                 }
             }
-            .fullScreenCover(item: $liveCard) { card in
+            .fullScreenCover(item: $liveCard, onDismiss: { dismissChain.runPending() }) { card in
                 DouyinLiveRoomView(
                     mode: platform.mode,
                     card: card,
                     authStore: authStore,
                     onLogin: {
+                        dismissChain.schedule { onLogin() }
                         liveCard = nil
-                        presentAfterDismiss { onLogin() }
                     },
                     onClose: { liveCard = nil }
                 )
             }
-            .sheet(isPresented: $showSearch) {
+            .sheet(isPresented: $showSearch, onDismiss: { dismissChain.runPending() }) {
                 DouyinSearchSheet(
                     mode: platform.mode,
                     initialKeyword: searchKeyword,
                     onPickVideo: { card, items in
-                        showSearch = false
                         if card.isLiveCard {
-                            presentAfterDismiss { liveCard = card }
+                            dismissChain.schedule { liveCard = card }
                         } else {
                             openOverride(items: items, startAt: card, title: "搜索")
                         }
+                        showSearch = false
                     },
                     onPickAuthor: { target in
+                        dismissChain.schedule { authorTarget = target }
                         showSearch = false
-                        presentAfterDismiss { authorTarget = target }
                     }
                 )
             }
@@ -389,7 +390,7 @@ struct DouyinFeedView: View {
             case .kernelUnavailable(let message):
                 stateView(
                     symbol: "shippingbox",
-                    title: "抖音内核不可用",
+                    title: "抖音暂时不可用",
                     message: message,
                     actionTitle: "重新检查"
                 ) { model.retry() }
@@ -401,7 +402,7 @@ struct DouyinFeedView: View {
                         ? (model.authExpired ? "登录已失效" : "登录后查看\(model.channel.title)")
                         : "加载失败",
                     message: message,
-                    actionTitle: needLogin ? "去登录" : "重新加载"
+                    actionTitle: needLogin ? "去登录" : "重试"
                 ) {
                     if needLogin { onLogin() } else { model.retry() }
                 }
@@ -445,7 +446,7 @@ struct DouyinFeedView: View {
                 } else if !model.signedIn {
                     loginBanner
                 }
-                LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
+                LazyVGrid(columns: layout.posterGridItems(spacing: DS.Space.s10), spacing: DS.Space.s14) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { pair in
                         Button {
                             DS.tick()
@@ -479,7 +480,7 @@ struct DouyinFeedView: View {
                 get: { channelPositions[model.channel.id]?.gridScrollID },
                 set: { channelPositions[model.channel.id, default: ChannelPosition()].gridScrollID = $0 }
             )))
-        .refreshable { model.retry() }
+        .refreshable { await model.retryAndWait() }
     }
 
     /// 分页失败显形重试（网格底部 / 全屏流浮层共用文案）。
@@ -493,7 +494,7 @@ struct DouyinFeedView: View {
         } else if let failure = model.loadMoreFailure {
             VStack(spacing: 8) {
                 Text("加载更多失败：\(failure)")
-                    .font(.stv(12.5, weight: .medium))
+                    .font(.stv(12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -501,7 +502,7 @@ struct DouyinFeedView: View {
                     DS.tick()
                     model.retryLoadMore()
                 } label: {
-                    Text("重试加载")
+                    Text("重试")
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 18)
@@ -549,7 +550,7 @@ struct DouyinFeedView: View {
                 Image(systemName: "person.crop.circle.badge.exclamationmark")
                     .font(.stv(13, weight: .semibold))
                 Text("未登录，内容可能不全 · 去登录")
-                    .font(.stv(12.5, weight: .semibold))
+                    .font(.stv(12, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.stv(10, weight: .bold))
             }
@@ -572,7 +573,7 @@ struct DouyinFeedView: View {
                 Image(systemName: "person.crop.circle.badge.exclamationmark")
                     .font(.stv(13, weight: .semibold))
                 Text("登录已失效 · 重新登录")
-                    .font(.stv(12.5, weight: .semibold))
+                    .font(.stv(12, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.stv(10, weight: .bold))
             }
@@ -712,7 +713,7 @@ struct DouyinFeedView: View {
 
     private var topBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 if override != nil {
                     Button {
                         DS.tick()
@@ -780,7 +781,7 @@ struct DouyinFeedView: View {
                 Image(systemName: platform.symbol)
                     .font(.stv(14, weight: .semibold))
                 Text(platform.name)
-                    .font(.stv(14.5, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.stv(10, weight: .bold))
@@ -806,7 +807,8 @@ struct DouyinFeedView: View {
         }
     }
 
-    /// 频道 tab：UnderlineTabs 的媒体变体（高 40、白字、下划线宽 28 线宽 3）。
+    /// 频道 tab：UnderlineTabs 的媒体变体（高 40、白字、选中态波浪下划线
+    /// 28×5 白描——手绘预算点睛位，媒体面不随主题变色）。
     private var channelTabs: some View {
         ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
@@ -822,9 +824,16 @@ struct DouyinFeedView: View {
                                 .font(.stv(active ? 17 : 15.5, weight: active ? .heavy : .medium))
                                 .foregroundStyle(active ? .white : .white.opacity(0.66))
                                 .shadow(color: .black.opacity(0.45), radius: 5, y: 1)
-                            Capsule()
-                                .fill(active ? Color.white : Color.clear)
-                                .frame(width: 28, height: 3)
+                            Group {
+                                if active {
+                                    DSHandDrawnUnderline()
+                                        .stroke(Color.white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                                        .frame(width: 28, height: 5)
+                                        .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                                } else {
+                                    Color.clear.frame(width: 28, height: 5)
+                                }
+                            }
                         }
                         .frame(height: 40)
                         .fixedSize()
@@ -1070,10 +1079,6 @@ struct DouyinFeedView: View {
         }
     }
 
-    /// 链式 sheet：先关当前、等退场后再开下一个，同 tick 关开会被系统吞掉。
-    private func presentAfterDismiss(_ action: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: action)
-    }
 
     private func riskAlert(_ prompt: DouyinRiskPrompt) -> Alert {
         switch prompt.kind {
@@ -1122,16 +1127,16 @@ private struct DouyinSearchSheet: View {
     @Environment(\.layoutMetrics) private var layout
 
     var body: some View {
-        DSSheet("在抖音里搜", content: {
+        AppModalContainer("在抖音里搜", content: {
             VStack(spacing: 12) {
                 searchField
                 content
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.bottom, 16)
             .background(Color.black)
         })
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
         .task {
             if !initialKeyword.isEmpty {
                 keyword = initialKeyword
@@ -1218,7 +1223,7 @@ private struct DouyinSearchSheet: View {
             }
             .scrollIndicators(.hidden)
         } else if sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
-            DSEmptyState("没有搜到相关结果", systemImage: "magnifyingglass", compact: true, onDark: true)
+            DSEmptyState("没有找到相关结果", systemImage: "magnifyingglass", compact: true, onDark: true)
                 .padding(.top, 24)
             Spacer(minLength: 0)
         } else {
@@ -1236,7 +1241,7 @@ private struct DouyinSearchSheet: View {
 
     private func chipSection(title: String, words: [String],
                              onClear: (() -> Void)? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             HStack(spacing: 8) {
                 Text(title)
                     .font(.stv(13, weight: .semibold))
@@ -1271,7 +1276,7 @@ private struct DouyinSearchSheet: View {
     private func sectionView(_ section: CoreSearchSection) -> some View {
         let items = section.items ?? []
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: DS.Space.s10) {
                 if let label = section.label, !label.isEmpty {
                     Text(label)
                         .font(.stv(14, weight: .bold))
@@ -1317,7 +1322,7 @@ private struct DouyinSearchSheet: View {
                     .buttonStyle(.plain)
                 }
                 if !videos.isEmpty {
-                    LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
+                    LazyVGrid(columns: layout.posterGridItems(spacing: DS.Space.s10), spacing: DS.Space.s14) {
                         ForEach(videos, id: \.id) { card in
                             Button {
                                 DS.tick()
@@ -1341,7 +1346,7 @@ private struct DouyinSearchSheet: View {
             recent = []
         } catch {
             if !error.isStaleAccount {
-                failed = "清空最近搜索失败：\(error.localizedDescription)"
+                failed = "清空最近搜索失败：\(userMessage(error))"
             }
         }
     }
@@ -1367,7 +1372,7 @@ private struct DouyinSearchSheet: View {
             searched = true
         } catch {
             if error.isStaleAccount { return }
-            failed = error.localizedDescription
+            failed = userMessage(error)
             searched = true
         }
     }

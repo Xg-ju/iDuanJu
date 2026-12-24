@@ -234,7 +234,7 @@ final class XimalayaPlayerEngine: ObservableObject {
                 currentIndex = idx
             }
             guard let streamUrl = fetched.streamUrl, let url = URL(string: streamUrl) else {
-                throw ProviderError.upstream("内核没给出音频地址")
+                throw ProviderError.upstream("没有拿到音频地址")
             }
             durationSec = Double(fetched.durationSec ?? episode?.durationSec ?? 0)
             let resumeAt = overrideResumeAt ?? (resumeFromKernel ? Double(fetched.resumePositionSec ?? 0) : 0)
@@ -469,7 +469,7 @@ struct XimalayaMiniBar: View {
 
     var body: some View {
         if engine.hasSession, let album = engine.album {
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 LiveAudioCover(url: album.cover, symbol: "headphones", cornerRadius: DS.Radius.sm)
                     .frame(width: 42, height: 42)
                 VStack(alignment: .leading, spacing: 2) {
@@ -553,7 +553,7 @@ struct XimalayaNowPlayingView: View {
         NavigationStack {
             VStack(spacing: 18) {
                 if let album = engine.album {
-                    LiveAudioCover(url: album.cover, symbol: "headphones", cornerRadius: DS.Radius.xl)
+                    LiveAudioCover(url: album.cover, symbol: "headphones", cornerRadius: DS.Radius.lg)
                         .aspectRatio(DS.Poster.squareAspect, contentMode: .fit)
                         .frame(maxWidth: 300)
                         .shadow(color: .black.opacity(0.18), radius: 20, y: 10)
@@ -602,7 +602,7 @@ struct XimalayaNowPlayingView: View {
                 }
             }
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.8), .large])
     }
 
     private var progressBar: some View {
@@ -641,7 +641,7 @@ struct XimalayaNowPlayingView: View {
             .accessibilityLabel("后退 15 秒")
             Button { engine.previous() } label: {
                 Image(systemName: "backward.end.fill")
-                    .font(.stv(22, weight: .semibold))
+                    .font(.stv(20, weight: .semibold))
                     .foregroundStyle(engine.hasPrevious || engine.positionSec > 5
                                      ? STVTheme.text : STVTheme.tertiary)
             }
@@ -654,7 +654,7 @@ struct XimalayaNowPlayingView: View {
                         DSSpinner(tint: STVTheme.onAccent)
                     } else {
                         Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.stv(26, weight: .semibold))
+                            .font(.stv(24, weight: .semibold))
                             .foregroundStyle(STVTheme.onAccent)
                     }
                 }
@@ -662,7 +662,7 @@ struct XimalayaNowPlayingView: View {
             .accessibilityLabel(engine.isPlaying ? "暂停" : "播放")
             Button { engine.next() } label: {
                 Image(systemName: "forward.end.fill")
-                    .font(.stv(22, weight: .semibold))
+                    .font(.stv(20, weight: .semibold))
                     .foregroundStyle(engine.hasNext ? STVTheme.text : STVTheme.tertiary)
             }
             .disabled(!engine.hasNext)
@@ -695,7 +695,7 @@ struct XimalayaNowPlayingView: View {
                 Label(rateLabel(engine.rate), systemImage: "gauge.with.dots.needle.33percent")
                     .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.text)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .frame(height: 36)
                     .background(STVTheme.glass, in: Capsule())
             }
@@ -709,7 +709,7 @@ struct XimalayaNowPlayingView: View {
                 Label(sleepLabel, systemImage: "moon.zzz")
                     .font(.stv(13, weight: .semibold))
                     .foregroundStyle(engine.sleepRemainingSec == nil ? STVTheme.text : STVTheme.accent)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .frame(height: 36)
                     .background(STVTheme.glass, in: Capsule())
             }

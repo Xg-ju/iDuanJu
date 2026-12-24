@@ -20,17 +20,14 @@ struct DouyinLiveGridView: View {
     var onAccounts: () -> Void
 
     @State private var items: [CoreMediaCard] = []
-    @State private var cursor = ""
-    @State private var hasMore = true
+    @State private var pager = CursorPager()
     @State private var loading = true
-    @State private var loadingMore = false
+    private var loadingMore: Bool { pager.isLoadingMore }
     @State private var failure: Failure?
-    @State private var loadMoreFailure: String?
-    @State private var generation = 0
+    private var loadMoreFailure: String? { pager.loadMoreFailure }
     /// 账号代次观察：常驻层切账号后旧账号的关注直播列表立刻失效重拉。
     @ObservedObject private var accountSession = CoreAccountSession.shared
     @State private var inFlightResetKey: String?
-    @State private var emptyAutoPages = 0
     @Environment(\.layoutMetrics) private var layout
 
     private struct Failure {
@@ -74,7 +71,7 @@ struct DouyinLiveGridView: View {
                 Image(systemName: "person.crop.circle.badge.exclamationmark")
                     .font(.stv(13, weight: .semibold))
                 Text("登录已失效，关注直播可能不全 · 重新登录")
-                    .font(.stv(12.5, weight: .semibold))
+                    .font(.stv(12, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.stv(10, weight: .bold))
             }
@@ -84,7 +81,7 @@ struct DouyinLiveGridView: View {
             .background(Color(red: 1.0, green: 0.23, blue: 0.36).opacity(0.85), in: Capsule())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
     }
 
     @ViewBuilder
@@ -102,7 +99,7 @@ struct DouyinLiveGridView: View {
                 .padding(.top, 32)
         } else {
             // 卡片是 3:4 竖海报，列数按竖版标准宽（旧横版列数把卡拉成 174×232）。
-            LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
+            LazyVGrid(columns: layout.posterGridItems(spacing: DS.Space.s10), spacing: DS.Space.s14) {
                 ForEach(items, id: \.id) { card in
                     Button {
                         DS.tick()
@@ -124,15 +121,14 @@ struct DouyinLiveGridView: View {
             } else if let loadMoreFailure {
                 VStack(spacing: 8) {
                     Text("加载更多失败：\(loadMoreFailure)")
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
                         .multilineTextAlignment(.center)
                     Button {
                         DS.tick()
-                        self.loadMoreFailure = nil
-                        loadMore()
+                        retryLoadMore()
                     } label: {
-                        Text("重试加载")
+                        Text("重试")
                             .font(.stv(13, weight: .semibold))
                             .foregroundStyle(.black)
                             .padding(.horizontal, 18)
@@ -153,7 +149,7 @@ struct DouyinLiveGridView: View {
                      systemImage: failure.needLogin
                          ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark",
                      message: failure.message,
-                     actionTitle: failure.needLogin ? "去登录" : "重新加载",
+                     actionTitle: failure.needLogin ? "去登录" : "重试",
                      secondaryActionTitle: failure.needLogin ? "切换账号" : nil,
                      secondaryAction: failure.needLogin ? { DS.tick(); onAccounts() } : nil,
                      onDark: true) {
@@ -164,16 +160,19 @@ struct DouyinLiveGridView: View {
     }
 
     private func loadMore() {
-        guard hasMore, !loading, !loadingMore else { return }
+        guard !loading, pager.beginLoadMore() != nil else { return }
+        Task { await load(reset: false) }
+    }
+
+    private func retryLoadMore() {
+        guard !loading, pager.beginRetryLoadMore() != nil else { return }
         Task { await load(reset: false) }
     }
 
     private func invalidateForAccountChange() {
         items = []
-        cursor = ""
-        hasMore = true
+        pager.invalidate()
         failure = nil
-        loadMoreFailure = nil
         loading = true
         Task { await load(reset: true) }
     }
@@ -187,71 +186,64 @@ struct DouyinLiveGridView: View {
             guard inFlightResetKey != resetKey else { return }
             inFlightResetKey = resetKey
         }
-        generation += 1
-        let gen = generation
+        let gen = reset ? pager.reset() : pager.generation
         let accountGen = accountSession.generation(for: mode)
         if reset {
-            cursor = ""
-            hasMore = true
             loading = true
             failure = nil
-            loadMoreFailure = nil
-        } else {
-            guard hasMore, !loadingMore else { return }
-            loadingMore = true
-            loadMoreFailure = nil
         }
         defer {
             if let resetKey, inFlightResetKey == resetKey { inFlightResetKey = nil }
-            if gen == generation {
-                loading = false
-                loadingMore = false
-            }
+            if gen == pager.generation { loading = false }
         }
-        do {
-            let page = try await CoreModeClient.shared.feed(
-                mode, channel: channelId, cursor: reset ? "" : cursor)
-            guard gen == generation,
-                  accountGen == accountSession.generation(for: mode) else { return }
-            // 只留直播卡：频道里混入的非直播卡不进直播间网格。
-            let fresh = (page.items ?? []).filter(\.isLiveCard)
-            if reset {
-                items = fresh
-            } else {
-                let known = Set(items.map(\.id))
-                items += fresh.filter { !known.contains($0.id) }
-            }
-            cursor = page.nextCursor ?? ""
-            hasMore = (page.hasMore ?? !cursor.isEmpty) && !(page.items ?? []).isEmpty
-            // 过滤后整页无直播卡但还有下一页：自动续拉（上限 3 页），
-            // 不留假空网格让人以为没直播。
-            if fresh.isEmpty, hasMore, emptyAutoPages < 3 {
-                emptyAutoPages += 1
-                let gen = generation
-                Task {
-                    try? await Task.sleep(nanoseconds: 60_000_000)
-                    if gen == generation { loadMore() }
+        var cursor = reset ? "" : pager.cursor
+        var replacing = reset
+        while true {
+            do {
+                let page = try await CoreModeClient.shared.feed(
+                    mode, channel: channelId, cursor: cursor)
+                guard gen == pager.generation,
+                      accountGen == accountSession.generation(for: mode) else { return }
+                // 只留直播卡：频道里混入的非直播卡不进直播间网格。
+                // 过滤后整页无直播卡时 ids 为空，pager 按重复页自动续拉（上限 3），
+                // 不留假空网格让人以为没直播。
+                let incoming = (page.items ?? []).filter(\.isLiveCard)
+                let outcome = pager.apply(
+                    ids: incoming.map(\.id), nextCursor: page.nextCursor,
+                    pageHasMore: (page.hasMore ?? !(page.nextCursor ?? "").isEmpty) && !(page.items ?? []).isEmpty,
+                    generation: gen, replacing: replacing)
+                switch outcome {
+                case .stale: return
+                case .continueLoading:
+                    cursor = pager.cursor; replacing = false; continue
+                case .duplicateLimit:
+                    failure = nil
+                    return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshCards = incoming.filter { freshSet.contains($0.id) }
+                    items = replacing ? freshCards : items + freshCards
+                    failure = nil
+                    if channelId == "follow_live" { authStore.noteSuccess() }
+                    return
                 }
-            } else if !fresh.isEmpty {
-                emptyAutoPages = 0
-            }
-            failure = nil
-            loadMoreFailure = nil
-            if channelId == "follow_live" { authStore.noteSuccess() }
-        } catch {
-            guard gen == generation, !error.isStaleAccount,
-                  accountGen == accountSession.generation(for: mode) else { return }
-            authStore.note(error: error)
-            if reset || items.isEmpty {
-                let api = error as? CoreAPIError
-                failure = Failure(
-                    message: error.localizedDescription,
-                    needLogin: api?.isNeedLogin ?? false,
-                    needVerify: api?.isNeedVerify ?? false)
-                if reset { items = [] }
-                hasMore = false
-            } else {
-                loadMoreFailure = error.localizedDescription // 保留游标可重试
+            } catch {
+                guard gen == pager.generation, !error.isStaleAccount,
+                      accountGen == accountSession.generation(for: mode) else {
+                    _ = pager.fail(error, generation: gen, replacing: replacing)
+                    return
+                }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                authStore.note(error: error)
+                if replacing || items.isEmpty {
+                    let api = error as? CoreAPIError
+                    failure = Failure(
+                        message: userMessage(error),
+                        needLogin: api?.isNeedLogin ?? false,
+                        needVerify: api?.isNeedVerify ?? false)
+                    if replacing { items = [] }
+                }
+                return
             }
         }
     }
@@ -299,7 +291,7 @@ final class DouyinLiveDanmakuClient: ObservableObject {
                 receiveLoop(socket: socket, generation: gen)
             } catch {
                 guard gen == generation else { return }
-                state = .ended("弹幕连接失败：\(error.localizedDescription)")
+                state = .ended("弹幕连接失败：\(userMessage(error))")
             }
         }
     }
@@ -424,7 +416,7 @@ struct DouyinLiveRoomView: View {
                 Text(toast)
                     .font(.stv(12, weight: .semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.vertical, 9)
                     .background(.black.opacity(0.62), in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .center)
@@ -504,13 +496,13 @@ struct DouyinLiveRoomView: View {
             if let failed = pool.failed[card.id] {
                 VStack(spacing: 12) {
                     Image(systemName: "dot.radiowaves.left.and.right.slash")
-                        .font(.stv(32, weight: .semibold))
+                        .font(.stv(28, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
                     Text("直播间暂时打不开")
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(.white)
                     Text(failed)
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 44)
@@ -531,10 +523,10 @@ struct DouyinLiveRoomView: View {
                 .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .padding(.horizontal, 32)
             } else if pool.entry(card.id)?.player == nil {
-                VStack(spacing: 10) {
+                VStack(spacing: DS.Space.s10) {
                     ProgressView().tint(.white)
                     Text("正在进入直播间…")
-                        .font(.stv(12.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                 }
             } else if paused {
@@ -569,7 +561,7 @@ struct DouyinLiveRoomView: View {
     // MARK: 顶栏（主播 + 关注 + 画质/弹幕开关 + 关闭）
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             DouyinRemoteImage(rawURL: session?.authorAvatar ?? card.authorAvatar,
                               contentMode: .fill, maxPixelSize: CoverPixels.thumb) {
                 Circle().fill(Color(white: 0.25))
@@ -580,7 +572,7 @@ struct DouyinLiveRoomView: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(authorName)
-                    .font(.stv(14.5, weight: .semibold))
+                    .font(.stv(15, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(topSubtitle)
@@ -620,7 +612,7 @@ struct DouyinLiveRoomView: View {
 
             Button {
                 DS.tick()
-                danmakuPrefs.enabled.toggle()
+                danmakuPrefs.toggle()
             } label: {
                 Image(systemName: danmakuPrefs.enabled ? "text.bubble.fill" : "text.bubble")
                     .font(.stv(14, weight: .semibold))
@@ -721,7 +713,7 @@ struct DouyinLiveRoomView: View {
             if case .ended(let reason) = danmaku.state {
                 HStack(spacing: 8) {
                     Text(reason)
-                        .font(.stv(11.5, weight: .medium))
+                        .font(.stv(12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.85))
                     Button {
                         DS.tick()
@@ -729,7 +721,7 @@ struct DouyinLiveRoomView: View {
                                       wsEndpoint: session?.danmaku?.wsEndpoint)
                     } label: {
                         Text("重连弹幕")
-                            .font(.stv(11.5, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 9)
                             .frame(height: 24)
@@ -781,7 +773,7 @@ struct DouyinLiveRoomView: View {
     }
 
     private var inputBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             HStack(spacing: 8) {
                 TextField("说点什么…", text: $draft)
                     .font(.stv(14))
@@ -796,11 +788,11 @@ struct DouyinLiveRoomView: View {
                     }
                 if !draft.isEmpty {
                     Text("\(draft.count)/\(commentLimit)")
-                        .font(.stv(10.5))
+                        .font(.stv(11))
                         .foregroundStyle(.white.opacity(0.55))
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, DS.Space.page)
             .frame(height: 42)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
@@ -821,7 +813,7 @@ struct DouyinLiveRoomView: View {
 
             Button {
                 DS.tick()
-                flash("内核暂不支持直播点赞")
+                flash("此版本暂不支持直播点赞")
             } label: {
                 Image(systemName: "heart")
                     .font(.stv(17, weight: .semibold))
@@ -831,7 +823,7 @@ struct DouyinLiveRoomView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("直播点赞（内核暂不支持）")
+            .accessibilityLabel("直播点赞（此版本暂不支持）")
 
             Button {
                 DS.tick()

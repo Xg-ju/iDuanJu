@@ -53,7 +53,7 @@ final class DouyinAuthStore: ObservableObject {
     /// 拉 auth/status + 账号列表。probe=true 时再真打一次需登录接口确认 Cookie 还活着。
     func refresh(mode: String, probe: Bool = false) async {
         guard MyDouyinCoreBuiltin.isLinked else {
-            health = .kernelUnavailable("这个安装包没有内置抖音内核，账号功能暂时不可用。")
+            health = .kernelUnavailable("此版本暂不支持抖音，账号功能暂时不可用。")
             return
         }
         checking = true
@@ -62,7 +62,7 @@ final class DouyinAuthStore: ObservableObject {
             _ = try await MyDouyinCoreRuntime.shared.info()
         } catch {
             health = .kernelUnavailable(
-                (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                userMessage(error))
             return
         }
         do {
@@ -94,9 +94,9 @@ final class DouyinAuthStore: ObservableObject {
             if error.isStaleAccount { return }
             if error is CoreRuntimeError {
                 health = .kernelUnavailable(
-                    (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                    userMessage(error))
             } else if probe {
-                probeMessage = "检测失败：\(error.localizedDescription)（不代表登录失效）"
+                probeMessage = "检测失败：\(userMessage(error))（不代表登录失效）"
             }
         }
     }
@@ -116,7 +116,7 @@ final class DouyinAuthStore: ObservableObject {
             } else if case .needsVerify = health {
                 probeMessage = "抖音要求先完成验证，暂时无法确认登录状态。"
             } else {
-                probeMessage = "这次没确认成：\(error.localizedDescription)（网络问题不代表登录失效）"
+                probeMessage = "这次没确认成：\(userMessage(error))（网络问题不代表登录失效）"
             }
         }
     }
@@ -154,17 +154,17 @@ final class DouyinAuthStore: ObservableObject {
             if let apiError = error as? CoreAPIError, apiError.isUnsupported {
                 accounts = []
                 accountsUnsupported = true
-                accountsUnsupportedMessage = "当前内核不支持多账号，更新内核后这里会列出已保存的账号。"
+                accountsUnsupportedMessage = "此版本暂不支持多账号，更新 App 后这里会列出已保存的账号。"
                 accountsError = nil
             } else if let apiError = error as? CoreAPIError, apiError.status == 404 {
                 // 旧内核没有 accounts 路由：明确说不支持多账号、请更新，不装空列表。
                 accounts = []
                 accountsUnsupported = true
-                accountsUnsupportedMessage = "当前内核不支持多账号（没有账号列表接口），请更新内核后再试。"
+                accountsUnsupportedMessage = "此版本暂不支持多账号（没有账号列表接口），请更新 App 后再试。"
                 accountsError = nil
             } else {
                 // 其他错误显形并保留旧列表：不把已有账号闪没，也不装作没账号。
-                accountsError = "账号列表加载失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                accountsError = "账号列表加载失败：\(userMessage(error))"
             }
         }
     }
@@ -209,21 +209,21 @@ struct DouyinAccountsView: View {
     @State private var contentHeight: CGFloat = ContentSizedSheet.initialHeight
 
     var body: some View {
-        DSSheet("抖音账号", content: {
+        AppModalContainer("抖音账号", content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     healthCard
                     accountsSection
                     actionsSection
-                    Text("登录 Cookie 只保存在本机内核；删除/退出当前账号会自动切换到其他已保存账号。")
-                        .font(.stv(11.5))
+                    Text("登录 Cookie 只保存在本机；删除/退出当前账号会自动切换到其他已保存账号。")
+                        .font(.stv(12))
                         .foregroundStyle(STVTheme.tertiary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
                 .padding(16)
                 .padding(.bottom, 12)
-                // chrome = DSSheet 标题栏（top 22 + 标题 + bottom 间距）。
+                // chrome = AppModalContainer 标题栏（top 16 + 标题 + bottom 8 + 容器上下边距）。
                 .contentSizedSheetHeight($contentHeight, chrome: 72)
             }
             .scrollIndicators(.hidden)
@@ -272,8 +272,8 @@ struct DouyinAccountsView: View {
     // MARK: 登录态卡
 
     private var healthCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
+            HStack(spacing: DS.Space.s10) {
                 Circle().fill(healthColor).frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(healthTitle)
@@ -295,7 +295,7 @@ struct DouyinAccountsView: View {
                     .foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 Button {
                     DS.tick()
                     Task { await store.refresh(mode: mode, probe: true) }
@@ -303,7 +303,7 @@ struct DouyinAccountsView: View {
                     Text("检测登录状态")
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .frame(height: 34)
                         .background(STVTheme.accentSoft, in: Capsule())
                 }
@@ -318,7 +318,7 @@ struct DouyinAccountsView: View {
                         Text("重新登录")
                             .font(.stv(13, weight: .semibold))
                             .foregroundStyle(STVTheme.onAccent)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .frame(height: 34)
                             .background(STVTheme.accent, in: Capsule())
                     }
@@ -348,7 +348,7 @@ struct DouyinAccountsView: View {
     private var healthTitle: String {
         switch store.health {
         case .unknown: return "正在确认登录状态…"
-        case .kernelUnavailable: return "抖音内核不可用"
+        case .kernelUnavailable: return "抖音暂时不可用"
         case .signedOut(let saved): return saved > 0 ? "未启用登录" : "未登录"
         case .signedIn(let account, let verified):
             return verified ? "已登录 · \(account)" : "本地已登录 · \(account)"
@@ -360,7 +360,7 @@ struct DouyinAccountsView: View {
     private var healthDetail: String {
         switch store.health {
         case .unknown:
-            return "向本机内核确认中。"
+            return "向本机确认中。"
         case .kernelUnavailable(let message):
             return message
         case .signedOut(let saved):
@@ -385,13 +385,13 @@ struct DouyinAccountsView: View {
         // 无保存账号且无错误时整段隐藏（含标题），弹窗按内容收高；
         // unsupported / 加载失败必须显形，不能装作没账号。
         if store.accountsUnsupported || store.accountsError != nil || !store.accounts.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: DS.Space.s10) {
                 Text("已保存账号")
                     .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.secondary)
                 if store.accountsUnsupported {
-                    Text(store.accountsUnsupportedMessage ?? "当前内核不支持多账号，更新内核后这里会列出已保存的账号。")
-                        .font(.stv(12.5))
+                    Text(store.accountsUnsupportedMessage ?? "此版本暂不支持多账号，更新 App 后这里会列出已保存的账号。")
+                        .font(.stv(12))
                         .foregroundStyle(STVTheme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -401,7 +401,7 @@ struct DouyinAccountsView: View {
                             .font(.stv(13))
                             .foregroundStyle(STVTheme.accentWarm)
                         Text(accountsError)
-                            .font(.stv(12.5))
+                            .font(.stv(12))
                             .foregroundStyle(STVTheme.text)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
@@ -430,7 +430,7 @@ struct DouyinAccountsView: View {
             DouyinRemoteImage(rawURL: account.avatar, contentMode: .fill,
                               maxPixelSize: CoverPixels.thumb) {
                 Image(systemName: "person.crop.circle.fill")
-                    .font(.stv(30))
+                    .font(.stv(28))
                     .foregroundStyle(STVTheme.tertiary)
             }
             .frame(width: 42, height: 42)
@@ -439,12 +439,12 @@ struct DouyinAccountsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(account.displayName)
-                        .font(.stv(14.5, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(1)
                     if account.isActive {
                         Text("当前")
-                            .font(.stv(10.5, weight: .bold))
+                            .font(.stv(11, weight: .bold))
                             .foregroundStyle(STVTheme.onAccent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -453,7 +453,7 @@ struct DouyinAccountsView: View {
                 }
                 if let handle = account.handle, !handle.isEmpty {
                     Text("抖音号：\(handle)")
-                        .font(.stv(11.5))
+                        .font(.stv(12))
                         .foregroundStyle(STVTheme.tertiary)
                         .lineLimit(1)
                 }
@@ -499,7 +499,7 @@ struct DouyinAccountsView: View {
     // MARK: 操作
 
     private var actionsSection: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: DS.Space.s10) {
             // 登录失效时上方卡片已有「重新登录」，这里不再重复一个登录入口。
             if !needsRelogin {
                 Button {

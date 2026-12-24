@@ -39,7 +39,7 @@ struct IPTVSource: Codable, Hashable, Identifiable {
         var label: String {
             switch self {
             case .paste: return "粘贴导入"
-            case .url: return "链接订阅"
+            case .url: return "链接直播列表"
             case .file: return "文件导入"
             }
         }

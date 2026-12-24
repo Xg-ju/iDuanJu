@@ -68,16 +68,16 @@ struct LiveHubRoomView: View {
             }
 
             if model.loading {
-                VStack(spacing: 10) {
+                VStack(spacing: DS.Space.s10) {
                     DSSpinner(tint: .white)
                     Text("正在进直播间…")
                         .font(.stv(13))
                         .foregroundStyle(.white.opacity(0.85))
                 }
             } else if let message = model.playError {
-                VStack(spacing: 10) {
+                VStack(spacing: DS.Space.s10) {
                     Image(systemName: model.isOffline ? "moon.zzz" : "exclamationmark.triangle")
-                        .font(.stv(26, weight: .light))
+                        .font(.stv(24, weight: .light))
                         .foregroundStyle(.white.opacity(0.8))
                     Text(message)
                         .font(.stv(14, weight: .medium))
@@ -160,7 +160,7 @@ struct LiveHubRoomView: View {
     // MARK: 信息栏（标题/主播/关注/线路/清晰度）
 
     private var infoBar: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: DS.Space.s10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.session?.title ?? model.detail?.card.title ?? card.title ?? "直播间")
                     .font(.stv(15, weight: .semibold))
@@ -227,7 +227,7 @@ struct LiveHubRoomView: View {
                         .font(.stv(13, weight: .semibold))
                 }
                 .foregroundStyle(model.followed ? .white : .black)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .frame(height: 34)
                 .background(model.followed ? Color.white.opacity(0.18) : Color.white,
                             in: Capsule())
@@ -235,7 +235,7 @@ struct LiveHubRoomView: View {
             .buttonStyle(.plain)
             .disabled(model.followBusy)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 10)
         .background(Color(white: 0.07))
     }
@@ -282,7 +282,7 @@ struct LiveHubRoomView: View {
                         .id(line.id)
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 10)
             }
             .scrollIndicators(.hidden)
@@ -318,7 +318,7 @@ struct LiveHubRoomView: View {
                     .focused($commentFocused)
                     .disabled(!isDouyinRoom || model.commentBusy)
                     .onSubmit { sendComment() }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .frame(height: 40)
                     .background(Color.white.opacity(0.10), in: Capsule())
                 Button {
@@ -458,7 +458,7 @@ final class LiveHubRoomModel: ObservableObject {
                 followed = value
             }
             guard let streamUrl = fetched.streamUrl, let url = URL(string: streamUrl) else {
-                throw ProviderError.upstream("内核没给出直播流地址")
+                throw ProviderError.upstream("没有拿到直播流地址")
             }
             startPlayer(url: url, headers: fetched.headers ?? [:])
             playError = nil

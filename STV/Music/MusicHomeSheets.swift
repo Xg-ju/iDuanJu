@@ -156,7 +156,7 @@ struct MusicTrackRow: View {
                         store.toggleFavorite(track)
                     } label: {
                         Label(
-                            store.isFavorite(track) ? "取消喜欢" : "喜欢这首歌",
+                            store.isFavorite(track) ? "取消收藏" : "收藏这首歌",
                             systemImage: store.isFavorite(track) ? "heart.slash" : "heart"
                         )
                     }
@@ -208,10 +208,10 @@ struct MusicTrackListSheet: View {
     @ObservedObject private var player = MusicPlayerEngine.shared
 
     var body: some View {
-        DSSheet(title, subtitle: "\(sourceLabel) · \(subtitle)") {
+        AppModalContainer(title, subtitle: "\(sourceLabel) · \(subtitle)") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Button {
                             if let first = tracks.first {
                                 player.play(track: first, in: tracks, openFull: true)
@@ -219,7 +219,7 @@ struct MusicTrackListSheet: View {
                             }
                         } label: {
                             Label("播放全部（\(tracks.count)）", systemImage: "play.fill")
-                                .font(.stv(14.5, weight: .semibold))
+                                .font(.stv(15, weight: .semibold))
                                 .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
                                 .frame(maxWidth: .infinity, minHeight: 46)
                                 .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
@@ -301,7 +301,7 @@ struct YueqianSheetView: View {
                         .shadow(color: .black.opacity(0.36), radius: 22, y: 12)
 
                     Text("「\(lyricHook)」")
-                        .font(.stv(19, weight: .bold))
+                        .font(.stv(20, weight: .bold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .lineSpacing(5)
@@ -372,9 +372,9 @@ struct MusicAddNASSheet: View {
     @State private var password = ""
 
     var body: some View {
-        DSSheet("添加个人 NAS 直连", subtitle: "纯客户端直连，密码仅保存在本机") {
+        AppModalContainer("添加个人 NAS 直连", subtitle: "纯客户端直连，密码仅保存在本机") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DS.Space.s14) {
                     HStack(spacing: 8) {
                         ForEach([MusicSourceKind.navidrome, .fnos, .emby], id: \.self) { k in
                             let on = kind == k

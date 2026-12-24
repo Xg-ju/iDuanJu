@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -32,24 +33,33 @@ enum DouyinPrefs {
     /// 这里保留同名入口只是转发，UI 必须观察那个对象才会即时刷新。
     @MainActor static var danmakuEnabled: Bool {
         get { DouyinDanmakuPrefs.shared.enabled }
-        set { DouyinDanmakuPrefs.shared.enabled = newValue }
+        set { DouyinDanmakuPrefs.shared.setEnabled(newValue) }
     }
 }
 
-/// 弹幕开关的唯一状态源：全屏流左下「弹」钮、更多菜单、直播间共用同一语义，
-/// 拨动立即刷新所有观察者（旧版直读 UserDefaults，关了画面还挂着弹幕）。
-/// 状态持久化在 UserDefaults `douyin.danmaku`：didSet 即写、init 即读，
-/// 重启保持上次开关（默认开）。
+/// 抖音弹幕跟随全局弹幕总开关（收敛批7）：不再有抖音自己的持久化开关，
+/// 全屏流「弹」钮、更多菜单、直播间拨动的都是 DanmakuSettings.enabled，
+/// 与播放器/设置页同一真相。存量 `douyin.danmaku` 迁移：任一处关过则全局关，
+/// 偏好不丢失，迁移后删旧键。
 @MainActor
 final class DouyinDanmakuPrefs: ObservableObject {
     static let shared = DouyinDanmakuPrefs()
-    @Published var enabled: Bool {
-        didSet { UserDefaults.standard.set(enabled, forKey: "douyin.danmaku") }
-    }
+    @Published private(set) var enabled: Bool
+    private var cancellable: AnyCancellable?
+
     private init() {
-        enabled = UserDefaults.standard.object(forKey: "douyin.danmaku") as? Bool ?? true
+        let global = DanmakuSettings.shared
+        if let legacy = UserDefaults.standard.object(forKey: "douyin.danmaku") as? Bool {
+            if !legacy && global.enabled { global.enabled = false }
+            UserDefaults.standard.removeObject(forKey: "douyin.danmaku")
+        }
+        enabled = global.enabled
+        cancellable = global.$enabled
+            .sink { [weak self] value in self?.enabled = value }
     }
-    func toggle() { enabled.toggle() }
+
+    func setEnabled(_ on: Bool) { DanmakuSettings.shared.enabled = on }
+    func toggle() { DanmakuSettings.shared.enabled.toggle() }
 }
 
 /// 计数格式化：1234 → 1234，12345 → 1.2万，1.2亿。
@@ -114,7 +124,7 @@ struct DouyinRiskPrompt: Identifiable {
         if let api = error as? CoreAPIError {
             return api.code + " " + api.message + " " + (api.action ?? "")
         }
-        return error.localizedDescription
+        return error.localizedDescription // 仅供分类匹配，不上屏
     }
 
     /// 内核签名（a_bogus/msToken 等）失败：对用户只说人话，且不弹窗。
@@ -246,8 +256,8 @@ struct DouyinRiskPrompt: Identifiable {
             if error is CoreRuntimeError {
                 return DouyinRiskPrompt(
                     kind: .failed,
-                    title: "抖音内核不可用",
-                    message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    title: "抖音暂时不可用",
+                    message: userMessage(error)
                 )
             }
             return DouyinRiskPrompt(kind: .failed, title: "\(actionName)没成功",
@@ -546,9 +556,11 @@ final class DouyinFeedModel: ObservableObject {
     @Published private(set) var channel: DouyinChannel
     @Published private(set) var items: [CoreMediaCard] = []
     @Published private(set) var phase: Phase = .loading
-    @Published private(set) var loadingMore = false
+    /// 分页状态机（收敛批6 CursorPager）。
+    @Published private(set) var pager = CursorPager()
+    var loadingMore: Bool { pager.isLoadingMore }
     /// 分页（loadMore）失败原因：显形给重试，不静默把 hasMore 关死。
-    @Published private(set) var loadMoreFailure: String?
+    var loadMoreFailure: String? { pager.loadMoreFailure }
     @Published private(set) var signedIn = false
     /// auth/status 给的当前账号名（可能为空，账号列表里有更全的信息）。
     @Published private(set) var accountName = ""
@@ -560,10 +572,7 @@ final class DouyinFeedModel: ObservableObject {
     @Published private(set) var selectedFilter: String = ""
 
     let mode: String
-    private var cursor = ""
-    private var hasMore = true
     private var didStart = false
-    private var generation = 0
 
     /// 频道快照：切分类/切平台回来不重拉、不回顶——每个频道（+筛选）
     /// 的列表/游标/筛选都留一份，切回直接恢复。静态跨实例共享：
@@ -583,7 +592,7 @@ final class DouyinFeedModel: ObservableObject {
         guard channel.kind == .feed || channel.kind == .grid else { return }
         guard phase == .ready || phase == .empty else { return }
         Self.sharedSnapshots[snapshotKey] = ChannelSnapshot(
-            items: items, cursor: cursor, hasMore: hasMore,
+            items: items, cursor: pager.cursor, hasMore: pager.hasMore,
             filters: filters, phase: phase)
     }
 
@@ -591,11 +600,8 @@ final class DouyinFeedModel: ObservableObject {
     private func restoreSnapshot() -> Bool {
         guard let snap = Self.sharedSnapshots[snapshotKey] else { return false }
         items = snap.items
-        cursor = snap.cursor
-        hasMore = snap.hasMore
+        pager.restore(cursor: snap.cursor, hasMore: snap.hasMore, seenIDs: snap.items.map(\.id))
         filters = snap.filters
-        loadMoreFailure = nil
-        loadingMore = false
         phase = snap.phase
         return true
     }
@@ -616,10 +622,15 @@ final class DouyinFeedModel: ObservableObject {
     /// 显式重试/下拉刷新：强制重拉当前频道（不吃快照）；
     /// 内核不可用时走 bootstrap 重新检查内核。
     func retry() {
+        Task { await retryAndWait() }
+    }
+
+    /// 下拉刷新等待首屏（.refreshable 菊花跟着真实请求走）。
+    func retryAndWait() async {
         if case .kernelUnavailable = phase {
-            Task { await bootstrap() }
+            await bootstrap()
         } else {
-            Task { await load(reset: true) }
+            await load(reset: true)
         }
     }
 
@@ -636,15 +647,14 @@ final class DouyinFeedModel: ObservableObject {
     func selectChannel(_ next: DouyinChannel) {
         guard next.id != channel.id else { return }
         saveSnapshot() // 离开前存好当前频道，切回原样恢复
-        generation += 1 // 作废在途加载，别盖掉恢复的快照
+        pager.invalidate() // 作废在途加载，别盖掉恢复的快照
         channel = next
         DouyinPrefs.lastChannelId = next.id
         selectedFilter = ""
         filters = []
         if channel.kind == .live || channel.kind == .mine {
             items = []
-            cursor = ""
-            hasMore = false
+            pager.restore(cursor: "", hasMore: false, seenIDs: [])
             phase = .ready
             return
         }
@@ -657,7 +667,7 @@ final class DouyinFeedModel: ObservableObject {
     func selectFilter(_ value: String) {
         guard value != selectedFilter else { return }
         saveSnapshot()
-        generation += 1
+        pager.invalidate()
         selectedFilter = value
         if restoreSnapshot() { return }
         items = []
@@ -667,27 +677,26 @@ final class DouyinFeedModel: ObservableObject {
 
     func loadMoreIfNeeded(currentIndex: Int) {
         // 距尾 8 条就提前拉，快速连滑不见底转圈。
-        guard currentIndex >= items.count - 8, hasMore, !loadingMore,
+        guard currentIndex >= items.count - 8, pager.hasMore, !loadingMore,
               loadMoreFailure == nil, phase == .ready else { return }
-        Task { await load(reset: false) }
+        loadMore()
     }
 
     func retryLoadMore() {
-        guard !loadingMore, phase == .ready else { return }
-        loadMoreFailure = nil
-        hasMore = true
-        Task { await load(reset: false) }
+        guard phase == .ready, pager.beginRetryLoadMore() != nil else { return }
+        Task { await fetchMore() }
     }
 
     func loadMore() {
-        guard hasMore, !loadingMore, phase == .ready else { return }
-        Task { await load(reset: false) }
+        guard phase == .ready, pager.beginLoadMore() != nil else { return }
+        Task { await fetchMore() }
     }
 
     /// 从搜索/作者/网格挑中一条时插到流前面（已在流里则不动，由调用方定位）。
     func prepend(_ card: CoreMediaCard) {
         guard !items.contains(where: { $0.id == card.id }) else { return }
         items.insert(card, at: 0)
+        pager.noteSeen([card.id])
         if phase != .ready { phase = .ready }
         saveSnapshot()
     }
@@ -701,14 +710,14 @@ final class DouyinFeedModel: ObservableObject {
     private func bootstrap() async {
         guard MyDouyinCoreBuiltin.isLinked else {
             phase = .kernelUnavailable(
-                "这个安装包没有内置抖音内核（MyDouyinCore.xcframework 未链接），抖音流暂时打不开。其他平台不受影响。"
+                "此版本暂不支持抖音，抖音流暂时打不开。其他平台不受影响。"
             )
             return
         }
         do {
             _ = try await MyDouyinCoreRuntime.shared.info()
         } catch {
-            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            let message = userMessage(error)
             phase = .kernelUnavailable(message)
             return
         }
@@ -755,74 +764,88 @@ final class DouyinFeedModel: ObservableObject {
     }
 
     private func load(reset: Bool) async {
-        generation += 1
-        let gen = generation
         // 直播/我的频道由各自的页面拉数据，这里只清掉上一频道的残留列表，
         // 避免全屏流同步播放逻辑拿旧 items 误播。
         if channel.kind == .live || channel.kind == .mine {
             items = []
             filters = []
-            cursor = ""
-            hasMore = false
-            loadingMore = false
+            pager.restore(cursor: "", hasMore: false, seenIDs: [])
             phase = .ready
             return
         }
         if reset {
-            cursor = ""
-            hasMore = true
-            loadMoreFailure = nil
+            let gen = pager.reset()
             phase = .loading
+            await fetchPages(generation: gen, cursor: "", replacing: true)
         } else {
-            guard hasMore, !loadingMore else { return }
-            loadingMore = true
+            loadMore()
         }
-        defer { if gen == generation { loadingMore = false } }
-        do {
-            let filter = selectedFilter.isEmpty ? "" : "tab=\(selectedFilter)"
-            let page = try await CoreModeClient.shared.feed(
-                mode, channel: channel.id,
-                cursor: reset ? "" : cursor,
-                filter: filter, photos: true
-            )
-            guard gen == generation else { return }
-            if let group = page.filters?.first(where: { $0.key == "tab" }) {
-                filters = group.options ?? []
-            }
-            var fresh = page.items ?? []
-            if fresh.isEmpty { fresh = (page.shelves ?? []).flatMap { $0.items ?? [] } }
-            if reset {
-                items = fresh
-            } else {
-                let known = Set(items.map(\.id))
-                items += fresh.filter { !known.contains($0.id) }
-            }
-            cursor = page.nextCursor ?? ""
-            hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
-            loadMoreFailure = nil
-            phase = items.isEmpty ? .empty : .ready
-            saveSnapshot()
-            // 只有需登录频道（关注/历史）成功才证明 Cookie 还有效；
-            // 推荐等公开频道成功不能洗白已确认的失效状态。
-            if channel.id == "follow" || channel.id == "history" {
-                authExpired = false
-            }
-        } catch {
-            // 旧账号在途请求的失败不写新账号的 phase（重拉由切账号流程触发）。
-            guard gen == generation, !error.isStaleAccount else { return }
-            if error is CoreRuntimeError {
-                phase = .kernelUnavailable(
-                    (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                )
-            } else if reset || items.isEmpty {
-                let needLogin = (error as? CoreAPIError)?.isNeedLogin ?? false
-                // 本地有 Cookie 还被拒 = 登录已失效，与「从没登录」分开提示。
-                if needLogin, signedIn { authExpired = true }
-                phase = .failed(message: error.localizedDescription, needLogin: needLogin)
-                hasMore = false
-            } else {
-                // 分页失败：保留已有列表与游标，显形重试，不静默关死分页。
-                loadMoreFailure = error.localizedDescription
+    }
+
+    private func fetchMore() async {
+        await fetchPages(generation: pager.generation, cursor: pager.cursor, replacing: false)
+    }
+
+    private func fetchPages(generation gen: Int, cursor startCursor: String, replacing: Bool) async {
+        var cursor = startCursor
+        var replacing = replacing
+        while true {
+            do {
+                let filter = selectedFilter.isEmpty ? "" : "tab=\(selectedFilter)"
+                let page = try await CoreModeClient.shared.feed(
+                    mode, channel: channel.id, cursor: cursor,
+                    filter: filter, photos: true)
+                guard gen == pager.generation else { return }
+                if let group = page.filters?.first(where: { $0.key == "tab" }) {
+                    filters = group.options ?? []
+                }
+                var incoming = page.items ?? []
+                if incoming.isEmpty { incoming = (page.shelves ?? []).flatMap { $0.items ?? [] } }
+                let outcome = pager.apply(
+                    ids: incoming.map(\.id), nextCursor: page.nextCursor,
+                    pageHasMore: (page.hasMore ?? !(page.nextCursor ?? "").isEmpty) && !incoming.isEmpty,
+                    generation: gen, replacing: replacing)
+                switch outcome {
+                case .stale:
+                    return
+                case .continueLoading:
+                    cursor = pager.cursor
+                    replacing = false
+                    continue
+                case .duplicateLimit:
+                    phase = items.isEmpty ? .empty : .ready
+                    saveSnapshot()
+                    return
+                case .applied(let fresh):
+                    let freshSet = Set(fresh)
+                    let freshCards = incoming.filter { freshSet.contains($0.id) }
+                    items = replacing ? freshCards : items + freshCards
+                    phase = items.isEmpty ? .empty : .ready
+                    saveSnapshot()
+                    // 只有需登录频道（关注/历史）成功才证明 Cookie 还有效；
+                    // 推荐等公开频道成功不能洗白已确认的失效状态。
+                    if channel.id == "follow" || channel.id == "history" {
+                        authExpired = false
+                    }
+                    return
+                }
+            } catch {
+                // 旧账号在途请求的失败不写新账号的 phase（重拉由切账号流程触发）。
+                guard gen == pager.generation, !error.isStaleAccount else {
+                    _ = pager.fail(error, generation: gen, replacing: replacing)
+                    return
+                }
+                _ = pager.fail(error, generation: gen, replacing: replacing)
+                if error is CoreRuntimeError {
+                    phase = .kernelUnavailable(userMessage(error))
+                } else if replacing || items.isEmpty {
+                    let needLogin = (error as? CoreAPIError)?.isNeedLogin ?? false
+                    // 本地有 Cookie 还被拒 = 登录已失效，与「从没登录」分开提示。
+                    if needLogin, signedIn { authExpired = true }
+                    phase = .failed(message: userMessage(error), needLogin: needLogin)
+                }
+                // 分页失败：pager 已保留 cursor 并写 loadMoreFailure，footer 重试。
+                return
             }
         }
     }

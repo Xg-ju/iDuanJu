@@ -45,7 +45,7 @@ struct ProfileBirthdaySheet: View {
                             store.birthdayText = nil
                             dismiss()
                         } label: {
-                            Text("清空生日")
+                            Text("清除生日")
                                 .font(.stv(14, weight: .medium))
                                 .foregroundStyle(STVTheme.danger)
                                 .frame(height: 44)
@@ -53,7 +53,7 @@ struct ProfileBirthdaySheet: View {
                         .buttonStyle(.plain)
                     }
 
-                    Text("清空生日后星座一起消失，这一行会在配了 MBTI 时只显示 MBTI。")
+                    Text("清除生日后星座一起消失，这一行会在配了 MBTI 时只显示 MBTI。")
                         .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                 }
@@ -83,7 +83,7 @@ struct ProfileMBTISheet: View {
             confirmTitle: "完成",
             onConfirm: { dismiss() }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                     LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(LocalProfileStore.mbtiTypes, id: \.self) { type in
                             let on = store.mbti == type
@@ -110,7 +110,7 @@ struct ProfileMBTISheet: View {
                             store.mbti = nil
                             dismiss()
                         } label: {
-                            Text("清空 MBTI")
+                            Text("清除 MBTI")
                                 .font(.stv(14, weight: .medium))
                                 .foregroundStyle(STVTheme.danger)
                                 .frame(height: 44)
@@ -120,16 +120,17 @@ struct ProfileMBTISheet: View {
                 }
                 .padding(16)
         }
-        .presentationDetents([.fraction(0.46), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.hidden)
     }
 }
 
 // MARK: - 统一「个人资料与展示设置」
 
-/// 资料区 / 徽章区共用的统一弹窗：
-/// 顶部实时预览账号卡；资料（头像图片、昵称、签名、生日、MBTI、标签全部可编辑）、徽章（上限、多选）。
-/// 外观相关（头像形状 / 头像框 / 会员状态 / 资料卡显示开关）统一在「自定义外观」页，不在这里重复。
+/// 资料编辑页（资料区 / 徽章区共用的统一弹窗，收敛批5）：
+/// 顶部实时预览账号卡；资料（头像、昵称、签名、生日、MBTI、标签、会员状态）、
+/// 资料卡显示开关、徽章（上限、多选、AI 设计次级入口）。
+/// 主题 / 背景 / 字体 / 高亮在「外观」页，不在这里重复。
 /// 结构固定：标题栏不滚、中间只有一个 ScrollView、底部留足安全内边距。
 struct ProfileShowcaseSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
@@ -141,7 +142,7 @@ struct ProfileShowcaseSheet: View {
     /// 子弹窗只走一个 `sheet(item:)`：同一视图叠多个 `sheet(isPresented:)` 时
     /// 只有最后一个（查看全部徽章）能弹，个性标签 / 生日 / MBTI / 头像行点了没反应。
     private enum ShowcaseSheet: Identifiable {
-        case avatar, birthday, mbti, tags, allBadges
+        case avatar, birthday, mbti, tags, allBadges, member, aiBadge
         var id: Self { self }
     }
     @State private var activeSheet: ShowcaseSheet?
@@ -170,6 +171,7 @@ struct ProfileShowcaseSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 previewCard
                 profileGroup
+                cardDisplayGroup
                 badgeGroup
                 Text("改动会立刻应用到「我的」页；昵称与个性签名在点「保存」后提交，生日 / MBTI / 标签点行即可编辑。全部配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
@@ -179,7 +181,7 @@ struct ProfileShowcaseSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.74), .large])
+        .presentationDetents([.fraction(0.8), .large])
         .presentationDragIndicator(.hidden)
         // 有未保存草稿时禁止下拉关闭绕过「放弃确认」：必须走取消（弹确认）或保存。
         .interactiveDismissDisabled(hasChanges)
@@ -194,6 +196,10 @@ struct ProfileShowcaseSheet: View {
             case .mbti: ProfileMBTISheet()
             case .tags: TagsEditorSheet()
             case .allBadges: AchievementsView()
+            case .member: MemberStatusEditorSheet()
+            case .aiBadge:
+                AISuiteView(initialTool: .badge)
+                    .presentationDetents([.fraction(0.8), .large])
             }
         }
         .toolbar {
@@ -227,7 +233,7 @@ struct ProfileShowcaseSheet: View {
                 DS.tick()
                 activeSheet = .avatar
             } label: {
-                rowShell(title: "头像", subtitle: "图片、裁剪与缩放（形状 / 头像框在自定义外观）") {
+                rowShell(title: "头像", subtitle: "照片、裁剪、形状与头像框") {
                     HStack(spacing: 8) {
                         AvatarView(size: 30)
                         chevron
@@ -247,7 +253,59 @@ struct ProfileShowcaseSheet: View {
             editableRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置") { activeSheet = .birthday }
             editableRow(title: "MBTI", value: store.mbti ?? "未设置") { activeSheet = .mbti }
             editableRow(title: "个性标签", value: store.tags.isEmpty ? "未设置" : store.tags.joined(separator: " · ")) { activeSheet = .tags }
+            Button {
+                DS.tick()
+                activeSheet = .member
+            } label: {
+                rowShell(title: "会员状态", subtitle: "资料卡昵称旁的自定标识") {
+                    HStack(spacing: 8) {
+                        if store.memberEnabled {
+                            MemberStatusPill(text: store.memberText, icon: store.memberIcon,
+                                             color: store.memberColor)
+                        } else {
+                            Text("已隐藏")
+                                .font(.stv(12))
+                                .foregroundStyle(STVTheme.textSecondary)
+                        }
+                        chevron
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("showcase.member")
         }
+    }
+
+    // MARK: 资料卡显示（收敛批5从外观页移入）
+
+    private var cardDisplayGroup: some View {
+        group("资料卡显示") {
+            displayToggle("显示连续天数", scope: "观影报告行里的「连续打卡 N 天」", isOn: $store.showStreak, id: "showcase.card.streak")
+            displayToggle("显示生日日期", scope: "资料卡标签行里的 YYYY-MM-DD", isOn: $store.showBirthdayDate, id: "showcase.card.birthday")
+            displayToggle("显示星座", scope: "资料卡标签行；关掉日期后只留星座", isOn: $store.showZodiac, id: "showcase.card.zodiac")
+            displayToggle("显示 MBTI", scope: "资料卡标签行里的 16 型", isOn: $store.showMBTI, id: "showcase.card.mbti")
+            displayToggle("显示已佩戴徽章", scope: "资料卡中间的佩戴徽章；关掉后只留成就入口", isOn: $store.showBadgeRow, id: "showcase.card.badges")
+        }
+    }
+
+    private func displayToggle(_ title: String, scope: String, isOn: Binding<Bool>, id: String) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.stv(14))
+                    .foregroundStyle(STVTheme.textPrimary)
+                Text(scope)
+                    .font(.stv(11))
+                    .foregroundStyle(STVTheme.textTertiary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(STVTheme.accentPrimary)
+                .accessibilityLabel(title)
+        }
+        .frame(minHeight: 44)
+        .accessibilityIdentifier(id)
     }
 
     private func editableRow(title: String, value: String, action: @escaping () -> Void) -> some View {
@@ -308,7 +366,7 @@ struct ProfileShowcaseSheet: View {
                         .accessibilityLabel("佩戴上限数字")
                 }
                 Text("已达上限再佩戴会提示「已达佩戴上限，可调整上限」；调低上限只保留前 N 枚。")
-                    .font(.stv(10.5))
+                    .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
             }
             .padding(12)
@@ -322,7 +380,7 @@ struct ProfileShowcaseSheet: View {
                         .foregroundStyle(STVTheme.textSecondary)
                     Spacer(minLength: 0)
                     Text("点徽章佩戴 / 取消")
-                        .font(.stv(10.5))
+                        .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
@@ -341,6 +399,15 @@ struct ProfileShowcaseSheet: View {
                 rowShell(title: "查看全部徽章", subtitle: "打开成就徽章弹窗") { chevron }
             }
             .buttonStyle(.plain)
+            // 徽章 AI 设计次级入口：设计会员徽章文案 / 图标 / 颜色，应用到资料卡。
+            Button {
+                DS.tick()
+                activeSheet = .aiBadge
+            } label: {
+                rowShell(title: "AI 设计徽章", subtitle: "按风格生成会员徽章，应用到资料卡昵称旁") { chevron }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("showcase.aiBadge")
         }
     }
 
@@ -410,20 +477,20 @@ struct ProfileShowcaseSheet: View {
                 content()
             }
             .padding(12)
-            .dsCard(DS.Radius.xl)
+            .dsCard(DS.Radius.lg)
         }
     }
 
     private func rowShell<Accessory: View>(title: String, subtitle: String?,
                                            @ViewBuilder accessory: () -> Accessory) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.stv(14))
                     .foregroundStyle(STVTheme.textPrimary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.stv(10.5))
+                        .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                         .lineLimit(1)
                 }
@@ -503,7 +570,7 @@ struct MemberStatusEditorSheet: View {
                 HStack(spacing: 8) {
                     AvatarView(size: 44)
                     Text(store.nickname)
-                        .dsFont(19, .heavy, relativeTo: .title3)
+                        .dsFont(20, .heavy, relativeTo: .title3)
                         .foregroundStyle(STVTheme.textPrimary)
                         .lineLimit(1)
                     if store.memberEnabled {
@@ -514,15 +581,15 @@ struct MemberStatusEditorSheet: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .dsCard(DS.Radius.xl)
+                .dsCard(DS.Radius.lg)
 
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("显示会员状态")
                             .font(.stv(14))
                             .foregroundStyle(STVTheme.textPrimary)
                         Text("关掉后资料卡昵称旁不再显示")
-                            .font(.stv(10.5))
+                            .font(.stv(11))
                             .foregroundStyle(STVTheme.textTertiary)
                     }
                     Spacer(minLength: 8)

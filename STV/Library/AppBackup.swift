@@ -114,6 +114,8 @@ enum AppBackup {
             var homeAliases: [String: String]? = nil
             var bottomTabOrder: [String]? = nil
             var bottomTabLabels: [String: String]? = nil
+            /// 底栏显隐唯一真相源（收敛批7）；旧备份没有此字段，靠 showNovel/MusicTab 派生。
+            var bottomTabHidden: [String]? = nil
             var pinnedSearchSources: [String]? = nil
             var showChannelsTab: Bool? = nil
             var showMangaTab: Bool? = nil
@@ -137,6 +139,7 @@ enum AppBackup {
             var page: Int
             var pages: Int
             var updatedAtMs: Int64
+            var chapterCount: Int? = nil
         }
         struct NovelChapterItem: Codable {
             var title: String
@@ -393,7 +396,7 @@ enum AppBackup {
             if books > 0 { parts.append("书籍 \(books) 本") }
             var text = parts.isEmpty ? "已恢复备份设置" : "已恢复：" + parts.joined(separator: " · ")
             if !missingFonts.isEmpty {
-                text += "；字体 \(missingFonts.joined(separator: "、")) 本机未导入，请在自定义字体里重新导入"
+                text += "；字体 \(missingFonts.joined(separator: "、")) 本机未导入，请在外观 → 字体里重新导入"
             }
             return text
         }
@@ -405,7 +408,7 @@ enum AppBackup {
 
         var errorDescription: String? {
             switch self {
-            case .invalidFormat: return "不是有效的 i短剧 备份文件（.idjbackup）"
+            case .invalidFormat: return "不是有效的 AidenK 备份文件（.idjbackup）"
             case .corruptData: return "备份文件已损坏或版本不受支持"
             }
         }
@@ -744,6 +747,10 @@ enum AppBackup {
         LegadoVars.reloadFromDefaults()
         AppThemeStore.shared.reloadFromDefaults()
         DanmakuSettings.shared.reloadFromDefaults()
+        // 背景 / 音效 / 续播策略恢复后即时生效，不等重启（收敛批7）。
+        AppBackgroundStore.shared.reloadFromDefaults()
+        MusicFXStore.shared.reloadFromDefaults()
+        AppAudioArbiter.shared.reloadFromDefaults()
     }
 
     // MARK: Automatic Files-App Anti-Revoke Snapshot
@@ -796,7 +803,7 @@ enum AppBackup {
             1. latest.idjbackup 会在 App 退到后台或导出备份时自动更新，包含你的已安装插件、片源、观看进度、收藏、书源与小说进度。
             2. 如果以后签名证书过期/掉签导致无法打开 App，请【先不要急着删数据】：
                先在系统自带「文件」App →「我的 iPhone」→「i短剧」→「AutoBackup」中把 latest.idjbackup 复制保存到别的目录（如 iCloud 云盘或下载项）。
-            3. 卸载旧包并安装新签名的 i短剧 后，打开「我的 → 数据备份与迁移 → 从备份文件恢复」，选择 latest.idjbackup 即可一键无损恢复。
+            3. 卸载旧包并安装新签名的 AidenK 后，打开「我的 → 数据备份与迁移 → 从备份文件恢复」，选择 latest.idjbackup 即可一键无损恢复。
             """
             try? Data(note.utf8).write(to: readme, options: .atomic)
         }
@@ -1403,7 +1410,8 @@ enum AppBackup {
                 chapterIndex: p.chapterIndex,
                 page: p.page,
                 pages: p.pageCount,
-                updatedAtMs: Int64((p.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+                updatedAtMs: Int64((p.updatedAt.timeIntervalSince1970 * 1000.0).rounded()),
+                chapterCount: p.chapterCount
             )
         }
 
@@ -1543,7 +1551,7 @@ enum AppBackup {
             accentCustom: AppAccentStore.shared.customHex,
             accentColors: AppAccentStore.shared.customColors,
             textScale: Double(AppTextStore.shared.scaleValue),
-            fontRoles: AppFontRoleStore.shared.exportJSONString(),
+            fontRoles: "", // 角色字体覆盖已删（收敛批5）；空串让旧版恢复时清存量
             fontSelectedFamily: AppFontStore.shared.selectedID,
             fontFamilies: AppFontStore.shared.families.map(\.id),
             fontColorLight: AppTextStore.shared.fontColorLightHex ?? "",
@@ -1574,11 +1582,13 @@ enum AppBackup {
             homeAliases: gate.homeAliases,
             bottomTabOrder: gate.bottomTabOrder,
             bottomTabLabels: gate.bottomTabLabels,
+            bottomTabHidden: gate.bottomTabHidden,
             pinnedSearchSources: gate.pinnedSearchSources,
             showChannelsTab: gate.showChannelsTab,
             showMangaTab: gate.showMangaTab,
-            showNovelTab: gate.showNovelTab,
-            showMusicTab: gate.showMusicTab,
+            // 旧字段只为降级回旧版时显隐不丢而派生导出，本机不再读它做真相源。
+            showNovelTab: !gate.bottomTabHidden.contains("novel"),
+            showMusicTab: !gate.bottomTabHidden.contains("music"),
             showTVBoxTab: nil,
             enableCMS: nil,
             adultChannels: gate.adultChannels,
@@ -1627,7 +1637,7 @@ enum AppBackup {
                 avatarCropY: Double(LocalProfileStore.shared.avatarCrop.centerY),
                 birthday: LocalProfileStore.shared.birthdayText,
                 mbti: LocalProfileStore.shared.mbti,
-                showDays: LocalProfileStore.shared.showDays,
+                showDays: nil, // 孤儿设置已删（收敛批5）；字段保留兼容旧备份解码
                 showStreak: LocalProfileStore.shared.showStreak,
                 showBirthdayDate: LocalProfileStore.shared.showBirthdayDate,
                 showZodiac: LocalProfileStore.shared.showZodiac,
@@ -1676,7 +1686,7 @@ enum AppBackup {
             if let mbti = profile.mbti {
                 LocalProfileStore.shared.mbti = LocalProfileStore.mbtiTypes.contains(mbti) ? mbti : nil
             }
-            if let value = profile.showDays { LocalProfileStore.shared.showDays = value }
+            // profile.showDays 为已删孤儿设置，旧备份带了也忽略。
             if let value = profile.showStreak { LocalProfileStore.shared.showStreak = value }
             // 旧备份只有合并的「生日 / 星座 / MBTI」开关：按它铺到三个独立开关上。
             if let legacy = profile.showTraits {
@@ -1828,7 +1838,8 @@ enum AppBackup {
                     chapterIndex: p.chapterIndex ?? 0,
                     page: p.page,
                     pageCount: p.pages,
-                    updatedAt: Date(timeIntervalSince1970: Double(p.updatedAtMs) / 1000.0)
+                    updatedAt: Date(timeIntervalSince1970: Double(p.updatedAtMs) / 1000.0),
+                    chapterCount: p.chapterCount
                 )
             }
             let (merged, mergedMeta) = MangaStore.mergeProgress(local: curMap, localMeta: curMeta, incoming: incMap, incomingMeta: incMangaProgMeta)
@@ -2044,14 +2055,9 @@ enum AppBackup {
             if let scale = ap.textScale, (d.object(forKey: AppTextStore.scaleKey) as? Double) != scale {
                 d.set(scale, forKey: AppTextStore.scaleKey)
             }
-            if let json = ap.fontRoles {
-                if json.isEmpty {
-                    // 新备份空覆盖 = 清空本机存量；旧备份无此字段（nil）保持现值。
-                    AppFontRoleStore.persistFromBackup([:])
-                } else if let data = json.data(using: .utf8),
-                          let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) {
-                    AppFontRoleStore.persistFromBackup(map)
-                }
+            // 角色字体覆盖已删（收敛批5）：旧备份的 fontRoles 不再恢复，清掉本机残留键。
+            if ap.fontRoles != nil {
+                d.removeObject(forKey: "stv.text.roles")
             }
             // 自定义字体：备份只有族名没有文件。本机已导入同族就恢复选中；
             // 没有则保持本机现值，缺失族名进 RestoreSummary 提示重新导入。
@@ -2109,7 +2115,6 @@ enum AppBackup {
             }
             AppAccentStore.shared.reloadFromDefaults()
             AppTextStore.shared.reloadFromDefaults()
-            AppFontRoleStore.shared.reloadFromDefaults()
         }
 
         // 11. Plugin bundles (merge cleanly — NEVER wipe existing settings/extraDomains/exported/publicKey/learnedUA!)
@@ -2249,8 +2254,19 @@ enum AppBackup {
             }
             if let v = hp.showChannelsTab { writeBoolDefaultIfChanged(v, current: gate.showChannelsTab, key: "stv.home.showChannels", into: d) }
             if let v = hp.showMangaTab { writeBoolDefaultIfChanged(v, current: gate.showMangaTab, key: "stv.home.showManga", into: d) }
-            if let v = hp.showNovelTab { writeBoolDefaultIfChanged(v, current: gate.showNovelTab, key: "stv.home.showNovel", into: d) }
-            if let v = hp.showMusicTab { writeBoolDefaultIfChanged(v, current: gate.showMusicTab, key: "stv.home.showMusic", into: d) }
+            // 底栏显隐：新字段优先；旧备份只有 showNovel/MusicTab 时派生隐藏名单，
+            // 写回唯一真相源并清旧键（SourceGate 迁移也会兜底）。
+            if hp.bottomTabHidden != nil || hp.showNovelTab != nil || hp.showMusicTab != nil {
+                var hidden = SourceGate.sanitizeBottomTabHidden(hp.bottomTabHidden ?? gate.bottomTabHidden)
+                if hp.bottomTabHidden == nil {
+                    if hp.showNovelTab == false, !hidden.contains("novel") { hidden.append("novel") }
+                    if hp.showMusicTab == false, !hidden.contains("music") { hidden.append("music") }
+                    hidden = SourceGate.sanitizeBottomTabHidden(hidden)
+                }
+                writeFoundationDefaultIfChanged(hidden, current: gate.bottomTabHidden, key: SourceGate.bottomTabHiddenKey, into: d)
+                d.removeObject(forKey: "stv.home.showNovel")
+                d.removeObject(forKey: "stv.home.showMusic")
+            }
             if let v = hp.adultChannels { writeBoolDefaultIfChanged(v, current: gate.adultChannels, key: "stv.sources.adultChannels", into: d) }
             if let v = hp.adultManga { writeBoolDefaultIfChanged(v, current: gate.adultManga, key: "stv.sources.adultManga", into: d) }
         }

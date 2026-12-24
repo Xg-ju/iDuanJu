@@ -55,9 +55,9 @@ struct IPTVEPGSettingsSheet: View {
     }
 
     var body: some View {
-        DSSheet("节目单", subtitle: "XMLTV 格式；地址来自你的 m3u 列表声明或手动填写，App 不内置节目单源。") {
+        AppModalContainer("节目单", subtitle: "XMLTV 格式；地址来自你的 m3u 列表声明或手动填写，App 不内置节目单源。") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DS.Space.s14) {
                     if let source {
                         statusCard(source)
                         manualField(source)
@@ -73,7 +73,7 @@ struct IPTVEPGSettingsSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .onAppear {
             guard !loaded else { return }
             loaded = true
@@ -88,7 +88,7 @@ struct IPTVEPGSettingsSheet: View {
         let refreshing = epg.refreshing.contains(source.id)
         return HStack(spacing: 12) {
             Image(systemName: "calendar")
-                .font(.stv(16, weight: .semibold))
+                .font(.stv(15, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
                 .background(STVTheme.accent.opacity(status == .notConfigured ? 0.45 : 1),
@@ -130,7 +130,7 @@ struct IPTVEPGSettingsSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .stroke(STVTheme.glassBorder, lineWidth: 0.7))
                 .accessibilityIdentifier("iptv.epg.manualURL")
-            Text("填了就优先用它；清空保存则回落到 m3u 头声明的地址。")
+            Text("填了就优先用它；清除保存则回落到 m3u 头声明的地址。")
                 .font(.stv(12))
                 .foregroundStyle(STVTheme.tertiary)
             if let errorMessage {
@@ -138,7 +138,7 @@ struct IPTVEPGSettingsSheet: View {
                     .font(.stv(13))
                     .foregroundStyle(STVTheme.accentWarm)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 Button {
                     save(source)
                 } label: {

@@ -90,18 +90,18 @@ struct DouyinShareSheet: View {
     }
 
     var body: some View {
-        DSSheet("分享给朋友", content: {
-            VStack(alignment: .leading, spacing: 14) {
+        AppModalContainer("分享给朋友", content: {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 searchField
                 friendsSection
                 noteField
                 utilityRow
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
             .padding(.bottom, 16)
         })
-        .dsSheetChrome([.fraction(0.48), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .task { await loadFriends() }
         .accessibilityIdentifier("douyin.shareSheet")
     }
@@ -139,7 +139,7 @@ struct DouyinShareSheet: View {
                 Text(failure)
                     .font(.stv(13))
                     .foregroundStyle(STVTheme.secondary)
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     if needLogin {
                         Button {
                             DS.tick()
@@ -149,7 +149,7 @@ struct DouyinShareSheet: View {
                             Text("去登录抖音")
                                 .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, DS.Space.page)
                                 .frame(height: 34)
                                 .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Capsule())
                         }
@@ -162,7 +162,7 @@ struct DouyinShareSheet: View {
                         Text("重试")
                             .font(.stv(13, weight: .semibold))
                             .foregroundStyle(STVTheme.text)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .frame(height: 34)
                             .background(STVTheme.glass, in: Capsule())
                     }
@@ -199,7 +199,7 @@ struct DouyinShareSheet: View {
                         ZStack {
                             Circle().fill(Color(white: 0.28))
                             Text(String(friend.displayName.prefix(1)))
-                                .font(.stv(18, weight: .bold))
+                                .font(.stv(17, weight: .bold))
                                 .foregroundStyle(.white.opacity(0.85))
                         }
                     }
@@ -226,7 +226,7 @@ struct DouyinShareSheet: View {
                     }
                 }
                 Text(sentIds.contains(friend.id) ? "已分享" : friend.displayName)
-                    .font(.stv(11.5, weight: .medium))
+                    .font(.stv(12, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
                     .frame(width: 64)
@@ -240,7 +240,7 @@ struct DouyinShareSheet: View {
 
     private var noteField: some View {
         TextField("附言（可选）：点击上方好友头像即可直接分享", text: $note)
-            .font(.stv(13.5))
+            .font(.stv(13))
             .foregroundStyle(STVTheme.text)
             .padding(.horizontal, 12)
             .frame(height: 40)
@@ -296,7 +296,7 @@ struct DouyinShareSheet: View {
                 .background(STVTheme.glass, in: Circle())
                 .overlay(Circle().stroke(STVTheme.glassBorder, lineWidth: 0.7))
             Text(title)
-                .font(.stv(11.5, weight: .medium))
+                .font(.stv(12, weight: .medium))
                 .foregroundStyle(STVTheme.text)
                 .lineLimit(1)
         }
@@ -317,7 +317,7 @@ struct DouyinShareSheet: View {
             needLogin = api?.isNeedLogin ?? false
             failure = needLogin
                 ? "登录抖音后可直接分享给好友和群聊"
-                : "好友列表加载失败：\(error.localizedDescription)（仍可复制链接或系统分享）"
+                : "好友列表加载失败：\(userMessage(error))（仍可复制链接或系统分享）"
         }
     }
 
@@ -345,7 +345,7 @@ struct DouyinShareSheet: View {
                     needLogin = true
                     failure = "登录抖音后可直接分享给好友和群聊"
                 }
-                onToast("分享失败：\(error.localizedDescription)")
+                onToast("分享失败：\(userMessage(error))")
             }
         }
     }

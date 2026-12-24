@@ -84,16 +84,16 @@ struct CoreProxySettingsSheet: View {
                 intro
                 if !linked {
                     notice(kind: .warning, icon: "minus.circle",
-                           text: "内核未内置，代理设置暂不可用。TikTok / YouTube 需要内核 + 海外代理才能打开。")
+                           text: "此版本暂不支持代理设置。TikTok / YouTube 需要海外代理才能打开。")
                 } else if !loaded && error == nil {
                     HStack(spacing: 8) {
                         DSSpinner(tint: STVTheme.accent)
-                        Text("正在读取内核设置…").font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                        Text("正在读取代理设置…").font(.stv(13)).foregroundStyle(STVTheme.secondary)
                     }
                 } else if loadFailed {
                     // 读失败不展示空表单：保存已被禁用，重读成功前不碰已有配置。
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("没读到内核里现有的代理配置。为避免把已有配置清空，保存已禁用；请重试读取。")
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
+                        Text("没读到现有的代理配置。为避免把已有配置清除，保存已禁用；请重试读取。")
                             .font(.stv(13))
                             .foregroundStyle(STVTheme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -104,7 +104,7 @@ struct CoreProxySettingsSheet: View {
                             Text("重试读取")
                                 .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(STVTheme.accent)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, DS.Space.page)
                                 .frame(height: 36)
                                 .background(STVTheme.accentSoft, in: Capsule())
                         }
@@ -146,7 +146,7 @@ struct CoreProxySettingsSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.56), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .task { await load() }
         .onDisappear { testTask?.cancel() }
         .onChange(of: proxy) { _ in fieldEdited() }
@@ -164,8 +164,8 @@ struct CoreProxySettingsSheet: View {
     }
 
     private var intro: some View {
-        Text(forPlatform.map { "\($0.name) 需要海外代理。填好代理地址保存到内核后即可进入；留空则跟随系统代理。" }
-             ?? "TikTok / YouTube 与部分插件需要海外代理。代理保存在内核里，插件市场下载也走它；留空则跟随系统代理。")
+        Text(forPlatform.map { "\($0.name) 需要海外代理。填好代理地址保存到本机后即可进入；留空则跟随系统代理。" }
+             ?? "TikTok / YouTube 与部分插件需要海外代理。代理保存在本机，平台插件下载也走它；留空则跟随系统代理。")
             .font(.stv(13))
             .foregroundStyle(STVTheme.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -199,7 +199,7 @@ struct CoreProxySettingsSheet: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(STVTheme.tertiary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("清空代理")
+                    .accessibilityLabel("清除代理")
                 }
             }
             .padding(.horizontal, 12)
@@ -295,7 +295,7 @@ struct CoreProxySettingsSheet: View {
 
     private var testRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 Button {
                     DS.tick()
                     testProxy()
@@ -310,7 +310,7 @@ struct CoreProxySettingsSheet: View {
                             .font(.stv(13, weight: .semibold))
                     }
                     .foregroundStyle(canTest ? STVTheme.accent : STVTheme.tertiary)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .frame(height: 36)
                     .background(STVTheme.accentSoft, in: Capsule())
                     .opacity(canTest ? 1 : 0.55)
@@ -400,8 +400,8 @@ struct CoreProxySettingsSheet: View {
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                 .stroke(regionValid ? STVTheme.glassBorder : STVTheme.accentWarm, lineWidth: 0.7))
             Text(regionValid
-                 ? "国家/地区码，决定 TikTok For You 的地区内容；与代理出口地区一致效果最好。留空则由内核决定。"
-                 : "地区码是两个英文字母，如 US / JP / HK；不确定就清空留空。")
+                 ? "国家/地区码，决定 TikTok For You 的地区内容；与代理出口地区一致效果最好。留空则自动决定。"
+                 : "地区码是两个英文字母，如 US / JP / HK；不确定就清除留空。")
                 .font(.stv(11))
                 .foregroundStyle(regionValid ? STVTheme.tertiary : STVTheme.accentWarm)
                 .fixedSize(horizontal: false, vertical: true)
@@ -412,7 +412,7 @@ struct CoreProxySettingsSheet: View {
         Toggle(isOn: $tvboxUseProxy) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("TVBox 也走代理").font(.stv(14)).foregroundStyle(STVTheme.text)
-                Text("默认直连；订阅源在海外时再打开。")
+                Text("默认直连；代理订阅节点在海外时再打开。")
                     .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
             }
         }
@@ -463,7 +463,7 @@ struct CoreProxySettingsSheet: View {
         } catch {
             // 读失败：字段保持原样、loadFailed 挡住保存，绝不拿空值覆盖已有配置。
             loadFailed = true
-            self.error = "读取内核设置失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+            self.error = "读取代理设置失败：\(userMessage(error))"
             loaded = true
         }
     }
@@ -498,7 +498,7 @@ struct CoreProxySettingsSheet: View {
                 await MainActor.run {
                     busy = false
                     let detail = (error as? LocalizedError)?.errorDescription
-                        ?? error.localizedDescription
+                        ?? userMessage(error)
                     self.error = "保存没成功：\(detail)。可以再点一次保存；不放心的话关掉重开本页，核对是不是原来的配置。"
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
                 }
@@ -515,7 +515,7 @@ struct CoreProxySettingsSheet: View {
         if case .valid(let endpoint, _) = ProxyValidation.validate(trimmed) {
             return "已保存并立刻生效：\(endpoint.maskedDisplay)。"
         }
-        return "已保存到内核，立刻生效。"
+        return "已保存到本机，立刻生效。"
     }
 }
 
@@ -620,7 +620,7 @@ private enum ProxyValidation {
         }
         if ["ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2", "tuic"].contains(scheme) {
             return .invalid(
-                message: "「\(scheme)://」是订阅/节点协议，内核不认。请先在代理软件里开启本地 HTTP 或 SOCKS 端口，再把 127.0.0.1:端口 填到这里。",
+                message: "「\(scheme)://」是订阅/节点协议，App 不认。请先在代理软件里开启本地 HTTP 或 SOCKS 端口，再把 127.0.0.1:端口 填到这里。",
                 fixTitle: nil, fixedValue: nil)
         }
         guard ["http", "https", "socks5", "socks5h"].contains(scheme) else {
@@ -838,7 +838,7 @@ private enum ProxyConnectivityTester {
         } catch let error as URLError {
             return .failure(humanMessage(for: error, endpoint: endpoint, via: via))
         } catch {
-            return .failure("测试失败：\(error.localizedDescription)。检查代理软件是否开启、地址和端口是否填对，再测一次。")
+            return .failure("测试失败：\(userMessage(error))。检查代理软件是否开启、地址和端口是否填对，再测一次。")
         }
     }
 
@@ -892,7 +892,7 @@ private enum ProxyConnectivityTester {
         case .cancelled:
             return "测试已取消。"
         default:
-            return "测试失败：\(via)没能完成请求（\(error.localizedDescription)）。检查代理软件是否开启、地址和端口是否填对，再测一次。"
+            return "测试失败：\(via)没能完成请求（\(userMessage(error))）。检查代理软件是否开启、地址和端口是否填对，再测一次。"
         }
     }
 }

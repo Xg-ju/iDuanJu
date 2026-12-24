@@ -12,7 +12,7 @@ struct HomeFolder: Codable, Hashable, Identifiable {
 }
 
 /// Which extra sources are visible. Adult long-video sites are OFF by default and only appear after
-/// the user enables them in 我的 → 片源管理; an optional Face ID lock hides them again on every cold start.
+/// the user enables them in 我的 → 设置; an optional Face ID lock hides them again on every cold start.
 @MainActor
 final class SourceGate: ObservableObject {
     static let shared = SourceGate()
@@ -39,7 +39,8 @@ final class SourceGate: ObservableObject {
     @Published private(set) var bottomTabOrder: [String] = []
     /// Persisted custom display labels for bottom navigation tabs (`key -> label`, trimmed, max 12 chars).
     @Published private(set) var bottomTabLabels: [String: String] = [:]
-    /// Bottom tabs the user switched off (never contains `profile`; music/novel use their own flags).
+    /// 底栏显隐的唯一真相源（收敛批7）：所有 tab（含音乐/小说）都只看这份隐藏名单，
+    /// 不再有 showNovelTab/showMusicTab 双状态。永不含 `profile`。
     @Published private(set) var bottomTabHidden: [String] = []
     /// Starred source keys (`DramaSource.rawValue`) pinned to the front of Search source strip.
     @Published private(set) var pinnedSearchSources: [String] = []
@@ -48,8 +49,6 @@ final class SourceGate: ObservableObject {
     /// User-configurable visibility for Home feature tabs (频道 / 漫画 / 小说 / 音乐).
     @Published private(set) var showChannelsTab: Bool
     @Published private(set) var showMangaTab: Bool
-    @Published private(set) var showNovelTab: Bool
-    @Published private(set) var showMusicTab: Bool
     /// Bumped after every state mutation so views observing `$revision` always read post-mutation values.
     @Published private(set) var revision = 0
     private let d = UserDefaults.standard
@@ -84,12 +83,10 @@ final class SourceGate: ObservableObject {
         Self.updateAliasSnap(loadedAliases)
         bottomTabOrder = Self.sanitizeBottomTabOrder(d.stringArray(forKey: Self.bottomTabOrderKey) ?? [])
         bottomTabLabels = Self.sanitizeBottomTabLabels((d.dictionary(forKey: Self.bottomTabLabelsKey) as? [String: String]) ?? [:])
-        bottomTabHidden = Self.sanitizeBottomTabHidden(d.stringArray(forKey: Self.bottomTabHiddenKey) ?? [])
+        bottomTabHidden = Self.migratedBottomTabHidden(from: d)
         pinnedSearchSources = d.stringArray(forKey: Self.pinnedSearchKey) ?? []
         showChannelsTab = (d.object(forKey: Self.showChannelsKey) as? Bool) ?? true
         showMangaTab = (d.object(forKey: Self.showMangaKey) as? Bool) ?? true
-        showNovelTab = (d.object(forKey: Self.showNovelKey) as? Bool) ?? true
-        showMusicTab = (d.object(forKey: Self.showMusicKey) as? Bool) ?? true
         #if DEBUG
         // Simulator screenshot hook: STV_SOURCES=jable,missav enables those sites for this run.
         if let e = ProcessInfo.processInfo.environment["STV_SOURCES"], !e.isEmpty {
@@ -146,13 +143,20 @@ final class SourceGate: ObservableObject {
     func setAdultManga(_ on: Bool) { adultManga = on; d.set(on, forKey: "stv.sources.adultManga"); revision += 1 }
     func setShowChannelsTab(_ on: Bool) { showChannelsTab = on; d.set(on, forKey: Self.showChannelsKey); revision += 1 }
     func setShowMangaTab(_ on: Bool) { showMangaTab = on; d.set(on, forKey: Self.showMangaKey); revision += 1 }
-    func setShowNovelTab(_ on: Bool) { showNovelTab = on; d.set(on, forKey: Self.showNovelKey); if on { clearBottomTabHidden("novel") }; revision += 1 }
-    func setShowMusicTab(_ on: Bool) { showMusicTab = on; d.set(on, forKey: Self.showMusicKey); if on { clearBottomTabHidden("music") }; revision += 1 }
-
-    private func clearBottomTabHidden(_ key: String) {
-        guard bottomTabHidden.contains(key) else { return }
-        bottomTabHidden.removeAll { $0 == key }
-        d.set(bottomTabHidden, forKey: Self.bottomTabHiddenKey)
+    /// 存量迁移（收敛批7）：旧版「显示小说/音乐」双开关关掉的 tab 并入隐藏名单，
+    /// 偏好不丢失；迁移后删旧键，显隐只剩 bottomTabHidden 一处真相。
+    /// 备份恢复写回的旧字段也走这里（reloadFromDefaults 调用）。
+    private static func migratedBottomTabHidden(from d: UserDefaults) -> [String] {
+        var hidden = sanitizeBottomTabHidden(d.stringArray(forKey: bottomTabHiddenKey) ?? [])
+        if (d.object(forKey: showNovelKey) as? Bool) == false, !hidden.contains("novel") { hidden.append("novel") }
+        if (d.object(forKey: showMusicKey) as? Bool) == false, !hidden.contains("music") { hidden.append("music") }
+        hidden = sanitizeBottomTabHidden(hidden)
+        if d.object(forKey: showNovelKey) != nil || d.object(forKey: showMusicKey) != nil {
+            d.set(hidden, forKey: bottomTabHiddenKey)
+            d.removeObject(forKey: showNovelKey)
+            d.removeObject(forKey: showMusicKey)
+        }
+        return hidden
     }
 
     func set(_ s: DramaSource, on: Bool) {
@@ -183,12 +187,10 @@ final class SourceGate: ObservableObject {
         Self.updateAliasSnap(loadedAliases)
         bottomTabOrder = Self.sanitizeBottomTabOrder(d.stringArray(forKey: Self.bottomTabOrderKey) ?? [])
         bottomTabLabels = Self.sanitizeBottomTabLabels((d.dictionary(forKey: Self.bottomTabLabelsKey) as? [String: String]) ?? [:])
-        bottomTabHidden = Self.sanitizeBottomTabHidden(d.stringArray(forKey: Self.bottomTabHiddenKey) ?? [])
+        bottomTabHidden = Self.migratedBottomTabHidden(from: d)
         pinnedSearchSources = d.stringArray(forKey: Self.pinnedSearchKey) ?? []
         showChannelsTab = (d.object(forKey: Self.showChannelsKey) as? Bool) ?? true
         showMangaTab = (d.object(forKey: Self.showMangaKey) as? Bool) ?? true
-        showNovelTab = (d.object(forKey: Self.showNovelKey) as? Bool) ?? true
-        showMusicTab = (d.object(forKey: Self.showMusicKey) as? Bool) ?? true
         revision += 1
     }
 
@@ -254,7 +256,7 @@ final class SourceGate: ObservableObject {
     // MARK: Bottom tab ordering & naming
 
     nonisolated static let bottomTabLabelMaxLength = 12
-    nonisolated static let defaultBottomTabKeys: [String] = ["home", "platforms", "discover", "search", "music", "novel", "profile"]
+    nonisolated static let defaultBottomTabKeys: [String] = ["home", "platforms", "discover", "music", "novel", "profile"]
 
     nonisolated static func sanitizeBottomTabOrder(_ raw: [String]) -> [String] {
         var seen = Set<String>()
@@ -286,12 +288,11 @@ final class SourceGate: ObservableObject {
         return Array(out.prefix(8))
     }
 
-    nonisolated static func orderedBottomTabKeys(showMusic: Bool, showNovel: Bool, savedOrder: [String], hidden: [String] = []) -> [String] {
+    nonisolated static func orderedBottomTabKeys(savedOrder: [String], hidden: [String] = []) -> [String] {
         let hiddenSet = Set(hidden)
-        // 「搜索」与其它主导航项平级：进排序/命名/开关列表，侧栏与底栏共用同一份顺序。
-        var visible: [String] = ["home", "platforms", "discover", "search"].filter { !hiddenSet.contains($0) }
-        if showMusic && !hiddenSet.contains("music") { visible.append("music") }
-        if showNovel && !hiddenSet.contains("novel") { visible.append("novel") }
+        // 搜索已并入各页顶栏图标，不再占主导航；存量配置里的 "search" 排序/命名/隐藏项
+        // 不在 visible 里，自然被忽略（不删存储，降级回旧版仍可恢复）。
+        var visible: [String] = ["home", "platforms", "discover", "music", "novel"].filter { !hiddenSet.contains($0) }
         visible.append("profile")
         // 至少留一个：万一全关了，退回默认首个
         if visible.isEmpty { visible = ["home", "profile"] }
@@ -304,27 +305,17 @@ final class SourceGate: ObservableObject {
         return known + fresh
     }
 
-    func orderedBottomTabKeys(showMusic: Bool? = nil, showNovel: Bool? = nil) -> [String] {
-        Self.orderedBottomTabKeys(
-            showMusic: showMusic ?? showMusicTab,
-            showNovel: showNovel ?? showNovelTab,
-            savedOrder: bottomTabOrder,
-            hidden: bottomTabHidden
-        )
+    func orderedBottomTabKeys() -> [String] {
+        Self.orderedBottomTabKeys(savedOrder: bottomTabOrder, hidden: bottomTabHidden)
     }
 
     func isBottomTabVisible(_ key: String) -> Bool {
-        if key == "profile" { return true }
-        if key == "music" { return showMusicTab && !bottomTabHidden.contains(key) }
-        if key == "novel" { return showNovelTab && !bottomTabHidden.contains(key) }
-        return !bottomTabHidden.contains(key)
+        key == "profile" || !bottomTabHidden.contains(key)
     }
 
-    /// 显示/隐藏一个主导航项；与「显示小说/音乐」开关双向同步，`profile` 强制保留。
+    /// 显示/隐藏一个主导航项（唯一真相源 bottomTabHidden），`profile` 强制保留。
     func setBottomTabVisible(_ on: Bool, for key: String) {
         guard key != "profile" else { return }
-        if key == "music" { setShowMusicTab(on) }
-        if key == "novel" { setShowNovelTab(on) }
         var next = bottomTabHidden.filter { $0 != key }
         if !on {
             guard orderedBottomTabKeys().filter({ $0 != key }).count >= 1 else { return }
@@ -388,8 +379,6 @@ final class SourceGate: ObservableObject {
         d.set([String](), forKey: Self.bottomTabOrderKey)
         d.set([String: String](), forKey: Self.bottomTabLabelsKey)
         d.set([String](), forKey: Self.bottomTabHiddenKey)
-        setShowMusicTab(true)
-        setShowNovelTab(true)
         if hadOrder || hadLabels || hadHidden {
             revision += 1
         }
