@@ -257,6 +257,7 @@ struct PluginMarketplaceSheet: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
+        .searchBarWidth()
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
     }

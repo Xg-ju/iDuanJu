@@ -33,15 +33,8 @@ struct DouyinRemoteImage<Placeholder: View>: View {
         }
     }
 
-    static func normalize(_ raw: String?) -> String? {
-        guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        if text.hasPrefix("//") { text = "https:" + text }
-        guard text.hasPrefix("http://") || text.hasPrefix("https://") else { return nil }
-        if URL(string: text) == nil {
-            text = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
-        }
-        return URL(string: text) == nil ? nil : text
-    }
+    /// 与全站一致走 CoverURL 归一化（//、&amp;、空格/中文、data: 等）。
+    static func normalize(_ raw: String?) -> String? { CoverURL.normalize(raw) }
 
     var body: some View {
         Group {
@@ -62,15 +55,26 @@ struct DouyinRemoteImage<Placeholder: View>: View {
             if image !== hit { image = hit }
             return
         }
-        do {
-            let loaded = try await CoverStore.shared.image(
-                url: url, headers: headers, maxPixelSize: maxPixelSize)
-            guard !Task.isCancelled else { return }
-            image = loaded
-            failed = false
-        } catch {
-            if !Task.isCancelled, image == nil { failed = true }
+        // 有限次退避重试（共 3 轮，0.6s/1.8s），与全站 CoverImage 一致；
+        // 失败后保留调用方占位（不空白由各调用方占位保证，表情/背景图为有意透明）。
+        for round in 0..<3 {
+            if round > 0 {
+                do { try await Task.sleep(nanoseconds: round == 1 ? 600_000_000 : 1_800_000_000) }
+                catch { return }
+            }
+            do {
+                let loaded = try await CoverStore.shared.image(
+                    url: url, headers: headers, maxPixelSize: maxPixelSize)
+                guard !Task.isCancelled else { return }
+                image = loaded
+                failed = false
+                return
+            } catch {
+                if Task.isCancelled { return }
+                if !CoverURL.isRetryable(error) { break }
+            }
         }
+        if image == nil { failed = true }
     }
 }
 

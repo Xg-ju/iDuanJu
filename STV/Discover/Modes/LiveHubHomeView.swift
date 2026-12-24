@@ -13,6 +13,8 @@ struct LiveHubHomeView: View {
     @State private var channels: [CoreChannelTab] = []
     @State private var selectedChannelId: String?
     @State private var items: [CoreMediaCard] = []
+    /// 内核货架（上游 live 编排：货架在前，网格标题「全部直播间」）。
+    @State private var shelves: [CoreShelf] = []
     @State private var nextCursor = ""
     @State private var hasMore = false
     @State private var loading = false
@@ -67,7 +69,7 @@ struct LiveHubHomeView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     LiveAudioSearchField(
                         placeholder: "搜直播间 / 主播（粘贴链接点右上角 +）",
@@ -75,6 +77,7 @@ struct LiveHubHomeView: View {
                         onSubmit: submitSearch,
                         onClear: { searchTerm = nil; Task { await reload() } }
                     )
+                    Spacer(minLength: 0)
                     Button {
                         DS.tick()
                         followMessage = nil
@@ -93,7 +96,9 @@ struct LiveHubHomeView: View {
                 .padding(.top, 4)
 
                 if searchTerm == nil {
-                    LiveAudioChannelBar(channels: channels, selectedId: selectedChannelId) { channel in
+                    ModeChannelTabs(channels: channels,
+                                    selectedId: selectedChannelId ?? "",
+                                    accent: ModeBrowseKit.accent(mode: mode, fallback: STVTheme.accent)) { channel in
                         guard channel.id != selectedChannelId else { return }
                         selectedChannelId = channel.id
                         Task { await reload() }
@@ -137,26 +142,77 @@ struct LiveHubHomeView: View {
         } else if items.isEmpty {
             emptyState
         } else {
-            LazyVGrid(columns: layout.wideGridItems(spacing: 12), spacing: 16) {
-                ForEach(items) { card in
+            // 上游 live 编排：货架在前，网格随后（有货架时标题「全部直播间」）；
+            // 网格按 直播 > 轮播 > 未开播 稳定排序，2/3 列、间距 8、左右 10。
+            ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
+                shelfSection(shelf)
+            }
+            if !shelves.isEmpty {
+                ModeSectionHeader(title: "全部直播间")
+            }
+            LazyVGrid(columns: liveColumns, spacing: 8) {
+                ForEach(orderedItems) { card in
                     Button {
                         DS.tick()
                         openedRoom = card
                     } label: {
-                        LiveHubRoomCard(card: card)
+                        ModeLiveCard(card: card)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressScale(scale: 0.975))
                     .onAppear {
-                        if card.id == items.last?.id { loadMore() }
+                        if card.id == orderedItems.last?.id { loadMore() }
                     }
                 }
             }
-            .padding(.horizontal, layout.pagePadding)
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
             if loading {
                 DSSpinner(tint: STVTheme.accent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
             }
+        }
+    }
+
+    private var liveColumns: [GridItem] {
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top),
+                     count: width >= 960 ? 3 : 2)
+    }
+
+    /// orderedLiveCards：状态序稳定排序，不打乱同状态的内核顺序。
+    private var orderedItems: [CoreMediaCard] {
+        items.enumerated()
+            .sorted {
+                let l = $0.element.modeLiveState.sortRank
+                let r = $1.element.modeLiveState.sortRank
+                return l != r ? l < r : $0.offset < $1.offset
+            }
+            .map(\.element)
+    }
+
+    private func shelfSection(_ shelf: CoreShelf) -> some View {
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        return VStack(alignment: .leading, spacing: 0) {
+            ModeSectionHeader(title: shelf.title ?? "")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(shelf.items ?? []) { card in
+                        Button {
+                            DS.tick()
+                            openedRoom = card
+                        } label: {
+                            ModeLiveCard(card: card)
+                        }
+                        .buttonStyle(PressScale(scale: 0.975))
+                        .frame(width: width >= 600 ? 304 : min(268, width * 0.70))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
         }
     }
 
@@ -172,8 +228,8 @@ struct LiveHubHomeView: View {
                 .padding(.top, 40)
         } else {
             VStack(spacing: 14) {
-                DSEmptyState("这里还没有关注的直播间", systemImage: "person.2",
-                             message: "开播中 / 全部关注 / 四个平台频道显示的是你关注的房间。先去热门里逛逛，或粘贴房间链接加关注。")
+                DSEmptyState("还没有开播的关注主播", systemImage: "person.2",
+                             message: "粘贴虎牙、斗鱼、B 站、抖音的直播间链接或房间号来关注，或到「B站热门」「抖音热门」逛逛。")
                 ChipFlowLayout(spacing: 10, centered: true) {
                     ForEach(channels.filter { $0.id == "rec_bili" || $0.id == "rec_dy" }, id: \.id) { channel in
                         Button {
@@ -193,7 +249,7 @@ struct LiveHubHomeView: View {
                         followMessage = nil
                         showFollowByLink = true
                     } label: {
-                        Text("粘贴链接加关注")
+                        Text("粘贴链接添加主播")
                             .font(.stv(14, weight: .semibold))
                             .foregroundStyle(STVTheme.accent)
                             .padding(.horizontal, 18)
@@ -337,6 +393,7 @@ struct LiveHubHomeView: View {
             let pageItems: [CoreMediaCard]
             let pageCursor: String
             let pageHasMore: Bool
+            var pageShelves: [CoreShelf] = []
             if let term {
                 let sections = try await CoreModeClient.shared.searchSections(
                     mode, keyword: term, cursor: cursor)
@@ -350,13 +407,20 @@ struct LiveHubHomeView: View {
             } else {
                 let page = try await CoreModeClient.shared.feed(
                     mode, channel: channel, cursor: cursor)
-                pageItems = page.items ?? []
+                // 上游把 hero 并入直播网格首位，货架单独成区。
+                var merged = page.items ?? []
+                if let hero = page.hero, !merged.contains(where: { $0.id == hero.id }) {
+                    merged.insert(hero, at: 0)
+                }
+                pageItems = merged
+                pageShelves = (page.shelves ?? []).filter { !($0.items ?? []).isEmpty }
                 pageCursor = page.nextCursor ?? ""
                 pageHasMore = (page.hasMore ?? false) && !pageCursor.isEmpty
             }
             guard gen == generation else { return }
             if replacing {
                 items = pageItems
+                shelves = term == nil ? pageShelves : []
             } else {
                 let known = Set(items.map(\.id))
                 items += pageItems.filter { !known.contains($0.id) }
@@ -368,67 +432,11 @@ struct LiveHubHomeView: View {
             guard gen == generation, !error.isStaleAccount else { return }
             if replacing {
                 items = []
+                shelves = []
                 loadError = liveAudioErrorText(error)
             }
             hasMore = false
         }
         if gen == generation { loading = false }
-    }
-}
-
-/// 直播间网格卡：16:9 封面 + 平台角标 + 在播状态 + 标题/主播。
-struct LiveHubRoomCard: View {
-    let card: CoreMediaCard
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ZStack(alignment: .topLeading) {
-                LiveAudioCover(url: card.cover, symbol: "antenna.radiowaves.left.and.right")
-                    .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
-                HStack(spacing: 5) {
-                    if let label = card.livePlatformLabel {
-                        Text(label)
-                            .font(.stv(11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .frame(height: 20)
-                            .background(Color.black.opacity(0.55), in: Capsule())
-                    }
-                    if card.isRoomOnline {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color.red).frame(width: 6, height: 6)
-                            Text("直播中")
-                                .font(.stv(11, weight: .semibold))
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 7)
-                        .frame(height: 20)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                    }
-                }
-                .padding(7)
-            }
-            Text(card.title ?? card.author ?? "直播间")
-                .font(.stv(14, weight: .semibold))
-                .foregroundStyle(card.isRoomOnline ? STVTheme.text : STVTheme.secondary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            HStack(spacing: 5) {
-                if let author = card.author, !author.isEmpty {
-                    Text(author).lineLimit(1)
-                }
-                if let subtitle = card.subtitle, !subtitle.isEmpty {
-                    if !(card.author ?? "").isEmpty { Text("·") }
-                    Text(subtitle).lineLimit(1)
-                }
-                if !card.isRoomOnline {
-                    Text(card.liveState == "replay" ? "回放" : "未开播")
-                        .foregroundStyle(STVTheme.tertiary)
-                }
-            }
-            .font(.stv(12))
-            .foregroundStyle(STVTheme.secondary)
-        }
-        .contentShape(Rectangle())
     }
 }

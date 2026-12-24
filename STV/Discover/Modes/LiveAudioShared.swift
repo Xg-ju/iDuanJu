@@ -69,74 +69,6 @@ struct LiveAudioCover: View {
     }
 }
 
-/// 横滑频道 chip 条（直播频道 / 喜马拉雅频道共用）。
-struct LiveAudioChannelBar: View {
-    let channels: [CoreChannelTab]
-    let selectedId: String?
-    var onSelect: (CoreChannelTab) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(channels, id: \.id) { channel in
-                    let active = channel.id == selectedId
-                    Button {
-                        DS.tick()
-                        onSelect(channel)
-                    } label: {
-                        AdaptiveChip(active: active) {
-                            Text(channel.title)
-                                .font(.stv(14, weight: active ? .semibold : .regular))
-                                .foregroundStyle(active ? STVTheme.accent : STVTheme.text)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollIndicators(.hidden)
-    }
-}
-
-/// 内核 feed 返回的筛选组（喜马拉雅分类/排序/榜单、首页 tab）渲染成 chip 条。
-/// 一组一行；选中值由调用方持有，拼成 `key=value&…` 的 filter 串回传内核。
-struct LiveAudioFilterBar: View {
-    let groups: [CoreFilterGroup]
-    let selection: [String: String]
-    var onSelect: (String, String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(groups, id: \.key) { group in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Text(group.label)
-                            .font(.stv(12, weight: .semibold))
-                            .foregroundStyle(STVTheme.tertiary)
-                        ForEach(group.options ?? [], id: \.value) { option in
-                            let active = (selection[group.key] ?? "") == option.value
-                            Button {
-                                DS.tick()
-                                onSelect(group.key, option.value)
-                            } label: {
-                                AdaptiveChip(active: active) {
-                                    Text(option.label)
-                                        .font(.stv(13, weight: active ? .semibold : .regular))
-                                        .foregroundStyle(active ? STVTheme.accent : STVTheme.text)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .scrollIndicators(.hidden)
-            }
-        }
-    }
-}
-
 /// 页内搜索框（直播搜房间 / 喜马拉雅搜专辑）。发现页顶栏对这两个平台不画搜索，
 /// 各自页面里带，避免顶栏搜索语义和页面内容对不上。
 struct LiveAudioSearchField: View {
@@ -171,6 +103,7 @@ struct LiveAudioSearchField: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
+        .searchBarWidth()
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
     }

@@ -10,6 +10,9 @@ struct DouyinFeedView: View {
     var onLogin: () -> Void
     /// 登录回来后递增，触发重拉。
     var reloadToken: Int = 0
+    /// 是否当前可见平台：发现页常驻预加载时抖音层隐藏挂载，
+    /// 隐藏时只预加载数据/缓冲，绝不出声；切回可见即恢复播放。
+    var isVisible: Bool = true
 
     @StateObject private var model: DouyinFeedModel
     @StateObject private var store = DouyinInteractionStore()
@@ -45,6 +48,20 @@ struct DouyinFeedView: View {
     @State private var visitedLive = false
     @State private var lastLiveChannelId = "live"
     @State private var lastLiveChannelTitle = "直播"
+    /// 各分类各自的滚动位置/当前视频：横滑或点按切分类后切回，
+    /// 恢复到离开时的那一条，不回顶、不重拉（列表快照在 model 层）。
+    struct ChannelPosition {
+        var index: Int = 0
+        var scrollID: String?
+        var gridScrollID: String?
+    }
+    @State private var channelPositions: [String: ChannelPosition] = [:]
+    /// 当前图文帖页码（slide 上报）：横滑切分类的边缘判定。
+    @State private var currentPhotoIndex = 0
+    @State private var currentPhotoCount = 0
+    /// 横滑起手时的图文页码快照：翻图后页码已变，边缘判定必须用起手值，
+    /// 否则「翻到末图」那一滑会顺带把分类也切掉。
+    @State private var swipePhotoCapture: (index: Int, count: Int)?
 
     struct AuthorTarget: Identifiable {
         var authorId: String
@@ -62,11 +79,13 @@ struct DouyinFeedView: View {
     init(platform: DiscoverPlatform,
          onSwitchPlatform: @escaping (DiscoverPlatform) -> Void,
          onLogin: @escaping () -> Void,
-         reloadToken: Int = 0) {
+         reloadToken: Int = 0,
+         isVisible: Bool = true) {
         self.platform = platform
         self.onSwitchPlatform = onSwitchPlatform
         self.onLogin = onLogin
         self.reloadToken = reloadToken
+        self.isVisible = isVisible
         _model = StateObject(wrappedValue: DouyinFeedModel(mode: platform.mode))
         _pool = StateObject(wrappedValue: DouyinPlayerPool(mode: platform.mode))
     }
@@ -74,9 +93,11 @@ struct DouyinFeedView: View {
     private var visibleItems: [CoreMediaCard] { override?.items ?? model.items }
     private var isGridChannel: Bool { override == nil && model.channel.isGrid }
     private var playbackAllowed: Bool {
-        // 评论打开、平台切换弹窗打开时同样暂停，不续播出声。
-        rootTabActive && scenePhase == .active && authorTarget == nil && !showSearch
-            && liveCard == nil && !showAccounts && commentsCard == nil && !showSwitcher
+        // 切到其他页/其他平台/后台/作者页/搜索/直播间/账号页：停声。
+        // 评论区打开不静音（官方半屏评论视频继续播），故不含 commentsCard；
+        // 转发面板同理不暂停。平台切换弹窗打开时暂停防串声。
+        isVisible && rootTabActive && scenePhase == .active && authorTarget == nil && !showSearch
+            && liveCard == nil && !showAccounts && !showSwitcher
     }
 
     /// 宽屏主导航已改侧边栏（内容区由根视图 leading inset 避让），顶栏不再给顶部胶囊留位；
@@ -103,6 +124,7 @@ struct DouyinFeedView: View {
             ZStack(alignment: .top) {
                 Color.black
                 content(size: fullSize, bottomPad: bottomPad)
+                    .simultaneousGesture(channelSwipeGesture)
                 topBar
                     .padding(.top, 8 + topNavReserve)
                 if model.loadMoreFailure != nil, override == nil,
@@ -253,8 +275,13 @@ struct DouyinFeedView: View {
                 lastLiveChannelId = model.channel.id
                 lastLiveChannelTitle = model.channel.title
             }
-            resetPager()
-            pool.teardownAll()
+            // 切分类：先停声（旧分类视频绝不串到新分类出声），再恢复
+            // 该分类离开时的位置/当前视频；播放池不拆，切回即播不重拉。
+            pool.pauseAll()
+            pool.holdRate = nil
+            override = nil
+            restoreChannelPosition()
+            syncPlayback()
         }
         .onChange(of: store.transientNotice) { notice in
             if let notice { flash(notice.text) }
@@ -263,7 +290,11 @@ struct DouyinFeedView: View {
             syncPlayback()
         }
         .onChange(of: index) { newIndex in
+            saveChannelPosition()
             handleIndexChange(newIndex)
+        }
+        .onChange(of: scrollID) { _ in
+            saveChannelPosition()
         }
         .onChange(of: playbackAllowed) { allowed in
             if allowed {
@@ -441,6 +472,7 @@ struct DouyinFeedView: View {
                             DouyinGridCard(card: pair.element)
                         }
                         .buttonStyle(.plain)
+                        .id(pair.element.id)
                         .onAppear {
                             if pair.offset >= model.items.count - 8 {
                                 model.loadMore()
@@ -455,6 +487,11 @@ struct DouyinFeedView: View {
             .padding(.bottom, bottomPad + 16)
         }
         .scrollIndicators(.hidden)
+        .modifier(GridScrollRestore(
+            position: Binding(
+                get: { channelPositions[model.channel.id]?.gridScrollID },
+                set: { channelPositions[model.channel.id, default: ChannelPosition()].gridScrollID = $0 }
+            )))
         .refreshable { model.retry() }
     }
 
@@ -602,7 +639,10 @@ struct DouyinFeedView: View {
             if at != index { index = at }
         }
         .onAppear {
-            if scrollID == nil { scrollID = visibleItems.first?.id }
+            if scrollID == nil || !visibleItems.contains(where: { $0.id == scrollID }) {
+                let at = min(max(index, 0), visibleItems.count - 1)
+                if visibleItems.indices.contains(at) { scrollID = visibleItems[at].id }
+            }
             syncPlayback()
         }
     }
@@ -672,7 +712,12 @@ struct DouyinFeedView: View {
                 showSearch = true
             },
             onDislike: { dislike(card: card) },
-            onToast: { flash($0) }
+            onToast: { flash($0) },
+            onLogin: onLogin,
+            onPhotoIndexChange: { photoIndex, photoCount in
+                currentPhotoIndex = photoIndex
+                currentPhotoCount = photoCount
+            }
         )
     }
 
@@ -826,7 +871,15 @@ struct DouyinFeedView: View {
     // MARK: 播放同步 / 预加载 / 历史
 
     private func syncPlayback() {
-        guard !isGridChannel, visibleItems.indices.contains(index) else { return }
+        // 网格/我的/直播分类没有全屏流在播：明确停声，不靠拆池。
+        if override == nil, model.channel.kind != .feed {
+            pool.pauseAll()
+            return
+        }
+        guard !isGridChannel, visibleItems.indices.contains(index) else {
+            if isGridChannel { pool.pauseAll() }
+            return
+        }
         let current = visibleItems[index]
         pool.prepare(card: current, level: .full)
         // 预取分级：下一条全缓冲，再下一条只取会话不拉流，上一条全缓冲（回滑即播）。
@@ -846,9 +899,13 @@ struct DouyinFeedView: View {
             return DouyinRemoteImage<EmptyView>.normalize(visibleItems[at].cover)
         }
         CoverStore.shared.prefetch(urls: neighborCovers, maxPixelSize: CoverPixels.hero)
-        let keep = Set((index - 1...index + 2).compactMap {
+        var keep = Set((index - 1...index + 2).compactMap {
             visibleItems.indices.contains($0) ? visibleItems[$0].id : nil
         })
+        // 各分类当前视频的播放器保留（暂停态）：切回即播、不重拉会话。
+        for position in channelPositions.values {
+            if let id = position.scrollID { keep.insert(id) }
+        }
         pool.prune(keeping: keep)
         if playbackAllowed {
             pool.activate(id: current.id)
@@ -892,15 +949,75 @@ struct DouyinFeedView: View {
 
     // MARK: 导航动作
 
-    private func resetPager() {
-        index = 0
-        scrollID = nil
-        override = nil
+    private func saveChannelPosition() {
+        guard override == nil else { return }
+        var position = channelPositions[model.channel.id] ?? ChannelPosition()
+        position.index = index
+        if visibleItems.indices.contains(index) {
+            position.scrollID = visibleItems[index].id
+        }
+        channelPositions[model.channel.id] = position
+    }
+
+    /// 恢复某分类离开时的位置：index/scrollID 对齐到恢复的列表，
+    /// 列表还没回来时先记 index，items 到达后由 syncPlayback/pager 对齐。
+    private func restoreChannelPosition() {
+        let position = channelPositions[model.channel.id] ?? ChannelPosition()
+        if visibleItems.isEmpty {
+            index = max(0, position.index)
+            scrollID = position.scrollID
+        } else {
+            let byId = position.scrollID.flatMap { id in
+                visibleItems.firstIndex(where: { $0.id == id })
+            }
+            index = min(max(byId ?? position.index, 0), visibleItems.count - 1)
+            scrollID = visibleItems[index].id
+        }
+        currentPhotoIndex = 0
+        currentPhotoCount = 0
+    }
+
+    /// 横滑切分类：非图文直接切相邻分类；图文帖内横滑先翻图，
+    /// 翻到边缘（首图右滑/末图左滑）再切分类，与图文横滑不冲突。
+    /// 纵向为主的滑动不触发（竖滑分页优先）；覆盖层（网格点入）不切。
+    private var channelSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 28)
+            .onChanged { _ in
+                if swipePhotoCapture == nil {
+                    swipePhotoCapture = (currentPhotoIndex, currentPhotoCount)
+                }
+            }
+            .onEnded { value in
+                let capture = swipePhotoCapture
+                swipePhotoCapture = nil
+                // 「我的」页内有横滚 tab 行，不抢它的横滑；其余分类可横滑切。
+                guard override == nil, model.channel.kind != .mine else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 72, abs(dx) > abs(dy) * 1.6 else { return }
+                // 顶栏/筛选行、底部进度条热区的横滑归它们自己，不切分类。
+                guard value.startLocation.y > 120,
+                      value.startLocation.y < layout.height - 100 else { return }
+                let forward = dx < 0 // 左滑进下一个分类
+                if let capture, capture.count > 1 {
+                    if forward, capture.index < capture.count - 1 { return }
+                    if !forward, capture.index > 0 { return }
+                }
+                let channels = DouyinChannel.all
+                guard let at = channels.firstIndex(where: { $0.id == model.channel.id })
+                else { return }
+                let next = at + (forward ? 1 : -1)
+                guard channels.indices.contains(next) else { return }
+                DS.tick()
+                saveChannelPosition()
+                model.selectChannel(channels[next])
+            }
     }
 
     private func openOverride(items: [CoreMediaCard], startAt card: CoreMediaCard, title: String) {
         let usable = items.filter { !$0.id.hasPrefix("user:") && !$0.isLiveCard }
         guard !usable.isEmpty else { return }
+        saveChannelPosition()
         override = Override(items: usable, title: title)
         index = usable.firstIndex(where: { $0.id == card.id }) ?? 0
         scrollID = usable[index].id
@@ -910,8 +1027,10 @@ struct DouyinFeedView: View {
     private func closeOverride() {
         reportCurrentHistory()
         override = nil
-        resetPager()
-        pool.teardownAll()
+        pool.pauseAll()
+        // 回到分类时恢复离开时的位置/当前视频，不回顶、不拆池重拉。
+        restoreChannelPosition()
+        syncPlayback()
     }
 
     private func openAuthor(card: CoreMediaCard) {
@@ -1058,6 +1177,7 @@ private struct DouyinSearchSheet: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
+        .searchBarWidth()
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.7))
     }
@@ -1248,6 +1368,21 @@ private struct FlowChips: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+}
+
+
+/// 网格频道滚动位置恢复：iOS 17+ 用 scrollPosition(id:) 按卡片 id 定位，
+/// 切分类回来停在离开处；iOS 16 无此 API，网格回顶（全屏流位置照常恢复）。
+private struct GridScrollRestore: ViewModifier {
+    @Binding var position: String?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.scrollPosition(id: $position, anchor: .top)
+        } else {
+            content
         }
     }
 }

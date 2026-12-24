@@ -279,6 +279,7 @@ struct MusicAlbumDetailView: View {
                 .padding(.horizontal, 14)
                 .frame(height: 40)
                 .background(Capsule().fill(CodaTheme.fill(scheme)))
+                .searchBarWidth()
                 .padding(.horizontal, pad)
                 .padding(.top, 8)
 
@@ -515,6 +516,7 @@ struct MusicTrackListView: View {
                 .padding(.horizontal, 14)
                 .frame(height: 40)
                 .background(Capsule().fill(CodaTheme.fill(scheme)))
+                .searchBarWidth()
                 .padding(.horizontal, pad)
                 .padding(.top, 8)
 

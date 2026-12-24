@@ -288,15 +288,18 @@ struct RootTabView: View {
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
+                        // 迷你条挂在根层（不吃 Stack 的 leading inset）：限宽扣侧边栏宽，
+                        // 窄窗（600–760）展开侧边栏时左缘不钻到侧边栏底下。
+                        let miniBarMaxWidth = max(0, metrics.width - metrics.railLeadingInset - 40)
                         if !useNativeLiquidTabBar && metrics.useRail && novelAudio.shouldShowGlobalMiniBar && !playerExpanded {
                             NovelAudioMiniPlayerBar()
-                                .frame(maxWidth: 360)
+                                .frame(maxWidth: min(360, miniBarMaxWidth))
                                 .padding(.trailing, 20)
                                 .padding(.bottom, 16)
                                 .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
                         } else if !useNativeLiquidTabBar && metrics.useRail && musicPlayer.shouldShowGlobalMiniBar && !playerExpanded {
                             MusicMiniPlayerBar(playerNS: musicPlayerNS)
-                                .frame(maxWidth: 560)
+                                .frame(maxWidth: min(560, miniBarMaxWidth))
                                 .padding(.trailing, 20)
                                 .padding(.bottom, 14)
                                 .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
@@ -408,6 +411,9 @@ struct RootTabView: View {
                 }
             }
             .environment(\.layoutMetrics, metrics)
+            // 侧边栏模式才注入导航标题：与左侧导航同名的页面大标题据此隐藏；
+            // iPhone 底部导航（useRail=false）为空集，标题照常显示。含搜索项与改名后文案。
+            .environment(\.sideNavigationTitles, metrics.useRail ? Set(navItems.map(\.title)).union(["搜索"]) : [])
             .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: sideNavExpanded)
             .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: sideNavHidden)
             .animation(DS.motion(DS.continuityExpand, reduce: reduceMotion), value: playerExpanded)
@@ -575,7 +581,7 @@ struct RootTabView: View {
             // 非当前 tab 用离开时冻结的 metrics：旋转时隐藏 tab 不重排，切回一次性补齐。
             let effectiveMetrics = active ? metrics : (frozenTabMetrics[idx] ?? metrics)
             let reserveBottomBar = !effectiveMetrics.useRail
-            let leadingRail: CGFloat = effectiveMetrics.useRail ? effectiveMetrics.railWidth : 0
+            let leadingRail: CGFloat = effectiveMetrics.railLeadingInset
             let slideOffset: CGFloat = (active || reduceMotion) ? 0 : (idx == outgoingTab ? -tabDirection * 18 : tabDirection * 18)
             Stack(
                 path: $paths[idx],

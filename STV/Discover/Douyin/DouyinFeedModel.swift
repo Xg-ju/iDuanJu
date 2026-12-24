@@ -38,6 +38,8 @@ enum DouyinPrefs {
 
 /// 弹幕开关的唯一状态源：全屏流左下「弹」钮、更多菜单、直播间共用同一语义，
 /// 拨动立即刷新所有观察者（旧版直读 UserDefaults，关了画面还挂着弹幕）。
+/// 状态持久化在 UserDefaults `douyin.danmaku`：didSet 即写、init 即读，
+/// 重启保持上次开关（默认开）。
 @MainActor
 final class DouyinDanmakuPrefs: ObservableObject {
     static let shared = DouyinDanmakuPrefs()
@@ -447,9 +449,46 @@ final class DouyinFeedModel: ObservableObject {
     private var didStart = false
     private var generation = 0
 
+    /// 频道快照：切分类/切平台回来不重拉、不回顶——每个频道（+筛选）
+    /// 的列表/游标/筛选都留一份，切回直接恢复。静态跨实例共享：
+    /// 发现页切到其他平台再切回、视图重建时首帧就有内容（常驻预加载）。
+    /// 换账号/重新登录时整表失效（refreshAfterLogin 清）。
+    struct ChannelSnapshot {
+        var items: [CoreMediaCard]
+        var cursor: String
+        var hasMore: Bool
+        var filters: [CoreFilterOption]
+        var phase: Phase
+    }
+    private static var sharedSnapshots: [String: ChannelSnapshot] = [:]
+    private var snapshotKey: String { "\(mode)|\(channel.id)|\(selectedFilter)" }
+
+    private func saveSnapshot() {
+        guard channel.kind == .feed || channel.kind == .grid else { return }
+        guard phase == .ready || phase == .empty else { return }
+        Self.sharedSnapshots[snapshotKey] = ChannelSnapshot(
+            items: items, cursor: cursor, hasMore: hasMore,
+            filters: filters, phase: phase)
+    }
+
+    @discardableResult
+    private func restoreSnapshot() -> Bool {
+        guard let snap = Self.sharedSnapshots[snapshotKey] else { return false }
+        items = snap.items
+        cursor = snap.cursor
+        hasMore = snap.hasMore
+        filters = snap.filters
+        loadMoreFailure = nil
+        loadingMore = false
+        phase = snap.phase
+        return true
+    }
+
     init(mode: String) {
         self.mode = mode
         self.channel = DouyinChannel.find(DouyinPrefs.lastChannelId)
+        // 常驻缓存命中：首帧直接 ready，不等网络（切到发现页不转圈）。
+        _ = restoreSnapshot()
     }
 
     func start() {
@@ -458,12 +497,20 @@ final class DouyinFeedModel: ObservableObject {
         Task { await bootstrap() }
     }
 
+    /// 显式重试/下拉刷新：强制重拉当前频道（不吃快照）；
+    /// 内核不可用时走 bootstrap 重新检查内核。
     func retry() {
-        Task { await bootstrap() }
+        if case .kernelUnavailable = phase {
+            Task { await bootstrap() }
+        } else {
+            Task { await load(reset: true) }
+        }
     }
 
-    /// 登录回来后刷新登录态并重拉当前频道。
+    /// 登录回来后刷新登录态并重拉当前频道。账号可能已换：快照整表失效，
+    /// 不把上一个账号的列表留给新账号。
     func refreshAfterLogin() {
+        Self.sharedSnapshots = Self.sharedSnapshots.filter { !$0.key.hasPrefix("\(mode)|") }
         Task {
             await refreshAuth()
             await load(reset: true)
@@ -472,16 +519,33 @@ final class DouyinFeedModel: ObservableObject {
 
     func selectChannel(_ next: DouyinChannel) {
         guard next.id != channel.id else { return }
+        saveSnapshot() // 离开前存好当前频道，切回原样恢复
+        generation += 1 // 作废在途加载，别盖掉恢复的快照
         channel = next
         DouyinPrefs.lastChannelId = next.id
         selectedFilter = ""
         filters = []
+        if channel.kind == .live || channel.kind == .mine {
+            items = []
+            cursor = ""
+            hasMore = false
+            phase = .ready
+            return
+        }
+        if restoreSnapshot() { return } // 切回不重拉
+        items = []
+        phase = .loading
         Task { await load(reset: true) }
     }
 
     func selectFilter(_ value: String) {
         guard value != selectedFilter else { return }
+        saveSnapshot()
+        generation += 1
         selectedFilter = value
+        if restoreSnapshot() { return }
+        items = []
+        phase = .loading
         Task { await load(reset: true) }
     }
 
@@ -509,11 +573,13 @@ final class DouyinFeedModel: ObservableObject {
         guard !items.contains(where: { $0.id == card.id }) else { return }
         items.insert(card, at: 0)
         if phase != .ready { phase = .ready }
+        saveSnapshot()
     }
 
     func remove(id: String) {
         items.removeAll { $0.id == id }
         if items.isEmpty, phase == .ready { phase = .empty }
+        saveSnapshot()
     }
 
     private func bootstrap() async {
@@ -531,7 +597,37 @@ final class DouyinFeedModel: ObservableObject {
             return
         }
         await refreshAuth()
-        await load(reset: true)
+        if items.isEmpty {
+            await load(reset: true)
+        }
+        prefetchAdjacentChannel()
+    }
+
+    /// 常驻预加载：首个频道就绪后后台预取相邻全屏频道（推荐↔App推荐），
+    /// 横滑/点按切过去时已有快照、直接显内容不转圈。只预取一份、不抢当前带宽
+    /// 太久（单请求），失败静默（切过去时正常加载）。
+    private func prefetchAdjacentChannel() {
+        let adjacentId: String?
+        switch channel.id {
+        case "recommend": adjacentId = "app"
+        case "app": adjacentId = "recommend"
+        default: adjacentId = nil
+        }
+        guard let adjacentId,
+              Self.sharedSnapshots["\(mode)|\(adjacentId)|"] == nil else { return }
+        let mode = self.mode
+        Task {
+            guard let page = try? await CoreModeClient.shared.feed(
+                mode, channel: adjacentId, cursor: "", filter: "", photos: true)
+            else { return }
+            var fresh = page.items ?? []
+            if fresh.isEmpty { fresh = (page.shelves ?? []).flatMap { $0.items ?? [] } }
+            guard !fresh.isEmpty else { return }
+            Self.sharedSnapshots["\(mode)|\(adjacentId)|"] = ChannelSnapshot(
+                items: fresh, cursor: page.nextCursor ?? "",
+                hasMore: (page.hasMore ?? !(page.nextCursor ?? "").isEmpty),
+                filters: [], phase: .ready)
+        }
     }
 
     private func refreshAuth() async {
@@ -589,6 +685,7 @@ final class DouyinFeedModel: ObservableObject {
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
             loadMoreFailure = nil
             phase = items.isEmpty ? .empty : .ready
+            saveSnapshot()
             // 只有需登录频道（关注/历史）成功才证明 Cookie 还有效；
             // 推荐等公开频道成功不能洗白已确认的失效状态。
             if channel.id == "follow" || channel.id == "history" {

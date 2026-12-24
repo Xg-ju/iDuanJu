@@ -373,7 +373,6 @@ struct HomePage: View {
     @Binding var tab: HomeTab
     var body: some View {
         switch source {
-        case .mixed: MixedHomeFeedView()
         case .discoverEmpty: HomePluginsEmptyPage()
         case .channels: ChannelFeedView(embedded: true)
         case .manga: MangaHomeView(embedded: true)

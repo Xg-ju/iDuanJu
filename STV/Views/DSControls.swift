@@ -221,6 +221,19 @@ struct ThrottledSlider: View {
     }
 }
 
+// MARK: - Search bar width
+
+extension View {
+    /// 全站搜索栏限宽：iPad 上不再拉满整行，最宽约 560pt 并按现有布局左对齐
+    /// （调用方在 HStack 里加 Spacer 即可把尾部按钮仍推到右缘）。
+    /// layoutPriority 保证与 Spacer 同行时先满足搜索栏（至 560），
+    /// iPhone 窄屏则占满剩余宽、不被 Spacer 挤小。560 以下宽度为 no-op。
+    func searchBarWidth() -> some View {
+        frame(maxWidth: 560, alignment: .leading)
+            .layoutPriority(1)
+    }
+}
+
 // MARK: - Text field
 
 /// Rounded field with optional icon, secure entry and a clear button. `id` is the text field's accessibility identifier.
@@ -274,6 +287,16 @@ struct DSTextField: View {
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .animation(.easeOut(duration: 0.15), value: focused)
+        // 放大镜图标即搜索框（搜插件/片源/书源…）：限宽；登录/URL 等表单字段不设限。
+        .modifier(SearchBarCap(enabled: icon == "magnifyingglass"))
+    }
+
+    private struct SearchBarCap: ViewModifier {
+        let enabled: Bool
+        @ViewBuilder
+        func body(content: Content) -> some View {
+            if enabled { content.searchBarWidth() } else { content }
+        }
     }
 
     @ViewBuilder private var field: some View {
@@ -569,6 +592,7 @@ struct SearchField: View {
                     .buttonStyle(PressScale())
             }
         }
+        .searchBarWidth()
     }
 
     private struct SearchGround: ViewModifier {

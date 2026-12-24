@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// 阶段 C 通用模式浏览器的模式规格：骨架由形态决定，不由平台决定
-/// （布局与信息架构设计 §3.2 B 网格/瀑布流骨架）。新模式接入 = 加一条规格，
-/// 页面结构不变。红果与 B站是第一批；后续直播/喜马拉雅等沿用同一骨架。
+/// 通用模式浏览器的模式规格：骨架照 MyDouyin `BrowseStyle.of` 分
+/// （红果/人人 = 海报网格、B站/YouTube = 横版网格），页面编排照
+/// `editorialSections`（hero 轮播 → Top 10 → 货架 → 网格）。
+/// 新模式接入 = 加一条规格，页面结构不变。
 struct ModeSpec {
     let mode: String
     /// 内核不可用/未返回 channels 时的兜底频道（与上游 mode_*.go 的 Channels 对齐，
@@ -25,6 +26,41 @@ struct ModeSpec {
     /// 进入频道时预置的筛选：红果「推荐」的题材筛选组只在 theme=all 时由内核
     /// 返回（mode_hongguo.go Feed），不预置就永远看不到分类 chip。
     var defaultFilters: [String: [String: String]] = [:]
+    /// 海报网格封面宽/高（上游 posterGrid aspectOverride）：红果 3:4、人人 2:3。
+    var posterAspect: CGFloat = 3.0 / 4.0
+    /// Top 10 横滑榜（上游只有红果与 poster 类模式有；B站/YouTube 横版没有）。
+    var showsTop10: Bool = false
+
+    /// 网格分区标题（上游 editorialSections 的 gridTitle）；nil = 不画标题。
+    func gridTitle(channelId: String) -> String? {
+        switch mode {
+        case "hongguo":
+            switch channelId {
+            case "rank": return "完整榜单"
+            case "track": return "我的追剧单"
+            default: return "全部剧场"
+            }
+        case "renren":
+            return "全部片单"
+        default:
+            return nil
+        }
+    }
+
+    /// Top 10 标题；nil = 该频道不画（红果追剧频道上游不画）。
+    func top10Title(channelId: String) -> String? {
+        guard showsTop10 else { return nil }
+        switch mode {
+        case "hongguo":
+            if channelId == "track" { return nil }
+            return channelId == "rank" ? "Top 10 飙升热榜" : "Top 10 热播榜"
+        case "renren":
+            if channelId == "mine" { return nil }
+            return "Top 10 口碑热播"
+        default:
+            return "Top 10 热播片单"
+        }
+    }
 
     static func spec(for platform: DiscoverPlatform) -> ModeSpec? {
         switch platform.mode {
@@ -45,7 +81,8 @@ struct ModeSpec {
                 signedOutHint: nil,
                 supportsFolders: false,
                 landscapeGrid: false,
-                defaultFilters: ["discover": ["theme": "all"]]
+                defaultFilters: ["discover": ["theme": "all"]],
+                showsTop10: true
             )
         case "bili":
             return ModeSpec(
@@ -63,6 +100,46 @@ struct ModeSpec {
                 loginOptional: false,
                 signedOutHint: "未登录 B站：推荐与热门照常看，登录后动态、收藏夹与历史才会出现。",
                 supportsFolders: true,
+                landscapeGrid: true
+            )
+        case "renren":
+            // 兜底频道照内核 mode_renren.go Channels（分类频道 cat:* 由内核下发）。
+            return ModeSpec(
+                mode: "renren",
+                fallbackChannels: [
+                    CoreChannelTab(id: "home", title: "精选", kind: "shelves"),
+                    CoreChannelTab(id: "filter", title: "片库", kind: "grid"),
+                    CoreChannelTab(id: "rank", title: "榜单", kind: "grid"),
+                    CoreChannelTab(id: "mine", title: "追剧", kind: "mine")
+                ],
+                defaultChannel: "home",
+                collectLabel: "追剧",
+                loginOptional: true,
+                signedOutHint: nil,
+                supportsFolders: false,
+                landscapeGrid: false,
+                posterAspect: 2.0 / 3.0,
+                showsTop10: true
+            )
+        case "youtube":
+            // 兜底频道照内核 mode_youtube.go ytChannels。
+            return ModeSpec(
+                mode: "youtube",
+                fallbackChannels: [
+                    CoreChannelTab(id: "home", title: "首页", kind: "grid"),
+                    CoreChannelTab(id: "subs", title: "订阅", kind: "grid"),
+                    CoreChannelTab(id: "music", title: "音乐", kind: "grid"),
+                    CoreChannelTab(id: "news", title: "新闻", kind: "grid"),
+                    CoreChannelTab(id: "courses", title: "课程", kind: "grid"),
+                    CoreChannelTab(id: "sports", title: "体育", kind: "grid"),
+                    CoreChannelTab(id: "live", title: "直播", kind: "live"),
+                    CoreChannelTab(id: "library", title: "媒体库", kind: "mine")
+                ],
+                defaultChannel: "home",
+                collectLabel: "收藏",
+                loginOptional: false,
+                signedOutHint: "未登录 YouTube：首页与探索照常看，登录后订阅与媒体库才会出现。",
+                supportsFolders: false,
                 landscapeGrid: true
             )
         default:

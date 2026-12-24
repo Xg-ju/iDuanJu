@@ -433,6 +433,7 @@ struct DouyinLiveRoomView: View {
     @State private var paused = false
     @State private var toast: String?
     @State private var riskPrompt: DouyinRiskPrompt?
+    @State private var showShareSheet = false
     @FocusState private var inputFocused: Bool
 
     /// 内核直播评论上限（dy.LiveCommentLimit）。
@@ -501,6 +502,14 @@ struct DouyinLiveRoomView: View {
             pool.teardownAll()
         }
         .alert(item: $riskPrompt) { prompt in riskAlert(prompt) }
+        .sheet(isPresented: $showShareSheet) {
+            DouyinShareSheet(
+                card: card,
+                shareURL: URL(string: "https://live.douyin.com/\(roomId)"),
+                shareText: "\(authorName) 的直播间",
+                onLogin: { onClose(); onLogin() },
+                onToast: { flash($0) })
+        }
         .accessibilityIdentifier("douyin.liveRoom")
     }
 
@@ -509,12 +518,24 @@ struct DouyinLiveRoomView: View {
     @ViewBuilder
     private var videoLayer: some View {
         ZStack {
-            DouyinRemoteImage(rawURL: session?.cover ?? card.cover, contentMode: .fit,
-                              maxPixelSize: CoverPixels.hero) {
-                Color.black
+            // 官方直播间布局：横版画面完整显示，上下以封面模糊填充——
+            // 明亮提饱和、不压黑（旧版 fit 封面压在纯黑上，上下阴沉）。
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.24), Color(white: 0.10)],
+                               startPoint: .top, endPoint: .bottom)
+                CoverBackdrop(url: session?.cover ?? card.cover ?? "")
+                    .saturation(1.18)
+                    .brightness(0.04)
             }
             .ignoresSafeArea()
-            .clipped()
+            if pool.entry(card.id)?.player == nil {
+                DouyinRemoteImage(rawURL: session?.cover ?? card.cover, contentMode: .fit,
+                                  maxPixelSize: CoverPixels.hero) {
+                    Color.clear
+                }
+                .ignoresSafeArea()
+                .clipped()
+            }
             if let player = pool.entry(card.id)?.player {
                 GeometryReader { geo in
                     DouyinVideoSurface(
@@ -530,7 +551,7 @@ struct DouyinLiveRoomView: View {
                 .ignoresSafeArea()
             }
             LinearGradient(
-                colors: [.black.opacity(0.45), .clear, .clear, .black.opacity(0.55)],
+                colors: [.black.opacity(0.32), .clear, .clear, .black.opacity(0.42)],
                 startPoint: .top, endPoint: .bottom
             )
             .ignoresSafeArea()
@@ -839,6 +860,20 @@ struct DouyinLiveRoomView: View {
             .frame(height: 42)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+
+            Button {
+                DS.tick()
+                showShareSheet = true
+            } label: {
+                Image(systemName: "arrowshape.turn.up.right.fill")
+                    .font(.stv(15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(.black.opacity(0.36), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("转发直播间")
 
             Button {
                 DS.tick()

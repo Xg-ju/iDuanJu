@@ -137,67 +137,6 @@ struct NumberedGrid: View {
     }
 }
 
-// MARK: Search ranking
-
-struct TopRankCard: View {
-    let series: HGSeries
-    let rank: Int
-    @Environment(\.zoomNS) private var ns
-    var body: some View {
-        NavigationLink(value: Route.series(series)) {
-            Color.clear
-                .aspectRatio(DS.Poster.aspect, contentMode: .fit)
-                .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster) }
-                .overlay {
-                    // Gradient with its own alpha ramp; masking a gradient per card needed an offscreen pass each.
-                    LinearGradient(stops: [.init(color: RankStyle.tint(rank).opacity(0), location: 0.35), .init(color: RankStyle.tint(rank).opacity(0.94), location: 0.72),
-                                           .init(color: RankStyle.tint(rank), location: 1)], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay(alignment: .bottom) {
-                    VStack(spacing: 2) {
-                        Text("TOP\(rank)").font(.stv(DS.FontSize.display, weight: .black, design: .rounded))
-                        Text(series.title).font(.stv(DS.FontSize.body, weight: .semibold)).lineLimit(1)
-                        Text(Fmt.meta(series)).font(.stv(DS.FontSize.caption)).opacity(0.8).lineLimit(1)
-                    }
-                    .foregroundStyle(.white).padding(.horizontal, 6).padding(.bottom, 10)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                .zoomSource(series.id, ns)
-        }
-        .buttonStyle(PressScale(scale: DS.Press.regular))
-    }
-}
-
-struct CompactRankRow: View {
-    @Environment(\.zoomNS) private var ns
-    let series: HGSeries
-    let rank: Int
-    var body: some View {
-        NavigationLink(value: Route.series(series)) {
-            HStack(spacing: 10) {
-                CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
-                    .dsPosterFrame(DS.Poster.thumb)
-                    .zoomSource(series.id, ns)
-                    .overlay(alignment: .topTrailing) {
-                        Text("\(rank)").font(.stv(DS.FontSize.caption, weight: .heavy)).foregroundStyle(.white)
-                            .padding(.horizontal, DS.Space.xs).padding(.vertical, 1)
-                            .background(rank <= 3 ? RankStyle.color(rank) : Color(red: 0.8, green: 0.15, blue: 0.25), in: RoundedRectangle(cornerRadius: DS.Radius.xs))
-                    }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(series.title).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
-                    HStack(spacing: 6) {
-                        if series.playCount > 0 { Text(Fmt.count(series.playCount)).foregroundStyle(STVTheme.accentWarm) }
-                        Text(series.episodeCount > 0 ? "\(series.episodeCount)集" : "短剧").foregroundStyle(STVTheme.secondary)
-                    }.font(.stv(DS.FontSize.footnote))
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScale(scale: DS.Press.regular))
-    }
-}
-
 struct SectionHeader<Trailing: View>: View {
     let title: String
     @ViewBuilder var trailing: Trailing

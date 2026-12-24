@@ -137,12 +137,14 @@ struct ProfileShowcaseSheet: View {
 
     @State private var draftName = ""
     @State private var draftSignature = ""
-    @State private var showBirthday = false
-    @State private var showMBTI = false
-    @State private var showTags = false
+    /// 子弹窗只走一个 `sheet(item:)`：同一视图叠多个 `sheet(isPresented:)` 时
+    /// 只有最后一个（查看全部徽章）能弹，个性标签 / 生日 / MBTI / 头像行点了没反应。
+    private enum ShowcaseSheet: Identifiable {
+        case avatar, birthday, mbti, tags, allBadges
+        var id: Self { self }
+    }
+    @State private var activeSheet: ShowcaseSheet?
     @State private var limitText = "3"
-    @State private var showAvatar = false
-    @State private var showAllBadges = false
     @State private var confirmDiscard = false
     @FocusState private var limitFieldFocused: Bool
     @State private var toast: String?
@@ -184,11 +186,15 @@ struct ProfileShowcaseSheet: View {
             Button("放弃修改", role: .destructive) { dismiss() }
             Button("继续编辑", role: .cancel) {}
         }
-        .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
-        .sheet(isPresented: $showBirthday) { ProfileBirthdaySheet() }
-        .sheet(isPresented: $showMBTI) { ProfileMBTISheet() }
-        .sheet(isPresented: $showTags) { TagsEditorSheet() }
-        .sheet(isPresented: $showAllBadges) { AchievementsView() }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .avatar: AvatarEditorSheet()
+            case .birthday: ProfileBirthdaySheet()
+            case .mbti: ProfileMBTISheet()
+            case .tags: TagsEditorSheet()
+            case .allBadges: AchievementsView()
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -218,7 +224,7 @@ struct ProfileShowcaseSheet: View {
         group("资料") {
             Button {
                 DS.tick()
-                showAvatar = true
+                activeSheet = .avatar
             } label: {
                 rowShell(title: "头像", subtitle: "形状、头像框、裁剪与缩放") {
                     HStack(spacing: 8) {
@@ -237,9 +243,9 @@ struct ProfileShowcaseSheet: View {
                         draftSignature = String(value.prefix(LocalProfileStore.signatureLimit))
                     }
                 }
-            editableRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置") { showBirthday = true }
-            editableRow(title: "MBTI", value: store.mbti ?? "未设置") { showMBTI = true }
-            editableRow(title: "个性标签", value: store.tags.isEmpty ? "未设置" : store.tags.joined(separator: " · ")) { showTags = true }
+            editableRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置") { activeSheet = .birthday }
+            editableRow(title: "MBTI", value: store.mbti ?? "未设置") { activeSheet = .mbti }
+            editableRow(title: "个性标签", value: store.tags.isEmpty ? "未设置" : store.tags.joined(separator: " · ")) { activeSheet = .tags }
         }
     }
 
@@ -325,7 +331,7 @@ struct ProfileShowcaseSheet: View {
 
             Button {
                 DS.tick()
-                showAllBadges = true
+                activeSheet = .allBadges
             } label: {
                 rowShell(title: "查看全部徽章", subtitle: "打开成就徽章弹窗") { chevron }
             }

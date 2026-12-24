@@ -28,6 +28,12 @@ final class ModeBrowserModel: ObservableObject {
     @Published private(set) var items: [CoreMediaCard] = []
     @Published private(set) var shelves: [CoreShelf] = []
     @Published private(set) var hero: CoreMediaCard?
+    /// 搜索结果按内核分区保留（label/kind 不拍平，照上游 Search 的分区呈现）；
+    /// 非搜索态为空。`items` 仍是全量合并，供空态/分页判断。
+    @Published private(set) var searchSections: [CoreSearchSection] = []
+    /// 首屏 items 条数：Top 10 只在首屏扣掉 hero 后仍剩 >10 时出现，
+    /// 且只排首屏（上游 appendTop10），翻页不重排。
+    @Published private(set) var firstPageCount = 0
     @Published private(set) var loading = false
     @Published private(set) var loadingMore = false
     @Published private(set) var hasMore = false
@@ -195,6 +201,8 @@ final class ModeBrowserModel: ObservableObject {
         items = []
         shelves = []
         hero = nil
+        searchSections = []
+        firstPageCount = 0
         error = nil
         needsLogin = false
         hasMore = false
@@ -302,6 +310,7 @@ final class ModeBrowserModel: ObservableObject {
             }
         }
         items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
+        if !append { firstPageCount = items.count }
         nextCursor = page.nextCursor ?? ""
         hasMore = (page.hasMore ?? false) && !nextCursor.isEmpty && !incoming.isEmpty
     }
@@ -315,6 +324,27 @@ final class ModeBrowserModel: ObservableObject {
         let incoming = sections.flatMap { $0.items ?? [] }
         seedCollected(from: incoming)
         items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
+        // 分区原样保留给呈现层（label/kind）；翻页的新分区按 label 合并追加，
+        // 分区内同样去重并过滤图文死胡同卡（与 deduped 同规则）。
+        let cleaned = sections.map { section -> CoreSearchSection in
+            var copy = section
+            copy.items = Self.deduped(section.items ?? [])
+            return copy
+        }.filter { !($0.items ?? []).isEmpty }
+        if append {
+            for section in cleaned {
+                if let index = searchSections.firstIndex(where: { $0.label == section.label && $0.kind == section.kind }) {
+                    var merged = searchSections[index]
+                    merged.items = Self.deduped((merged.items ?? []) + (section.items ?? []))
+                    merged.nextCursor = section.nextCursor
+                    searchSections[index] = merged
+                } else {
+                    searchSections.append(section)
+                }
+            }
+        } else {
+            searchSections = cleaned
+        }
         searchCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
         hasMore = !searchCursor.isEmpty && !incoming.isEmpty
         if items.isEmpty, let failure = sections.first(where: { !($0.error ?? "").isEmpty }) {

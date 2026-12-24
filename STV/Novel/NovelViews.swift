@@ -76,6 +76,7 @@ struct NovelHomeView: View {
     @ObservedObject private var pluginStore = PluginStore.shared
 
     @Environment(\.layoutMetrics) private var layout
+    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
     private var cols: [GridItem] { layout.posterGridItems(spacing: 12, alignment: .top) }
 
     private func filtered(_ shelf: [NovelBook]) -> [NovelBook] {
@@ -95,7 +96,8 @@ struct NovelHomeView: View {
         let shelf = store.shelf, books = filtered(shelf)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if !embedded {
+                // 侧边栏模式与左侧导航同名则不渲染（连 padding 一起塌缩）；底部导航保留。
+                if !embedded && !sideNavigationTitles.contains("小说") {
                     DSPageTitle(title: "小说")
                         .padding(.horizontal, DS.Space.page)
                         .padding(.top, 8)

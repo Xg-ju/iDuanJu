@@ -457,11 +457,7 @@ struct HomeView: View {
             .frame(width: 40, height: 40)
             .contentShape(Circle())
             .ymControlSurface(Circle(), floating: true)
-        if source == .mixed {
-            // 综合页的搜索是全局聚合搜（短剧/抖音/影视/小说/音乐/用户/直播）。
-            NavigationLink(value: Route.globalSearch(nil)) { icon }
-                .buttonStyle(GlassPress()).accessibilityLabel("全局搜索").accessibilityIdentifier("home.search")
-        } else if source == .novel {
+        if source == .novel {
             Button { novelSearching = true } label: { icon }
                 .buttonStyle(GlassPress()).accessibilityLabel("搜索书名或作者").accessibilityIdentifier("home.search")
         } else if let activeFolderEntry {
@@ -787,7 +783,7 @@ struct HomeView: View {
 
     private func channelBucket(for item: HomeSource) -> HomeChannelBucket {
         switch item {
-        case .mixed, .hongguo, .huangguo, .ai, .discoverEmpty, .channels, .manga, .novel:
+        case .hongguo, .huangguo, .ai, .discoverEmpty, .channels, .manga, .novel:
             return .builtin
         case .site(let s):
             if let pid = s.pluginID, let p = pluginStore.plugin(pid) {

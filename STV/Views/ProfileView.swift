@@ -13,13 +13,17 @@ struct ProfileView: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var updater = AppUpdater.shared
     @Environment(\.layoutMetrics) private var layout
+    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 大标题宽窄一致（星星+波浪线）；侧边栏模式顶部无悬浮胶囊，整体上移恢复原位。
-                DSPageTitle(title: "我的")
-                    .padding(.horizontal, layout.pagePadding)
+                // 大标题宽窄一致（星星+波浪线）；侧边栏模式与左侧导航同名则不渲染
+                //（连 VStack spacing 一起塌缩，内容上移），底部导航保留。
+                if !sideNavigationTitles.contains("我的") {
+                    DSPageTitle(title: "我的")
+                        .padding(.horizontal, layout.pagePadding)
+                }
 
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。

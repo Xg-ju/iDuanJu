@@ -828,6 +828,7 @@ extension MusicHomeView {
                     .padding(.horizontal, 14)
                     .frame(height: 40)
                     .background(Capsule().fill(CodaTheme.fill(scheme)))
+                    .searchBarWidth()
 
                     // 1) Synced Account Cloud Playlists
                     VStack(alignment: .leading, spacing: 12) {

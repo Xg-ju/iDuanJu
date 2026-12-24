@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// 通用模式浏览器（阶段 C-1：红果 + B站）：网格/瀑布流 + 频道 strip +
-/// 筛选 chip + 搜索 + 详情播放，复用现有卡片封面、详情页与播放器管线
-/// （卡片 → `Route.series` → DramaDetailView → 现有播放器，连播/选集都在那边）。
-///
-/// 规格按 Tab 统一方案：频道 = Level-1 干净下划线（UnderlineTabs，高 40），
-/// 筛选 = ToneChip（高 32），账号入口 = 菜单胶囊（高 40）。
+/// 通用模式浏览器（红果 / B站 / 人人 / YouTube）：呈现照 MyDouyin
+/// `BrowseViewController` 的 editorial 编排——首频道 hero 轮播（≤4，扣出网格）
+/// → 筛选条 → Top 10（仅海报类模式）→ 内核货架 → 网格；频道 tab、筛选 chip、
+/// 分区头与卡片都在 `ModeBrowseKit` 里按上游规格画。点卡仍进现有详情/播放器
+/// 管线（`Route.series`），收藏照上游只走长按菜单（bookmark），卡面不挂按钮。
 /// 无内核时显示降级卡（频道条仍在），不白屏、不假装有内容。
 struct ModeBrowserView: View {
     let platform: DiscoverPlatform
@@ -17,6 +16,7 @@ struct ModeBrowserView: View {
     @State private var showAccount = false
     @State private var showLogin = false
     @State private var folderCard: CoreMediaCard?
+    @State private var heroPage = 0
     @Environment(\.layoutMetrics) private var layout
 
     init(platform: DiscoverPlatform,
@@ -35,16 +35,20 @@ struct ModeBrowserView: View {
         _model = StateObject(wrappedValue: ModeBrowserModel(platform: platform, spec: spec))
     }
 
+    private var accent: Color {
+        ModeBrowseKit.accent(mode: platform.mode, fallback: platform.tint)
+    }
+
+    /// 内容区可用宽（上游 layout 的 container 宽）：窗口宽扣侧边导航。
+    private var contentWidth: CGFloat {
+        layout.width - (layout.useRail ? layout.railWidth : 0)
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 if showsOwnSearch { ownSearchRow }
                 channelStrip
-                if model.searchTerm == nil {
-                    ForEach(model.filters, id: \.key) { group in
-                        filterRow(group)
-                    }
-                }
                 if let hint = loginHint { hintBanner(hint) }
                 content
             }
@@ -55,6 +59,7 @@ struct ModeBrowserView: View {
         .overlay(alignment: .bottom) { toastView }
         .task { await model.bootstrap() }
         .onChange(of: search.term) { model.setSearchTerm($0) }
+        .onChange(of: model.channelId) { _ in heroPage = 0 }
         .onChange(of: reloadToken) { _ in
             Task { await model.authChanged() }
         }
@@ -112,35 +117,33 @@ struct ModeBrowserView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: DS.Metric.menuHeight)
+            .searchBarWidth()
             .background(STVTheme.glass, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         }
-        .padding(.horizontal, layout.pagePadding)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
     }
 
-    // MARK: 频道 strip + 账号入口
+    // MARK: 频道 tab + 账号入口
 
     private var channelStrip: some View {
         HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                UnderlineTabs(
-                    items: model.channels.map(\.id),
-                    selection: Binding(
-                        get: { model.searchTerm == nil ? model.channelId : "" },
-                        set: { if search.term != nil { search.clear() }; model.selectChannel($0) }
-                    ),
-                    label: { id in model.channels.first { $0.id == id }?.title ?? id },
-                    idPrefix: "mode.channel"
-                )
-                .padding(.horizontal, layout.pagePadding)
+            ModeChannelTabs(
+                channels: model.channels,
+                selectedId: model.searchTerm == nil ? model.channelId : "",
+                accent: accent
+            ) { channel in
+                if search.term != nil { search.clear() }
+                model.selectChannel(channel.id)
             }
             accountButton
-                .padding(.trailing, DS.Space.page)
+                .padding(.trailing, 16)
         }
     }
 
-    /// 账号入口：菜单胶囊高 40；已登录显示账号名，未登录显示「登录/我的」。
+    /// 账号入口：上游顶栏只有搜索/快捷钮，账号在「我的」；本 App 的平台账号
+    /// 入口保留在频道行右侧（多账号切换是既有功能），样式收成小胶囊。
     private var accountButton: some View {
         Button {
             DS.tick()
@@ -153,10 +156,10 @@ struct ModeBrowserView: View {
                     .font(.stv(13, weight: .semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(model.signedIn ? STVTheme.accent : STVTheme.text)
+            .foregroundStyle(model.signedIn ? accent : STVTheme.text)
             .padding(.horizontal, 12)
-            .frame(height: DS.Metric.menuHeight)
-            .background(STVTheme.glass, in: Capsule())
+            .frame(height: 34)
+            .background(STVTheme.surface, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
             .contentShape(Capsule())
         }
@@ -173,25 +176,6 @@ struct ModeBrowserView: View {
         return model.spec.loginOptional ? "我的" : "登录"
     }
 
-    // MARK: 筛选 chip（高 32）
-
-    private func filterRow(_ group: CoreFilterGroup) -> some View {
-        let options = group.options ?? []
-        guard options.count > 1 else { return AnyView(EmptyView()) }
-        return AnyView(
-            ChipRow(
-                items: options.map(\.value),
-                selection: Binding(
-                    get: { model.filterSelection[group.key] ?? options.first?.value ?? "" },
-                    set: { model.selectFilter(group: group, value: $0) }
-                ),
-                label: { value in options.first { $0.value == value }?.label ?? value },
-                neutral: { $0.isEmpty || $0 == "all" },
-                idPrefix: "mode.filter.\(group.key)"
-            )
-        )
-    }
-
     // MARK: 登录态提示
 
     private var loginHint: String? {
@@ -203,22 +187,23 @@ struct ModeBrowserView: View {
     private func hintBanner(_ hint: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "person.crop.circle.badge.questionmark")
-                .font(.stv(14)).foregroundStyle(STVTheme.accent)
+                .font(.stv(14)).foregroundStyle(accent)
             Text(hint)
                 .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if platform.supportsCookieLogin {
                 Button("登录") { showLogin = true }
-                    .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .font(.stv(13, weight: .semibold)).foregroundStyle(accent)
                     .padding(.horizontal, 12).frame(height: DS.Metric.chipHeight)
-                    .background(STVTheme.accentSoft, in: Capsule())
+                    .background(accent.opacity(0.12), in: Capsule())
                     .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-        .padding(.horizontal, layout.pagePadding)
+        .background(STVTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 
     // MARK: 内容
@@ -233,7 +218,7 @@ struct ModeBrowserView: View {
         case .failed(let message):
             degradedCard(title: "内核启动失败", message: message)
         case .checking:
-            DSSpinner(tint: STVTheme.accent)
+            DSSpinner(tint: accent)
                 .frame(maxWidth: .infinity).padding(.top, 60)
         case .ready:
             readyContent
@@ -243,7 +228,7 @@ struct ModeBrowserView: View {
     private func degradedCard(title: String, message: String) -> some View {
         DSEmptyState(title, systemImage: "shippingbox", message: message)
             .padding(.top, 40)
-            .padding(.horizontal, layout.pagePadding)
+            .padding(.horizontal, 16)
     }
 
     @ViewBuilder
@@ -259,20 +244,23 @@ struct ModeBrowserView: View {
                         showLogin = true
                     } label: {
                         Text("登录\(platform.name)")
-                            .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.onAccent)
+                            .font(.stv(15, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 28).frame(height: DS.Metric.pillButtonHeight)
-                            .background(STVTheme.accent, in: Capsule())
+                            .background(accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.top, 40)
-            .padding(.horizontal, layout.pagePadding)
+            .padding(.horizontal, 16)
         } else if let error = model.error, model.isEmpty {
             ErrorStateView(error: error) { model.reload() }
                 .padding(.top, 40)
         } else if model.loading && model.isEmpty {
-            skeletonGrid
+            VStack(alignment: .leading, spacing: 0) {
+                filterBar
+                skeletonGrid
+            }
         } else if model.isEmpty {
             DSEmptyState(
                 model.searchTerm == nil ? "这个频道还没有内容" : "没搜到相关结果",
@@ -281,209 +269,345 @@ struct ModeBrowserView: View {
                     ? "换一个频道或筛选试试。"
                     : "换一个关键词试试。")
                 .padding(.top, 40)
+        } else if model.searchTerm != nil {
+            searchContent
         } else {
-            VStack(alignment: .leading, spacing: 20) {
-                if let hero = model.hero { heroCard(hero) }
-                ForEach(Array(model.shelves.enumerated()), id: \.offset) { _, shelf in
-                    shelfSection(shelf)
-                }
-                if !model.items.isEmpty { itemsGrid }
-                if model.loadingMore {
-                    DSSpinner(tint: STVTheme.accent)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                } else if !model.hasMore && !model.items.isEmpty {
-                    Text("没有更多了")
-                        .font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary)
-                        .frame(maxWidth: .infinity)
-                }
-            }
+            editorialContent
         }
     }
 
-    // MARK: 网格 / 分区
-
-    private var gridLandscape: Bool {
-        let cards = model.items
-        guard !cards.isEmpty else { return model.spec.landscapeGrid }
-        let portrait = cards.filter { $0.hgSeries(source: platform.source).orientation == "portrait" }.count
-        return portrait * 2 <= cards.count
+    /// 筛选条：上游插在 hero 之后、其余分区之前（filterBar at heroCount）。
+    @ViewBuilder
+    private var filterBar: some View {
+        if model.searchTerm == nil, !model.filters.isEmpty {
+            ModeFilterBar(groups: model.filters, selection: model.filterSelection,
+                          accent: accent) { group, value in
+                model.selectFilter(group: group, value: value)
+            }
+            .padding(.bottom, 12)
+        }
     }
 
-    private var itemsGrid: some View {
-        let landscape = gridLandscape
-        let cols = landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10)
-        let trigger = model.items.dropLast(max(0, min(model.items.count - 1, cols.count * 3))).last?.id
-        return LazyVGrid(columns: cols, spacing: DS.Space.lg) {
-            ForEach(Array(model.items.enumerated()), id: \.element.id) { index, card in
-                cardCell(card, landscape: landscape)
+    // MARK: Editorial 编排（照 editorialSections）
+
+    /// 只有模式的第一个频道开 hero；hero 卡 = 内核 hero + 网格前几张补齐 4，
+    /// 且从网格里扣掉，不重复出现。
+    private var heroItems: [CoreMediaCard] {
+        guard model.searchTerm == nil,
+              model.channelId == model.channels.first?.id else { return [] }
+        var result: [CoreMediaCard] = []
+        var seen = Set<String>()
+        if let hero = model.hero {
+            seen.insert(hero.id)
+            result.append(hero)
+        }
+        for card in model.items {
+            if seen.insert(card.id).inserted { result.append(card) }
+            if result.count >= 4 { break }
+        }
+        return result
+    }
+
+    /// Top 10：首屏扣掉 hero 后仍剩 >10 才画，只排首屏、后续页不重排；
+    /// 人人按评分排序（上游 sortedByScore），红果按原序。
+    private var top10Items: [CoreMediaCard] {
+        guard model.spec.top10Title(channelId: model.channelId) != nil else { return [] }
+        let heroIds = Set(heroItems.map(\.id))
+        let remaining = model.items.filter { !heroIds.contains($0.id) }
+        let firstPage = model.firstPageCount - (model.items.count - remaining.count)
+        guard firstPage > 10 else { return [] }
+        var pool = Array(remaining.prefix(firstPage))
+        if platform.mode == "renren" {
+            pool.sort {
+                let l = Double($0.score ?? "") ?? 0
+                let r = Double($1.score ?? "") ?? 0
+                if abs(l - r) > 0.001 { return l > r }
+                return $0.id < $1.id
+            }
+        }
+        return Array(pool.prefix(10))
+    }
+
+    /// 网格条目：items 扣掉 hero 与 Top 10 已展示的。
+    private var gridItems: [CoreMediaCard] {
+        let shown = Set(heroItems.map(\.id) + top10Items.map(\.id))
+        return model.items.filter { !shown.contains($0.id) }
+    }
+
+    private var editorialContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !heroItems.isEmpty { heroCarousel }
+            filterBar
+            if let title = model.spec.top10Title(channelId: model.channelId),
+               !top10Items.isEmpty {
+                top10Section(title: title)
+            }
+            ForEach(Array(model.shelves.enumerated()), id: \.offset) { _, shelf in
+                shelfSection(shelf)
+            }
+            if !gridItems.isEmpty {
+                if let title = model.spec.gridTitle(channelId: model.channelId) {
+                    ModeSectionHeader(title: title)
+                }
+                itemsGrid(gridItems)
+            }
+            loadingFooter
+        }
+    }
+
+    @ViewBuilder
+    private var loadingFooter: some View {
+        if model.loadingMore {
+            DSSpinner(tint: accent)
+                .frame(maxWidth: .infinity).padding(.vertical, 16)
+        } else if !model.hasMore && !model.items.isEmpty {
+            Text("没有更多了")
+                .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+        }
+    }
+
+    // MARK: Hero 轮播（CinematicHeroCell：高 min(360,max(300,宽×0.84))，
+    // 眉行 11.5 + 标题 22 bold + 右下 44 毛玻璃播放圆 + 页点 14/3.5）
+
+    private var heroCarousel: some View {
+        let height: CGFloat = contentWidth >= 700 ? 420
+            : min(360, max(300, contentWidth * 0.84))
+        return TabView(selection: $heroPage) {
+            ForEach(Array(heroItems.enumerated()), id: \.element.id) { index, card in
+                heroCard(card, index: index)
+                    .tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(height: height)
+        .padding(.bottom, 12)
+    }
+
+    private func heroCard(_ card: CoreMediaCard, index: Int) -> some View {
+        NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
+            ZStack(alignment: .bottomLeading) {
+                CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
+                          corner: 0, maxPixelSize: CoverPixels.hero)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                LinearGradient(colors: [.clear, .black.opacity(0.55)],
+                               startPoint: .center, endPoint: .bottom)
+                HStack(alignment: .bottom, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !heroEyebrow(card).isEmpty {
+                            Text(heroEyebrow(card))
+                                .font(.stv(11.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color.white.opacity(0.84))
+                                .lineLimit(1)
+                                .shadow(color: .black.opacity(0.36), radius: 3, y: 1)
+                        }
+                        Text(card.title ?? "")
+                            .font(.stv(22, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .shadow(color: .black.opacity(0.42), radius: 3, y: 1)
+                        if heroItems.count > 1 {
+                            HStack(spacing: 4) {
+                                ForEach(heroItems.indices, id: \.self) { dot in
+                                    Capsule()
+                                        .fill(Color.white.opacity(dot == heroPage ? 0.92 : 0.36))
+                                        .frame(width: dot == heroPage ? 14 : 3.5, height: 3.5)
+                                }
+                            }
+                            .padding(.top, 4)
+                        }
+                    }
+                    .frame(maxWidth: 480, alignment: .leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "play.fill")
+                        .font(.stv(16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .offset(x: 1.5)
+                        .frame(width: 44, height: 44)
+                        .background(Color.white.opacity(0.12), in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
+                        .accessibilityLabel((card.progressSec ?? 0) > 0 ? "继续播放" : "立即播放")
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 22)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { collectMenu(card) }
+        .accessibilityIdentifier("mode.hero.\(card.id)")
+    }
+
+    /// 眉行（configureEyebrow）：视频社区 = badge · 作者；剧集类 =
+    /// 分类/badge · 全N集；末尾 ★评分。
+    private func heroEyebrow(_ card: CoreMediaCard) -> String {
+        var parts: [String] = []
+        if model.spec.landscapeGrid {
+            if let badge = card.badge, !badge.isEmpty { parts.append(badge) }
+            parts.append((card.author ?? "").isEmpty ? platform.name : (card.author ?? ""))
+        } else {
+            if !card.modeCategoryTag.isEmpty {
+                parts.append(card.modeCategoryTag)
+            } else if let badge = card.badge, !badge.isEmpty {
+                parts.append(badge)
+            } else {
+                parts.append(platform.name)
+            }
+            if (card.score ?? "").isEmpty, let badge = card.badge, !badge.isEmpty,
+               parts.first != badge {
+                parts.append(badge)
+            } else if (card.totalEpisodes ?? 0) > 1, platform.mode == "hongguo" {
+                parts.append("全 \(card.totalEpisodes ?? 0) 集")
+            }
+        }
+        if let score = card.score, !score.isEmpty {
+            parts.append("★ \(score)")
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    // MARK: Top 10 / 货架 / 网格
+
+    private func top10Section(title: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ModeSectionHeader(title: title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(top10Items.enumerated()), id: \.element.id) { index, card in
+                        cardLink(card) {
+                            ModeRankedPosterCard(card: card, rank: index + 1, accent: accent)
+                        }
+                        .frame(width: contentWidth >= 600 ? 168 : 154)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    /// 货架卡宽照上游 shelf layout：横版 min(268,宽×0.70)/304、方 138/156、
+    /// 竖版 128/148，间距 12，左右 16。
+    private func shelfSection(_ shelf: CoreShelf) -> some View {
+        let cards = shelf.items ?? []
+        let landscape = shelf.aspect == "16:9"
+            || (shelf.aspect == nil && cards.first?.aspect == "16:9")
+        let square = shelf.aspect == "1:1"
+        let width: CGFloat = landscape
+            ? (contentWidth >= 600 ? 304 : min(268, contentWidth * 0.70))
+            : square ? (contentWidth >= 600 ? 156 : 138)
+                     : (contentWidth >= 600 ? 148 : 128)
+        return VStack(alignment: .leading, spacing: 0) {
+            ModeSectionHeader(title: shelf.title ?? "")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(cards, id: \.id) { card in
+                        cardLink(card) {
+                            shelfCard(card, landscape: landscape, square: square)
+                        }
+                        .frame(width: width)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private func shelfCard(_ card: CoreMediaCard, landscape: Bool, square: Bool) -> some View {
+        if card.isLiveCard {
+            ModeLiveCard(card: card)
+        } else if landscape {
+            ModeLandscapeCard(card: card, accent: accent)
+        } else {
+            ModePosterCard(card: card,
+                           aspect: square ? 1 : nil,
+                           accent: accent)
+        }
+    }
+
+    /// 网格列数/间距照上游：海报 3/4/5 列间距 10、行距 16、左右 16；
+    /// 横版 2/3 列间距 8、行距 8、左右 10。
+    private func itemsGrid(_ cards: [CoreMediaCard]) -> some View {
+        let landscape = model.spec.landscapeGrid
+        let columns: Int = landscape
+            ? (contentWidth >= 960 ? 3 : 2)
+            : (contentWidth >= 960 ? 5 : (contentWidth >= 600 ? 4 : 3))
+        let gutter: CGFloat = landscape ? 8 : 10
+        let cols = Array(repeating: GridItem(.flexible(), spacing: gutter, alignment: .top),
+                         count: columns)
+        return LazyVGrid(columns: cols, spacing: landscape ? 8 : 16) {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                cardLink(card) { gridCard(card, landscape: landscape) }
                     .onAppear {
-                        if model.hasMore, card.id == trigger || index == model.items.count - 1 {
+                        if model.hasMore, index >= cards.count - columns * 3 {
                             model.loadMore()
                         }
                     }
             }
         }
-        .padding(.horizontal, layout.pagePadding)
+        .padding(.horizontal, landscape ? 10 : 16)
+        .padding(.top, 8)
     }
 
-    private func shelfSection(_ shelf: CoreShelf) -> some View {
-        let cards = shelf.items ?? []
-        let landscape = cards.first?.hgSeries(source: platform.source).orientation != "portrait"
-        return VStack(alignment: .leading, spacing: 10) {
-            DSSectionHeader(title: shelf.title ?? "", inset: layout.pagePadding)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
-                    ForEach(cards, id: \.id) { card in
-                        cardCell(card, landscape: landscape)
-                            .frame(width: landscape ? layout.wideShelfCardWidth : layout.shelfCardWidth)
-                    }
-                }
-                .padding(.horizontal, layout.pagePadding)
-            }
+    @ViewBuilder
+    private func gridCard(_ card: CoreMediaCard, landscape: Bool) -> some View {
+        if card.isLiveCard {
+            ModeLiveCard(card: card)
+        } else if landscape {
+            ModeLandscapeCard(card: card, accent: accent)
+        } else {
+            ModePosterCard(card: card, aspect: model.spec.posterAspect, accent: accent)
         }
     }
 
-    private func heroCard(_ card: CoreMediaCard) -> some View {
-        ZStack(alignment: .topTrailing) {
+    // MARK: 搜索（分区呈现：label 作分区头，卡型与浏览一致）
+
+    private var searchContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if model.searchSections.count <= 1 {
+                itemsGrid(model.items)
+            } else {
+                ForEach(Array(model.searchSections.enumerated()), id: \.offset) { _, section in
+                    if let label = section.label, !label.isEmpty {
+                        ModeSectionHeader(title: label)
+                    }
+                    itemsGrid(section.items ?? [])
+                }
+            }
+            loadingFooter
+        }
+    }
+
+    // MARK: 卡片链接 / 收藏菜单
+
+    private func cardLink<Label: View>(_ card: CoreMediaCard,
+                                       @ViewBuilder label: () -> Label) -> some View {
         NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
-            ZStack(alignment: .bottomLeading) {
-                Color.clear
-                    .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
-                    .overlay {
-                        CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                                  corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide)
-                    }
-                LinearGradient(colors: [.clear, .black.opacity(0.65)],
-                               startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(card.title ?? "")
-                        .font(.stv(DS.FontSize.headline, weight: .bold))
-                        .foregroundStyle(.white).lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    if !card.modeMetaLine.isEmpty {
-                        Text(card.modeMetaLine)
-                            .font(.stv(DS.FontSize.footnote)).foregroundStyle(.white.opacity(0.85))
-                            .lineLimit(1)
-                    }
-                }
-                .padding(14)
-            }
+            label()
         }
-        .buttonStyle(PressScale(scale: DS.Press.regular))
-        .contextMenu { collectMenu(card) }
-        collectButton(card).padding(10)
-        }
-        .padding(.horizontal, layout.pagePadding)
-    }
-
-    private func cardCell(_ card: CoreMediaCard, landscape: Bool) -> some View {
-        ZStack(alignment: .topTrailing) {
-        NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
-            VStack(alignment: .leading, spacing: 6) {
-                Color.clear
-                    .aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
-                    .overlay {
-                        CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                                  corner: 0,
-                                  maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
-                    }
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(colors: [.clear, .black.opacity(0.5)],
-                                       startPoint: .center, endPoint: .bottom)
-                            .allowsHitTesting(false)
-                    }
-                    .overlay(alignment: .topLeading) {
-                        if card.isLiveCard {
-                            Text("直播")
-                                .font(.stv(DS.FontSize.caption, weight: .bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: DS.Radius.xs))
-                                .padding(5)
-                        } else if let score = card.score, !score.isEmpty {
-                            Text(score)
-                                .font(.stv(DS.FontSize.caption, weight: .bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: DS.Radius.xs))
-                                .padding(5)
-                        }
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        if let badge = card.modeCoverBadge, !card.isLiveCard {
-                            Text(badge)
-                                .font(.stv(DS.FontSize.caption)).foregroundStyle(.white.opacity(0.92))
-                                .lineLimit(1)
-                                .padding(.horizontal, 6).padding(.vertical, 4)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                Text(card.title ?? "未命名")
-                    .font(.stv(DS.FontSize.body, weight: .medium))
-                    .foregroundStyle(STVTheme.text)
-                    .lineLimit(landscape ? 2 : 1)
-                    .multilineTextAlignment(.leading)
-                if !card.modeMetaLine.isEmpty {
-                    Text(card.modeMetaLine)
-                        .font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary)
-                        .lineLimit(1)
-                }
-                if let progress = card.progressSec, progress > 0,
-                   let duration = card.durationSec, duration > progress {
-                    ProgressView(value: Double(progress), total: Double(duration))
-                        .tint(STVTheme.accent)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScale(scale: DS.Press.regular))
+        .buttonStyle(PressScale(scale: 0.975))
         .contextMenu { collectMenu(card) }
         .accessibilityIdentifier("mode.card.\(card.id)")
-        collectButton(card).padding(6)
-        }
     }
 
-    /// Explicit collect entry on every card (not long-press only): filled
-    /// heart + label when collected, outline heart otherwise.
-    private func collectButton(_ card: CoreMediaCard) -> some View {
-        let collected = model.collectedIds.contains(card.id)
-        let busy = model.collectBusyIds.contains(card.id)
-        return Button {
-            DS.tick()
-            Task { await model.toggleCollect(card) }
-        } label: {
-            HStack(spacing: 3) {
-                if busy {
-                    DSSpinner(size: 14, tint: .white)
-                } else {
-                    Image(systemName: collected ? "heart.fill" : "heart")
-                        .font(.stv(12, weight: .semibold))
-                }
-                if collected {
-                    Text("已\(model.spec.collectLabel)")
-                        .font(.stv(11, weight: .semibold))
-                }
-            }
-            .foregroundStyle(collected ? STVTheme.favorite : .white)
-            .padding(.horizontal, collected ? 8 : 0)
-            .frame(minWidth: 30, minHeight: 30)
-            .background(Color.black.opacity(0.45), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressScale(scale: 0.92))
-        .disabled(busy)
-        .opacity(busy ? 0.7 : 1)
-        .accessibilityLabel(collected ? "取消\(model.spec.collectLabel)" : model.spec.collectLabel)
-        .accessibilityIdentifier("mode.collect.\(card.id)")
-    }
-
+    /// 长按菜单照上游：加入/移出收藏（bookmark）；收藏夹选择是本 App 既有功能保留。
     @ViewBuilder
     private func collectMenu(_ card: CoreMediaCard) -> some View {
         let collected = model.collectedIds.contains(card.id)
         Button {
             Task { await model.toggleCollect(card) }
         } label: {
-            Label(collected ? "取消\(model.spec.collectLabel)" : model.spec.collectLabel,
-                  systemImage: collected ? "heart.slash" : "heart")
+            Label(collected ? "移出\(model.spec.collectLabel)" : "加入\(model.spec.collectLabel)",
+                  systemImage: collected ? "bookmark.slash" : "bookmark")
         }
         .disabled(model.collectBusyIds.contains(card.id))
         if model.spec.supportsFolders {
@@ -497,17 +621,25 @@ struct ModeBrowserView: View {
 
     private var skeletonGrid: some View {
         let landscape = model.spec.landscapeGrid
-        let cols = landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10)
-        return LazyVGrid(columns: cols, spacing: DS.Space.lg) {
+        let columns: Int = landscape
+            ? (contentWidth >= 960 ? 3 : 2)
+            : (contentWidth >= 960 ? 5 : (contentWidth >= 600 ? 4 : 3))
+        let gutter: CGFloat = landscape ? 8 : 10
+        let cols = Array(repeating: GridItem(.flexible(), spacing: gutter, alignment: .top),
+                         count: columns)
+        return LazyVGrid(columns: cols, spacing: landscape ? 8 : 16) {
             ForEach(0..<9, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 6) {
-                    ShimmerBlock().aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
+                    ShimmerBlock(corner: landscape ? 10 : 12)
+                        .aspectRatio(landscape ? 16.0 / 10.0 : model.spec.posterAspect,
+                                     contentMode: .fit)
                     ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     ShimmerBlock(corner: DS.Radius.xs).frame(width: 60, height: 10)
                 }
             }
         }
-        .padding(.horizontal, layout.pagePadding)
+        .padding(.horizontal, landscape ? 10 : 16)
+        .padding(.top, 8)
     }
 
     @ViewBuilder
@@ -527,5 +659,3 @@ struct ModeBrowserView: View {
         }
     }
 }
-
-

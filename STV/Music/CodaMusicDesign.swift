@@ -284,6 +284,14 @@ extension View {
             self
         }
     }
+
+    /// 只裁横向溢出、纵向放行：音乐页根层用它把横滑货架（scrollClipDisabled
+    /// 放出的卡片/阴影）与 Cover Flow 侧卡挡在内容区左右缘内，侧边栏模式下
+    /// 不钻到左侧导航底下；同时不裁 canvas/backdrop 向状态栏/底部安全区的
+    /// 纵向出血（.clipped() 会把那部分一起切掉留缝）。
+    func codaClipHorizontalOverflow() -> some View {
+        clipShape(Rectangle().inset(by: EdgeInsets(top: -10000, leading: 0, bottom: -10000, trailing: 0)))
+    }
 }
 
 // MARK: - Coda Section Header (Clean Apple Music / Coda Typography)

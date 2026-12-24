@@ -736,9 +736,11 @@ struct NovelSearchView: View {
                 }
             }
             .padding(.leading, 13).padding(.trailing, 12).frame(height: 44)
+            .searchBarWidth()
             .liquidGlassCapsule(interactive: true)
             .animation(DS.press, value: query.isEmpty)
 
+            Spacer(minLength: 0)
             Button { manage = true } label: {
                 HStack(spacing: 4) {
                     Text("书源").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text)

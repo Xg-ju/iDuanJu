@@ -34,6 +34,7 @@ struct CategoryView: View {
     @State private var scrolled = false
     @State private var warmingHome = false
     @State private var warmingPluginID: String?
+    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
 
     private var videoPlugins: [InstalledPlugin] {
         pluginStore.visiblePlugins.filter {
@@ -116,8 +117,11 @@ struct CategoryView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    DSPageTitle(title: "找剧")
-                        .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 6)
+                    // 侧边栏模式与左侧导航同名则不渲染（连 padding 一起塌缩）；底部导航保留。
+                    if !sideNavigationTitles.contains("找剧") {
+                        DSPageTitle(title: "找剧")
+                            .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 6)
+                    }
                     HStack(alignment: .center, spacing: 10) {
                         UnderlineTabs(items: Mode.allCases, selection: $mode, label: \.rawValue, idPrefix: "category.mode")
                         Spacer(minLength: 0)

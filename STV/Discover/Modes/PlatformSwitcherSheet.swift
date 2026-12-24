@@ -256,7 +256,7 @@ struct PlatformSwitcherSheet: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
-        .frame(maxWidth: .infinity)
+        .searchBarWidth()
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         .accessibilityIdentifier("switcher.search")

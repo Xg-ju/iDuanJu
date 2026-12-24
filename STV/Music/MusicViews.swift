@@ -100,6 +100,9 @@ struct MusicHomeView: View {
 
     var pad: CGFloat { layout.useRail ? 24 : 20 }
     var isWideLayout: Bool { layout.useRail && layout.width >= 760 }
+    /// 内容宽 = 窗口宽扣侧边栏 leading inset（根 tab 由 Stack 注入栏宽；
+    /// push 进来的音乐首页路由层已重置为 0，占满全宽）。列数/卡宽都按这个算，
+    /// 不按窗口宽，否则网格比内容区宽、居中溢出钻到侧边栏底下。
     var mainContentWidth: CGFloat { max(320, layout.width - railInset) }
     /// Medium/unfolded canvas (e.g. iPhone Duo unfolded 669pt portrait, iPad mini/Split View).
     var isMediumOrWide: Bool { mainContentWidth >= 580 }
@@ -108,8 +111,9 @@ struct MusicHomeView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
+            // 地面/氛围层只铺内容区（leading 已由 Stack 扣侧边栏宽），不再用
+            // 负 padding 出血到侧边栏底下；纵向仍 ignoresSafeArea 贴顶/底。
             CodaTheme.canvas(scheme)
-                .padding(.leading, -railInset)
                 .ignoresSafeArea()
 
             // 自定义背景开启时不再叠封面氛围层，背景图完整透出。
@@ -117,7 +121,6 @@ struct MusicHomeView: View {
                let cover = player.currentTrack?.coverURL.nilIfEmpty ?? charts.first?.coverURLs.first {
                 MusicHomeAmbientBackdrop(coverURL: cover, isDark: scheme == .dark)
                     .equatable()
-                    .padding(.leading, -railInset)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
@@ -140,6 +143,9 @@ struct MusicHomeView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        // 横向溢出（精选货架 scrollClipDisabled、Cover Flow 侧卡）挡在内容区
+        // 左右缘内：侧边栏模式下不钻到左侧导航底下，纵向出血不受影响。
+        .codaClipHorizontalOverflow()
         .toolbar(.hidden, for: .navigationBar)
         .task {
             syncChartPlatformWithEnabledSources()
@@ -1119,6 +1125,7 @@ struct MusicHomeView: View {
         }
         .padding(.horizontal, compact ? 12 : 14)
         .frame(height: compact ? 36 : 42)
+        .searchBarWidth()
         .background(
             Capsule(style: .continuous)
                 .fill(CodaTheme.fill(scheme))

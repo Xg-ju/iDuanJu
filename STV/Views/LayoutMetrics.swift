@@ -91,6 +91,10 @@ struct LayoutMetrics: Equatable {
     /// iPad 分屏窄窗（< 600）回落底部胶囊，避免侧边挤占内容。
     var useRail: Bool { width >= 840 || (isTabletCanvas && width >= 600) }
     var railWidth: CGFloat { sideNavHidden ? 0 : (sideNavExpanded ? Self.sideNavExpandedWidth : Self.sideNavCollapsedWidth) }
+    /// 内容区 leading inset：侧边栏模式扣栏宽（展开/收起/隐藏三档），底部导航模式为 0。
+    /// 凡是拿窗口宽算内容宽/居中位置的地方都扣这个，不要只扣 railWidth——
+    /// 非侧边栏时 railWidth 仍是展开宽，会把 iPhone 内容算窄。
+    var railLeadingInset: CGFloat { useRail ? railWidth : 0 }
     var useTwoPageReader: Bool { width >= 840 && isLandscape }
 
     /// Horizontal page gutter: 16 phone, 24 tablet portrait/split, 28 tablet landscape.
@@ -191,14 +195,26 @@ private struct RailLeadingInsetKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
+private struct SideNavigationTitlesKey: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
 extension EnvironmentValues {
     var layoutMetrics: LayoutMetrics {
         get { self[LayoutMetricsKey.self] }
         set { self[LayoutMetricsKey.self] = newValue }
     }
-    /// Horizontal offset reserved for the full-height side navigation bar; pages use it to bleed grounds behind / size content beside it.
+    /// Horizontal offset reserved for the full-height side navigation bar; pages size content beside it.
+    /// 根 tab 页由 Stack 注入栏宽；push 进二级页后侧边栏隐藏，路由层重置为 0。
     var railLeadingInset: CGFloat {
         get { self[RailLeadingInsetKey.self] }
         set { self[RailLeadingInsetKey.self] = newValue }
+    }
+    /// 侧边栏模式下左侧导航正在显示的标题集合（含「搜索」，含用户改名后的实际文案）；
+    /// 底部导航模式为空集。页面大标题与其中同名时隐藏，避免与左侧导航重复；
+    /// 不同名（如音乐页子频道「推荐」）不在集合内，照常显示。
+    var sideNavigationTitles: Set<String> {
+        get { self[SideNavigationTitlesKey.self] }
+        set { self[SideNavigationTitlesKey.self] = newValue }
     }
 }

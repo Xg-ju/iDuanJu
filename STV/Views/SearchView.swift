@@ -195,6 +195,8 @@ struct SearchView: View {
     /// 搜索发现 picks for the current seed (shuffled once, not per body).
     @State private var discover: [String] = []
     @State private var editingHistory = false
+    /// 热搜榜默认只露前 10 行（MyDouyin 预览式），展开看全部。
+    @State private var hotExpanded = false
     /// 多源部分失败的提示（全失败走 pager.error 整页错误，不再伪装成无结果）。
     @State private var searchNotice: String?
     @State private var searchGeneration = 0
@@ -265,6 +267,12 @@ struct SearchView: View {
         pushed || searchFocused || !query.isEmpty || !submitted.isEmpty
     }
 
+    /// 输入中（未提交、非 @锁定片源语法）：切到联想列表。
+    private var isTyping: Bool {
+        let t = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return submitted.isEmpty && !t.isEmpty && !t.hasPrefix("@")
+    }
+
     var body: some View {
         ScrollView {
             if gate.searchSources.isEmpty {
@@ -275,7 +283,12 @@ struct SearchView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 72)
             } else if submitted.isEmpty {
-                if !suggestions.isEmpty {
+                if isTyping {
+                    // MyDouyin 式输入态：所输词置顶行 + 历史命中 + 插件联想，
+                    // 不再等插件联想返回才切换（全站并发时此前一直停在落地页）。
+                    suggestionList
+                        .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
+                } else if !suggestions.isEmpty {
                     suggestionList
                         .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
                 } else {
@@ -292,16 +305,9 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .liquidTopBar(collapsible: !searchFocused && !submitted.isEmpty) {
             let sources = gate.searchSources
-            VStack(alignment: .leading, spacing: 6) {
-                if !pushed && !searchActive {
-                    Text("搜索")
-                        .dsFont(24, .heavy, relativeTo: .title2)
-                        .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, DS.Space.page)
-                        .padding(.top, 2)
-                        .transition(DS.transition(.move(edge: .top).combined(with: .opacity), reduce: reduceMotion))
-                }
-
+            // 紧凑顶栏（参考 MyDouyin 搜索页）：无大标题，搜索胶囊 + 片源 chips 两行；
+            // 底栏/侧边栏已标明这是搜索页，大标题只占纵向空间。
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
@@ -334,10 +340,17 @@ struct SearchView: View {
                     }
                     .padding(.leading, 14)
                     .padding(.trailing, 8)
-                    .frame(height: 44)
+                    .frame(height: 42)
+                    .searchBarWidth()
                     .ymControlSurface(Capsule(style: .continuous), floating: true)
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(searchFocused ? STVTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1.5)
+                    }
+                    .animation(DS.motion(DS.select, reduce: reduceMotion), value: searchFocused)
 
                     if searchActive {
+                        Spacer(minLength: 0)
                         Button("取消") {
                             if pushed && query.isEmpty && submitted.isEmpty {
                                 searchFocused = false
@@ -516,21 +529,77 @@ struct SearchView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "搜索实时排行")
+                SectionHeader(title: "热搜榜") {
+                    if hot.count > 10 {
+                        Button(hotExpanded ? "收起" : "展开全部") {
+                            DS.tick()
+                            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { hotExpanded.toggle() }
+                        }
+                        .font(.stv(13, weight: .semibold))
+                        .foregroundStyle(STVTheme.accent)
+                        .buttonStyle(.plain)
+                    }
+                }
                 if let hotError, hot.isEmpty { ErrorStateView(error: hotError) { Task { await loadHot() } } }
                 else if hot.isEmpty {
-                    LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().aspectRatio(DS.Poster.aspect, contentMode: .fit) } }.padding(.horizontal, layout.pagePadding)
+                    VStack(spacing: 0) {
+                        ForEach(0..<5, id: \.self) { _ in
+                            ShimmerBlock(corner: DS.Radius.xs).frame(height: 15)
+                                .padding(.horizontal, 14).padding(.vertical, 17)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .dsCard(DS.Radius.lg)
+                    .padding(.horizontal, DS.Space.page)
                 } else {
-                    // 前三名走标准海报网格（旧 HStack 三等分在平板上把卡拉到 180+ 宽）。
-                    LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 10) {
-                        ForEach(0..<min(3, hot.count), id: \.self) { i in TopRankCard(series: hot[i], rank: i + 1) }
-                    }.padding(.horizontal, layout.pagePadding)
-                    LazyVGrid(columns: layout.wideGridItems(spacing: 14), spacing: 14) {
-                        ForEach(Array(hot.dropFirst(3).enumerated()), id: \.element.id) { i, s in CompactRankRow(series: s, rank: i + 4) }
-                    }.padding(.horizontal, layout.pagePadding)
+                    // 参考 MyDouyin 热搜榜行：名次（前三强调色）+ 剧名 + 出处徽章 + 箭头，
+                    // 一张卡内 hairline 分隔；点行仍进详情（不改原有去向）。
+                    let shown = hotExpanded ? hot : Array(hot.prefix(10))
+                    VStack(spacing: 0) {
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                            hotRow(item, rank: i + 1)
+                            if i < shown.count - 1 { Hairline().padding(.leading, 48) }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .dsCard(DS.Radius.lg)
+                    .padding(.horizontal, DS.Space.page)
                 }
             }
         }.padding(.vertical, 8)
+    }
+
+    private func hotRow(_ item: HGSeries, rank: Int) -> some View {
+        let meta = Fmt.meta(item)
+        return NavigationLink(value: Route.series(item)) {
+            HStack(spacing: 10) {
+                Text("\(rank)")
+                    .font(.stv(rank <= 3 ? 16 : 14, weight: rank <= 3 ? .bold : .semibold, design: .rounded))
+                    .foregroundStyle(rank <= 3 ? STVTheme.accentWarm : STVTheme.tertiary)
+                    .frame(width: 24)
+                Text(item.title)
+                    .dsFont(15, .medium, relativeTo: .subheadline)
+                    .foregroundStyle(STVTheme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.stv(11, weight: .medium))
+                        .foregroundStyle(STVTheme.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(STVTheme.glass, in: Capsule())
+                }
+                Image(systemName: "arrow.up.right")
+                    .font(.stv(11, weight: .semibold))
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DSRowPress())
+        .accessibilityIdentifier("search.hot.\(rank)")
     }
 
     // MARK: results
@@ -607,26 +676,56 @@ struct SearchView: View {
     }
 
     @ViewBuilder private var suggestionList: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 历史命中（非观察读取：query 变化本身就会重绘本页，不必订阅整个 LibraryStore）。
+        let historyHits = LibraryStore.shared.searchHistory
+            .filter { !term.isEmpty && $0 != term && $0.localizedCaseInsensitiveContains(term) }
+            .prefix(5)
+        let pluginHits = suggestions.filter { $0.title != term }
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(suggestions, id: \.id) { item in
-                NavigationLink(value: Route.series(item)) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                        Text(item.title).dsFont(15, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
-                        Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.left").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-                    }
-                    .padding(.horizontal, DS.Space.page).frame(minHeight: 48)
-                    .contentShape(Rectangle())
+            // 所输词置顶（MyDouyin 联想首行）：点按即按当前范围搜索。
+            if !term.isEmpty {
+                Button { submit() } label: {
+                    suggestionRow(icon: "magnifyingglass", title: term, trailing: "搜索")
                 }
                 .buttonStyle(DSRowPress())
-                if item.id != suggestions.last?.id { Hairline().padding(.leading, 42) }
+                .accessibilityIdentifier("search.suggestion.typed")
+                if !historyHits.isEmpty || !pluginHits.isEmpty { Hairline().padding(.leading, 42) }
+            }
+            ForEach(Array(historyHits.enumerated()), id: \.element) { i, word in
+                Button { pick(word) } label: {
+                    suggestionRow(icon: "clock.arrow.circlepath", title: word, trailing: nil)
+                }
+                .buttonStyle(DSRowPress())
+                if i < historyHits.count - 1 || !pluginHits.isEmpty { Hairline().padding(.leading, 42) }
+            }
+            ForEach(Array(pluginHits.enumerated()), id: \.element.id) { i, item in
+                NavigationLink(value: Route.series(item)) {
+                    suggestionRow(icon: "magnifyingglass", title: item.title, trailing: nil)
+                }
+                .buttonStyle(DSRowPress())
+                if i < pluginHits.count - 1 { Hairline().padding(.leading, 42) }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
         .dsCard(DS.Radius.xl)
         .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 8)
+    }
+
+    private func suggestionRow(icon: String, title: String, trailing: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.stv(12)).foregroundStyle(STVTheme.tertiary)
+            Text(title).dsFont(15, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
+            Spacer(minLength: 0)
+            if let trailing {
+                Text(trailing).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
+            } else {
+                Image(systemName: "arrow.up.left").font(.stv(11)).foregroundStyle(STVTheme.tertiary)
+            }
+        }
+        .padding(.horizontal, DS.Space.page).frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 
     private func retriggerSearchIfNeeded() {
@@ -693,7 +792,7 @@ struct SearchView: View {
                         .font(.stv(10, weight: .bold))
                         .foregroundStyle(STVTheme.secondary)
                 }
-                .padding(.horizontal, DS.Space.md).frame(height: 31)
+                .padding(.horizontal, DS.Space.md).frame(height: 32)
                 .ymControlSurface(Capsule(style: .continuous), floating: true)
             }
             .buttonStyle(PressScale())
@@ -710,18 +809,18 @@ struct SearchView: View {
                 if let icon {
                     Image(systemName: icon)
                         .font(.stv(11, weight: .semibold))
-                        .foregroundStyle(active ? STVTheme.accent : STVTheme.secondary)
+                        .foregroundStyle(active ? STVTheme.onAccent : STVTheme.secondary)
                 }
                 Text(title)
-                    .font(.stv(DS.FontSize.chipSmall, weight: active ? .bold : .medium))
-                    .foregroundStyle(active ? STVTheme.accent : STVTheme.secondary)
+                    .font(.stv(DS.FontSize.chipSmall, weight: active ? .semibold : .medium))
+                    .foregroundStyle(active ? STVTheme.onAccent : STVTheme.secondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, DS.Space.md).frame(height: 31)
+            .padding(.horizontal, 14).frame(height: 32)
             .background {
+                // 参考 MyDouyin 平台 chips：选中整颗填充强调色，未选中玻璃面。
                 if active {
-                    Capsule().fill(STVTheme.accentSoft)
-                        .overlay(Capsule().strokeBorder(STVTheme.accentLine, lineWidth: 1))
+                    Capsule().fill(STVTheme.accent)
                 } else {
                     Capsule().fill(STVTheme.glass)
                         .overlay(Capsule().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
@@ -936,24 +1035,56 @@ private struct SearchHistorySection: View {
     var body: some View {
         if !library.searchHistory.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "历史搜索") {
+                SectionHeader(title: "最近搜索") {
                     HStack(spacing: 18) {
                         if editing {
                             Button("全部删除") { library.clearSearch(); editing = false }.foregroundStyle(DSTone.danger)
                             Button("完成") { withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { editing = false } }.foregroundStyle(STVTheme.accent)
                         } else {
-                            Button { withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { editing = true } } label: {
-                                Image(systemName: "trash").foregroundStyle(STVTheme.secondary).contentShape(Rectangle().inset(by: -12))
+                            Button("清空") {
+                                withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.clearSearch() }
                             }
-                            .accessibilityLabel("编辑历史搜索")
+                            .foregroundStyle(STVTheme.secondary)
+                            .accessibilityLabel("清空最近搜索")
                         }
                     }
                     .font(.stv(14, weight: .medium))
                     .buttonStyle(PressScale())
                 }
-                ChipFlow(items: library.searchHistory, onRemove: editing ? { t in withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.removeSearch(t) } } : nil) { t in
-                    if editing { withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.removeSearch(t) } } else { pick(t) }
+                // 参考 MyDouyin 最近搜索：横滑 chips，每颗自带 × 移除（不再先进编辑态）。
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(library.searchHistory, id: \.self) { word in
+                            HStack(spacing: 2) {
+                                Button { pick(word) } label: {
+                                    Text(word)
+                                        .font(.stv(13.5, weight: .medium))
+                                        .foregroundStyle(STVTheme.text)
+                                        .lineLimit(1)
+                                        .padding(.leading, 13)
+                                        .frame(height: 34)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.removeSearch(word) }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.stv(10, weight: .bold))
+                                        .foregroundStyle(STVTheme.tertiary)
+                                        .frame(width: 28, height: 34)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("移除搜索记录")
+                            }
+                            .background(STVTheme.glass, in: Capsule())
+                            .overlay(Capsule().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                        }
+                    }
+                    .padding(.horizontal, DS.Space.page)
                 }
+                .compatScrollBounceBasedOnSize(axes: .horizontal)
             }
         }
     }

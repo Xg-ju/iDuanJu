@@ -977,25 +977,33 @@ extension DSSectionHeader where Trailing == EmptyView {
     init(title: String, note: String? = nil, inset: CGFloat = 16) { self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView() }
 }
 
-/// 各 tab 页大标题唯一实现（「我的」旧样式）：32pt heavy + 右上四角星 + 粉色波浪线，
-/// 宽屏/窄屏一致。沉浸式顶栏（首页频道条 / 发现抖音流）无大标题，不套此组件。
+/// 各 tab 页大标题唯一实现（「我的」旧样式）：32pt heavy + 右上四角星 + 粉色波浪线。
+/// 沉浸式顶栏（首页频道条 / 发现抖音流）无大标题，不套此组件。
+/// 侧边栏模式下标题与左侧导航同名（找剧/我的/小说等）时自隐藏，避免重复；
+/// 底部导航模式 sideNavigationTitles 为空集，照常显示。调用处仍需条件渲染
+/// 本组件，才能连同外层 padding / VStack spacing 一起塌缩，不留空白。
 struct DSPageTitle: View {
     let title: String
     var ink: Color = STVTheme.text
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 7) {
-                Text(title).dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(ink)
-                    .accessibilityAddTraits(.isHeader)
-                YMDoodleSparkle()
-                    .fill(STVTheme.accent)
-                    .frame(width: 15, height: 15)
-                    .rotationEffect(.degrees(12))
+    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
+    @ViewBuilder var body: some View {
+        if sideNavigationTitles.contains(title) {
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(title).dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(ink)
+                        .accessibilityAddTraits(.isHeader)
+                    YMDoodleSparkle()
+                        .fill(STVTheme.accent)
+                        .frame(width: 15, height: 15)
+                        .rotationEffect(.degrees(12))
+                        .accessibilityHidden(true)
+                }
+                YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
+                    .frame(width: 62, height: 8)
                     .accessibilityHidden(true)
             }
-            YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
-                .frame(width: 62, height: 8)
-                .accessibilityHidden(true)
         }
     }
 }

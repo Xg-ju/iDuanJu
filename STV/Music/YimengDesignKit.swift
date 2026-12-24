@@ -628,11 +628,8 @@ struct YMCoverImage: View {
     @State private var measuredPx: Int?
     @Environment(\.displayScale) private var scale
 
-    /// `//host/...` 补 https，与抖音区归一化一致；缓存键用归一化后的地址。
-    private var normalizedURL: String {
-        let text = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.hasPrefix("//") ? "https:" + text : text
-    }
+    /// 全站 CoverURL 归一化（//、&amp;、空格/中文等）；无效则空串走渐变占位。
+    private var normalizedURL: String { CoverURL.normalize(url) ?? "" }
 
     var body: some View {
         let px = measuredPx ?? CoverPixels.poster
@@ -664,11 +661,23 @@ struct YMCoverImage: View {
                 loadedURL = key
                 return
             }
-            if let fetched = try? await CoverStore.shared.image(
-                url: key, headers: ["User-Agent": "Mozilla/5.0"],
-                maxPixelSize: px, direct: true), !Task.isCancelled {
-                loaded = fetched
-                loadedURL = key
+            // 有限次退避重试（共 3 轮，0.6s/1.8s）；失败保留渐变+音符占位，不空白。
+            for round in 0..<3 {
+                if round > 0 {
+                    do { try await Task.sleep(nanoseconds: round == 1 ? 600_000_000 : 1_800_000_000) }
+                    catch { return }
+                }
+                do {
+                    let fetched = try await CoverStore.shared.image(
+                        url: key, headers: ["User-Agent": "Mozilla/5.0"],
+                        maxPixelSize: px, direct: true)
+                    guard !Task.isCancelled else { return }
+                    loaded = fetched
+                    loadedURL = key
+                    return
+                } catch {
+                    if Task.isCancelled || !CoverURL.isRetryable(error) { return }
+                }
             }
         }
     }

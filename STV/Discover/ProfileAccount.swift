@@ -452,9 +452,13 @@ struct ProfileAccountSection: View {
     @ObservedObject private var center = AchievementCenter.shared
     /// 读 environment 才能随卡片透明度滑杆失效重绘（静态 token 不会让本视图 body 重算）。
     @Environment(\.stvCardOpacity) private var cardOpacity
-    @State private var showAvatar = false
-    @State private var showShowcase = false
-    @State private var showAchievements = false
+    /// 卡片的三个弹窗只走一个 `sheet(item:)`：同一视图叠多个 `sheet(isPresented:)`
+    /// 时只有最后一个（展示设置箭头）能弹，成就入口 / 头像点了没反应（真机已复现）。
+    private enum AccountSheet: Identifiable {
+        case achievements, avatar, showcase
+        var id: Self { self }
+    }
+    @State private var activeSheet: AccountSheet?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -466,14 +470,16 @@ struct ProfileAccountSection: View {
         .padding(16)
         .background(accountGround, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay {
+            // 纯装饰描边盖在整卡上：明确不吃点击，免得挡住卡内头像 / 成就入口。
             RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
                 .strokeBorder(STVTheme.cardBorder, lineWidth: 0.8)
+                .allowsHitTesting(false)
         }
         .overlay(alignment: .topTrailing) {
             // 唯一进入「个人资料与展示设置」的入口：右上角原生小箭头（热区 44pt）。
             Button {
                 DS.tick()
-                showShowcase = true
+                activeSheet = .showcase
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.stv(13, weight: .semibold))
@@ -491,15 +497,16 @@ struct ProfileAccountSection: View {
         // 和设置卡片同一套外部边距：宽度与首页 / 发现 / 找剧一致，左缘贴住「我的」标题。
         .padding(.horizontal, embedded ? 0 : 16)
         .accessibilityIdentifier("profile.accountCard")
-        .sheet(isPresented: $showAchievements) {
-            AchievementsView()
-        }
-        .sheet(isPresented: $showAvatar) {
-            // 小窗口 / 底部卡片，不铺满全屏、不透明穿透背景。
-            AvatarEditorSheet()
-        }
-        .sheet(isPresented: $showShowcase) {
-            ProfileShowcaseSheet()
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .achievements:
+                AchievementsView()
+            case .avatar:
+                // 小窗口 / 底部卡片，不铺满全屏、不透明穿透背景。
+                AvatarEditorSheet()
+            case .showcase:
+                ProfileShowcaseSheet()
+            }
         }
     }
 
@@ -587,15 +594,19 @@ struct ProfileAccountSection: View {
 
     // MARK: 佩戴徽章区（头像下方左对齐，无分割线、无「佩戴徽章 · 共 N 枚」说明行）
 
-    @ViewBuilder private var badgesSection: some View {
-        if store.showBadgeRow {
-            HStack(alignment: .center, spacing: 8) {
+    /// 徽章行开关只管左侧佩戴徽章；成就入口恒在右侧（开关副标题承诺「只留成就入口」，
+    /// 旧实现关掉开关连入口一起藏，成就页就没了入口）。
+    private var badgesSection: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if store.showBadgeRow {
                 if center.wornBadges.isEmpty {
                     Text("还没有佩戴徽章，在展示设置里挑几枚戴上")
                         .font(.stv(12))
                         .foregroundStyle(STVTheme.textTertiary)
+                        .lineLimit(2)
                 } else {
                     // 左对齐排，放不下才横滑（右缘渐隐提示可滑）。
+                    // 横滑区不抢宽：成就入口 fixedSize + 高 layoutPriority 恒完整露出可点。
                     ViewThatFits(in: .horizontal) {
                         medalRow
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -612,12 +623,12 @@ struct ProfileAccountSection: View {
                     }
                     .padding(.vertical, 1)
                 }
-                Spacer(minLength: 8)
-                achievementEntry
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("profile.pinnedBadges")
+            Spacer(minLength: 8)
+            achievementEntry
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("profile.pinnedBadges")
     }
 
     private var medalRow: some View {
@@ -639,16 +650,20 @@ struct ProfileAccountSection: View {
                 .font(.stv(10, weight: .semibold))
         }
         .foregroundStyle(STVTheme.textSecondary)
+        // 热区补到 44pt 高、左侧多 8pt：旧版只有文字本身那一条窄带，手指很容易点空。
+        .padding(.leading, 8)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
         if embedded {
             label
         } else {
             Button {
                 DS.tick()
-                showAchievements = true
+                activeSheet = .achievements
             } label: {
                 label
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("成就 \(center.unlockedCount)，点按查看成就墙")
@@ -661,7 +676,7 @@ struct ProfileAccountSection: View {
     private var avatar: some View {
         Button {
             DS.tick()
-            showAvatar = true
+            activeSheet = .avatar
         } label: {
             // 头像右下角不再叠小相机；点头像本身进编辑页换图。
             AvatarView(size: 72)
@@ -673,12 +688,16 @@ struct ProfileAccountSection: View {
 }
 
 /// 个性标签编辑：新增 / 改名 / 删除，1～12 字、自动去重。
+/// 走统一 AppModalContainer + 内容高 detent（与账号管理类弹窗同规格）：
+/// 旧版自带 NavigationStack + ScrollView 且没给 detent，默认撑满大半屏，
+/// 内容只有一两行也占一大块；自带 ScrollView 还会让量高量到视口高、detent 收不下来。
 struct TagsEditorSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
     @State private var editing: String?
     @State private var toast: String?
+    @State private var contentHeight: CGFloat = ContentSizedSheet.initialHeight
 
     private var canAdd: Bool {
         let v = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -691,84 +710,102 @@ struct TagsEditorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) {
-                        TextField(editing == nil ? "新标签（1～12 字）" : "修改标签", text: $draft)
-                            .font(.stv(15))
-                            .foregroundStyle(STVTheme.textPrimary)
-                            .padding(.horizontal, DS.Space.md)
+        AppModalContainer(
+            title: "个性标签",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    TextField(editing == nil ? "新标签（1～12 字）" : "修改标签", text: $draft)
+                        .font(.stv(15))
+                        .foregroundStyle(STVTheme.textPrimary)
+                        .padding(.horizontal, DS.Space.md)
+                        .frame(height: 42)
+                        .background(STVTheme.glassBackground, in: Capsule())
+                        .submitLabel(.done)
+                        .onSubmit { commit() }
+                        .accessibilityIdentifier("profile.tags.input")
+                    Button {
+                        commit()
+                    } label: {
+                        Text(editing == nil ? "添加" : "保存")
+                            .font(.stv(14, weight: .semibold))
+                            .foregroundStyle(canAdd ? STVTheme.accentOnPrimary : STVTheme.textTertiary)
+                            .padding(.horizontal, 14)
                             .frame(height: 42)
-                            .background(STVTheme.glassBackground, in: Capsule())
-                            .onSubmit { commit() }
-                        Button {
-                            commit()
-                        } label: {
-                            Text(editing == nil ? "添加" : "保存")
-                                .font(.stv(14, weight: .semibold))
-                                .foregroundStyle(canAdd ? STVTheme.accentOnPrimary : STVTheme.textTertiary)
-                                .padding(.horizontal, 14)
-                                .frame(height: 42)
-                                .background(canAdd ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canAdd)
+                            .background(canAdd ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(!canAdd)
+                }
 
-                    if store.tags.isEmpty {
-                        Text("暂无标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
-                            .font(.stv(12))
-                            .foregroundStyle(STVTheme.textTertiary)
-                            .padding(.horizontal, DS.Space.xs)
-                    } else {
-                        VStack(spacing: 0) {
-                            ForEach(store.tags, id: \.self) { tag in
-                                HStack(spacing: 10) {
-                                    Text(tag)
-                                        .font(.stv(15))
-                                        .foregroundStyle(STVTheme.textPrimary)
-                                    Spacer(minLength: 0)
-                                    Button {
-                                        editing = tag
-                                        draft = tag
-                                    } label: {
-                                        Text("改名")
-                                            .font(.stv(12, weight: .medium))
-                                            .foregroundStyle(STVTheme.accentPrimary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    Button(role: .destructive) {
-                                        store.removeTag(tag)
-                                        if editing == tag { editing = nil; draft = "" }
-                                        toast = "已删除"
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .font(.stv(12, weight: .medium))
-                                            .foregroundStyle(STVTheme.danger)
-                                    }
-                                    .buttonStyle(.plain)
+                if store.tags.isEmpty {
+                    Text("暂无标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, DS.Space.xs)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(store.tags, id: \.self) { tag in
+                            HStack(spacing: 10) {
+                                Text(tag)
+                                    .font(.stv(15))
+                                    .foregroundStyle(STVTheme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                                Button {
+                                    editing = tag
+                                    draft = tag
+                                } label: {
+                                    Text("改名")
+                                        .font(.stv(12, weight: .medium))
+                                        .foregroundStyle(STVTheme.accentPrimary)
+                                        .frame(minWidth: 44, minHeight: 32)
+                                        .contentShape(Rectangle())
                                 }
-                                .padding(.vertical, 11)
-                                .padding(.horizontal, 14)
-                                if tag != store.tags.last {
-                                    Hairline().padding(.leading, 14)
+                                .buttonStyle(.plain)
+                                Button(role: .destructive) {
+                                    store.removeTag(tag)
+                                    if editing == tag { editing = nil; draft = "" }
+                                    toast = "已删除"
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.stv(12, weight: .medium))
+                                        .foregroundStyle(STVTheme.danger)
+                                        .frame(minWidth: 36, minHeight: 32)
+                                        .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("删除标签 \(tag)")
+                            }
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 14)
+                            if tag != store.tags.last {
+                                Hairline().padding(.leading, 14)
                             }
                         }
-                        .dsCard(DS.Radius.lg)
                     }
+                    .dsCard(DS.Radius.lg)
                 }
-                .padding(16)
             }
-            .background(STVTheme.sheet.ignoresSafeArea())
-            .navigationTitle("个性标签")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
+            .padding(16)
+            // chrome = AppModalContainer 标题栏 52 + 分隔线 + 底部留白 28 + 外边距 16。
+            // 标签增删后内容高变化，detent 跟着收放；保留 .large 可拖满（键盘 / 大字号时用）。
+            .contentSizedSheetHeight($contentHeight, chrome: 97)
+        }
+        .presentationDetents([.height(contentHeight), .large])
+        .presentationDragIndicator(.hidden)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { DS.endEditing() }
             }
         }
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
+        .accessibilityIdentifier("profile.tags.editor")
     }
 
     private func commit() {

@@ -61,6 +61,7 @@ struct PlatformHomeView: View {
                 if showsOwnSearch {
                     HStack(spacing: 8) {
                         searchField
+                        Spacer(minLength: 0)
                         if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
                             Button {
                                 showLogin = true
@@ -134,6 +135,7 @@ struct PlatformHomeView: View {
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         .padding(.leading, 16)
+        .searchBarWidth()
     }
 
     private var chipBar: some View {

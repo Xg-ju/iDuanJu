@@ -13,9 +13,23 @@ struct DouyinGridCard: View {
                     .fill(Color(white: 0.14))
                     .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                     .overlay {
-                        DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
-                                          maxPixelSize: CoverPixels.poster) {
-                            Color.clear
+                        if card.isLiveCard {
+                            // 直播卡多为横版封面：完整显示 + 上下模糊填充
+                            // （明亮不压黑），不 fill 裁成特写。
+                            ZStack {
+                                CoverBackdrop(url: card.cover ?? "")
+                                    .saturation(1.15)
+                                    .brightness(0.03)
+                                DouyinRemoteImage(rawURL: card.cover, contentMode: .fit,
+                                                  maxPixelSize: CoverPixels.poster) {
+                                    Color.clear
+                                }
+                            }
+                        } else {
+                            DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+                                              maxPixelSize: CoverPixels.poster) {
+                                Color.clear
+                            }
                         }
                     }
                     .clipped()

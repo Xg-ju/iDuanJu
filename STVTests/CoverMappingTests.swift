@@ -139,6 +139,51 @@ final class CoverMappingTests: XCTestCase {
         XCTAssertTrue(CoverHeaders.for(url: "https://notphncdn.com/x").isEmpty, "suffix must match on a label boundary")
     }
 
+    // 全站封面归一化：以前只有抖音/音乐补 //，其余形态在下载层判 invalid 空白。
+    func testCoverURLNormalize() {
+        XCTAssertEqual(CoverURL.normalize("//cdn.example.com/a.jpg"), "https://cdn.example.com/a.jpg")
+        XCTAssertEqual(CoverURL.normalize("  https://cdn.example.com/a.jpg?x=1&amp;y=2 "), "https://cdn.example.com/a.jpg?x=1&y=2")
+        XCTAssertEqual(CoverURL.normalize(#"https:\/\/cdn.example.com\/a b.jpg"#), "https://cdn.example.com/a%20b.jpg")
+        XCTAssertEqual(CoverURL.normalize("HTTPS://cdn.example.com/封面.jpg"), "https://cdn.example.com/%E5%B0%81%E9%9D%A2.jpg")
+        XCTAssertEqual(CoverURL.normalize("https://cdn.example.com/a%20b.jpg?sign=a%2Fb"), "https://cdn.example.com/a%20b.jpg?sign=a%2Fb", "已有 %XX 不二次编码")
+        XCTAssertEqual(CoverURL.normalize("\"https://cdn.example.com/a.jpg\""), "https://cdn.example.com/a.jpg")
+        XCTAssertEqual(CoverURL.normalize("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=")
+        XCTAssertNil(CoverURL.normalize(""))
+        XCTAssertNil(CoverURL.normalize(nil))
+        XCTAssertNil(CoverURL.normalize("/uploads/cover.jpg"), "相对路径无 base 不可达，走占位")
+        XCTAssertNil(CoverURL.normalize("https://cdn.example.com/blank.gif"), "懒加载占位图不是封面")
+        XCTAssertNil(CoverURL.normalize("https://cdn.example.com/spacer.png?v=1"))
+        XCTAssertNotNil(CoverURL.normalize("https://cdn.example.com/blanket.jpg"), "只认占位文件名本身")
+        XCTAssertEqual(CoverURL.normalize("idjimg://com.x/abc"), "idjimg://com.x/abc")
+    }
+
+    func testCoverURLVariantsAndRetryable() {
+        let v = CoverURL.variants(of: "https://thumb.example.com/u/x_p.avif")
+        XCTAssertTrue(v.contains("https://thumb.example.com/u/x_p.jpg"), "iOS16 解不了 AVIF 换 jpg 兄弟文件")
+        XCTAssertTrue(CoverURL.variants(of: "http://cdn.example.com/a.jpg").contains("https://cdn.example.com/a.jpg"))
+        XCTAssertTrue(CoverURL.variants(of: "https://cdn.example.com/a.jpg?auth_key=1-2-3").contains("https://cdn.example.com/a.jpg"), "签名过期去掉 query 试公开对象")
+        XCTAssertFalse(CoverURL.variants(of: "https://cdn.example.com/a.jpg?id=42").contains("https://cdn.example.com/a.jpg"), "query 选图时不剥")
+        XCTAssertTrue(CoverURL.isRetryable(ProviderError.upstream("cover HTTP 503")))
+        XCTAssertTrue(CoverURL.isRetryable(URLError(.timedOut)))
+        XCTAssertFalse(CoverURL.isRetryable(ProviderError.invalid("图片域名未授权：x")), "未授权不重试，避免反复弹授权")
+        XCTAssertFalse(CoverURL.isRetryable(CancellationError()))
+    }
+
+    func testCoverHeadersHotlinkCDNs() {
+        XCTAssertEqual(CoverHeaders.for(url: "https://img1.doubanio.com/view/photo/x.jpg")["Referer"], "https://movie.douban.com/")
+        XCTAssertEqual(CoverHeaders.for(url: "https://i0.hdslb.com/bfs/archive/x.jpg")["Referer"], "https://www.bilibili.com/")
+        XCTAssertEqual(CoverHeaders.for(url: "//wx1.sinaimg.cn/large/x.jpg")["Referer"], "https://weibo.com/")
+    }
+
+    func testPluginCoverRefNormalization() {
+        let ref = PluginMedia.ref(plugin: "com.x", url: "//cdn.example.com/a.jpg?x=1&amp;y=2")
+        XCTAssertEqual(PluginMedia.parse(ref)?.url.absoluteString, "https://cdn.example.com/a.jpg?x=1&y=2")
+        XCTAssertEqual(PluginMedia.ref(plugin: "com.x", url: "data:image/png;base64,AAAA"), "data:image/png;base64,AAAA")
+        XCTAssertEqual(PluginMedia.ref(plugin: "com.x", url: "/relative.jpg"), "")
+        XCTAssertEqual(PluginOut.url("//cdn.example.com/a.jpg"), "https://cdn.example.com/a.jpg")
+        XCTAssertEqual(PluginOut.url("/relative.jpg"), "")
+    }
+
     // Telegram: detail reuses the post thumbnail.
     func testTelegramDetailKeepsThumb() async throws {
         let s = HGSeries(source: .telegram, seriesId: "fixture/x", title: "T", cover: "fixture://3D5A80")

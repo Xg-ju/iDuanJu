@@ -1025,6 +1025,13 @@ import QuartzCore
         // 展开图标+文字 212 / 收起只图标 72，内容区 leading inset 读同一 railWidth。
         XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true).railWidth, 212)
         XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: false).railWidth, 72)
+        // 内容 leading inset：侧边栏模式扣栏宽（隐藏归零），底部导航模式恒 0，
+        // 不能拿 railWidth 直接扣（iPhone 上它仍是展开宽 212）。
+        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true).railLeadingInset, 212)
+        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: false).railLeadingInset, 72)
+        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavHidden: true).railLeadingInset, 0)
+        XCTAssertEqual(LayoutMetrics(width: 390, height: 844).railLeadingInset, 0)
+        XCTAssertEqual(LayoutMetrics(width: 500, height: 900).railLeadingInset, 0)
     }
 
     func testPlayerStatusBarStaysWhiteInLightModeWithoutFlippingUnderlyingTheme() async throws {

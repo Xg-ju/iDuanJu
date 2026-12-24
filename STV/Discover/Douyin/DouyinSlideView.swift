@@ -3,7 +3,8 @@ import SwiftUI
 
 /// 全屏流的一屏：视频/图文 + 右侧裸排操作栏 + 底部作者文案。
 /// 互动全部走 `DouyinInteractionStore` 的真接口（乐观更新+回滚），
-/// 分享只做系统 ShareLink（不做私信/分享给好友，文案就叫「分享」）。
+/// 转发对标 MyDouyin：点开「分享给朋友」面板（好友/群聊点按即发 +
+/// 复制链接/系统分享），见 `DouyinShareSheet`。
 /// 操作栏/信息区只依赖卡片数据即时渲染，不等 play 会话回来才出现。
 struct DouyinSlideView: View {
     let card: CoreMediaCard
@@ -23,6 +24,9 @@ struct DouyinSlideView: View {
     var onSearch: (String) -> Void
     var onDislike: () -> Void
     var onToast: (String) -> Void
+    var onLogin: () -> Void = {}
+    /// 图文页码上报父级：横滑切分类时父级据此判断是否在图文边缘。
+    var onPhotoIndexChange: (Int, Int) -> Void = { _, _ in }
 
     @State private var heartPop = false
     @State private var photoIndex = 0
@@ -32,6 +36,7 @@ struct DouyinSlideView: View {
     @State private var danmakuNextSegment = 0
     @State private var danmakuExhausted = false
     @State private var scrubFraction: Double?
+    @State private var showShareSheet = false
     // 单击立即暂停、双击点赞纠正用的序列状态。
     @State private var lastTapAt: Date?
     @State private var pausedBeforeTapSequence = false
@@ -104,6 +109,7 @@ struct DouyinSlideView: View {
         .clipped()
         .onChange(of: active) { isActive in
             if isActive {
+                reportPhotoIndex()
                 pool.resume(id: card.id)
             } else {
                 pool.holdRate = nil
@@ -122,6 +128,19 @@ struct DouyinSlideView: View {
         .onOpenURL { url in
             handleTitleLink(url)
         }
+        .sheet(isPresented: $showShareSheet) {
+            DouyinShareSheet(card: card, shareURL: shareURL,
+                             shareText: "\(titleText) @\(authorText)",
+                             onLogin: onLogin, onToast: onToast)
+        }
+        .onChange(of: photoIndex) { _ in reportPhotoIndex() }
+        .onChange(of: photos.count) { _ in reportPhotoIndex() }
+        .onAppear { reportPhotoIndex() }
+    }
+
+    private func reportPhotoIndex() {
+        guard active else { return }
+        onPhotoIndexChange(photoIndex, photos.count)
     }
 
     // MARK: 媒体层
@@ -150,7 +169,7 @@ struct DouyinSlideView: View {
         }
     }
 
-    /// 完整画面（fit）时视觉重心偏上（上留边 38%），与原版一致；铺满时不偏移。
+    /// 完整画面（fit）时视觉重心略偏上（上留边 42%），上下模糊填充；铺满时不偏移。
     private var fitBias: CGFloat {
         guard entry?.player != nil, videoGravity == .resizeAspect else { return 0 }
         let container = containerSize
@@ -160,7 +179,7 @@ struct DouyinSlideView: View {
         let fittedHeight = aspect > screenAspect ? Double(container.width) / aspect : Double(container.height)
         let slack = Double(container.height) - fittedHeight
         guard slack > 2 else { return 0 }
-        return CGFloat(slack * (0.38 - 0.5))
+        return CGFloat(slack * (0.42 - 0.5))
     }
 
     private var videoAspect: Double? {
@@ -218,16 +237,22 @@ struct DouyinSlideView: View {
                 .padding(.bottom, bottomContentInset + 102)
                 .allowsHitTesting(false)
             }
-            Text("\(photoIndex + 1)/\(photos.count)")
-                .font(.stv(11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.45), in: Capsule())
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, topInset + 6)
-                .padding(.trailing, 12)
-                .allowsHitTesting(false)
+        }
+        // 页码徽章走 overlay 内边距定位：旧版 frame(maxHeight:.infinity)
+        // 后再 padding，视图总高超出容器、居中后徽章上移压住顶栏搜索图标。
+        // 现在贴顶栏下方右上角，与搜索按钮上下错开不重叠。
+        .overlay(alignment: .topTrailing) {
+            if photos.count > 1 {
+                Text("\(photoIndex + 1)/\(photos.count)")
+                    .font(.stv(11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .padding(.top, topInset + 10)
+                    .padding(.trailing, 12)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
@@ -247,25 +272,35 @@ struct DouyinSlideView: View {
         }
     }
 
+    /// 上下模糊填充（横版视频/直播/图文 fit 时）：封面预渲染模糊铺满，
+    /// 提亮提饱和、不压黑——官方是明亮的氛围填充，旧版压 0.38 黑显得阴沉。
+    @ViewBuilder
+    private var blurFill: some View {
+        ZStack {
+            LinearGradient(colors: [Color(white: 0.24), Color(white: 0.10)],
+                           startPoint: .top, endPoint: .bottom)
+            CoverBackdrop(url: card.cover ?? "")
+                .saturation(1.18)
+                .brightness(0.04)
+        }
+        .allowsHitTesting(false)
+    }
+
     @ViewBuilder
     private var coverPlaceholder: some View {
-        if entry?.player == nil {
+        let fit = isLive || isPhotos || videoGravity == .resizeAspect
+        if fit {
+            blurFill
+        }
+        if entry?.player == nil, photos.isEmpty {
             // 会话未到：封面即时铺底（共享缓存），按钮/信息不等待。
-            DouyinRemoteImage(rawURL: card.cover, contentMode: (isLive || videoGravity == .resizeAspect) ? .fit : .fill,
+            // fit 时封面完整显示在模糊填充之上，不裁切横版画面。
+            DouyinRemoteImage(rawURL: card.cover, contentMode: fit ? .fit : .fill,
                               maxPixelSize: CoverPixels.hero) {
-                LinearGradient(colors: [Color(white: 0.16), Color(white: 0.05)],
-                               startPoint: .top, endPoint: .bottom)
+                Color.clear
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .allowsHitTesting(false)
-        } else if videoGravity == .resizeAspect {
-            // fit 留边：预渲染模糊封面铺底并压暗（CoverBackdrop 一次模糊缓存，
-            // 不再每屏常驻全屏高斯模糊与解码抢 GPU）。
-            ZStack {
-                CoverBackdrop(url: card.cover ?? "")
-                Color.black.opacity(0.38)
-            }
             .allowsHitTesting(false)
         }
     }
@@ -336,16 +371,17 @@ struct DouyinSlideView: View {
         layout.isTabletCanvas ? 0 : bottomInset
     }
 
-    /// 文案/音乐行/操作栏底边距屏幕底边的距离（进度线上方留白）。
+    /// 文案/音乐行/操作栏底边距屏幕底边的距离：昵称+内容下移贴近底部，
+    /// 只在进度线（贴底边）上方留一口气；手机避开底部 Dock 上沿。
     private var bottomContentInset: CGFloat {
-        layout.isTabletCanvas ? 28 : bottomInset + 12
+        layout.isTabletCanvas ? 12 : bottomInset + 6
     }
 
     // MARK: 进度条（可拖 seek；直播/图文隐藏）
 
     @ViewBuilder
     private var progressBar: some View {
-        if !isLive, !isPhotos, entry?.player != nil {
+        if !isLive, !isPhotos {
             TimelineView(.animation(minimumInterval: 1.0 / 30.0,
                                     paused: !active || (userPaused && scrubFraction == nil))) { _ in
                 GeometryReader { geo in
@@ -365,7 +401,9 @@ struct DouyinSlideView: View {
                     }
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .contentShape(Rectangle())
-                    .gesture(
+                    // 热区内横拖优先于竖滑分页：进度条贴底边、热区向上 36，
+                    // 拖动调节不被分页手势吞掉；点按同样 seek。
+                    .highPriorityGesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
                                 scrubFraction = max(0, min(1, Double(value.location.x / max(geo.size.width, 1))))
@@ -378,7 +416,7 @@ struct DouyinSlideView: View {
                     )
                 }
             }
-            .frame(height: 28) // 触摸热区向上延伸，视觉细线贴底边
+            .frame(height: 36) // 触摸热区向上延伸 36，视觉细线贴底边
             .padding(.bottom, progressBottom)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .overlay(alignment: .bottom) {
@@ -462,23 +500,12 @@ struct DouyinSlideView: View {
 
     // MARK: 左下「弹」开关（一键开关，与更多菜单/直播间同一状态源）
 
-    /// 左下控件组：弹幕开关 + 投屏（图文帖无视频可投，不显示投屏）。
+    /// 左下控件：只有弹幕开关（抖音流不做投屏，无投屏按钮）。
     private var bottomLeadingControls: some View {
-        HStack(spacing: 10) {
-            danmakuButton
-            if !isPhotos {
-                StreamAirPlayButton(
-                    blocker: AirPlayBlocker.forStream(
-                        urlString: session?.streamUrl,
-                        headers: session?.headers ?? [:],
-                        ready: entry?.player != nil),
-                    circle: true,
-                    identifier: "douyin.airplay")
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, 12)
-        .padding(.bottom, bottomContentInset + 96)
+        danmakuButton
+            .padding(.leading, 12)
+            .padding(.bottom, bottomContentInset + 88)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 
     private var danmakuButton: some View {
@@ -548,9 +575,9 @@ struct DouyinSlideView: View {
             moreMenu
         }
         .frame(width: 58)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, 8)
         .padding(.bottom, bottomContentInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
     private var avatarButton: some View {
@@ -638,16 +665,18 @@ struct DouyinSlideView: View {
         .accessibilityLabel(label)
     }
 
-    @ViewBuilder
+    /// 转发：对标 MyDouyin 点开「分享给朋友」面板（好友/群聊即发 +
+    /// 复制链接/系统分享），不再直接弹系统分享冒充转发。
     private var shareButton: some View {
-        if let url = shareURL {
-            ShareLink(item: url) { shareLabel }
-                .accessibilityLabel("分享")
-        } else {
-            // id 非数字也分享标题文本，不再把人送到抖音首页冒充分享成功。
-            ShareLink(item: "\(titleText) @\(authorText)") { shareLabel }
-                .accessibilityLabel("分享")
+        Button {
+            DS.tick()
+            showShareSheet = true
+        } label: {
+            shareLabel
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("转发")
+        .accessibilityIdentifier("douyin.share")
     }
 
     private var shareLabel: some View {
@@ -657,7 +686,7 @@ struct DouyinSlideView: View {
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 .frame(width: 44, height: 36)
-            Text(DouyinCount.text(state.shareCount) ?? "分享")
+            Text(DouyinCount.text(state.shareCount) ?? "转发")
                 .font(.stv(12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.94))
                 .shadow(color: .black.opacity(0.45), radius: 3, y: 1)

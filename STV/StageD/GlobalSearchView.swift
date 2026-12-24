@@ -613,35 +613,47 @@ struct GlobalSearchView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                searchField
-                if model.hasSearched {
-                    statusLine
-                    groupChips
-                    if visibleGroups.isEmpty {
-                        if model.searching {
-                            searchingPlaceholder
+        VStack(spacing: 0) {
+            // 固定顶栏（参考 MyDouyin 搜索页）：搜索胶囊 + 结果二级 tab + hairline，
+            // 结果/落地内容在下方滚动，顶栏不随滚动消失。
+            searchField
+                .padding(.horizontal, layout.pagePadding)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if model.hasSearched {
+                groupTabs
+                    .padding(.horizontal, layout.pagePadding)
+            }
+            Hairline()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if model.hasSearched {
+                        statusLine
+                        if visibleGroups.isEmpty {
+                            if model.searching {
+                                searchingPlaceholder
+                            } else {
+                                DSEmptyState(
+                                    "没有搜到相关结果",
+                                    systemImage: "magnifyingglass",
+                                    message: "「\(model.term)」在已接入的各路都没找到，换个关键词试试。"
+                                )
+                                .padding(.top, 32)
+                            }
                         } else {
-                            DSEmptyState(
-                                "没有搜到相关结果",
-                                systemImage: "magnifyingglass",
-                                message: "「\(model.term)」在已接入的各路都没找到，换个关键词试试。"
-                            )
-                            .padding(.top, 32)
+                            ForEach(visibleGroups, id: \.self) { group in
+                                groupSection(group)
+                            }
                         }
                     } else {
-                        ForEach(visibleGroups, id: \.self) { group in
-                            groupSection(group)
-                        }
+                        landing
                     }
-                } else {
-                    landing
                 }
+                .padding(.horizontal, layout.pagePadding)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, layout.pagePadding)
-            .padding(.top, 6)
-            .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
@@ -738,8 +750,14 @@ struct GlobalSearchView: View {
                 .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .padding(.horizontal, 14)
-        .frame(height: 44)
+        .frame(height: 42)
+        .searchBarWidth()
         .ymControlSurface(Capsule(style: .continuous), floating: true)
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(focused ? STVTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1.5)
+        }
+        .animation(DS.motion(DS.select, reduce: reduceMotion), value: focused)
     }
 
     private func submit() {
@@ -767,33 +785,43 @@ struct GlobalSearchView: View {
         .accessibilityIdentifier("globalSearch.status")
     }
 
-    private var groupChips: some View {
+    /// 结果二级 tab（参考 MyDouyin 综合/视频/直播/用户下划线 tab）：
+    /// 全部 + 各组，选中粗体 + 强调色指示条，计数跟在标题后。
+    private var groupTabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(title: "全部", group: nil, count: model.totalCount)
+            HStack(spacing: 22) {
+                groupTab(title: "全部", group: nil, count: model.totalCount)
                 ForEach(GlobalSearchGroup.allCases, id: \.self) { group in
-                    chip(title: group.title, group: group,
-                         count: model.items[group]?.count ?? 0)
+                    groupTab(title: group.title, group: group,
+                             count: model.items[group]?.count ?? 0)
                 }
             }
         }
         .compatScrollBounceBasedOnSize(axes: .horizontal)
+        .accessibilityIdentifier("globalSearch.resultTabs")
     }
 
-    private func chip(title: String, group: GlobalSearchGroup?, count: Int) -> some View {
+    private func groupTab(title: String, group: GlobalSearchGroup?, count: Int) -> some View {
         let active = groupFilter == group
         return Button {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { groupFilter = group }
         } label: {
-            AdaptiveChip(active: active, leadingSymbol: group?.platform.symbol, symbolSize: 12) {
+            VStack(spacing: 5) {
                 Text(count > 0 ? "\(title) \(count)" : title)
-                    .font(.stv(14, weight: active ? .semibold : .regular))
-                    .foregroundStyle(active ? STVTheme.accent : STVTheme.text)
+                    .font(.stv(15, weight: active ? .semibold : .regular))
+                    .foregroundStyle(active ? STVTheme.text : STVTheme.secondary)
+                    .lineLimit(1)
+                Capsule()
+                    .fill(active ? STVTheme.accent : Color.clear)
+                    .frame(width: 28, height: 3)
             }
+            .frame(height: 36, alignment: .bottom)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("globalSearch.chip.\(title)")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var searchingPlaceholder: some View {
@@ -815,16 +843,50 @@ struct GlobalSearchView: View {
                 .lineSpacing(3)
             if !library.searchHistory.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    DSSectionHeader(title: "历史搜索", inset: 0)
-                    ChipFlowLayout {
-                        ForEach(library.searchHistory.prefix(12), id: \.self) { word in
-                            Button {
-                                query = word
-                                submit()
-                            } label: { Text(word).lineLimit(1) }
-                            .buttonStyle(ToneChipStyle(on: false))
+                    DSSectionHeader(title: "最近搜索", inset: 0) {
+                        Button("清空") {
+                            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.clearSearch() }
+                        }
+                        .font(.stv(14, weight: .medium))
+                        .foregroundStyle(STVTheme.secondary)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清空最近搜索")
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(library.searchHistory.prefix(12), id: \.self) { word in
+                                HStack(spacing: 2) {
+                                    Button {
+                                        query = word
+                                        submit()
+                                    } label: {
+                                        Text(word)
+                                            .font(.stv(13.5, weight: .medium))
+                                            .foregroundStyle(STVTheme.text)
+                                            .lineLimit(1)
+                                            .padding(.leading, 13)
+                                            .frame(height: 34)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    Button {
+                                        withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.removeSearch(word) }
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.stv(10, weight: .bold))
+                                            .foregroundStyle(STVTheme.tertiary)
+                                            .frame(width: 28, height: 34)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("移除搜索记录")
+                                }
+                                .background(STVTheme.glass, in: Capsule())
+                                .overlay(Capsule().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                            }
                         }
                     }
+                    .compatScrollBounceBasedOnSize(axes: .horizontal)
                 }
             }
             VStack(alignment: .leading, spacing: 10) {

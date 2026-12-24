@@ -224,6 +224,10 @@ extension View {
                 case .webdav: WebDAVSyncView()
                 }
             }
+            // 二级页侧边栏隐藏、内容占满全宽：重置根 tab 注入的侧边栏环境，
+            // 免得 push 页（如音乐首页）按栏宽扣内容宽、或误藏与导航同名的大标题。
+            .environment(\.railLeadingInset, 0)
+            .environment(\.sideNavigationTitles, [])
             .pushedPageGround()
             // 不再每路由页挂清底探针：根 tab 的探针一次扫描整棵容器树（含已 push 页的
             // hosting/nav 容器），push/pop 由根探针的生命周期触发重扫。

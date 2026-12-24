@@ -17,6 +17,9 @@ struct XimalayaHomeView: View {
     @State private var channels: [CoreChannelTab] = []
     @State private var selectedChannelId: String?
     @State private var shelves: [CoreShelf] = []
+    @State private var hero: CoreMediaCard?
+    @State private var heroPage = 0
+    @State private var playBusyId: String?
     @State private var items: [CoreMediaCard] = []
     @State private var filters: [CoreFilterGroup] = []
     @State private var filterSelection: [String: String] = [:]
@@ -36,6 +39,31 @@ struct XimalayaHomeView: View {
     @ObservedObject private var musicPlayer = MusicPlayerEngine.shared
 
     private let mode = "ximalaya"
+
+    private var accent: Color {
+        ModeBrowseKit.accent(mode: mode, fallback: STVTheme.accent)
+    }
+
+    /// 上游 audio 编排同其他模式：首频道 hero 轮播（≤4）→ 筛选 → 货架 → 音频行。
+    private var heroItems: [CoreMediaCard] {
+        guard searchTerm == nil, selectedChannelId == channels.first?.id else { return [] }
+        var result: [CoreMediaCard] = []
+        var seen = Set<String>()
+        if let hero {
+            seen.insert(hero.id)
+            result.append(hero)
+        }
+        for card in items {
+            if seen.insert(card.id).inserted { result.append(card) }
+            if result.count >= 4 { break }
+        }
+        return result
+    }
+
+    private var rowItems: [CoreMediaCard] {
+        let shown = Set(heroItems.map(\.id))
+        return items.filter { !shown.contains($0.id) }
+    }
 
     var body: some View {
         Group {
@@ -78,7 +106,7 @@ struct XimalayaHomeView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
                 if showsOwnSearch {
                     LiveAudioSearchField(
                         placeholder: "搜专辑 / 有声书 / 播客",
@@ -91,17 +119,14 @@ struct XimalayaHomeView: View {
                 }
 
                 if searchTerm == nil {
-                    LiveAudioChannelBar(channels: channels, selectedId: selectedChannelId) { channel in
+                    ModeChannelTabs(channels: channels,
+                                    selectedId: selectedChannelId ?? "",
+                                    accent: accent) { channel in
                         guard channel.id != selectedChannelId else { return }
                         selectedChannelId = channel.id
                         filterSelection = [:]
+                        heroPage = 0
                         Task { await reload() }
-                    }
-                    if !filters.isEmpty {
-                        LiveAudioFilterBar(groups: filters, selection: filterSelection) { key, value in
-                            filterSelection[key] = value
-                            Task { await reload() }
-                        }
                     }
                 } else {
                     HStack(spacing: 6) {
@@ -142,39 +167,65 @@ struct XimalayaHomeView: View {
         } else if items.isEmpty && shelves.allSatisfy({ ($0.items ?? []).isEmpty }) {
             emptyState
         } else {
+            if !heroItems.isEmpty { heroCarousel }
+            if searchTerm == nil, !filters.isEmpty {
+                ModeFilterBar(groups: filters, selection: filterSelection,
+                              accent: accent) { group, value in
+                    filterSelection[group.key] = value
+                    Task { await reload() }
+                }
+                .padding(.bottom, 12)
+            }
             ForEach(shelves, id: \.shelfKey) { shelf in
                 if let shelfItems = shelf.items, !shelfItems.isEmpty {
                     shelfSection(shelf, items: shelfItems)
                 }
             }
-            if !items.isEmpty {
-                LazyVGrid(columns: layout.posterGridItems(spacing: 12), spacing: 16) {
-                    ForEach(items) { card in
+            if !rowItems.isEmpty {
+                // 上游 audioRows：分区标题 = 频道名，行卡列表（宽屏两列）。
+                if searchTerm == nil,
+                   let title = channels.first(where: { $0.id == selectedChannelId })?.title {
+                    ModeSectionHeader(title: title)
+                }
+                LazyVGrid(columns: rowColumns, spacing: 10) {
+                    ForEach(rowItems) { card in
                         Button {
                             DS.tick()
                             openedAlbum = card
                         } label: {
-                            XimalayaAlbumCard(card: card)
+                            ModeAudioRow(
+                                card: card, accent: accent,
+                                isPlaying: player.album?.id == card.id && player.isPlaying,
+                                onPlayTap: { playFromRow(card) })
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressScale(scale: 0.985))
                         .onAppear {
-                            if card.id == items.last?.id { loadMore() }
+                            if card.id == rowItems.last?.id { loadMore() }
                         }
                     }
                 }
-                .padding(.horizontal, layout.pagePadding)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
             }
             if loading {
-                DSSpinner(tint: STVTheme.accent)
+                DSSpinner(tint: accent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
             }
         }
     }
 
+    private var rowColumns: [GridItem] {
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                     count: width >= 760 ? 2 : 1)
+    }
+
+    /// 货架照上游 shelf layout：方封面卡宽 138/156、间距 12、左右 16。
     private func shelfSection(_ shelf: CoreShelf, items: [CoreMediaCard]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            DSSectionHeader(title: shelf.title ?? "", inset: layout.pagePadding)
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        return VStack(alignment: .leading, spacing: 0) {
+            ModeSectionHeader(title: shelf.title ?? "")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(items) { card in
@@ -182,15 +233,121 @@ struct XimalayaHomeView: View {
                             DS.tick()
                             openedAlbum = card
                         } label: {
-                            XimalayaAlbumCard(card: card)
-                                .frame(width: DS.Poster.standard.width)
+                            ModePosterCard(card: card, aspect: 1, accent: accent)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressScale(scale: 0.975))
+                        .frame(width: width >= 600 ? 156 : 138)
                     }
                 }
-                .padding(.horizontal, layout.pagePadding)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
+        }
+    }
+
+    /// Hero 轮播同 ModeBrowserView（CinematicHeroCell 规格），点按开专辑页。
+    private var heroCarousel: some View {
+        let width = layout.width - (layout.useRail ? layout.railWidth : 0)
+        let height: CGFloat = width >= 700 ? 420 : min(360, max(300, width * 0.84))
+        return TabView(selection: $heroPage) {
+            ForEach(Array(heroItems.enumerated()), id: \.element.id) { index, card in
+                Button {
+                    DS.tick()
+                    openedAlbum = card
+                } label: {
+                    ZStack(alignment: .bottomLeading) {
+                        CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
+                                  corner: 0, maxPixelSize: CoverPixels.hero)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                        LinearGradient(colors: [.clear, .black.opacity(0.55)],
+                                       startPoint: .center, endPoint: .bottom)
+                        HStack(alignment: .bottom, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(heroEyebrow(card))
+                                    .font(.stv(11.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(Color.white.opacity(0.84))
+                                    .lineLimit(1)
+                                    .shadow(color: .black.opacity(0.36), radius: 3, y: 1)
+                                Text(card.title ?? "")
+                                    .font(.stv(22, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .shadow(color: .black.opacity(0.42), radius: 3, y: 1)
+                                if heroItems.count > 1 {
+                                    HStack(spacing: 4) {
+                                        ForEach(heroItems.indices, id: \.self) { dot in
+                                            Capsule()
+                                                .fill(Color.white.opacity(dot == heroPage ? 0.92 : 0.36))
+                                                .frame(width: dot == heroPage ? 14 : 3.5, height: 3.5)
+                                        }
+                                    }
+                                    .padding(.top, 4)
+                                }
+                            }
+                            .frame(maxWidth: 480, alignment: .leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "headphones")
+                                .font(.stv(16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .background(Color.white.opacity(0.12), in: Circle())
+                                .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
+                                .accessibilityLabel("立即收听")
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 22)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(height: height)
+        .padding(.bottom, 12)
+    }
+
+    private func heroEyebrow(_ card: CoreMediaCard) -> String {
+        var parts: [String] = []
+        if !card.modeCategoryTag.isEmpty {
+            parts.append(card.modeCategoryTag)
+        } else if let badge = card.badge, !badge.isEmpty {
+            parts.append(badge)
+        } else {
+            parts.append("喜马拉雅")
+        }
+        if let score = card.score, !score.isEmpty {
+            parts.append("★ \(score)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 行内播放钮（上游 AudioRowCell.onPlayTap）：当前专辑切换暂停/继续，
+    /// 其他专辑先拉 detail 选集再从续听位播，不进专辑页。
+    private func playFromRow(_ card: CoreMediaCard) {
+        if player.album?.id == card.id {
+            player.togglePlayPause()
+            return
+        }
+        guard playBusyId == nil else { return }
+        playBusyId = card.id
+        Task {
+            defer { playBusyId = nil }
+            do {
+                let detail = try await CoreModeClient.shared.liveAudioDetail(mode, id: card.id)
+                let episodes = detail.allEpisodes
+                guard !episodes.isEmpty else { openedAlbum = card; return }
+                let start = detail.resumeEpisodeIndex
+                    ?? card.episode.map { max(0, $0 - 1) } ?? 0
+                player.play(album: detail.card, episodes: episodes, startIndex: start)
+            } catch {
+                if !error.isStaleAccount { openedAlbum = card }
+            }
         }
     }
 
@@ -256,10 +413,13 @@ struct XimalayaHomeView: View {
     }
 
     private var filterQuery: String {
-        filterSelection
+        // 与 ModeBrowserModel 同：值按 url.Values 百分号编码，内核 ParseQuery 还原。
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+")
+        return filterSelection
             .filter { !$0.value.isEmpty }
             .sorted { $0.key < $1.key }
-            .map { "\($0.key)=\($0.value)" }
+            .map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.value)" }
             .joined(separator: "&")
     }
 
@@ -284,6 +444,7 @@ struct XimalayaHomeView: View {
                 let pageCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
                 if replacing {
                     shelves = []
+                    hero = nil
                     items = pageItems
                 } else {
                     let known = Set(items.map(\.id))
@@ -298,6 +459,7 @@ struct XimalayaHomeView: View {
                 guard gen == generation else { return }
                 if replacing {
                     shelves = page.shelves ?? []
+                    hero = page.hero
                     items = page.items ?? []
                     if let pageFilters = page.filters, !pageFilters.isEmpty {
                         filters = pageFilters
@@ -317,6 +479,7 @@ struct XimalayaHomeView: View {
             guard gen == generation, !error.isStaleAccount else { return }
             if replacing {
                 shelves = []
+                hero = nil
                 items = []
                 loadError = liveAudioErrorText(error)
             }
@@ -328,52 +491,4 @@ struct XimalayaHomeView: View {
 
 private extension CoreShelf {
     var shelfKey: String { (id ?? "") + "|" + (title ?? "") }
-}
-
-/// 专辑卡：3:4 封面 + 角标（VIP/付费/已完结/榜单名次）+ 标题/主播/副标题。
-struct XimalayaAlbumCard: View {
-    let card: CoreMediaCard
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topLeading) {
-                LiveAudioCover(url: card.cover, symbol: "headphones")
-                    .aspectRatio(DS.Poster.aspect, contentMode: .fit)
-                if let badge = card.badge, !badge.isEmpty {
-                    Text(badge)
-                        .font(.stv(10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .frame(height: 18)
-                        .background(badgeColor, in: Capsule())
-                        .padding(6)
-                }
-            }
-            Text(card.title ?? "专辑")
-                .font(.stv(13, weight: .semibold))
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if let author = card.author, !author.isEmpty {
-                Text(author)
-                    .font(.stv(11))
-                    .foregroundStyle(STVTheme.secondary)
-                    .lineLimit(1)
-            }
-            if let subtitle = card.subtitle, !subtitle.isEmpty {
-                Text(subtitle)
-                    .font(.stv(11))
-                    .foregroundStyle(STVTheme.tertiary)
-                    .lineLimit(1)
-            }
-        }
-        .contentShape(Rectangle())
-    }
-
-    private var badgeColor: Color {
-        switch card.badge {
-        case "VIP", "付费": return STVTheme.accentWarm
-        default: return Color.black.opacity(0.55)
-        }
-    }
 }

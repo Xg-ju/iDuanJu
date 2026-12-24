@@ -31,8 +31,6 @@ enum HomeTab: Hashable {
 /// (红果榜单 / 真人剧 / …) are secondary chips inside its page. Adult sites only appear once enabled in
 /// 片源管理 (and unlocked with Face ID when the lock is on) — `SourceGate.visibleSites`.
 enum HomeSource: Hashable, Identifiable {
-    /// 阶段 D 综合页：短剧 + 抖音 + 红果混合流（MixedHomeFeedView）。
-    case mixed
     case hongguo, huangguo, ai
     case site(DramaSource)
     /// Shown when no video/shortdrama plugins or CMS sites are installed yet.
@@ -46,7 +44,6 @@ enum HomeSource: Hashable, Identifiable {
     /// Stable unique identity (never collides even when a plugin shares a display name with a built-in source).
     var key: String {
         switch self {
-        case .mixed: "builtin:mixed"
         case .hongguo: "builtin:hongguo"
         case .huangguo: "builtin:huangguo"
         case .ai: "builtin:ai"
@@ -60,7 +57,6 @@ enum HomeSource: Hashable, Identifiable {
     var id: String { key }
     var rawLabel: String {
         switch self {
-        case .mixed: "综合"
         case .hongguo: "红果"
         case .huangguo: "黄果"
         case .ai: "AI剧"
@@ -80,7 +76,7 @@ enum HomeSource: Hashable, Identifiable {
         case .huangguo: [.huangguo(.video), .huangguo(.legacy)]
         case .ai: SourceGate.shared.showHuangguo ? [.hongguo(.ai), .huangguo(.ai)] : [.hongguo(.ai)]
         case .site(let s): [.site(s)]
-        case .mixed, .discoverEmpty, .channels, .manga, .novel: []
+        case .discoverEmpty, .channels, .manga, .novel: []
         }
     }
     var isImported: Bool {
@@ -89,7 +85,7 @@ enum HomeSource: Hashable, Identifiable {
     }
     var categoryTag: String {
         switch self {
-        case .mixed, .hongguo, .huangguo, .ai: return "内置"
+        case .hongguo, .huangguo, .ai: return "内置"
         case .discoverEmpty, .channels, .manga, .novel: return "功能"
         case .site(let s):
             if s.isLivePlugin { return "直播" }
@@ -104,8 +100,10 @@ enum HomeSource: Hashable, Identifiable {
             guard let pid = s.pluginID, s.isLivePlugin else { return true }
             return PluginRuntime.supportsCapability(pid, "home") || PluginRuntime.supportsCapability(pid, "category")
         }
-        // 综合页恒在最前（短剧+抖音+红果混排）；没装片源插件时后面跟发现空页引导安装。
-        var list: [HomeSource] = [.mixed] + (sites.isEmpty ? [.discoverEmpty] : sites.map { .site($0) })
+        // 默认回原首页：第一个已启用片源即首页；没装片源插件时发现空页引导安装。
+        // （旧存档 homeOrder/文件夹里的 builtin:mixed 已无对应源，orderedKeys 与
+        //  文件夹成员解析都会自然忽略，不需要迁移。）
+        var list: [HomeSource] = sites.isEmpty ? [.discoverEmpty] : sites.map { .site($0) }
         if g.showChannelsTab { list.append(.channels) }
         if g.showMangaTab { list.append(.manga) }
         return list
@@ -114,15 +112,7 @@ enum HomeSource: Hashable, Identifiable {
     @MainActor static var allManageable: [HomeSource] {
         let raw = defaultAll
         let byKey = Dictionary(uniqueKeysWithValues: raw.map { ($0.key, $0) })
-        var ordered = SourceGate.shared.orderedKeys(raw.map(\.key)).compactMap { byKey[$0] }
-        // 老用户已保存的顶栏顺序里没有综合页：首次出现时置顶，之后用户拖动排序
-        // 会把它的位置写进 homeOrder，不再强行置顶。
-        if !SourceGate.shared.homeOrder.contains(HomeSource.mixed.key),
-           let index = ordered.firstIndex(of: .mixed), index > 0 {
-            ordered.remove(at: index)
-            ordered.insert(.mixed, at: 0)
-        }
-        return ordered
+        return SourceGate.shared.orderedKeys(raw.map(\.key)).compactMap { byKey[$0] }
     }
     /// Active tabs actually pinned on the Home top bar & horizontal pager (flattening unlocked folders in top-bar order).
     @MainActor static var all: [HomeSource] {
@@ -171,14 +161,7 @@ enum HomeSource: Hashable, Identifiable {
             if seen.insert(item.key).inserted { rawTokens.append(item.key) }
         }
 
-        var orderedTokens = g.orderedKeys(rawTokens)
-        // 综合页首次出现（不在已保存顺序里）时置顶，与 allManageable 同口径；
-        // 用户拖动排序后其位置写入 homeOrder，不再强行置顶。
-        if !g.homeOrder.contains(HomeSource.mixed.key),
-           let index = orderedTokens.firstIndex(of: HomeSource.mixed.key), index > 0 {
-            orderedTokens.remove(at: index)
-            orderedTokens.insert(HomeSource.mixed.key, at: 0)
-        }
+        let orderedTokens = g.orderedKeys(rawTokens)
         var out: [HomeTopEntry] = []
         for tok in orderedTokens {
             if tok.hasPrefix("folder:") {

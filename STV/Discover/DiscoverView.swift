@@ -17,6 +17,12 @@ struct PlatformDiscoverView: View {
         DiscoverPlatform.find(current) ?? DiscoverPlatform.all[0]
     }
 
+    /// 抖音平台对象（常驻预加载层用）：发现页一打开就把抖音层挂上预加载，
+    /// 切到抖音时内容/首条缓冲已就绪，不再现拉转圈。
+    private var douyinPlatform: DiscoverPlatform? {
+        DiscoverPlatform.find("douyin")
+    }
+
     private var canLogin: Bool {
         platform.supportsCookieLogin && MyDouyinCoreBuiltin.isLinked
     }
@@ -31,17 +37,23 @@ struct PlatformDiscoverView: View {
     }
 
     var body: some View {
-        Group {
-            if platform.id == "douyin" {
-                // 抖音自带媒体变体顶栏（平台胶囊+频道+搜索），不再叠发现页 header。
+        ZStack {
+            // 抖音常驻层：发现页打开即预加载（隐藏时只拉数据/缓冲、不出声），
+            // 切到其他平台也不销毁，切回抖音不重拉、不回顶、当前视频还在。
+            if let douyinPlatform {
                 DouyinFeedView(
-                    platform: platform,
+                    platform: douyinPlatform,
                     onSwitchPlatform: { switchPlatform($0) },
                     onLogin: { showLogin = true },
-                    reloadToken: reloadToken
+                    reloadToken: reloadToken,
+                    isVisible: platform.id == "douyin"
                 )
-                .id(platform.id)
-            } else {
+                .id(douyinPlatform.id)
+                .opacity(platform.id == "douyin" ? 1 : 0)
+                .allowsHitTesting(platform.id == "douyin")
+                .accessibilityHidden(platform.id != "douyin")
+            }
+            if platform.id != "douyin" {
                 VStack(spacing: 0) {
                     header
                     if status.isLinked && !status.isInstalled(platform) {
@@ -112,6 +124,7 @@ struct PlatformDiscoverView: View {
             switcher
             if platform.id != "live" && platform.id != "iptv" && platform.id != "ximalaya" {
                 searchField
+                Spacer(minLength: 0)
             } else {
                 Spacer()
             }
@@ -225,7 +238,7 @@ struct PlatformDiscoverView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
-        .frame(maxWidth: .infinity)
+        .searchBarWidth()
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         .accessibilityIdentifier("discover.search")

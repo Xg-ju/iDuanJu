@@ -91,10 +91,17 @@ final class DouyinPlayerPool: ObservableObject {
 
     /// 预取一条：拿 play 会话；`full` 再建 player 并缓冲（不自动播，播由 `activate` 决定），
     /// `sessionOnly` 只存会话，升级到 full 时复用会话直接建 player，不重打接口。
+    /// 默认画质：内核认 `最高画质`（VOD 取最细一档、直播取原画档）。
+    /// 旧版传空走内核「智能」档，竖屏大屏上明显糊；手动选过档的条目
+    /// quality 非空时以手动为准，空 quality 的预取不覆盖手动档。
+    static let bestQuality = "最高画质"
+
     func prepare(card: CoreMediaCard, quality: String = "", level: PrefetchLevel = .full) {
         let id = card.id
         if level == .full { desiredLevel[id] = .full }
-        if let existing = entries[id], quality.isEmpty || existing.quality == quality {
+        let effectiveQuality = quality.isEmpty
+            ? (entries[id]?.quality ?? Self.bestQuality) : quality
+        if let existing = entries[id], existing.quality == effectiveQuality {
             // 图文帖同样要升级建 player 播音频（旧版把图文排除在外，
             // sessionOnly 预取过的图文滑到当前条也没有声音）。
             if level == .full, existing.player == nil,
@@ -116,11 +123,11 @@ final class DouyinPlayerPool: ObservableObject {
             do {
                 let session = try await CoreModeClient.shared.play(
                     self.mode, id: id, episodeIndex: 0, routeID: "",
-                    quality: quality, photos: true
+                    quality: effectiveQuality, photos: true
                 )
                 guard !Task.isCancelled else { return }
                 let wantFull = level == .full || self.desiredLevel[id] == .full || self.activeId == id
-                self.attach(card: card, session: session, quality: quality,
+                self.attach(card: card, session: session, quality: effectiveQuality,
                             resumeAt: resumeAt, buildPlayer: wantFull)
                 self.onSession?(card, session)
             } catch is CancellationError {
@@ -268,12 +275,15 @@ final class DouyinPlayerPool: ObservableObject {
         }
         let asset = AVURLAsset(url: url, options: options)
         let item = AVPlayerItem(asset: asset)
-        // 预缓冲：相邻条提前拉一段，滑过去不转圈。
-        item.preferredForwardBufferDuration = 8
+        // 预缓冲：相邻条提前拉一段，滑过去不转圈。最高画质码率更高，
+        // 缓冲段给足 12s，避免高清档反复降速等数据。
+        item.preferredForwardBufferDuration = 12
+        // 不给 HLS 自适应封顶：峰值码率/分辨率上限都放开，糊只会来自源本身。
+        item.preferredPeakBitRate = 0
+        item.preferredMaximumResolution = CGSize(width: 7680, height: 4320)
         let created = AVPlayer(playerItem: item)
-        // AirPlay：显式允许外部播放；能不能投由 slide 的 StreamAirPlayButton
-        // 按源判定（代理/header 源明示不可投），这里只保证播放器不拦。
-        created.allowsExternalPlayback = true
+        // 抖音流不做投屏（无投屏按钮）：关外部播放，避免系统路由把声音送走。
+        created.allowsExternalPlayback = false
         created.actionAtItemEnd = .none
         created.automaticallyWaitsToMinimizeStalling = true
 
@@ -372,9 +382,9 @@ enum DouyinVideoGravity {
     }
 }
 
-// MARK: - 点播弹幕层（Canvas + TimelineView 60fps）
+// MARK: - 点播弹幕层（Canvas + CADisplayLink 60fps）
 
-/// VOD 弹幕独立图层：TimelineView 以 60fps 驱动 Canvas，每帧直读播放器时间，
+/// VOD 弹幕独立图层：CADisplayLink 以 60fps 驱动 Canvas，每帧直读播放器时间，
 /// 不经 SwiftUI 状态发布；可见窗口二分定位，轨道在装载时按进入/追尾规则
 /// 一次性分配防重叠，弹幕区顶部避开顶栏（topInset 由父级按真实布局传入）。
 struct DouyinDanmakuOverlay: View {
@@ -406,6 +416,11 @@ struct DouyinDanmakuOverlay: View {
         var speed: Double = 0
     }
 
+    /// CADisplayLink 帧计数：弹幕时钟不走 TimelineView(.animation)——
+    /// 它在分页 ScrollView / sheet 呈现后有停表不恢复的实测问题
+    /// （弹幕整屏卡死不动、视频却在播）。DisplayLink 直驱重绘，
+    /// 每帧直读 player.currentTime()，暂停时停表不空转。
+    @State private var frameTick = 0
     @State private var prepared: [Prepared] = []
     /// 已做过轨道分配的源条数：新 segment 追加时只处理增量，不全量重扫。
     @State private var preparedSourceCount = 0
@@ -417,11 +432,11 @@ struct DouyinDanmakuOverlay: View {
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: paused)) { _ in
-                Canvas { context, size in
-                    draw(in: &context, size: size)
-                }
+            Canvas { context, size in
+                _ = frameTick // 帧计数变化即重绘，时间仍直读播放器
+                draw(in: &context, size: size)
             }
+            .background(DouyinFrameTicker(paused: paused) { frameTick += 1 })
             .onAppear { prepareIfNeeded(width: geo.size.width) }
             .onChange(of: geo.size.width) { width in prepareIfNeeded(width: width) }
             .onChange(of: items.count) { _ in prepareIfNeeded(width: geo.size.width) }
@@ -585,5 +600,57 @@ struct DouyinDanmakuOverlay: View {
             green: Double((value >> 8) & 0xFF) / 255,
             blue: Double(value & 0xFF) / 255
         ).opacity(0.95)
+    }
+}
+
+
+/// 60fps 帧时钟（CADisplayLink）：只负责叫醒弹幕层重绘，不持有播放状态。
+/// `paused` 时停表；视图拆除时 invalidate，不泄漏、不后台空转。
+private struct DouyinFrameTicker: UIViewRepresentable {
+    var paused: Bool
+    var onTick: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onTick: onTick) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        context.coordinator.start(paused: paused)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onTick = onTick
+        context.coordinator.setPaused(paused)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.stop()
+    }
+
+    final class Coordinator: NSObject {
+        var onTick: () -> Void
+        private var link: CADisplayLink?
+
+        init(onTick: @escaping () -> Void) { self.onTick = onTick }
+
+        func start(paused: Bool) {
+            guard link == nil else { setPaused(paused); return }
+            let displayLink = CADisplayLink(target: self, selector: #selector(step))
+            displayLink.preferredFramesPerSecond = 60
+            displayLink.isPaused = paused
+            displayLink.add(to: .main, forMode: .common)
+            link = displayLink
+        }
+
+        func setPaused(_ paused: Bool) { link?.isPaused = paused }
+
+        func stop() {
+            link?.invalidate()
+            link = nil
+        }
+
+        @objc private func step() { onTick() }
     }
 }

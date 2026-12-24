@@ -21,8 +21,12 @@ enum PluginMedia {
     static let allowedHeaders: Set<String> = ["referer", "user-agent", "origin", "accept", "accept-language"]
 
     static func ref(plugin: String, url: String, headers: [String: String]? = nil, transform: [String: Any]? = nil) -> String {
-        guard !url.isEmpty else { return "" }
-        var o: [String: Any] = ["u": url]
+        // 归一化后再打包：//cdn、&amp;、空格/中文以前在 parse/白名单处被判未授权丢弃。
+        guard let normalized = CoverURL.normalize(url) else { return "" }
+        // data: 内联图无网络请求，直接交给 CoverStore 本地解码（不进白名单流程）。
+        if normalized.hasPrefix("data:image/") { return normalized }
+        guard normalized.hasPrefix("http://") || normalized.hasPrefix("https://") else { return "" }
+        var o: [String: Any] = ["u": normalized]
         if let h = headers?.filter({ allowedHeaders.contains($0.key.lowercased()) }), !h.isEmpty { o["h"] = h }
         if let transform, !transform.isEmpty { o["t"] = transform }
         let d = (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data()
@@ -38,7 +42,8 @@ enum PluginMedia {
         var b64 = String(rest[rest.index(after: slash)...]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while b64.count % 4 != 0 { b64 += "=" }
         guard let d = Data(base64Encoded: b64), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let u = o["u"] as? String, let url = URL(string: u) else { return nil }
+              let u = o["u"] as? String, let normalized = CoverURL.normalize(u),
+              let url = URL(string: normalized) else { return nil }
         return (plugin, url, o["h"] as? [String: String] ?? [:], o["t"] as? [String: Any])
     }
 
@@ -157,48 +162,91 @@ enum PluginMedia {
         let data: Data
         if let fx = PluginFixtures.responder, let reply = fx(URLRequest(url: r.url)) { data = reply.body }
         else {
-            var req = URLRequest(url: r.url)
-            req.setValue(rec.learnedUA ?? PluginHostContext.defaultUA, forHTTPHeaderField: "User-Agent")
-            let ck = CoverCrypto.kind(for: r.url.absoluteString)
-            if ck == .legacyXOR {
-                req.setValue(HuangguoClient.frontendURL + "/", forHTTPHeaderField: "Referer")
-                req.setValue(HuangguoClient.frontendURL, forHTTPHeaderField: "Origin")
+            // 与全站下载一致：已知防盗链 Referer、Accept 只列 iOS16 能解的格式
+            // （防 CDN 内容协商回 AVIF）、403/验证页换 Referer 策略、瞬时错误
+            // 退避重试、http↔https 与 .avif→.jpg 等价地址。变体同 host，
+            // 仍在插件白名单内；重定向仍由 RedirectGuard 逐跳校验。
+            func makeRequest(_ u: URL, refererMode: Int) -> URLRequest {
+                var req = URLRequest(url: u)
+                req.setValue(rec.learnedUA ?? PluginHostContext.defaultUA, forHTTPHeaderField: "User-Agent")
+                for (k, v) in CoverHeaders.for(url: u.absoluteString) { req.setValue(v, forHTTPHeaderField: k) }
+                if CoverCrypto.kind(for: u.absoluteString) == .legacyXOR {
+                    req.setValue(HuangguoClient.frontendURL + "/", forHTTPHeaderField: "Referer")
+                    req.setValue(HuangguoClient.frontendURL, forHTTPHeaderField: "Origin")
+                }
+                for (k, v) in r.headers where allowedHeaders.contains(k.lowercased()) { req.setValue(v, forHTTPHeaderField: k) }
+                if refererMode == 1, let h = u.host {
+                    req.setValue("https://\(h)/", forHTTPHeaderField: "Referer")
+                    req.setValue("https://\(h)", forHTTPHeaderField: "Origin")
+                } else if refererMode == 2 {
+                    req.setValue(nil, forHTTPHeaderField: "Referer")
+                    req.setValue(nil, forHTTPHeaderField: "Origin")
+                }
+                if req.value(forHTTPHeaderField: "Accept") == nil {
+                    req.setValue("image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff", forHTTPHeaderField: "Accept")
+                }
+                let cs = PluginRuntime.jar(r.plugin).cookies(for: u)
+                for (k, v) in HTTPCookie.requestHeaderFields(with: cs) { req.setValue(v, forHTTPHeaderField: k) }
+                return req
             }
-            for (k, v) in r.headers where allowedHeaders.contains(k.lowercased()) { req.setValue(v, forHTTPHeaderField: k) }
-            let cs = PluginRuntime.jar(r.plugin).cookies(for: r.url)
-            for (k, v) in HTTPCookie.requestHeaderFields(with: cs) { req.setValue(v, forHTTPHeaderField: k) }
+            var queue: [(url: URL, mode: Int, delay: TimeInterval)] = [(r.url, 0, 0)]
+            var variants = CoverURL.variants(of: r.url.absoluteString).compactMap(URL.init(string:))
+            var refererAlternated = false
+            var transientRetries = 0
+            var attempts = 0
             var lastError: Error?
             var fetched: Data?
             let activeSession = rec.manifest.prefersDirect ? directSession : session
-            for attempt in 0..<3 {
+            while !queue.isEmpty, attempts < 6, fetched == nil {
+                let attempt = queue.removeFirst()
+                attempts += 1
+                if attempt.delay > 0 { try await Task.sleep(nanoseconds: UInt64(attempt.delay * 1_000_000_000)) }
+                try Task.checkCancellation()
+                let req = makeRequest(attempt.url, refererMode: attempt.mode)
                 let guardD = RedirectGuard(policy: policy)
                 do {
                     let (d, resp) = try await activeSession.data(for: req, delegate: guardD)
                     if let b = guardD.blocked { throw ProviderError.invalid("图片跳转到未授权域名 \(b)") }
                     let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200..<300).contains(code), !d.isEmpty else {
-                        throw ProviderError.upstream("图片 HTTP \(code) · \(host)")
-                    }
-                    guard d.count <= 30 << 20 else { throw ProviderError.upstream("图片太大") }
+                    guard d.count <= 30 << 20 else { throw ProviderError.invalid("图片太大") }
                     let type = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
                     let head = String(decoding: d.prefix(64), as: UTF8.self).lowercased()
-                    let challenge = type.contains("text/html") || head.contains("<!doctype") || head.contains("<html")
-                    if challenge {
-                        if attempt < 2 { continue }
-                        throw ProviderError.upstream("图片源返回验证页")
+                    let challenge = (200..<300).contains(code)
+                        && (type.contains("text/html") || head.contains("<!doctype") || head.contains("<html") || head.contains("<svg"))
+                    if (200..<300).contains(code), !d.isEmpty, !challenge {
+                        fetched = d
+                        lastError = nil
+                        break
                     }
-                    fetched = d
-                    lastError = nil
-                    break
+                    lastError = ProviderError.upstream(challenge ? "图片源返回验证页" : "图片 HTTP \(code) · \(host)")
+                    if (challenge || [401, 403, 404].contains(code)), !refererAlternated, attempt.url == r.url {
+                        refererAlternated = true
+                        let hasReferer = req.value(forHTTPHeaderField: "Referer") != nil
+                        queue.insert((r.url, hasReferer ? 2 : 1, 0), at: 0)
+                    } else if code == 408 || code == 429 || code >= 500, transientRetries < 2 {
+                        transientRetries += 1
+                        queue.insert((attempt.url, attempt.mode, transientRetries == 1 ? 0.4 : 1.2), at: 0)
+                    } else if !variants.isEmpty, challenge || [401, 403, 404, 408, 429].contains(code) || code >= 500 || code == 200 {
+                        queue.insert((variants.removeFirst(), 0, 0), at: 0)
+                    } else {
+                        break // 永久性 4xx：不再无谓重试
+                    }
                 } catch is CancellationError {
+                    throw CancellationError()
+                } catch let e as URLError where e.code == .cancelled {
                     throw CancellationError()
                 } catch let err as ProviderError {
                     if case .invalid = err { throw err }
                     lastError = err
-                    guard attempt < 2 else { throw err }
+                    break
                 } catch {
                     lastError = error
-                    guard attempt < 2 else { throw error }
+                    if transientRetries < 2 {
+                        transientRetries += 1
+                        queue.insert((attempt.url, attempt.mode, transientRetries == 1 ? 0.4 : 1.2), at: 0)
+                    } else if !variants.isEmpty {
+                        queue.insert((variants.removeFirst(), 0, 0), at: 0)
+                    }
                 }
             }
             if let fetched {
@@ -367,8 +415,11 @@ enum PluginOut {
         return String(t.trimmingCharacters(in: .whitespacesAndNewlines).prefix(max))
     }
     static func url(_ v: Any?) -> String {
-        let u = s(v, max: 2000)
-        return u.hasPrefix("https://") || u.hasPrefix("http://") ? u : ""
+        // //host、&amp;、空格/中文等形态归一化后放行（以前直接丢弃→封面/头像空白）；
+        // 相对路径/data: 仍拒绝（本函数也用于播放/二维码地址）。
+        guard let u = CoverURL.normalize(s(v, max: 8192)),
+              u.hasPrefix("https://") || u.hasPrefix("http://") else { return "" }
+        return u
     }
     /// Sources repeat entries; list views need ids that differ.
     static func unique<T, K: Hashable>(_ list: [T], _ key: (T) -> K) -> [T] {
