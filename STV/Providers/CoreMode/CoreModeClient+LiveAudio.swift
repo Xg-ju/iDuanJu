@@ -223,27 +223,26 @@ extension CoreModeClient {
 
     private func liveAudioSend<T: Decodable>(_ path: String, query: [URLQueryItem],
                                              method: String, body: Data?) async throws -> T {
-        let info = try await MyDouyinCoreRuntime.shared.info()
-        guard var components = URLComponents(string: info.apiBaseURL + path) else {
-            throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
-        }
-        if !query.isEmpty { components.queryItems = query }
-        guard let url = components.url else { throw ProviderError.invalid("请求地址无效：\(path)") }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        if !info.token.isEmpty {
-            request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
-        }
-
         // 账号代次守卫与主 transport 同语义（直播/喜马拉雅切账号同样不串回调）。
         let accountGuard = await CoreAccountGuard.classify(
             path: path, query: query, body: body, method: method)
         do {
-            let (data, response) = try await liveAudioURLSession.data(for: request)
+            let (data, response) = try await CoreLoopbackNet.perform(session: liveAudioURLSession) { info in
+                guard var components = URLComponents(string: info.apiBaseURL + path) else {
+                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                }
+                if !query.isEmpty { components.queryItems = query }
+                guard let url = components.url else { throw ProviderError.invalid("请求地址无效：\(path)") }
+                var request = URLRequest(url: url)
+                request.httpMethod = method
+                request.httpBody = body
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+                if !info.token.isEmpty {
+                    request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
+                }
+                return request
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else {
                 throw Self.liveAudioAPIError(data: data, status: status)
@@ -286,12 +285,5 @@ extension CoreModeClient {
 
 private struct LiveAudioOK: Decodable { var ok: Bool? }
 
-/// 扩展里不能放存储属性，会话放文件级（与 CoreModeClient 自己的 session 同配置）。
-private let liveAudioURLSession: URLSession = {
-    let config = URLSessionConfiguration.default
-    config.timeoutIntervalForRequest = 25
-    config.timeoutIntervalForResource = 45
-    config.httpShouldSetCookies = false
-    config.requestCachePolicy = .reloadIgnoringLocalCacheData
-    return URLSession(configuration: config)
-}()
+/// 扩展里不能放存储属性，会话放文件级（回环直连，与主 transport 同配置）。
+private let liveAudioURLSession: URLSession = CoreLoopbackNet.makeSession()

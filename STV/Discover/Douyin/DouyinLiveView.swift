@@ -291,7 +291,8 @@ final class DouyinLiveDanmakuClient: ObservableObject {
                 guard gen == generation else { return }
                 var request = URLRequest(url: url)
                 request.timeoutInterval = 20
-                let socket = URLSession.shared.webSocketTask(with: request)
+                // 弹幕 WS 连本机内核回环：关系统代理，VPN 不能劫持。
+                let socket = CoreLoopbackNet.session.webSocketTask(with: request)
                 task = socket
                 socket.resume()
                 state = .connected

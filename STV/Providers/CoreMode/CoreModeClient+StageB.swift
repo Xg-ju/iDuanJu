@@ -205,25 +205,28 @@ extension CoreModeClient {
 
     private func stageBSend<T: Decodable>(_ path: String, method: String, body: Data?,
                                           accountChangedWhen: ((T) -> Bool)? = nil) async throws -> T {
-        let info = try await MyDouyinCoreRuntime.shared.info()
-        guard let url = URL(string: info.apiBaseURL + path) else {
-            throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.httpBody = body
-        request.timeoutInterval = 25
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        if !info.token.isEmpty {
-            request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
-        }
         // 账号代次守卫与主 transport 同语义：switch/remove/logout 成功递增代次，
         // 切换前发出的在途请求回包即丢弃，不写新账号状态。
         let accountGuard = await CoreAccountGuard.classify(
             path: path, query: [], body: body, method: method)
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            // 回环直连（关系统代理）+ 连接失败恢复内核重试，见 CoreLoopbackNet；
+            // 此前用 URLSession.shared，VPN 系统代理会劫持 127.0.0.1 请求。
+            let (data, response) = try await CoreLoopbackNet.perform { info in
+                guard let url = URL(string: info.apiBaseURL + path) else {
+                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                }
+                var request = URLRequest(url: url)
+                request.httpMethod = method
+                request.httpBody = body
+                request.timeoutInterval = 25
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+                if !info.token.isEmpty {
+                    request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
+                }
+                return request
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else {
                 let envelope = try? JSONDecoder().decode(CoreStageBErrorEnvelope.self, from: data)

@@ -731,14 +731,9 @@ struct CoreAccountGuard {
 actor CoreModeClient {
     static let shared = CoreModeClient()
 
-    private let session: URLSession = {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 25
-        config.timeoutIntervalForResource = 45
-        config.httpShouldSetCookies = false
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
-    }()
+    /// 回环直连会话：关系统代理（VPN/代理 App 不能劫持 127.0.0.1 内核），
+    /// 连接失败自动恢复内核重试，见 CoreLoopbackNet。
+    private let session: URLSession = CoreLoopbackNet.makeSession()
 
     func modeInfo(_ mode: String) async throws -> CoreModeInfo? {
         let response: CoreModesResponse = try await get("/api/v1/modes")
@@ -898,21 +893,22 @@ actor CoreModeClient {
 
     /// 导入网页登录拿到的 Cookie，内核自己校验并保存。
     func importCookies(_ mode: String, cookieHeader: String) async throws -> CoreAuthState {
-        let info = try await MyDouyinCoreRuntime.shared.info()
-        guard let url = URL(string: info.apiBaseURL + "/api/v1/auth/\(mode)/import") else {
-            throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = Data(cookieHeader.utf8)
-        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
         // 导入是账号变更：成功且真登录上才递增代次，旧账号在途回调随之作废。
         let accountGuard = await CoreAccountGuard.classify(
             path: "/api/v1/auth/\(mode)/import", query: [], body: nil, method: "POST")
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await CoreLoopbackNet.perform(session: session) { info in
+                guard let url = URL(string: info.apiBaseURL + "/api/v1/auth/\(mode)/import") else {
+                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                }
+                var request = URLRequest(url: url)
+                request.httpMethod = "POST"
+                request.httpBody = Data(cookieHeader.utf8)
+                request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
+                return request
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else {
                 throw Self.apiError(data: data, status: status, fallback: "导入登录失败（HTTP \(status)）")
@@ -943,26 +939,27 @@ actor CoreModeClient {
 
     func send<T: Decodable>(_ path: String, query: [URLQueryItem], method: String,
                                     body: Data?, photos: Bool) async throws -> T {
-        let info = try await MyDouyinCoreRuntime.shared.info()
-        guard var components = URLComponents(string: info.apiBaseURL + path) else {
-            throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
-        }
-        if !query.isEmpty { components.queryItems = query }
-        guard let url = components.url else { throw ProviderError.invalid("请求地址无效：\(path)") }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        if photos { request.setValue("1", forHTTPHeaderField: "X-MyDouyin-Photos") }
-        if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
-
         // 账号代次守卫：回包时账号已切换就丢弃这份旧账号结果（见 CoreAccountGuard）。
         let accountGuard = await CoreAccountGuard.classify(
             path: path, query: query, body: body, method: method)
         do {
-            let (data, response) = try await session.data(for: request)
+            // 请求在 perform 里按当前内核地址现拼：连接失败恢复内核换端口后
+            // 能用新地址重试，而不是重打死端口。
+            let (data, response) = try await CoreLoopbackNet.perform(session: session) { info in
+                guard var components = URLComponents(string: info.apiBaseURL + path) else {
+                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                }
+                if !query.isEmpty { components.queryItems = query }
+                guard let url = components.url else { throw ProviderError.invalid("请求地址无效：\(path)") }
+                var request = URLRequest(url: url)
+                request.httpMethod = method
+                request.httpBody = body
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+                if photos { request.setValue("1", forHTTPHeaderField: "X-MyDouyin-Photos") }
+                if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
+                return request
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else {
                 throw Self.apiError(data: data, status: status, fallback: "内核 HTTP \(status)")
