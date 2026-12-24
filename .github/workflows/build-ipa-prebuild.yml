@@ -12,19 +12,18 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS runner"
+        description: "macOS runner（固定 macos-15）"
         type: choice
-        default: macos-26
+        default: macos-15
         options:
           - macos-15
-          - macos-26
 
 permissions:
   contents: write
 
 jobs:
   ipa:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - name: Checkout app
@@ -45,7 +44,7 @@ jobs:
           path: |
             DerivedDataRelease/Build/Intermediates.noindex
             DerivedDataRelease/ModuleCache.noindex
-          key: dd-pre-${{ inputs.runner || 'macos-26' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          key: dd-pre-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
           restore-keys: |
             dd-pre-${{ inputs.runner || 'macos-15' }}-
             dd-
