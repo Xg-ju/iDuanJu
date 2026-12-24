@@ -13,15 +13,22 @@ struct DouyinFeedView: View {
 
     @StateObject private var model: DouyinFeedModel
     @StateObject private var store = DouyinInteractionStore()
+    /// 阶段 B 登录态/账号（我的频道头部、失效横幅、账号管理共用一份）。
+    @StateObject private var authStore = DouyinAuthStore()
     @StateObject private var pool: DouyinPlayerPool
     @State private var index = 0
     @State private var scrollID: String?
     @State private var dragOffset: CGFloat = 0
     @State private var toast: String?
     @State private var showSearch = false
+    @State private var showSwitcher = false
     @State private var searchKeyword = ""
     @State private var commentsCard: CoreMediaCard?
     @State private var authorTarget: AuthorTarget?
+    @State private var showAccounts = false
+    @State private var liveCard: CoreMediaCard?
+    /// 切换/删除/退出账号后递增，通知我的/直播页重拉（旧账号数据不能再用）。
+    @State private var accountToken = 0
     /// 网格/搜索/作者点入的全屏流覆盖层（nil = 当前频道本身）。
     @State private var override: Override?
     @Environment(\.layoutMetrics) private var layout
@@ -57,6 +64,7 @@ struct DouyinFeedView: View {
     private var isGridChannel: Bool { override == nil && model.channel.isGrid }
     private var playbackAllowed: Bool {
         rootTabActive && scenePhase == .active && authorTarget == nil && !showSearch
+            && liveCard == nil && !showAccounts
     }
 
     /// 底部导航仍保留（唯一出口），信息区/行动轨按底栏高度上移。
@@ -107,13 +115,47 @@ struct DouyinFeedView: View {
                     }
                 )
             }
+            .sheet(isPresented: $showAccounts) {
+                DouyinAccountsView(
+                    mode: platform.mode,
+                    onLogin: {
+                        showAccounts = false
+                        onLogin()
+                    },
+                    onChanged: {
+                        accountToken += 1
+                        model.refreshAfterLogin()
+                        Task { await authStore.refresh(mode: platform.mode) }
+                    }
+                )
+                .onDisappear {
+                    // 账号页里检测出的失效/验证状态同步回频道横幅。
+                    Task { await authStore.refresh(mode: platform.mode) }
+                }
+            }
+            .fullScreenCover(item: $liveCard) { card in
+                DouyinLiveRoomView(
+                    mode: platform.mode,
+                    card: card,
+                    authStore: authStore,
+                    onLogin: {
+                        liveCard = nil
+                        onLogin()
+                    },
+                    onClose: { liveCard = nil }
+                )
+            }
             .sheet(isPresented: $showSearch) {
                 DouyinSearchSheet(
                     mode: platform.mode,
                     initialKeyword: searchKeyword,
                     onPickVideo: { card, items in
                         showSearch = false
-                        openOverride(items: items, startAt: card, title: "搜索")
+                        if card.isLiveCard {
+                            liveCard = card
+                        } else {
+                            openOverride(items: items, startAt: card, title: "搜索")
+                        }
                     },
                     onPickAuthor: { target in
                         showSearch = false
@@ -133,9 +175,11 @@ struct DouyinFeedView: View {
                 reportHistory(card: card, finished: true)
             }
             model.start()
+            await authStore.refresh(mode: platform.mode)
         }
         .onChange(of: reloadToken) { _ in
             model.refreshAfterLogin()
+            Task { await authStore.refresh(mode: platform.mode) }
         }
         .onChange(of: model.channel.id) { _ in
             resetPager()
@@ -171,6 +215,34 @@ struct DouyinFeedView: View {
     private func content(size: CGSize) -> some View {
         if override != nil {
             pager(size: size)
+        } else if model.channel.kind == .mine {
+            DouyinMineView(
+                mode: platform.mode,
+                bottomPad: bottomPad,
+                reloadToken: reloadToken + accountToken,
+                authStore: authStore,
+                onPickVideo: { card, items in
+                    openOverride(items: items, startAt: card, title: "我的")
+                },
+                onPickAuthor: { card in openAuthor(card: card) },
+                onPickLive: { card in liveCard = card },
+                onLogin: onLogin,
+                onAccounts: { showAccounts = true }
+            )
+            .frame(width: size.width, height: size.height)
+        } else if model.channel.kind == .live {
+            DouyinLiveGridView(
+                mode: platform.mode,
+                channelId: model.channel.id,
+                channelTitle: model.channel.title,
+                bottomPad: bottomPad,
+                reloadToken: reloadToken + accountToken,
+                authStore: authStore,
+                onPickLive: { card in liveCard = card },
+                onLogin: onLogin,
+                onAccounts: { showAccounts = true }
+            )
+            .frame(width: size.width, height: size.height)
         } else {
             switch model.phase {
             case .loading:
@@ -188,7 +260,9 @@ struct DouyinFeedView: View {
             case .failed(let message, let needLogin):
                 stateView(
                     symbol: needLogin ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark",
-                    title: needLogin ? "登录后查看\(model.channel.title)" : "加载失败",
+                    title: needLogin
+                        ? (model.authExpired ? "登录已失效" : "登录后查看\(model.channel.title)")
+                        : "加载失败",
                     message: message,
                     actionTitle: needLogin ? "去登录" : "重新加载"
                 ) {
@@ -252,7 +326,9 @@ struct DouyinFeedView: View {
                 if !model.filters.isEmpty {
                     filterBar
                 }
-                if !model.signedIn {
+                if model.authExpired {
+                    expiredBanner
+                } else if !model.signedIn {
                     loginBanner
                 }
                 LazyVGrid(
@@ -263,8 +339,12 @@ struct DouyinFeedView: View {
                     ForEach(model.items, id: \.id) { card in
                         Button {
                             DS.tick()
-                            openOverride(items: model.items, startAt: card,
-                                         title: model.channel.title)
+                            if card.isLiveCard {
+                                liveCard = card
+                            } else {
+                                openOverride(items: model.items, startAt: card,
+                                             title: model.channel.title)
+                            }
                         } label: {
                             DouyinGridCard(card: card)
                         }
@@ -338,6 +418,29 @@ struct DouyinFeedView: View {
             .frame(height: 36)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+    }
+
+    /// Cookie 已被抖音作废：明确说失效并引导重新登录，不假装还登录着。
+    private var expiredBanner: some View {
+        Button {
+            DS.tick()
+            onLogin()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "person.crop.circle.badge.exclamationmark")
+                    .font(.stv(13, weight: .semibold))
+                Text("登录已失效 · 重新登录")
+                    .font(.stv(12.5, weight: .semibold))
+                Image(systemName: "chevron.right")
+                    .font(.stv(10, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 13)
+            .frame(height: 36)
+            .background(Color(red: 1.0, green: 0.23, blue: 0.36).opacity(0.85), in: Capsule())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
@@ -503,28 +606,22 @@ struct DouyinFeedView: View {
             }
             .padding(.horizontal, 12)
 
-            if override == nil, !isGridChannel, !model.signedIn, model.phase == .ready {
-                loginBanner
+            if override == nil, model.channel.kind == .feed, model.phase == .ready {
+                if model.authExpired {
+                    expiredBanner
+                } else if !model.signedIn {
+                    loginBanner
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// 平台胶囊：点开形态分组切换 sheet（与发现页其他平台同一套）。
     private var platformMenu: some View {
-        Menu {
-            ForEach(DiscoverPlatform.all) { item in
-                Button {
-                    guard item.id != platform.id else { return }
-                    DS.tick()
-                    onSwitchPlatform(item)
-                } label: {
-                    if item.id == platform.id {
-                        Label(item.name, systemImage: "checkmark")
-                    } else {
-                        Label(item.name, systemImage: item.symbol)
-                    }
-                }
-            }
+        Button {
+            DS.tick()
+            showSwitcher = true
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: platform.symbol)
@@ -544,10 +641,17 @@ struct DouyinFeedView: View {
         .buttonStyle(.plain)
         .fixedSize()
         .accessibilityIdentifier("douyin.switchPlatform")
+        .sheet(isPresented: $showSwitcher) {
+            PlatformSwitcherSheet(currentID: platform.id) { item in
+                guard item.id != platform.id else { return }
+                onSwitchPlatform(item)
+            }
+        }
     }
 
     /// 频道 tab：UnderlineTabs 的媒体变体（高 40、白字、下划线宽 28 线宽 3）。
     private var channelTabs: some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 22) {
                 ForEach(DouyinChannel.all) { channel in
@@ -570,11 +674,21 @@ struct DouyinFeedView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .id(channel.id)
                 }
             }
             .padding(.horizontal, 2)
         }
         .frame(maxWidth: layout.isTabletCanvas ? CGFloat(560) : nil)
+        .onAppear {
+            proxy.scrollTo(model.channel.id, anchor: .center)
+        }
+        .onChange(of: model.channel.id) { id in
+            withAnimation(.easeInOut(duration: 0.25)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+        }
+        }
     }
 
     // MARK: 播放同步 / 预加载 / 历史
@@ -643,7 +757,7 @@ struct DouyinFeedView: View {
     }
 
     private func openOverride(items: [CoreMediaCard], startAt card: CoreMediaCard, title: String) {
-        let usable = items.filter { !$0.id.hasPrefix("user:") }
+        let usable = items.filter { !$0.id.hasPrefix("user:") && !$0.isLiveCard }
         guard !usable.isEmpty else { return }
         override = Override(items: usable, title: title)
         index = usable.firstIndex(where: { $0.id == card.id }) ?? 0
@@ -665,8 +779,9 @@ struct DouyinFeedView: View {
         }
         authorTarget = AuthorTarget(
             authorId: authorId,
-            name: card.author ?? "抖音创作者",
-            avatar: card.authorAvatar
+            name: card.author ?? card.title ?? "抖音创作者",
+            // 用户卡（关注列表）的头像在 cover 里，视频卡在 extra.authorAvatar。
+            avatar: card.authorAvatar ?? (card.id.hasPrefix("user:") ? card.cover : nil)
         )
     }
 

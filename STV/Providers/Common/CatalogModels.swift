@@ -9,6 +9,8 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
                 || Self.platformSources.contains(where: { $0.rawValue == rawValue })
                 || Self.retiredPlatformSources.contains(where: { $0.rawValue == rawValue })
                 || (rawValue.hasPrefix("p.") && rawValue.count > 2)
+                // MyDouyin 内核的动态模式（插件市场装的插件 / tvbox / live …）。
+                || (rawValue.hasPrefix("core.") && rawValue.count > 5)
                 // Keep decoding legacy history/favorite entries cleanly without crashing.
                 || (rawValue.hasPrefix("cms.") && rawValue.count > 4)
                 || (rawValue.hasPrefix("tvb.") && rawValue.count > 4)
@@ -44,14 +46,25 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     static let dongpian = DramaSource("dongpian")
     static let xhs = DramaSource("xhs")
     static let weread = DramaSource("weread")
-    /// 「发现」页里的平台集合。youtube / tiktok 已下线，但仍保留 rawValue 以便解析旧历史。
-    static let retiredPlatformSources: [DramaSource] = [.youtube, .tiktok]
-    static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .hongguo, .fanqie, .dongpian, .xhs, .weread]
+    static let zhihu = DramaSource("zhihu")
+    static let tvbox = DramaSource("tvbox")
+    static let live = DramaSource("live")
+    static let ximalaya = DramaSource("ximalaya")
+    /// 曾经下线、现已恢复入口的平台（保留集合名兼容旧引用）。
+    static let retiredPlatformSources: [DramaSource] = []
+    static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .hongguo, .fanqie, .dongpian, .xhs, .weread,
+                                                 .tiktok, .youtube, .zhihu, .tvbox, .live, .ximalaya]
 
     static func plugin(_ id: String) -> DramaSource { DramaSource("p." + id) }
     /// JS plugin id when this is a plugin source.
     var pluginID: String? { rawValue.hasPrefix("p.") ? String(rawValue.dropFirst(2)) : nil }
     var isDynamic: Bool { pluginID != nil }
+
+    /// MyDouyin 内核模式来源：`core.<mode>`。插件市场装的插件成为 mode 后走这里，
+    /// 与 JS 插件的 `p.` 前缀分开，两套插件体系互不冒充。
+    static func coreMode(_ mode: String) -> DramaSource { DramaSource("core." + mode) }
+    var coreModeID: String? { rawValue.hasPrefix("core.") ? String(rawValue.dropFirst(5)) : nil }
+    var isCoreMode: Bool { coreModeID != nil }
 
     var id: String { rawValue }
     var label: String {
@@ -80,10 +93,33 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .dongpian: "懂片帝"
         case .xhs: "小红书"
         case .weread: "微信读书"
+        case .zhihu: "知乎"
+        case .tvbox: "影视 TVBox"
+        case .live: "聚合直播"
+        case .ximalaya: "喜马拉雅"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.name ?? "插件（已移除）" }
+            else if let mode = coreModeID { CoreModeLabels.label(mode) ?? mode }
             else { "已移除来源" }
         }
+    }
+}
+
+/// 内核动态模式的显示名缓存：模式列表 / 市场拉到后写入，历史与收藏里
+/// `core.<mode>` 来源靠它显示插件名，冷启动也不用等内核。
+enum CoreModeLabels {
+    private static let key = "discover.coreModeLabels"
+    nonisolated(unsafe) private static var cache: [String: String] = {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    }()
+
+    static func label(_ mode: String) -> String? { cache[mode] }
+
+    static func remember(_ labels: [String: String]) {
+        let fresh = labels.filter { !$0.value.isEmpty && cache[$0.key] != $0.value }
+        guard !fresh.isEmpty else { return }
+        for (mode, label) in fresh { cache[mode] = label }
+        UserDefaults.standard.set(cache, forKey: key)
     }
 }
 

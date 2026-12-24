@@ -1,0 +1,325 @@
+import Foundation
+
+/// 通用模式浏览器的状态：频道（内核 channels 全量，含 mine/live/short_feed，
+/// 不再像旧 PlatformHomeView 那样过滤掉）+ feed 返回的 filters 筛选组 +
+/// items 网格 / shelves 分区 + 游标分页 + 平台内搜索。
+///
+/// 无内核优雅降级：`coreState` 区分未内置/启动失败/可用，页面据此显示
+/// 降级卡而不是白屏；频道条用规格里的兜底频道先撑起来。
+@MainActor
+final class ModeBrowserModel: ObservableObject {
+    enum CoreState: Equatable {
+        case checking
+        case ready
+        case notLinked
+        case failed(String)
+    }
+
+    let platform: DiscoverPlatform
+    let spec: ModeSpec
+
+    @Published private(set) var coreState: CoreState = .checking
+    @Published private(set) var channels: [CoreChannelTab]
+    @Published var channelId: String
+    @Published private(set) var filters: [CoreFilterGroup] = []
+    /// 当前筛选选择：filterGroup.key → option.value。编码成内核的
+    /// `filter=k=v&k2=v2`（url.Values，server.go feed handler）。
+    @Published private(set) var filterSelection: [String: String] = [:]
+    @Published private(set) var items: [CoreMediaCard] = []
+    @Published private(set) var shelves: [CoreShelf] = []
+    @Published private(set) var hero: CoreMediaCard?
+    @Published private(set) var loading = false
+    @Published private(set) var loadingMore = false
+    @Published private(set) var hasMore = false
+    @Published private(set) var error: Error?
+    /// 内核明确要求登录（need_login）：页面显示登录引导而不是普通错误。
+    @Published private(set) var needsLogin = false
+    @Published private(set) var auth: CoreAuthState?
+    /// 本地已确认的收藏状态（interact 返回后回填，长按菜单文案用）。
+    @Published private(set) var collectedIds: Set<String> = []
+    @Published var toast: String?
+
+    private var nextCursor = ""
+    private var searchCursor = ""
+    private var generation = 0
+    private var bootstrapped = false
+    /// 搜索词（nil = 频道浏览）。由页面把 PlatformSearchModel.term 同步进来。
+    private(set) var searchTerm: String?
+
+    init(platform: DiscoverPlatform, spec: ModeSpec) {
+        self.platform = platform
+        self.spec = spec
+        self.channels = spec.fallbackChannels
+        self.channelId = spec.defaultChannel
+        self.filterSelection = spec.defaultFilters[spec.defaultChannel] ?? [:]
+    }
+
+    var signedIn: Bool { auth?.signedIn ?? false }
+    var isEmpty: Bool { items.isEmpty && shelves.allSatisfy { ($0.items ?? []).isEmpty } && hero == nil }
+
+    // MARK: 生命周期
+
+    func bootstrap() async {
+        guard !bootstrapped else { return }
+        bootstrapped = true
+        guard MyDouyinCoreBuiltin.isLinked else {
+            coreState = .notLinked
+            return
+        }
+        do {
+            _ = try await MyDouyinCoreRuntime.shared.info()
+            coreState = .ready
+        } catch {
+            coreState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            return
+        }
+        await refreshAuth()
+        if let live = try? await CoreModeClient.shared.channels(spec.mode), !live.isEmpty {
+            // 内核频道全量保留；落地频道若不在内核列表里（旧内核），回落到第一个网格频道。
+            channels = live
+            if !live.contains(where: { $0.id == channelId }) {
+                channelId = live.first(where: { ($0.kind ?? "grid") == "grid" })?.id ?? live[0].id
+            }
+            CoreChannelCache.shared.store(spec.mode, channels: live)
+        }
+        reload()
+    }
+
+    func refreshAuth() async {
+        guard coreState == .ready || coreState == .checking else { return }
+        if let state = try? await CoreModeClient.shared.authState(spec.mode) {
+            auth = state
+        }
+    }
+
+    /// 登录/切账号后：刷新登录态并重拉当前频道（动态/我的/追剧内容随账号变）。
+    func authChanged() async {
+        await refreshAuth()
+        if coreState == .ready { reload() }
+    }
+
+    // MARK: 频道 / 筛选 / 搜索
+
+    func selectChannel(_ id: String) {
+        guard id != channelId || searchTerm != nil else { return }
+        channelId = id
+        searchTerm = nil
+        filterSelection = spec.defaultFilters[id] ?? [:]
+        filters = []
+        reload()
+    }
+
+    func selectFilter(group: CoreFilterGroup, value: String) {
+        guard filterSelection[group.key] != value else { return }
+        filterSelection[group.key] = value
+        reload(keepFilters: true)
+    }
+
+    func setSearchTerm(_ term: String?) {
+        let trimmed = term?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next = (trimmed?.isEmpty == false) ? trimmed : nil
+        guard next != searchTerm else { return }
+        searchTerm = next
+        if next != nil { filters = [] }
+        reload()
+    }
+
+    func reload(keepFilters: Bool = false) {
+        guard coreState == .ready else { return }
+        generation += 1
+        let gen = generation
+        items = []
+        shelves = []
+        hero = nil
+        error = nil
+        needsLogin = false
+        hasMore = false
+        nextCursor = ""
+        searchCursor = ""
+        // 切频道/搜索时筛选组由新 feed 决定（调用方已清）；同频道内改筛选
+        // keepFilters=true，保留 chip 行不闪烁。
+        _ = keepFilters
+        loading = true
+        Task { await fetchFirst(generation: gen) }
+    }
+
+    func loadMore() {
+        guard coreState == .ready, hasMore, !loading, !loadingMore else { return }
+        loadingMore = true
+        let gen = generation
+        Task { await fetchMore(generation: gen) }
+    }
+
+    // MARK: 取数
+
+    private var filterQuery: String {
+        filterSelection
+            .filter { !$0.value.isEmpty }
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key)=\(Self.queryEscaped($0.value))" }
+            .joined(separator: "&")
+    }
+
+    private func fetchFirst(generation gen: Int) async {
+        do {
+            if let term = searchTerm {
+                let sections = try await CoreModeClient.shared.searchSections(
+                    spec.mode, keyword: term, cursor: "")
+                guard gen == generation else { return }
+                applySearch(sections, append: false)
+            } else {
+                let page = try await CoreModeClient.shared.feed(
+                    spec.mode, channel: channelId, cursor: "", filter: filterQuery)
+                guard gen == generation else { return }
+                applyFeed(page, append: false)
+            }
+            loading = false
+        } catch {
+            guard gen == generation else { return }
+            loading = false
+            applyError(error)
+        }
+    }
+
+    private func fetchMore(generation gen: Int) async {
+        defer { if gen == generation { loadingMore = false } }
+        do {
+            if let term = searchTerm {
+                guard !searchCursor.isEmpty else { hasMore = false; return }
+                let sections = try await CoreModeClient.shared.searchSections(
+                    spec.mode, keyword: term, cursor: searchCursor)
+                guard gen == generation else { return }
+                applySearch(sections, append: true)
+            } else {
+                guard !nextCursor.isEmpty else { hasMore = false; return }
+                let page = try await CoreModeClient.shared.feed(
+                    spec.mode, channel: channelId, cursor: nextCursor, filter: filterQuery)
+                guard gen == generation else { return }
+                applyFeed(page, append: true)
+            }
+        } catch {
+            guard gen == generation else { return }
+            // 翻页失败不清空已加载内容，只停分页并提示。
+            hasMore = false
+            toast = (error as? LocalizedError)?.errorDescription ?? "加载更多失败"
+        }
+    }
+
+    private func applyFeed(_ page: CoreFeedPage, append: Bool) {
+        error = nil
+        needsLogin = false
+        if !append {
+            hero = page.hero
+            shelves = (page.shelves ?? []).filter { !($0.items ?? []).isEmpty }
+            // 筛选组以最新一页为准；已选值不在新组里时清掉，避免带着失效筛选翻页。
+            if let groups = page.filters, !groups.isEmpty {
+                filters = groups
+                // 已选值不在新组选项里（如榜单切了内容分类、旧 board 失效）就清掉。
+                filterSelection = filterSelection.filter { key, value in
+                    guard let group = groups.first(where: { $0.key == key }) else { return false }
+                    let options = group.options ?? []
+                    return options.isEmpty || options.contains { $0.value == value }
+                }
+            } else if filterSelection.isEmpty {
+                filters = page.filters ?? []
+            }
+        }
+        let incoming = page.items ?? []
+        items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
+        nextCursor = page.nextCursor ?? ""
+        hasMore = (page.hasMore ?? false) && !nextCursor.isEmpty && !incoming.isEmpty
+    }
+
+    private func applySearch(_ sections: [CoreSearchSection], append: Bool) {
+        error = nil
+        needsLogin = false
+        shelves = []
+        hero = nil
+        filters = []
+        let incoming = sections.flatMap { $0.items ?? [] }
+        items = append ? Self.deduped(items + incoming) : Self.deduped(incoming)
+        searchCursor = sections.compactMap { $0.nextCursor }.first { !$0.isEmpty } ?? ""
+        hasMore = !searchCursor.isEmpty && !incoming.isEmpty
+        if items.isEmpty, let failure = sections.first(where: { !($0.error ?? "").isEmpty }) {
+            error = ProviderError.upstream(failure.error ?? "搜索失败")
+        }
+    }
+
+    private func applyError(_ error: Error) {
+        if let core = error as? CoreAPIError, core.isNeedLogin {
+            needsLogin = true
+            self.error = nil
+        } else {
+            self.error = error
+        }
+        hasMore = false
+    }
+
+    private static func deduped(_ cards: [CoreMediaCard]) -> [CoreMediaCard] {
+        var seen = Set<String>()
+        // B站动态图文（dyn:/opus:）详情是 postBody，现有详情页接不住，
+        // 先过滤避免点进去是死胡同；动态视频（BV）不受影响。
+        return cards.filter {
+            !$0.id.hasPrefix("dyn:") && !$0.id.hasPrefix("opus:")
+                && seen.insert($0.id).inserted
+        }
+    }
+
+    private static func queryEscaped(_ raw: String) -> String {
+        // filter 值里有中文/冒号（红果 theme=category_dim_theme:都市），
+        // 按 url.Values 语义百分号编码，内核 ParseQuery 还原。
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+")
+        return raw.addingPercentEncoding(withAllowedCharacters: allowed) ?? raw
+    }
+
+    // MARK: 收藏（追剧 / 收藏夹）
+
+    /// 长按卡片的收藏开关。红果免登录走本机追剧；B站未登录时内核回
+    /// need_login，页面据此引导登录，绝不假装成功。
+    func toggleCollect(_ card: CoreMediaCard) async {
+        let on = !collectedIds.contains(card.id)
+        do {
+            let actions = try await CoreModeClient.shared.interact(
+                mode: spec.mode, id: card.id, authorId: card.authorId ?? "",
+                action: "collect", on: on)
+            if actions.collected ?? on {
+                collectedIds.insert(card.id)
+                toast = "已\(spec.collectLabel)「\(card.title ?? "")」"
+            } else {
+                collectedIds.remove(card.id)
+                toast = "已取消\(spec.collectLabel)"
+            }
+        } catch {
+            toast = Self.interactMessage(error, platform: platform)
+        }
+    }
+
+    /// 收藏到指定收藏夹（内核支持 folders 的模式）；unsupported 时回落默认夹。
+    func collect(_ card: CoreMediaCard, folder: CoreCollectFolder, on: Bool) async {
+        do {
+            _ = try await CoreModeClient.shared.interact(
+                mode: spec.mode, id: card.id, authorId: card.authorId ?? "",
+                action: "collect", on: on, folderId: folder.id)
+            if on { collectedIds.insert(card.id) } else { collectedIds.remove(card.id) }
+            toast = on ? "已收藏到「\(folder.title ?? "收藏夹")」" : "已移出「\(folder.title ?? "收藏夹")」"
+        } catch {
+            toast = Self.interactMessage(error, platform: platform)
+        }
+    }
+
+    /// 新建收藏夹且内核已收录时的本地状态回填。
+    func noteCollected(_ card: CoreMediaCard, folderTitle: String?) {
+        collectedIds.insert(card.id)
+        toast = "已收藏到「\(folderTitle ?? "收藏夹")」"
+    }
+
+    static func interactMessage(_ error: Error, platform: DiscoverPlatform) -> String {
+        if let core = error as? CoreAPIError {
+            if core.isNeedLogin { return "登录\(platform.name)后才能收藏" }
+            if core.isNeedVerify { return "需要在\(platform.name)官方渠道完成验证后再试" }
+            return core.message
+        }
+        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+}

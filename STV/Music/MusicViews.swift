@@ -8,6 +8,7 @@ struct MusicHomeView: View {
         case charts = "探索"
         case archive = "典藏"
         case library = "音乐库"
+        case listen = "听书"
 
         var icon: String {
             switch self {
@@ -15,6 +16,7 @@ struct MusicHomeView: View {
             case .charts: return "safari.fill"
             case .archive: return "square.stack.fill"
             case .library: return "music.note.list"
+            case .listen: return "headphones"
             }
         }
     }
@@ -577,6 +579,7 @@ struct MusicHomeView: View {
         case .charts: chartsScroll
         case .archive: archiveStage
         case .library: libraryScroll
+        case .listen: XimalayaHomeView(embeddedInMusic: true)
         }
     }
 

@@ -883,8 +883,11 @@ struct PlatformAccountsCard: View {
     @State private var showManage = false
     @State private var toast: String?
 
-    private var total: Int { DiscoverPlatform.all.count }
-    private var signedCount: Int { signed.values.filter { $0 }.count }
+    /// 只数能网页登录的平台；免登录 / 需装插件的不进分母。
+    private var total: Int { DiscoverPlatform.all.filter(\.supportsCookieLogin).count }
+    private var signedCount: Int {
+        DiscoverPlatform.all.filter { $0.supportsCookieLogin && signed[$0.mode] == true }.count
+    }
 
     private var subtitle: String {
         guard MyDouyinCoreBuiltin.isLinked else { return "内核未内置，平台账号暂不可用" }
@@ -997,7 +1000,9 @@ struct PlatformAccountsCard: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                Text(isSigned ? "已登录" : (platform.supportsCookieLogin ? (linked ? "点此登录" : "未内置") : "免登录"))
+                Text(isSigned ? "已登录"
+                         : status.state(platform.mode) == .notInstalled ? "需安装插件"
+                         : (platform.supportsCookieLogin ? (linked ? "点此登录" : "未内置") : "免登录"))
                     .dsFont(11, relativeTo: .caption2)
                     .foregroundStyle(isSigned ? STVTheme.ok : STVTheme.tertiary)
             }

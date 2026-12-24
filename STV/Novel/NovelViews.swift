@@ -99,6 +99,9 @@ struct NovelHomeView: View {
                     continueHero(b).padding(.top, 8).transition(.opacity)
                 }
                 quickStrip.padding(.top, 18)
+                NovelPlatformEntryRow()
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.top, 14)
                 shelfHeader.padding(.top, 18)
                 if store.shelfGroups.count > 1 && !editingShelf { shelfGroupBar.padding(.top, 10) }
                 if shelf.isEmpty {

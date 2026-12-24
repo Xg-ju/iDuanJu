@@ -19,6 +19,21 @@ struct CoreModeProvider: SiteProvider {
             SiteCategory(id: "picks", title: "精选", path: "picks"),
             SiteCategory(id: "live", title: "直播", path: "live")
         ],
+        "hongguo": [
+            SiteCategory(id: "discover", title: "推荐", path: "discover"),
+            SiteCategory(id: "live_action", title: "真人剧", path: "live_action"),
+            SiteCategory(id: "comic", title: "漫剧", path: "comic"),
+            SiteCategory(id: "rank", title: "榜单", path: "rank"),
+            SiteCategory(id: "track", title: "追剧", path: "track")
+        ],
+        "bili": [
+            SiteCategory(id: "home", title: "首页", path: "home"),
+            SiteCategory(id: "dynamic", title: "动态", path: "dynamic"),
+            SiteCategory(id: "hot", title: "热门", path: "hot"),
+            SiteCategory(id: "pgc", title: "番剧", path: "pgc"),
+            SiteCategory(id: "live", title: "直播", path: "live"),
+            SiteCategory(id: "mine", title: "我的", path: "mine")
+        ],
         "renren": [
             SiteCategory(id: "home", title: "精选", path: "home"),
             SiteCategory(id: "filter", title: "片库", path: "filter"),
@@ -81,14 +96,22 @@ struct CoreModeProvider: SiteProvider {
             totalEps: max(card.totalEpisodes ?? 0, first?.episodes.count ?? 0),
             episodes: first?.episodes ?? [],
             relatedSeries: (d.related ?? []).map { series(from: $0) },
-            tags: d.tags ?? []
+            tags: d.tags ?? [],
+            favoriteCount: Int(card.extra?["followCount"]?.intValue
+                ?? card.extra?["favoriteCount"]?.intValue ?? 0),
+            episodeLabel: card.subtitle ?? "",
+            rating: Double(card.score ?? "") ?? 0
         )
         .withLines(lines)
     }
 
     func resolve(_ s: HGSeries, _ ep: HGEpisode) async throws -> HGResolvedVideo {
         let index = max(0, ep.ep - 1)
-        let session = try await CoreModeClient.shared.play(mode, id: s.seriesId, episodeIndex: index, routeID: "")
+        // B站合集/收藏夹的集是另一个 BV 号（vid 即 BVID），带 episodeId 让内核定位；
+        // 其他模式保持旧行为不传，避免改变已验证的播放路径。
+        let session = try await CoreModeClient.shared.play(
+            mode: mode, id: s.seriesId, episodeIndex: index, routeID: "",
+            episodeId: mode == "bili" ? ep.vid : "")
         guard let raw = session.streamUrl, !raw.isEmpty, let url = CoreModeProvider.streamURL(raw) else {
             throw ProviderError.upstream("\(source.label) 没有给出可播放地址（可能需要登录或该集在会员里）")
         }
@@ -102,6 +125,14 @@ struct CoreModeProvider: SiteProvider {
             kind: kind,
             headers: session.headers ?? [:]
         )
+        // 点播弹幕（B站/红果）：内核 endpoint 拼成带 token 的绝对地址，
+        // 播放器现有弹幕管线（DanmakuFile）直接拉，逐段合并在那边处理。
+        var danmakuURL: String?
+        if session.danmaku?.supported == true,
+           (session.danmaku?.mode ?? "vod") == "vod",
+           let endpoint = session.danmaku?.endpoint, !endpoint.isEmpty {
+            danmakuURL = await CoreModeClient.shared.absoluteCoreURL(endpoint)
+        }
         return HGResolvedVideo(
             vid: ep.vid,
             url: streamString,
@@ -109,7 +140,8 @@ struct CoreModeProvider: SiteProvider {
             duration: session.durationSec.map { Double($0) },
             expiresAt: nil,
             err: nil,
-            streams: [stream]
+            streams: [stream],
+            danmaku: danmakuURL
         )
     }
 

@@ -42,6 +42,7 @@ final class AppAudioArbiter: ObservableObject {
         case video
         case novelTTS
         case novelAudio
+        case ximalayaAudio
     }
 
     struct MusicHooks {
@@ -56,6 +57,10 @@ final class AppAudioArbiter: ObservableObject {
     }
 
     struct NovelAudioHooks {
+        var pauseForOtherTakeover: () -> Void
+    }
+
+    struct XimalayaAudioHooks {
         var pauseForOtherTakeover: () -> Void
     }
 
@@ -90,6 +95,7 @@ final class AppAudioArbiter: ObservableObject {
     var musicHooks: MusicHooks?
     var videoHooks: VideoHooks?
     var novelAudioHooks: NovelAudioHooks?
+    var ximalayaAudioHooks: XimalayaAudioHooks?
 
     private var headphoneUnpluggedDuringInterrupt = false
     private var routeObserver: NSObjectProtocol?
@@ -140,6 +146,8 @@ final class AppAudioArbiter: ObservableObject {
                 videoHooks?.pauseForMusicTakeover()
             } else if activeOwner == .novelAudio {
                 novelAudioHooks?.pauseForOtherTakeover()
+            } else if activeOwner == .ximalayaAudio {
+                ximalayaAudioHooks?.pauseForOtherTakeover()
             }
             activeOwner = .music
             clearPendingResume()
@@ -148,6 +156,9 @@ final class AppAudioArbiter: ObservableObject {
 
         if owner != .novelAudio && activeOwner == .novelAudio {
             novelAudioHooks?.pauseForOtherTakeover()
+        }
+        if owner != .ximalayaAudio && activeOwner == .ximalayaAudio {
+            ximalayaAudioHooks?.pauseForOtherTakeover()
         }
 
         // Video, Novel TTS, or Novel Audiobook is claiming audio.

@@ -131,7 +131,7 @@ extension View {
             ZStack {
                 switch r {
                 case .series(let s):
-                    if DiscoverPlatform.kind(of: s.source) != .video {
+                    if DiscoverPlatform.kind(of: s.source).isText {
                         // 小说 / 笔记平台不是剧集：走文本详情与阅读器。
                         CorePlatformDetailView(series: s)
                     } else if s.source.prefersDirectLivePlay {

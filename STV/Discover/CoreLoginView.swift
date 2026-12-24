@@ -11,6 +11,7 @@ struct CoreLoginSheet: View {
     @State private var busy = false
     @State private var error: String?
     @State private var account: String?
+    @State private var showAccounts = false
 
     init(platform: DiscoverPlatform) {
         self.platform = platform
@@ -50,9 +51,34 @@ struct CoreLoginSheet: View {
                     .buttonStyle(.plain)
                     .disabled(busy)
 
-                    Text("只取 \(platform.cookieHost ?? "该平台") 的登录 Cookie，存在本机内核里，不上传。")
+                    if platform.mode == "douyin" {
+                        // 阶段 B 多账号：已登录时再导入一个账号，内核会保留当前账号；
+                        // 这里也能直接切换/删除已保存账号，不必先登录。
+                        Button {
+                            DS.tick()
+                            showAccounts = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "person.2")
+                                    .font(.stv(12, weight: .semibold))
+                                Text("已保存账号 · 切换 / 管理")
+                                    .font(.stv(13, weight: .semibold))
+                            }
+                            .foregroundStyle(STVTheme.accent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(STVTheme.accentSoft, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("login.accounts")
+                    }
+
+                    Text(platform.mode == "douyin"
+                         ? "只取 \(platform.cookieHost ?? "该平台") 的登录 Cookie，存在本机内核里，不上传。已登录时导入新账号会保留当前账号，可随时切换。"
+                         : "只取 \(platform.cookieHost ?? "该平台") 的登录 Cookie，存在本机内核里，不上传。")
                         .font(.stv(11))
                         .foregroundStyle(STVTheme.tertiary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding(16)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
@@ -69,6 +95,17 @@ struct CoreLoginSheet: View {
             }
             .onChange(of: account) { new in
                 if new != nil { dismiss() }
+            }
+            .sheet(isPresented: $showAccounts) {
+                DouyinAccountsView(
+                    mode: platform.mode,
+                    onLogin: { showAccounts = false },
+                    onChanged: {
+                        // 已切换/退出账号：关掉登录页，父级 onDisappear 会重拉内容。
+                        showAccounts = false
+                        dismiss()
+                    }
+                )
             }
         }
     }

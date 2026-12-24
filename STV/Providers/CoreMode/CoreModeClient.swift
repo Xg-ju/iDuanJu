@@ -113,11 +113,21 @@ struct CoreModeInfo: Decodable, Identifiable, Hashable {
     var id: String
     var name: String?
     var label: String?
+    /// 内核分组（`short_video` / `vod_drama` / `live_hub` / `read_listen` …），
+    /// 发现页按它 + capabilities 归到内容形态组。
+    var group: String?
     var isVertical: Bool?
     var ready: Bool?
     var signedIn: Bool?
     var needsLogin: Bool?
+    /// 内核判定当前缺海外代理（TikTok / YouTube 或 `proxy` 策略插件）。
+    var needsProxy: Bool?
     var accentColor: String?
+    var capabilities: [String]?
+    var iconUrl: String?
+    var isPlugin: Bool?
+    /// 插件布局提示（`waterfall` / `timeline` / `feed`）。
+    var layout: String?
 }
 
 struct CoreEpisode: Decodable, Hashable {
@@ -374,7 +384,7 @@ struct CoreAPIError: LocalizedError {
     var isUnsupported: Bool { code == "unsupported" }
 }
 
-private struct CoreModesResponse: Decodable { var modes: [CoreModeInfo]? }
+struct CoreModesResponse: Decodable { var modes: [CoreModeInfo]? }
 private struct CoreAuthStatusResponse: Decodable { var modes: [String: CoreAuthState]? }
 private struct CoreChannelsResponse: Decodable { var channels: [CoreChannelTab]? }
 private struct CoreSearchResponse: Decodable { var sections: [CoreSearchSection]? }
@@ -594,18 +604,19 @@ actor CoreModeClient {
 
     // MARK: Transport
 
-    private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [],
+    // internal（非 private）：阶段 C 扩展文件复用同一传输层。
+    func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [],
                                    photos: Bool = false) async throws -> T {
         try await send(path, query: query, method: "GET", body: nil, photos: photos)
     }
 
-    private func post<T: Decodable>(_ path: String, body: [String: Any],
+    func post<T: Decodable>(_ path: String, body: [String: Any],
                                     photos: Bool = false) async throws -> T {
         let data = try JSONSerialization.data(withJSONObject: body)
         return try await send(path, query: [], method: "POST", body: data, photos: photos)
     }
 
-    private func send<T: Decodable>(_ path: String, query: [URLQueryItem], method: String,
+    func send<T: Decodable>(_ path: String, query: [URLQueryItem], method: String,
                                     body: Data?, photos: Bool) async throws -> T {
         let info = try await MyDouyinCoreRuntime.shared.info()
         guard var components = URLComponents(string: info.apiBaseURL + path) else {

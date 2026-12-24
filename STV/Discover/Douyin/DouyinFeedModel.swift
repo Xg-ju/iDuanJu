@@ -269,19 +269,34 @@ final class DouyinInteractionStore: ObservableObject {
 
 // MARK: - 频道与流数据
 
-/// 阶段 A 的抖音频道：推荐/App推荐全屏流，精选/关注/历史网格。
-/// （关注直播/直播/我的属阶段 B，不在这里开。）
+/// 抖音频道（与内核 dyChannels 同序）：推荐/App推荐全屏流，精选/关注/历史网格，
+/// 关注直播/直播进直播网格与直播间，我的进个人中心（阶段 B）。
 struct DouyinChannel: Identifiable, Hashable {
+    enum Kind: Hashable {
+        /// 全屏竖滑流。
+        case feed
+        /// 视频网格（精选/关注/历史）。
+        case grid
+        /// 直播间网格（关注直播/直播），内容由 DouyinLiveGridView 自己拉。
+        case live
+        /// 个人中心（我的），内容由 DouyinMineView 自己拉。
+        case mine
+    }
+
     let id: String
     let title: String
     let isGrid: Bool
+    var kind: Kind = .grid
 
     static let all: [DouyinChannel] = [
-        DouyinChannel(id: "recommend", title: "推荐", isGrid: false),
-        DouyinChannel(id: "app", title: "App推荐", isGrid: false),
-        DouyinChannel(id: "picks", title: "精选", isGrid: true),
-        DouyinChannel(id: "follow", title: "关注", isGrid: true),
-        DouyinChannel(id: "history", title: "历史", isGrid: true)
+        DouyinChannel(id: "recommend", title: "推荐", isGrid: false, kind: .feed),
+        DouyinChannel(id: "app", title: "App推荐", isGrid: false, kind: .feed),
+        DouyinChannel(id: "picks", title: "精选", isGrid: true, kind: .grid),
+        DouyinChannel(id: "follow", title: "关注", isGrid: true, kind: .grid),
+        DouyinChannel(id: "follow_live", title: "关注直播", isGrid: false, kind: .live),
+        DouyinChannel(id: "live", title: "直播", isGrid: false, kind: .live),
+        DouyinChannel(id: "history", title: "历史", isGrid: true, kind: .grid),
+        DouyinChannel(id: "mine", title: "我的", isGrid: false, kind: .mine)
     ]
 
     static func find(_ id: String) -> DouyinChannel {
@@ -305,6 +320,11 @@ final class DouyinFeedModel: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var loadingMore = false
     @Published private(set) var signedIn = false
+    /// auth/status 给的当前账号名（可能为空，账号列表里有更全的信息）。
+    @Published private(set) var accountName = ""
+    /// 本地有登录 Cookie 却被需登录接口回 need_login：Cookie 已被抖音作废。
+    /// 与 signedIn 分开记，UI 显示「登录已失效」而不是假装还登录着。
+    @Published private(set) var authExpired = false
     /// 精选的分类筛选（内核 filters）。
     @Published private(set) var filters: [CoreFilterOption] = []
     @Published private(set) var selectedFilter: String = ""
@@ -396,12 +416,25 @@ final class DouyinFeedModel: ObservableObject {
     private func refreshAuth() async {
         if let state = (try? await CoreModeClient.shared.authState(mode)) ?? nil {
             signedIn = state.signedIn ?? false
+            accountName = state.account ?? ""
+            if !signedIn { authExpired = false }
         }
     }
 
     private func load(reset: Bool) async {
         generation += 1
         let gen = generation
+        // 直播/我的频道由各自的页面拉数据，这里只清掉上一频道的残留列表，
+        // 避免全屏流同步播放逻辑拿旧 items 误播。
+        if channel.kind == .live || channel.kind == .mine {
+            items = []
+            filters = []
+            cursor = ""
+            hasMore = false
+            loadingMore = false
+            phase = .ready
+            return
+        }
         if reset {
             cursor = ""
             hasMore = true
@@ -433,6 +466,11 @@ final class DouyinFeedModel: ObservableObject {
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
             phase = items.isEmpty ? .empty : .ready
+            // 只有需登录频道（关注/历史）成功才证明 Cookie 还有效；
+            // 推荐等公开频道成功不能洗白已确认的失效状态。
+            if channel.id == "follow" || channel.id == "history" {
+                authExpired = false
+            }
         } catch {
             guard gen == generation else { return }
             if error is CoreRuntimeError {
@@ -441,6 +479,8 @@ final class DouyinFeedModel: ObservableObject {
                 )
             } else if reset || items.isEmpty {
                 let needLogin = (error as? CoreAPIError)?.isNeedLogin ?? false
+                // 本地有 Cookie 还被拒 = 登录已失效，与「从没登录」分开提示。
+                if needLogin, signedIn { authExpired = true }
                 phase = .failed(message: error.localizedDescription, needLogin: needLogin)
             }
             hasMore = false

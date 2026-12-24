@@ -144,7 +144,7 @@ struct CorePlatformDetailView: View {
                         Button {
                             DS.tick()
                             reader = ReaderTarget(
-                                mode: platform?.mode ?? series.source.rawValue,
+                                mode: platform?.mode ?? series.source.coreModeID ?? series.source.rawValue,
                                 book: series.seriesId,
                                 item: pair.element.vid,
                                 title: pair.element.title,

@@ -9,7 +9,9 @@ extension DramaSource {
     /// Short-drama plugins (`type: "shortdrama"`) use portrait covers and the vertical swipe player.
     var isLongVideo: Bool {
         if self == .douyin || self == .tiktok || self == .fanqie || self == .dongpian { return false }
-        if self == .xhs || self == .weread { return false }
+        if self == .xhs || self == .weread || self == .zhihu || self == .ximalaya { return false }
+        // 内核动态模式默认横屏网格；竖屏插件由发现页的形态分组决定骨架，不在这里猜。
+        if isCoreMode { return !(DiscoverPlatform.platform(of: self)?.isVertical ?? false) }
         if let p = pluginID, PluginStore.snapshot(p)?.manifest.type == .shortdrama { return false }
         return self != .hongguo && self != .huangguo
     }
@@ -27,7 +29,7 @@ extension DramaSource {
     /// Telegram channel videos play in the long-video player but are not a 片源管理 site
     /// (adult channels are gated per channel by `SourceGate.showAdultChannels`).
     var isAdult: Bool {
-        if Self.platformSources.contains(self) { return false }
+        if Self.platformSources.contains(self) || isCoreMode { return false }
         if let p = pluginID { return PluginStore.snapshot(p)?.manifest.adult ?? true }
         return isLongVideo && self != .telegram
     }
@@ -68,8 +70,13 @@ extension DramaSource {
         case .dongpian: "dongpian"
         case .xhs: "xiaohongshu.com"
         case .weread: "weread.qq.com"
+        case .zhihu: "zhihu.com"
+        case .tvbox: "tvbox"
+        case .live: "live"
+        case .ximalaya: "ximalaya.com"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.httpDomains.first ?? p }
+            else if let mode = coreModeID { mode }
             else { rawValue }
         }
     }
@@ -100,6 +107,7 @@ enum Sites {
     static var all: [DramaSource] { PluginStore.videoSources() }
     static func provider(_ s: DramaSource) -> SiteProvider? {
         if s.pluginID != nil { return JSVideoProvider(source: s) }
+        if let mode = s.coreModeID { return CoreModeProvider(source: s, mode: mode) }
         let p: SiteProvider?
         switch s {
         case .jable: p = JableProvider()
@@ -123,6 +131,10 @@ enum Sites {
         case .hongguo: p = CoreModeProvider(source: s, mode: "hongguo")
         case .xhs: p = CoreModeProvider(source: s, mode: "xhs")
         case .weread: p = CoreModeProvider(source: s, mode: "weread")
+        case .zhihu: p = CoreModeProvider(source: s, mode: "zhihu")
+        case .tvbox: p = CoreModeProvider(source: s, mode: "tvbox")
+        case .live: p = CoreModeProvider(source: s, mode: "live")
+        case .ximalaya: p = CoreModeProvider(source: s, mode: "ximalaya")
         default: p = nil
         }
         return p

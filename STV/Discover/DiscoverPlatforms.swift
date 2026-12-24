@@ -1,16 +1,21 @@
 import SwiftUI
 
-/// 平台内容的形态：视频用现有详情页 + 播放器，书/笔记走文本详情与阅读器。
+/// 平台内容的形态：视频用现有详情页 + 播放器，书/笔记走文本详情与阅读器，
+/// 直播/音频走通用详情 + 播放器（直播间与听书的专属骨架在各自阶段细化）。
 enum DiscoverKind: String, Hashable {
     case video
     case book
     case note
+    case live
+    case audio
 
     var badge: String {
         switch self {
         case .video: return "视频"
         case .book: return "小说"
         case .note: return "笔记"
+        case .live: return "直播"
+        case .audio: return "音频"
         }
     }
 
@@ -19,11 +24,48 @@ enum DiscoverKind: String, Hashable {
         case .video: return "play.rectangle.fill"
         case .book: return "book.fill"
         case .note: return "square.text.square.fill"
+        case .live: return "dot.radiowaves.left.and.right"
+        case .audio: return "headphones"
+        }
+    }
+
+    /// 是否走文本详情 / 阅读器（其余形态走通用详情 + 播放器）。
+    var isText: Bool { self == .book || self == .note }
+}
+
+/// 发现页的形态分组：用户先想「刷视频 / 看直播 / 读书 / 看笔记 / 听」，
+/// 再在组内选平台。分组决定页面骨架，不按品牌分。
+enum DiscoverForm: String, CaseIterable, Hashable {
+    case video
+    case live
+    case read
+    case note
+    case audio
+
+    var title: String {
+        switch self {
+        case .video: return "视频"
+        case .live: return "直播"
+        case .read: return "阅读"
+        case .note: return "图文"
+        case .audio: return "听"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .video: return "play.rectangle.fill"
+        case .live: return "dot.radiowaves.left.and.right"
+        case .read: return "book.fill"
+        case .note: return "square.text.square.fill"
+        case .audio: return "headphones"
         }
     }
 }
 
 /// 「发现」里的一张平台卡：以后接新平台只往 `all` 里加一条，不改界面结构。
+/// 插件市场装的插件不在 `all` 里，由 `DiscoverStatusStore` 按内核模式列表
+/// 动态生成（见 `Modes/PlatformCatalog.swift`），装上即成为入口。
 struct DiscoverPlatform: Identifiable, Hashable {
     let id: String
     let name: String
@@ -35,10 +77,21 @@ struct DiscoverPlatform: Identifiable, Hashable {
     /// 对应的 MyDouyin 内核模式（`douyin` / `hongguo` / `xhs` …）。
     let mode: String
     let kind: DiscoverKind
+    /// 形态分组（切换 sheet 的组）。
+    var form: DiscoverForm = .video
     /// 网页登录入口；nil 表示这个平台不提供网页登录（只靠内核会话或扫码）。
     let loginURL: String?
     /// 登录后要取回的 Cookie 域名后缀。
     let cookieHost: String?
+    /// 需要海外代理才能用（TikTok / YouTube）：未配代理时先弹代理设置。
+    var requiresProxy: Bool = false
+    /// 由内核插件提供：未安装时不进空壳页，引导去插件市场安装。
+    /// 懂片帝 / 微信读书是预装插件，同样适用（被卸载后走同一引导）。
+    var pluginBacked: Bool = false
+    /// 竖屏内容（动态插件按内核 `isVertical` 填）。
+    var isVertical: Bool = false
+    /// 内核给的强调色（`#RRGGBB`），动态平台持久化用。
+    var accentHex: String? = nil
 
     static let all: [DiscoverPlatform] = [
         DiscoverPlatform(
@@ -51,8 +104,10 @@ struct DiscoverPlatform: Identifiable, Hashable {
             source: .douyin,
             mode: "douyin",
             kind: .video,
+            form: .video,
             loginURL: "https://www.douyin.com/",
-            cookieHost: "douyin.com"
+            cookieHost: "douyin.com",
+            isVertical: true
         ),
         DiscoverPlatform(
             id: "hongguo",
@@ -64,34 +119,10 @@ struct DiscoverPlatform: Identifiable, Hashable {
             source: .hongguo,
             mode: "hongguo",
             kind: .video,
+            form: .video,
             loginURL: nil,
-            cookieHost: nil
-        ),
-        DiscoverPlatform(
-            id: "fanqie",
-            name: "番茄小说",
-            subtitle: "小说 · 长篇 · 连载",
-            detail: "番茄书库，章节在 App 内直接读",
-            symbol: "book.fill",
-            tint: Color(red: 1.0, green: 0.42, blue: 0.18),
-            source: .fanqie,
-            mode: "fanqie",
-            kind: .book,
-            loginURL: "https://fanqienovel.com/",
-            cookieHost: "fanqienovel.com"
-        ),
-        DiscoverPlatform(
-            id: "dongpian",
-            name: "懂片帝",
-            subtitle: "短剧 · 合集",
-            detail: "懂片短剧源",
-            symbol: "film.fill",
-            tint: Color(red: 0.35, green: 0.72, blue: 0.95),
-            source: .dongpian,
-            mode: "dongpian",
-            kind: .video,
-            loginURL: nil,
-            cookieHost: nil
+            cookieHost: nil,
+            isVertical: true
         ),
         DiscoverPlatform(
             id: "bili",
@@ -103,6 +134,7 @@ struct DiscoverPlatform: Identifiable, Hashable {
             source: .bili,
             mode: "bili",
             kind: .video,
+            form: .video,
             loginURL: "https://www.bilibili.com/",
             cookieHost: "bilibili.com"
         ),
@@ -116,21 +148,97 @@ struct DiscoverPlatform: Identifiable, Hashable {
             source: .renren,
             mode: "renren",
             kind: .video,
+            form: .video,
             loginURL: nil,
             cookieHost: nil
         ),
         DiscoverPlatform(
-            id: "xhs",
-            name: "小红书",
-            subtitle: "图文 · 短视频 · 生活",
-            detail: "小红书笔记瀑布流，图片与文案原样打开",
-            symbol: "square.text.square.fill",
-            tint: Color(red: 0.94, green: 0.16, blue: 0.25),
-            source: .xhs,
-            mode: "xhs",
-            kind: .note,
-            loginURL: "https://www.xiaohongshu.com/",
-            cookieHost: "xiaohongshu.com"
+            id: "dongpian",
+            name: "懂片帝",
+            subtitle: "短剧 · 合集",
+            detail: "懂片短剧源",
+            symbol: "film.fill",
+            tint: Color(red: 0.35, green: 0.72, blue: 0.95),
+            source: .dongpian,
+            mode: "dongpian",
+            kind: .video,
+            form: .video,
+            loginURL: nil,
+            cookieHost: nil,
+            pluginBacked: true
+        ),
+        DiscoverPlatform(
+            id: "tvbox",
+            name: "影视 TVBox",
+            subtitle: "订阅源 · 影视 · 直播",
+            detail: "TVBox 订阅片源，片源在内核里管理",
+            symbol: "play.square.stack.fill",
+            tint: Color(red: 0.05, green: 0.65, blue: 0.91),
+            source: .tvbox,
+            mode: "tvbox",
+            kind: .video,
+            form: .video,
+            loginURL: nil,
+            cookieHost: nil
+        ),
+        DiscoverPlatform(
+            id: "tiktok",
+            name: "TikTok",
+            subtitle: "For You · 关注 · 直播",
+            detail: "海外版抖音，需代理",
+            symbol: "music.note",
+            tint: Color(red: 0.15, green: 0.95, blue: 0.93),
+            source: .tiktok,
+            mode: "tiktok",
+            kind: .video,
+            form: .video,
+            loginURL: "https://www.tiktok.com/",
+            cookieHost: "tiktok.com",
+            requiresProxy: true,
+            isVertical: true
+        ),
+        DiscoverPlatform(
+            id: "youtube",
+            name: "YouTube",
+            subtitle: "视频 · 直播 · 订阅",
+            detail: "YouTube 官方内容，需代理",
+            symbol: "play.rectangle.on.rectangle.fill",
+            tint: Color(red: 1.0, green: 0.0, blue: 0.20),
+            source: .youtube,
+            mode: "youtube",
+            kind: .video,
+            form: .video,
+            loginURL: nil,
+            cookieHost: nil,
+            requiresProxy: true
+        ),
+        DiscoverPlatform(
+            id: "live",
+            name: "聚合直播",
+            subtitle: "斗鱼 · 虎牙 · B站 · 抖音",
+            detail: "各平台直播间聚合，弹幕同开",
+            symbol: "dot.radiowaves.left.and.right",
+            tint: Color(red: 0.06, green: 0.73, blue: 0.51),
+            source: .live,
+            mode: "live",
+            kind: .live,
+            form: .live,
+            loginURL: nil,
+            cookieHost: nil
+        ),
+        DiscoverPlatform(
+            id: "fanqie",
+            name: "番茄小说",
+            subtitle: "小说 · 长篇 · 连载",
+            detail: "番茄书库，章节在 App 内直接读",
+            symbol: "book.fill",
+            tint: Color(red: 1.0, green: 0.42, blue: 0.18),
+            source: .fanqie,
+            mode: "fanqie",
+            kind: .book,
+            form: .read,
+            loginURL: "https://fanqienovel.com/",
+            cookieHost: "fanqienovel.com"
         ),
         DiscoverPlatform(
             id: "weread",
@@ -142,19 +250,77 @@ struct DiscoverPlatform: Identifiable, Hashable {
             source: .weread,
             mode: "weread",
             kind: .book,
+            form: .read,
             loginURL: "https://weread.qq.com/",
-            cookieHost: "weread.qq.com"
+            cookieHost: "weread.qq.com",
+            pluginBacked: true
+        ),
+        DiscoverPlatform(
+            id: "xhs",
+            name: "小红书",
+            subtitle: "图文 · 短视频 · 生活",
+            detail: "小红书笔记瀑布流，图片与文案原样打开",
+            symbol: "square.text.square.fill",
+            tint: Color(red: 0.94, green: 0.16, blue: 0.25),
+            source: .xhs,
+            mode: "xhs",
+            kind: .note,
+            form: .note,
+            loginURL: "https://www.xiaohongshu.com/",
+            cookieHost: "xiaohongshu.com",
+            pluginBacked: true
+        ),
+        DiscoverPlatform(
+            id: "zhihu",
+            name: "知乎",
+            subtitle: "回答 · 文章 · 想法",
+            detail: "知乎信息流，图文原样打开",
+            symbol: "text.bubble.fill",
+            tint: Color(red: 0.02, green: 0.40, blue: 1.0),
+            source: .zhihu,
+            mode: "zhihu",
+            kind: .note,
+            form: .note,
+            loginURL: "https://www.zhihu.com/",
+            cookieHost: "zhihu.com",
+            pluginBacked: true
+        ),
+        DiscoverPlatform(
+            id: "ximalaya",
+            name: "喜马拉雅",
+            subtitle: "有声书 · 相声 · 播客",
+            detail: "喜马拉雅音频库",
+            symbol: "headphones",
+            tint: Color(red: 0.97, green: 0.39, blue: 0.26),
+            source: .ximalaya,
+            mode: "ximalaya",
+            kind: .audio,
+            form: .audio,
+            loginURL: "https://www.ximalaya.com/",
+            cookieHost: "ximalaya.com"
         )
     ]
 
-    static func find(_ id: String) -> DiscoverPlatform? { all.first { $0.id == id } }
+    /// 插件市场装好后动态生成的平台（内核模式列表里有、静态目录里没有的）。
+    /// 冷启动先读上次持久化的，状态店刷新后再覆盖。
+    nonisolated(unsafe) static var dynamic: [DiscoverPlatform] = DiscoverPlatform.loadDynamicCache()
+
+    static func find(_ id: String) -> DiscoverPlatform? {
+        all.first { $0.id == id } ?? dynamic.first { $0.id == id }
+    }
 
     static func kind(of source: DramaSource) -> DiscoverKind {
-        all.first { $0.source == source }?.kind ?? .video
+        platform(of: source)?.kind ?? .video
     }
 
     static func platform(of source: DramaSource) -> DiscoverPlatform? {
-        all.first { $0.source == source }
+        if let hit = all.first(where: { $0.source == source }) { return hit }
+        if let hit = dynamic.first(where: { $0.source == source }) { return hit }
+        // 动态插件的历史条目在缓存被清后仍要能按形态路由：按 mode 找。
+        if let mode = source.coreModeID {
+            return dynamic.first { $0.mode == mode }
+        }
+        return nil
     }
 
     /// 平台是否支持「网页登录 → 导入 Cookie」。
@@ -163,12 +329,17 @@ struct DiscoverPlatform: Identifiable, Hashable {
     }
 }
 
-/// 平台在内核里的实时状态，只用来给卡片点一盏灯，不影响进入。
+/// 平台在内核里的实时状态，只用来给卡片点一盏灯，不影响进入——
+/// 唯二例外是插件未装（引导安装）与需代理未配（先弹代理设置），
+/// 这两个状态点了也进不去，提前拦下来比进空壳页强。
 final class DiscoverStatusStore: ObservableObject {
+    static let shared = DiscoverStatusStore()
+
     enum State: Equatable {
         case unknown
         case ready
         case needsLogin
+        case notInstalled
         case notLinked
         case failed(String)
 
@@ -177,6 +348,7 @@ final class DiscoverStatusStore: ObservableObject {
             case .unknown: return "检查中"
             case .ready: return "可用"
             case .needsLogin: return "可用 · 登录后更全"
+            case .notInstalled: return "需安装插件"
             case .notLinked: return "内核未内置"
             case .failed(let m): return m
             }
@@ -185,6 +357,7 @@ final class DiscoverStatusStore: ObservableObject {
         var color: Color {
             switch self {
             case .ready, .needsLogin: return STVTheme.ok
+            case .notInstalled: return STVTheme.accentWarm
             case .notLinked: return STVTheme.tertiary
             case .failed: return STVTheme.accentWarm
             case .unknown: return STVTheme.tertiary
@@ -195,6 +368,7 @@ final class DiscoverStatusStore: ObservableObject {
             switch self {
             case .ready: return "checkmark.circle.fill"
             case .needsLogin: return "person.crop.circle.badge.questionmark"
+            case .notInstalled: return "arrow.down.circle"
             case .notLinked: return "minus.circle"
             case .failed: return "exclamationmark.triangle.fill"
             case .unknown: return "clock"
@@ -202,35 +376,75 @@ final class DiscoverStatusStore: ObservableObject {
         }
     }
 
-    @Published private(set) var states: [String: State] = [:]
+    /// 内核模式表（内置 + 已装插件）；nil = 还没拉到。
+    @Published private(set) var modeInfos: [String: CoreModeInfo]?
+    /// 插件市场列表；拉取失败时为空（不影响已装模式的状态灯）。
+    @Published private(set) var market: [CoreMarketPlugin] = []
+    /// 内核当前代理（`settings.proxyUrl`）；nil = 还没拉到，空串 = 未设置。
+    @Published private(set) var proxyUrl: String?
+    @Published private(set) var failure: String?
+    @Published private(set) var refreshing = false
 
-    func state(_ mode: String) -> State { states[mode] ?? .unknown }
+    var isLinked: Bool { MyDouyinCoreBuiltin.isLinked }
+
+    func info(_ mode: String) -> CoreModeInfo? { modeInfos?[mode] }
+
+    func marketPlugin(_ mode: String) -> CoreMarketPlugin? {
+        market.first { $0.id == mode }
+    }
+
+    /// 模式是否已在内核里（内置或插件已装）。还没拉到模式表时按「在」处理，
+    /// 不误拦；拉到后以模式表为准。
+    func isInstalled(_ platform: DiscoverPlatform) -> Bool {
+        guard isLinked, let modeInfos else { return true }
+        return modeInfos[platform.mode] != nil
+    }
+
+    func state(_ mode: String) -> State {
+        guard isLinked else { return .notLinked }
+        guard let modeInfos else {
+            return failure.map(State.failed) ?? .unknown
+        }
+        guard let info = modeInfos[mode] else { return .notInstalled }
+        let needsLogin = info.needsLogin ?? false
+        let signedIn = info.signedIn ?? false
+        return (needsLogin && !signedIn) ? .needsLogin : .ready
+    }
 
     func refresh() async {
-        guard MyDouyinCoreBuiltin.isLinked else {
-            for platform in DiscoverPlatform.all { states[platform.mode] = .notLinked }
+        guard isLinked else {
+            modeInfos = nil
+            market = []
+            proxyUrl = nil
+            failure = nil
             return
         }
+        if refreshing { return }
+        refreshing = true
+        defer { refreshing = false }
         do {
             _ = try await MyDouyinCoreRuntime.shared.info()
+            let modes = try await CoreModeClient.shared.modes()
+            modeInfos = Dictionary(uniqueKeysWithValues: modes.map { ($0.id, $0) })
+            failure = nil
+            DiscoverPlatform.adoptDynamicModes(modes)
+            CoreModeLabels.remember(Dictionary(uniqueKeysWithValues: modes.compactMap { info in
+                (info.label ?? info.name).map { (info.id, $0) }
+            }))
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            for platform in DiscoverPlatform.all { states[platform.mode] = .failed(message) }
-            return
+            if modeInfos == nil { failure = message }
         }
-        for platform in DiscoverPlatform.all {
-            do {
-                let info = try await CoreModeClient.shared.modeInfo(platform.mode)
-                guard let info else {
-                    states[platform.mode] = .failed("内核里没有 \(platform.mode) 模式")
-                    continue
-                }
-                let needsLogin = info.needsLogin ?? false
-                let signedIn = info.signedIn ?? false
-                states[platform.mode] = (needsLogin && !signedIn) ? .needsLogin : .ready
-            } catch {
-                states[platform.mode] = .failed("连不上内核")
-            }
+        // 市场与代理是附加信息：拉不到不拖垮状态灯。
+        if let plugins = try? await CoreModeClient.shared.marketPlugins() {
+            market = plugins
+            CoreModeLabels.remember(Dictionary(uniqueKeysWithValues: plugins.map { ($0.id, $0.displayName) }))
+        }
+        if let settings = try? await CoreModeClient.shared.coreSettings() {
+            proxyUrl = settings.proxyUrl ?? ""
         }
     }
+
+    /// 代理保存后立刻更新本地认知，切换 sheet 不用等下一轮刷新。
+    func noteProxy(_ url: String) { proxyUrl = url }
 }

@@ -10,6 +10,11 @@ enum DanmakuFile {
             return HGDanmakuResult(items: [], error: "弹幕地址无效")
         }
         do {
+            // MyDouyin 内核点播弹幕（B站/红果）是 6 分钟一段：逐段拉到空段合并，
+            // 上限 40 段（4 小时）。token 已在 query 里（CoreModeClient.absoluteCoreURL）。
+            if url.path.hasSuffix("/api/v1/danmaku") {
+                return await fetchCoreSegments(url, lan: lan)
+            }
             var req = URLRequest(url: url)
             req.timeoutInterval = 15
             let data = try await SegmentFeed.fetch(req, limit: 16 << 20, lan: lan).data
@@ -20,6 +25,31 @@ enum DanmakuFile {
         } catch {
             return HGDanmakuResult(items: [], error: (error as? URLError)?.code == .dataLengthExceedsMaximum ? "弹幕文件过大" : "弹幕加载失败")
         }
+    }
+
+    private static func fetchCoreSegments(_ base: URL, lan: Bool?) async -> HGDanmakuResult {
+        var all: [HGDanmaku] = []
+        for segment in 0..<40 {
+            guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { break }
+            var query = (components.queryItems ?? []).filter { $0.name != "seg" }
+            query.append(URLQueryItem(name: "seg", value: String(segment)))
+            components.queryItems = query
+            guard let url = components.url else { break }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 15
+            guard let data = try? await SegmentFeed.fetch(req, limit: 16 << 20, lan: lan).data else {
+                if segment == 0 {
+                    return HGDanmakuResult(items: [], error: "弹幕加载失败")
+                }
+                break
+            }
+            let items = await Task.detached(priority: .userInitiated) { parse(data) }.value
+            if items.isEmpty { break }
+            all.append(contentsOf: items)
+            if all.count >= limit { break }
+        }
+        let sorted = all.sorted { $0.time < $1.time }
+        return HGDanmakuResult(items: Array(sorted.prefix(limit)), truncated: sorted.count > limit)
     }
 
     static func parse(_ data: Data) -> [HGDanmaku] {
@@ -34,15 +64,18 @@ enum DanmakuFile {
 
     private static func json(_ data: Data) -> [HGDanmaku] {
         guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
-        let rows = root as? [Any] ?? (root as? [String: Any]).flatMap { ($0["danmuku"] ?? $0["danmaku"] ?? $0["data"] ?? $0["comments"]) as? [Any] } ?? []
+        let rows = root as? [Any] ?? (root as? [String: Any]).flatMap { ($0["danmuku"] ?? $0["danmaku"] ?? $0["data"] ?? $0["comments"] ?? $0["items"]) as? [Any] } ?? []
         return rows.compactMap { row in
             if let a = row as? [Any], a.count >= 5, let t = num(a[0]) {
                 return HGDanmaku(time: t, text: text("\(a[4])"), color: (a[2] as? String).map { $0.hasPrefix("#") ? $0 : "#FFFFFF" } ?? color(a[2]))
             }
             if let o = row as? [String: Any] {
                 if let p = o["p"] as? String, let m = (o["m"] ?? o["text"] ?? o["c"]) as? String { return item(p: p, text: m) }
-                if let t = num(o["time"] ?? o["progress"] ?? 0), let m = (o["text"] ?? o["content"]) as? String {
-                    return HGDanmaku(time: o["progress"] != nil ? t / 1000 : t, text: text(m), color: (o["color"] as? String) ?? color(o["color"]))
+                if let t = num(o["time"] ?? o["timeSec"] ?? o["progress"] ?? 0), let m = (o["text"] ?? o["content"]) as? String {
+                    // 内核 mode：1 滚动 / 4 底部 / 5 顶部。
+                    let mode: HGDanmaku.Mode = (o["mode"] as? NSNumber)?.intValue == 5 ? .top
+                        : (o["mode"] as? NSNumber)?.intValue == 4 ? .bottom : .scroll
+                    return HGDanmaku(time: o["progress"] != nil ? t / 1000 : t, text: text(m), color: (o["color"] as? String) ?? color(o["color"]), mode: mode)
                 }
             }
             return nil
