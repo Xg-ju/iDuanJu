@@ -7,6 +7,12 @@
 - Release 标题 = `AidenK <MARKETING_VERSION> 更新`，每次发布把 `project.yml` 里的 `MARKETING_VERSION` 末位 +1（1.0.45 → 1.0.46 …），列表里就能看出迭代顺序；
 - 小节标题里的版本号只是记录当时打进包里的 `MARKETING_VERSION`，脚本不靠它匹配，改不改都不影响发版。
 
+## 1.0.59 (build 70)
+
+- 【构建修复】喜马拉雅页背景三元表达式类型不一致（Color 与带修饰符 View 混写）导致 1.0.58 编译失败，改 background 闭包写法；全仓扫描同类模式无其他确凿问题
+- 【构建通道】新增 Codemagic 未签名 IPA 备用构建配置（codemagic.yaml，dev push 触发），GitHub macOS 队列拥堵时多一条出包路径
+- 含1.0.58全部内容（抖音阶段A/B/C+随便看看+观影报告+审计外观）
+
 ## 1.0.58 (build 69)
 
 - 【构建修复】随便看看详情跳转改 iOS 16 兼容写法（navigationDestination(item:) 需 iOS 17，部署目标为 16，是 1.0.55 编译失败的根源）；全库审计 1.0.52–1.0.57 新增代码的 iOS 17+ API，其余均已有版本守卫

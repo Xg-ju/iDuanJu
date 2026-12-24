@@ -1,41 +1,70 @@
-# Codemagic 配置：出未签名 IPA（供 AltStore / Sideloadly 自签安装）
+# Codemagic CI：未签名 IPA 构建（GitHub Actions macOS 队列拥塞时的备用通道）
 #
-# 与 GitHub Actions 的 build-ipa-prebuild.yml 同一条链路：
-#   预构建 MyDouyinCore.xcframework → 链接 → xcodegen → xcodebuild（CODE_SIGNING_ALLOWED=NO）→ 打 ipa
-# 不发布 Release、不碰签名证书，产物直接从 Artifacts 下载。
+# 与 .github/workflows/build-ipa-prebuild.yml 等价的快速通道：
+#   下载预编译内核 MyDouyinCore.xcframework → link-core-framework.py 挂进
+#   project.yml → scripts/package.sh 出未签名 IPA（CODE_SIGNING_ALLOWED=NO）。
+# 差异：不发 GitHub Release（那需要 GH_TOKEN），IPA 作为 Codemagic artifact 下载。
 #
-# 用法：Codemagic 后台 Add application → 选本仓库 → 选 dev 分支 → 选 Codemagic YAML → Start build
+# 免费额度：个人账号每月 250 分钟 Mac mini M2（2026-12-16 起由 500 下调），
+# 单次构建约 8–15 分钟，约够 16–30 次/月。M2 队列也可能较长，属正常。
+# 首次使用：Codemagic 用 GitHub 登录 → 添加 Xg-ju/iDuanJu 仓库（授权）→
+# 本文件需在仓库根目录且已推送到对应分支，webhook 才会按 triggering 触发；
+# 也可在 Codemagic 界面手动 Start new build 选分支 dev + 本 workflow。
 
 workflows:
-  ios-unsigned:
-    name: iDuanJu unsigned IPA
+  ios-unsigned-ipa:
+    name: iOS unsigned IPA (prebuilt core)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       xcode: latest
       vars:
-        CORE_ZIP: "https://github.com/Xg-ju/iDuanJu/releases/download/core-prebuild-20261223/MyDouyinCore.xcframework.zip"
+        # package.sh 开关：只出真机 IPA，不跑模拟器构建/测试（与 GitHub 通道一致）
+        STV_RUN_TESTS: "0"
+        STV_BUILD_SIMULATOR: "0"
+    cache:
+      cache_paths:
+        - DerivedDataRelease/Build/Intermediates.noindex
+        - DerivedDataRelease/ModuleCache.noindex
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: dev
+          include: true
+      cancel_previous_builds: true
     scripts:
-      - name: Toolchain
+      - name: Verify SDK
         script: |
-          set -e
+          set -euo pipefail
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
+      - name: Install XcodeGen
+        script: |
+          set -euo pipefail
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
       - name: Fetch prebuilt core
         script: |
-          set -e
+          set -euo pipefail
+          url="https://github.com/Xg-ju/iDuanJu/releases/download/core-prebuild-20261223/MyDouyinCore.xcframework.zip"
           mkdir -p Frameworks/MyDouyinCore.xcframework
-          curl -sSL --retry 3 -o /tmp/core.zip "$CORE_ZIP"
+          curl -sSL --retry 3 -o /tmp/core.zip "$url"
           unzip -q -o /tmp/core.zip -d Frameworks/MyDouyinCore.xcframework
+          echo "--- 结构 ---"
+          find Frameworks/MyDouyinCore.xcframework -maxdepth 2 | head -20
           /usr/libexec/PlistBuddy -c 'Print AvailableLibraries' Frameworks/MyDouyinCore.xcframework/Info.plist
+      - name: Link core framework
+        script: |
+          set -euo pipefail
+          python3 scripts/link-core-framework.py
       - name: Build unsigned IPA
         script: |
-          set -e
-          python3 scripts/link-core-framework.py
-          OUT="$CM_BUILD_DIR/dist"
-          STV_RUN_TESTS=0 STV_BUILD_SIMULATOR=0 bash scripts/package.sh "$OUT"
-          ls -lh "$OUT"
+          set -euo pipefail
+          # package.sh 内部：xcodegen generate + xcodebuild Release iphoneos
+          # CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          # 产物 dist/STV-<ver>b<build>-unsigned.ipa，日志 dist/logs/ios.log
+          bash scripts/package.sh "$PWD/dist"
     artifacts:
       - dist/*.ipa
-      - dist/logs/ios.log
+      - dist/logs/*.log

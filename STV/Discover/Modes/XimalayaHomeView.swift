@@ -48,7 +48,11 @@ struct XimalayaHomeView: View {
                 content
             }
         }
-        .background(embeddedInMusic ? Color.clear : STVTheme.bg.ignoresSafeArea())
+        .background {
+            if !embeddedInMusic {
+                STVTheme.bg.ignoresSafeArea()
+            }
+        }
         .overlay(alignment: .bottom) {
             if kernelState == .ready {
                 // 避开 Tab 栏与音乐全局迷你条（暂停的歌曲队列还在时它会显示）。
