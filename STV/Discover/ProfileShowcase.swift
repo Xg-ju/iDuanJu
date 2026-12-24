@@ -127,8 +127,9 @@ struct ProfileMBTISheet: View {
 
 // MARK: - 统一「个人资料与展示设置」
 
-/// 资料区 / 徽章区 / 显示设置共用的统一弹窗：
-/// 顶部实时预览账号卡；资料（头像、昵称、签名、生日、MBTI、标签全部可编辑）、徽章（上限、多选、主页行开关）、显示开关。
+/// 资料区 / 徽章区共用的统一弹窗：
+/// 顶部实时预览账号卡；资料（头像图片、昵称、签名、生日、MBTI、标签全部可编辑）、徽章（上限、多选）。
+/// 外观相关（头像形状 / 头像框 / 会员状态 / 资料卡显示开关）统一在「自定义外观」页，不在这里重复。
 /// 结构固定：标题栏不滚、中间只有一个 ScrollView、底部留足安全内边距。
 struct ProfileShowcaseSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
@@ -140,7 +141,7 @@ struct ProfileShowcaseSheet: View {
     /// 子弹窗只走一个 `sheet(item:)`：同一视图叠多个 `sheet(isPresented:)` 时
     /// 只有最后一个（查看全部徽章）能弹，个性标签 / 生日 / MBTI / 头像行点了没反应。
     private enum ShowcaseSheet: Identifiable {
-        case avatar, birthday, mbti, tags, allBadges, member
+        case avatar, birthday, mbti, tags, allBadges
         var id: Self { self }
     }
     @State private var activeSheet: ShowcaseSheet?
@@ -170,7 +171,6 @@ struct ProfileShowcaseSheet: View {
                 previewCard
                 profileGroup
                 badgeGroup
-                showGroup
                 Text("改动会立刻应用到「我的」页；昵称与个性签名在点「保存」后提交，生日 / MBTI / 标签点行即可编辑。全部配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
@@ -194,7 +194,6 @@ struct ProfileShowcaseSheet: View {
             case .mbti: ProfileMBTISheet()
             case .tags: TagsEditorSheet()
             case .allBadges: AchievementsView()
-            case .member: MemberStatusEditorSheet()
             }
         }
         .toolbar {
@@ -228,11 +227,8 @@ struct ProfileShowcaseSheet: View {
                 DS.tick()
                 activeSheet = .avatar
             } label: {
-                rowShell(title: "头像", subtitle: "形状、头像框、裁剪与缩放") {
+                rowShell(title: "头像", subtitle: "图片、裁剪与缩放（形状 / 头像框在自定义外观）") {
                     HStack(spacing: 8) {
-                        Text(store.avatarFrame.title)
-                            .font(.stv(12))
-                            .foregroundStyle(STVTheme.textSecondary)
                         AvatarView(size: 30)
                         chevron
                     }
@@ -251,25 +247,6 @@ struct ProfileShowcaseSheet: View {
             editableRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置") { activeSheet = .birthday }
             editableRow(title: "MBTI", value: store.mbti ?? "未设置") { activeSheet = .mbti }
             editableRow(title: "个性标签", value: store.tags.isEmpty ? "未设置" : store.tags.joined(separator: " · ")) { activeSheet = .tags }
-            Button {
-                DS.tick()
-                activeSheet = .member
-            } label: {
-                rowShell(title: "会员状态", subtitle: "昵称旁的标识，文案 / 图标 / 颜色自定") {
-                    HStack(spacing: 8) {
-                        if store.memberEnabled {
-                            MemberStatusPill(text: store.memberText, icon: store.memberIcon, color: store.memberColor)
-                        } else {
-                            Text("已隐藏")
-                                .font(.stv(12))
-                                .foregroundStyle(STVTheme.textSecondary)
-                        }
-                        chevron
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("showcase.member")
         }
     }
 
@@ -421,18 +398,6 @@ struct ProfileShowcaseSheet: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: 显示
-
-    private var showGroup: some View {
-        group("显示") {
-            toggleRow("显示连续天数", subtitle: "观影报告行里的「连续打卡 N 天」", isOn: $store.showStreak)
-            toggleRow("显示生日日期", subtitle: "账号卡标签行里的 YYYY-MM-DD", isOn: $store.showBirthdayDate)
-            toggleRow("显示星座", subtitle: "账号卡标签行；关掉日期后只留星座就是「仅显示星座」", isOn: $store.showZodiac)
-            toggleRow("显示 MBTI", subtitle: "账号卡标签行里的 16 型", isOn: $store.showMBTI)
-            toggleRow("显示已佩戴徽章", subtitle: "账号卡中间的佩戴徽章；关掉后只留成就入口", isOn: $store.showBadgeRow)
-        }
-    }
-
     // MARK: 组件
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -485,24 +450,6 @@ struct ProfileShowcaseSheet: View {
                 .frame(minHeight: 44)
                 .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         }
-    }
-
-    private func toggleRow(_ title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.stv(14))
-                    .foregroundStyle(STVTheme.textPrimary)
-                Text(subtitle)
-                    .font(.stv(10.5))
-                    .foregroundStyle(STVTheme.textTertiary)
-            }
-            Spacer(minLength: 8)
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(STVTheme.accentPrimary)
-        }
-        .frame(minHeight: 44)
     }
 
     // MARK: 动作

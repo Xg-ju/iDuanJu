@@ -148,7 +148,7 @@ final class LocalProfileStore: ObservableObject {
             UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey)
             if avatarShape != .circle { AchievementCenter.shared.note("decor.shape") }
             if !avatarFrame.supports(avatarShape) {
-                avatarFrame = avatarShape == .circle ? .pink : .none
+                avatarFrame = avatarShape == .circle ? .gradient : .none
             }
         }
     }
@@ -158,13 +158,13 @@ final class LocalProfileStore: ObservableObject {
 
     static let shapeKey = "avatarShape"
 
-    /// 头像框，持久化在 UserDefaults；全部框跟随任意形状轮廓，已选框不因换形状被清掉。
+    /// 头像框（无边框 / 彩虹，入口在自定义外观页），持久化在 UserDefaults；跟随任意形状轮廓。
     @Published var avatarFrame: AvatarFrame {
         didSet {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
             if avatarFrame != .none { AchievementCenter.shared.note("decor.frame") }
             if !avatarFrame.supports(avatarShape) {
-                avatarFrame = avatarShape == .circle ? .pink : .none
+                avatarFrame = avatarShape == .circle ? .gradient : .none
                 return
             }
         }
@@ -463,6 +463,20 @@ final class LocalProfileStore: ObservableObject {
                                                pixel: AvatarImagePipeline.thumbPixel)
         publish(full: full, thumb: thumb)
         AchievementCenter.shared.note("identity.avatar")
+    }
+
+    /// 自定义外观页改头像形状：落盘后用源图 + 裁剪参数按新形状重新渲染，
+    /// 否则成品 PNG 还是旧形状的透明角（圆→圆角方形会缺角）。无源图（老数据）只改形状，
+    /// 展示层 AvatarView 会按新形状裁剪。
+    func setAvatarShape(_ shape: AvatarShape) {
+        guard shape != avatarShape else { return }
+        avatarShape = shape
+        guard let source = avatarSource else { return }
+        let full = AvatarImagePipeline.render(source, params: avatarCrop, shape: shape,
+                                              pixel: AvatarImagePipeline.exportPixel)
+        let thumb = AvatarImagePipeline.render(source, params: avatarCrop, shape: shape,
+                                               pixel: AvatarImagePipeline.thumbPixel)
+        publish(full: full, thumb: thumb)
     }
 
     /// 「恢复默认头像」：清掉源图、裁剪参数与成品图；形状 / 头像框保持不变。

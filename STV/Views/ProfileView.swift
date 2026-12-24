@@ -579,8 +579,9 @@ private struct FavoritePosterCard: View {
     }
 }
 
-/// 「自定义外观」单一入口：主题（默认/手绘金）、自定义背景、自定义字体、自定义高亮、
-/// 跟随系统/浅色/深色、页面显示开关全部收进一个页面，不再在「我的」页平铺一整卡。
+/// 「自定义外观」单一入口：和外观 / 背景有关的全部收进一个页面——主题（默认/手绘金）、
+/// 头像形状与头像框、会员状态、自定义背景、自定义字体、自定义高亮、跟随系统/浅色/深色、
+/// 页面与资料卡显示开关，不再散落在资料编辑等各处。
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
@@ -594,7 +595,7 @@ private struct ProfileAppearanceSection: View {
     var body: some View {
         DSSection("外观与主题", separatorInset: 58) {
             DSRow("自定义外观", icon: "paintbrush.pointed",
-                  subtitle: "主题 / 背景 / 字体 / 高亮 / 深浅色 / 页面显示",
+                  subtitle: "主题 / 头像 / 会员 / 背景 / 字体 / 高亮 / 深浅色 / 显示",
                   value: summary, chevron: true,
                   action: {
                 DS.tick()
@@ -608,17 +609,18 @@ private struct ProfileAppearanceSection: View {
     }
 }
 
-/// 自定义外观页：所有外观设置一页收齐。主题与深浅色在本页直接切换；
-/// 背景 / 字体 / 高亮 / 页面显示开关点行进各自的子弹窗（单 sheet(item:) 避免叠弹窗失效）。
+/// 自定义外观页：所有外观 / 背景相关设置一页收齐。主题、深浅色、头像形状、头像框在本页直接切换；
+/// 会员状态 / 背景 / 字体 / 高亮 / 显示开关点行进各自的子弹窗（单 sheet(item:) 避免叠弹窗失效）。
 private struct CustomAppearanceSheet: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
     @ObservedObject private var background = AppBackgroundStore.shared
+    @ObservedObject private var profile = LocalProfileStore.shared
     @Environment(\.dismiss) private var dismiss
 
     private enum AppearanceSheet: Identifiable {
-        case background, fonts, palette, homeToggles
+        case background, fonts, palette, homeToggles, member, cardToggles
         var id: Self { self }
     }
     @State private var activeSheet: AppearanceSheet?
@@ -657,6 +659,35 @@ private struct CustomAppearanceSheet: View {
                         label: \.title,
                         idPrefix: "appearance.mode"
                     )
+                }
+
+                group("头像") {
+                    // 形状只剩圆形 / 圆角方形；改形状走 store 重渲染成品图。
+                    HStack(spacing: 10) {
+                        ForEach(AvatarShape.allCases) { item in
+                            avatarChoice(title: item.title, selected: profile.avatarShape == item) {
+                                AvatarTile(image: profile.avatarThumb ?? profile.avatar,
+                                           shape: item, frame: .none, size: 44)
+                            } action: {
+                                profile.setAvatarShape(item)
+                            }
+                            .accessibilityIdentifier("appearance.avatarShape.\(item.rawValue)")
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    // 头像框只剩无边框 / 彩虹。
+                    HStack(spacing: 10) {
+                        ForEach(AvatarFrame.allCases) { item in
+                            avatarChoice(title: item.title, selected: profile.avatarFrame == item) {
+                                AvatarTile(image: profile.avatarThumb ?? profile.avatar,
+                                           shape: profile.avatarShape, frame: item, size: 44)
+                            } action: {
+                                profile.avatarFrame = item
+                            }
+                            .accessibilityIdentifier("appearance.avatarFrame.\(item.rawValue)")
+                        }
+                        Spacer(minLength: 0)
+                    }
                 }
 
                 group("自定义", inset: false) {
@@ -698,6 +729,33 @@ private struct CustomAppearanceSheet: View {
                               subtitle: "继续观看 / 观看历史 / 我的收藏", chevron: true,
                               action: { DS.tick(); activeSheet = .homeToggles })
                         .accessibilityIdentifier("appearance.homeToggles.row")
+
+                        DSRow(title: "会员状态", icon: "crown") {
+                            HStack(spacing: 8) {
+                                if profile.memberEnabled {
+                                    MemberStatusPill(text: profile.memberText,
+                                                     icon: profile.memberIcon,
+                                                     color: profile.memberColor)
+                                } else {
+                                    Text("已隐藏")
+                                        .dsFont(14, relativeTo: .subheadline, role: .body)
+                                        .foregroundStyle(STVTheme.secondary)
+                                }
+                                Image(systemName: "chevron.right")
+                                    .font(.stv(12, weight: .semibold))
+                                    .foregroundStyle(STVTheme.tertiary)
+                            }
+                        }
+                        .onTapGesture {
+                            DS.tick()
+                            activeSheet = .member
+                        }
+                        .accessibilityIdentifier("appearance.member.row")
+
+                        DSRow("资料卡显示", icon: "person.text.rectangle",
+                              subtitle: "连续天数 / 生日 / 星座 / MBTI / 佩戴徽章", chevron: true,
+                              action: { DS.tick(); activeSheet = .cardToggles })
+                        .accessibilityIdentifier("appearance.cardToggles.row")
                     }
                 }
             }
@@ -749,8 +807,58 @@ private struct CustomAppearanceSheet: View {
                 }
                 .presentationDetents([.height(360), .large])
                 .presentationDragIndicator(.hidden)
+            case .member:
+                MemberStatusEditorSheet()
+            case .cardToggles:
+                AppModalContainer(
+                    title: "资料卡显示",
+                    cancelTitle: nil,
+                    confirmTitle: "完成",
+                    onConfirm: { activeSheet = nil }
+                ) {
+                    VStack(spacing: 16) {
+                        homeToggle("显示连续天数", scope: "观影报告行里的「连续打卡 N 天」", isOn: $profile.showStreak, id: "appearance.card.streak")
+                        homeToggle("显示生日日期", scope: "账号卡标签行里的 YYYY-MM-DD", isOn: $profile.showBirthdayDate, id: "appearance.card.birthday")
+                        homeToggle("显示星座", scope: "账号卡标签行；关掉日期后只留星座", isOn: $profile.showZodiac, id: "appearance.card.zodiac")
+                        homeToggle("显示 MBTI", scope: "账号卡标签行里的 16 型", isOn: $profile.showMBTI, id: "appearance.card.mbti")
+                        homeToggle("显示已佩戴徽章", scope: "账号卡中间的佩戴徽章；关掉后只留成就入口", isOn: $profile.showBadgeRow, id: "appearance.card.badges")
+                    }
+                    .padding(16)
+                }
+                .presentationDetents([.height(430), .large])
+                .presentationDragIndicator(.hidden)
             }
         }
+    }
+
+    /// 头像形状 / 头像框选择块：真实头像预览 + 名称，选中外圈高亮。
+    private func avatarChoice<Preview: View>(title: String, selected: Bool,
+                                             @ViewBuilder preview: () -> Preview,
+                                             action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            withAnimation(DS.motion(DS.select, reduce: false)) { action() }
+        } label: {
+            VStack(spacing: 5) {
+                preview()
+                    .frame(width: 52, height: 52)
+                Text(title)
+                    .font(.stv(11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? STVTheme.accentPrimary : STVTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            .frame(width: 72)
+            .padding(.vertical, 8)
+            .background(selected ? STVTheme.accentSoft : STVTheme.glass,
+                        in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
+                        lineWidth: selected ? 1.6 : 0.7))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// inset=true 时内容补页面边距；DSSection 自带边距的组传 false，避免双层内缩与上方分段条不对齐。

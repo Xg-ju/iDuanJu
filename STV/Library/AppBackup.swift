@@ -1382,8 +1382,9 @@ enum AppBackup {
             if let name = profile.nickname, !name.isEmpty { LocalProfileStore.shared.rename(name) }
             if let sig = profile.signature { LocalProfileStore.shared.setSignature(sig) }
             if profile.avatarShape != nil {
-                // sanitized 做旧值映射：花朵/菱形→圆角方形，未知→圆形。
-                LocalProfileStore.shared.avatarShape = AvatarShape.sanitized(profile.avatarShape)
+                // sanitized 做旧值映射：花朵/菱形→圆角方形，爱心形/未知→圆形；
+                // setAvatarShape 顺带按新形状重渲染本机头像（备份无源图时也不缺角）。
+                LocalProfileStore.shared.setAvatarShape(AvatarShape.sanitized(profile.avatarShape))
             }
             if profile.avatarFrame != nil {
                 LocalProfileStore.shared.avatarFrame = AvatarFrame.sanitized(

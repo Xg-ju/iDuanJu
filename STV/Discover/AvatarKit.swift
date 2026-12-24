@@ -7,10 +7,10 @@ import ImageIO
 // 旧版「1:1 正方形视口 + 强制外接正方形缩放 + 硬钳制拖拽偏移 + 黑色画布底色」全部撤销，
 // 预览不再裁掉原图，裁剪框只在图片实际边界内移动/缩放，导出直接用源图 + 归一化参数重新渲染。
 
-// MARK: - 头像形状（精简为 3 种，均为单一闭合 Path）
+// MARK: - 头像形状（圆形 / 圆角方形，均为单一闭合 Path；选择入口在自定义外观页）
 
 enum AvatarShape: String, CaseIterable, Identifiable {
-    case circle, rounded, heart
+    case circle, rounded
 
     var id: String { rawValue }
 
@@ -18,7 +18,6 @@ enum AvatarShape: String, CaseIterable, Identifiable {
         switch self {
         case .circle: return "圆形"
         case .rounded: return "圆角方形"
-        case .heart: return "爱心形"
         }
     }
 
@@ -26,11 +25,10 @@ enum AvatarShape: String, CaseIterable, Identifiable {
         switch self {
         case .circle: return "circle"
         case .rounded: return "app"
-        case .heart: return "heart"
         }
     }
 
-    /// 兼容旧存量：已下线的花朵 / 菱形转圆角方形；更早的方形 / 椭圆 / 星星等回落圆形。
+    /// 兼容旧存量：已下线的花朵 / 菱形转圆角方形；爱心形及更早的方形 / 椭圆 / 星星等回落圆形。
     static func sanitized(_ raw: String?) -> AvatarShape {
         if raw == "flower" || raw == "diamond" { return .rounded }
         guard let raw, let value = AvatarShape(rawValue: raw) else { return .circle }
@@ -56,21 +54,6 @@ struct AvatarMaskShape: Shape {
             p.addRoundedRect(in: rect, cornerSize: CGSize(width: min(w, h) * 0.28, height: min(w, h) * 0.28),
                              style: .continuous)
 
-        case .heart:
-            p.move(to: CGPoint(x: cx, y: rect.maxY))
-            p.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.29),
-                       control1: CGPoint(x: cx - w * 0.19, y: rect.maxY - h * 0.18),
-                       control2: CGPoint(x: rect.minX, y: rect.minY + h * 0.55))
-            p.addCurve(to: CGPoint(x: cx, y: rect.minY + h * 0.24),
-                       control1: CGPoint(x: rect.minX, y: rect.minY + h * 0.02),
-                       control2: CGPoint(x: cx - w * 0.12, y: rect.minY + h * 0.02))
-            p.addCurve(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.29),
-                       control1: CGPoint(x: cx + w * 0.12, y: rect.minY + h * 0.02),
-                       control2: CGPoint(x: rect.maxX, y: rect.minY + h * 0.02))
-            p.addCurve(to: CGPoint(x: cx, y: rect.maxY),
-                       control1: CGPoint(x: rect.maxX, y: rect.minY + h * 0.55),
-                       control2: CGPoint(x: cx + w * 0.19, y: rect.maxY - h * 0.18))
-            p.closeSubpath()
 
         }
 
@@ -78,97 +61,48 @@ struct AvatarMaskShape: Shape {
     }
 }
 
-// MARK: - 头像框
+// MARK: - 头像框（只保留无边框 / 彩虹，选择入口在自定义外观页）
 //
-// 全部头像框对所有形状开放：选什么形状，框就沿该形状轮廓描边
-// （AvatarFrameLayer 始终按当前 shape 的 AvatarMaskShape 画），不再有「仅某形状可用」。
+// 彩虹框沿当前形状轮廓描边（AvatarFrameLayer 按 shape 的 AvatarMaskShape 画）。
 
 enum AvatarFrame: String, CaseIterable, Identifiable {
-    // 装饰框（金皇冠/樱花/彩虹/星空/火焰/手绘虚线）在前，单色细框保留兼容老用户。
-    case none, crown, sakura, gradient, starry, flame, doodle, pink, gold, purple, blue
+    case none, gradient
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .none: return "无边框"
-        case .crown: return "金皇冠"
-        case .sakura: return "樱花"
         case .gradient: return "彩虹"
-        case .starry: return "星空"
-        case .flame: return "火焰"
-        case .doodle: return "手绘虚线"
-        case .pink: return "樱花粉"
-        case .gold: return "金"
-        case .purple: return "紫"
-        case .blue: return "蓝"
         }
     }
 
-    /// 全部框跟随任意形状轮廓，不再按形状筛选（保留此判断供旧调用点兼容，恒为真）。
+    /// 两种框都跟随任意形状轮廓（保留此判断供旧调用点兼容，恒为真）。
     func supports(_ shape: AvatarShape) -> Bool { true }
 
     static func available(for shape: AvatarShape) -> [AvatarFrame] { allCases }
 
-    /// 读持久化值：已下线的框映射到最接近的新框（实线/花朵/爱心→樱花粉，虚线→手绘虚线，
-    /// 双层→金，圆环→蓝，菱形→紫，角标/圆角方框→无框）；未知值回退默认。
+    /// 读持久化值：无边框保持无边框；已下线的装饰框 / 单色框一律映射到彩虹
+    /// （原来有框的继续有框）；更早映射为无框的角标 / 圆角方框保持无框；
+    /// 无存量时圆形默认彩虹、圆角方形默认无边框（与旧默认观感一致）。
     static func sanitized(_ raw: String?, shape: AvatarShape) -> AvatarFrame {
         switch raw {
-        case "solid", "floral", "heart": return .pink
-        case "dashed": return .doodle
-        case "double": return .gold
-        case "circleRing": return .blue
-        case "diamond": return .purple
-        case "corner", "roundedFrame": return .none
+        case "none", "corner", "roundedFrame":
+            return .none
+        case "gradient":
+            return .gradient
+        case .some(let value) where !value.isEmpty:
+            return .gradient
         default:
-            guard let raw, let value = AvatarFrame(rawValue: raw) else {
-                return shape == .circle ? .pink : .none
-            }
-            return value
+            return shape == .circle ? .gradient : .none
         }
     }
 
-    /// 向外预留的画框空间（相对 size 的比例），装饰（皇冠/花/火焰）不会被父视图裁掉。
-    var overflow: CGFloat {
-        switch self {
-        case .none: return 0
-        case .crown: return 0.11
-        case .flame: return 0.09
-        case .sakura: return 0.08
-        case .starry: return 0.07
-        case .gradient: return 0.035
-        case .doodle: return 0.03
-        case .pink, .gold, .purple, .blue: return 0.012
-        }
-    }
+    /// 向外预留的画框空间（相对 size 的比例），彩虹描边不会被父视图裁掉。
+    var overflow: CGFloat { self == .gradient ? 0.035 : 0 }
 
     /// 内容安全区（相对 size 的比例）。
-    var contentInset: CGFloat {
-        switch self {
-        case .crown, .sakura, .starry, .flame: return 0.01
-        case .gradient: return 0.012
-        case .doodle: return 0.005
-        case .none, .pink, .gold, .purple, .blue: return 0
-        }
-    }
-
-    /// 小尺寸自动简化：彩虹渐变在小头像上糊成一圈，降为樱花粉单线；
-    /// 装饰框小尺寸只留主题色环、藏起装饰件（见 AvatarFrameLayer）。
-    func simplified(for size: CGFloat) -> AvatarFrame {
-        guard size < 34, self == .gradient else { return self }
-        return .pink
-    }
-
-    /// 单色框颜色（装饰框/彩虹/无框不用）。
-    var strokeColor: Color {
-        switch self {
-        case .pink: return Color(red: 0.949, green: 0.655, blue: 0.733)
-        case .gold: return STVTheme.gold
-        case .purple: return Color(red: 0.718, green: 0.616, blue: 0.925)
-        case .blue: return Color(red: 0.353, green: 0.663, blue: 0.902)
-        case .none, .crown, .sakura, .gradient, .starry, .flame, .doodle: return .clear
-        }
-    }
+    var contentInset: CGFloat { self == .gradient ? 0.012 : 0 }
 }
 
 /// 在指定 rect 内绘制形状路径（用于裁剪框、按 size 内缩的框线）。
@@ -184,9 +118,7 @@ struct AvatarMaskInRect: Shape {
     }
 }
 
-/// 画在头像上方的框：描边贴合形状，装饰落在预留的 overflow 区里。
-/// 装饰框 = 主题色环 + 沿轮廓的装饰件（皇冠/樱花/星月/火焰/手绘虚线），
-/// 代码绘制接近样图但不追求一模一样；小尺寸（<34pt）只留色环不画装饰件。
+/// 画在头像上方的框：无边框什么都不画；彩虹沿形状轮廓做渐变描边。
 struct AvatarFrameLayer: View {
     let frame: AvatarFrame
     let shape: AvatarShape
@@ -194,217 +126,22 @@ struct AvatarFrameLayer: View {
     /// 形状矩形相对视图外框的内缩量（= overflow + contentInset 对应的像素）。
     var inset: CGFloat = 0
 
-    private var effective: AvatarFrame { frame.simplified(for: size) }
     /// 描边按显示尺寸动态调细：小头像 1pt 起、大预览封顶，避免粗边压图。
     private var line: CGFloat { min(max(size * 0.014, 1), 2.5) }
-    /// 装饰件只在看得清的尺寸画（资料卡 72 / 编辑缩略图 50 / 会员预览 44）。
-    private var showsOrnaments: Bool { size >= 34 }
-    /// 形状轮廓半径（装饰件沿它排布；圆角方/爱心形取包围盒近似，装饰压在环上即可）。
-    private var ringRadius: CGFloat { max((size - inset * 2) / 2, 1) }
-
-    /// 轮廓上某角度的点（0°=右，逆时针为负；-90°=正上）。
-    private func ringPoint(_ degrees: Double, factor: CGFloat = 1) -> CGPoint {
-        let rad = degrees * Double.pi / 180
-        return CGPoint(x: size / 2 + CGFloat(cos(rad)) * ringRadius * factor,
-                       y: size / 2 + CGFloat(sin(rad)) * ringRadius * factor)
-    }
 
     var body: some View {
         ZStack {
-            switch effective {
-            case .none:
-                EmptyView()
-            case .gradient:
+            if frame == .gradient {
                 AvatarMaskInRect(kind: shape, inset: inset)
                     .stroke(AngularGradient(colors: [STVTheme.accentPrimary, STVTheme.gold,
                                                      STVTheme.diamond, STVTheme.accentPrimary],
                                             center: .center),
                             lineWidth: line * 1.4)
-            case .pink, .gold, .purple, .blue:
-                AvatarMaskInRect(kind: shape, inset: inset)
-                    .stroke(effective.strokeColor, lineWidth: line)
-            case .crown:
-                crownFrame
-            case .sakura:
-                sakuraFrame
-            case .starry:
-                starryFrame
-            case .flame:
-                flameFrame
-            case .doodle:
-                doodleFrame
             }
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    // MARK: 金皇冠：金渐变双环 + 正上皇冠 + 红宝石
-
-    private var crownFrame: some View {
-        ZStack {
-            AvatarMaskInRect(kind: shape, inset: inset)
-                .stroke(LinearGradient(colors: [Color(red: 1.00, green: 0.88, blue: 0.45),
-                                                Color(red: 0.91, green: 0.64, blue: 0.13),
-                                                Color(red: 1.00, green: 0.80, blue: 0.30)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: line * 1.9)
-            AvatarMaskInRect(kind: shape, inset: inset + line * 2.4)
-                .stroke(Color(red: 0.91, green: 0.64, blue: 0.13).opacity(0.55), lineWidth: line * 0.7)
-            if showsOrnaments {
-                Image(systemName: "crown.fill")
-                    .font(.stv(size * 0.24, weight: .bold))
-                    .foregroundStyle(LinearGradient(colors: [Color(red: 1.00, green: 0.88, blue: 0.45),
-                                                             Color(red: 0.88, green: 0.58, blue: 0.10)],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .shadow(color: Color(red: 0.91, green: 0.64, blue: 0.13).opacity(0.45), radius: 2, y: 1)
-                    .position(ringPoint(-90, factor: 1.02))
-                Circle()
-                    .fill(Color(red: 0.85, green: 0.16, blue: 0.22))
-                    .frame(width: size * 0.055, height: size * 0.055)
-                    .position(ringPoint(-90, factor: 1.02))
-            }
-        }
-    }
-
-    // MARK: 樱花：粉环 + 三朵五瓣花 + 花瓣点
-
-    private var sakuraFrame: some View {
-        ZStack {
-            AvatarMaskInRect(kind: shape, inset: inset)
-                .stroke(LinearGradient(colors: [Color(red: 1.00, green: 0.72, blue: 0.82),
-                                                Color(red: 0.95, green: 0.48, blue: 0.65)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: line * 1.6)
-            if showsOrnaments {
-                SakuraFlower(diameter: size * 0.20).position(ringPoint(-135))
-                SakuraFlower(diameter: size * 0.15).position(ringPoint(-25))
-                SakuraFlower(diameter: size * 0.13).position(ringPoint(140))
-                petalDot(at: -70, diameter: size * 0.045)
-                petalDot(at: 45, diameter: size * 0.04)
-                petalDot(at: 95, diameter: size * 0.035)
-            }
-        }
-    }
-
-    private func petalDot(at degrees: Double, diameter: CGFloat) -> some View {
-        Ellipse()
-            .fill(Color(red: 1.00, green: 0.72, blue: 0.82).opacity(0.9))
-            .frame(width: diameter, height: diameter * 1.5)
-            .rotationEffect(.degrees(degrees + 90))
-            .position(ringPoint(degrees))
-    }
-
-    // MARK: 星空：靛紫渐变环 + 月亮 + 星芒
-
-    private var starryFrame: some View {
-        ZStack {
-            AvatarMaskInRect(kind: shape, inset: inset)
-                .stroke(AngularGradient(colors: [Color(red: 0.30, green: 0.32, blue: 0.85),
-                                                 Color(red: 0.58, green: 0.36, blue: 0.93),
-                                                 Color(red: 0.20, green: 0.55, blue: 0.95),
-                                                 Color(red: 0.30, green: 0.32, blue: 0.85)],
-                                        center: .center),
-                        lineWidth: line * 1.8)
-            if showsOrnaments {
-                Image(systemName: "moon.fill")
-                    .font(.stv(size * 0.17, weight: .bold))
-                    .foregroundStyle(Color(red: 1.00, green: 0.84, blue: 0.43))
-                    .rotationEffect(.degrees(24))
-                    .position(ringPoint(-48))
-                sparkle(at: -128, diameter: size * 0.13, color: .white)
-                sparkle(at: 155, diameter: size * 0.10, color: Color(red: 0.72, green: 0.85, blue: 1.00))
-                sparkle(at: 62, diameter: size * 0.09, color: Color(red: 1.00, green: 0.88, blue: 0.55))
-                sparkle(at: -88, diameter: size * 0.07, color: .white.opacity(0.85))
-            }
-        }
-    }
-
-    private func sparkle(at degrees: Double, diameter: CGFloat, color: Color) -> some View {
-        YMDoodleSparkle()
-            .fill(color)
-            .frame(width: diameter, height: diameter)
-            .rotationEffect(.degrees(12))
-            .position(ringPoint(degrees))
-    }
-
-    // MARK: 火焰：橙红渐变环 + 沿下半圈的火焰
-
-    private var flameFrame: some View {
-        ZStack {
-            AvatarMaskInRect(kind: shape, inset: inset)
-                .stroke(AngularGradient(colors: [Color(red: 1.00, green: 0.62, blue: 0.16),
-                                                 Color(red: 0.94, green: 0.30, blue: 0.14),
-                                                 Color(red: 1.00, green: 0.80, blue: 0.28),
-                                                 Color(red: 1.00, green: 0.62, blue: 0.16)],
-                                        center: .center),
-                        lineWidth: line * 1.8)
-            if showsOrnaments {
-                flameIcon(at: 90, diameter: size * 0.20)
-                flameIcon(at: 48, diameter: size * 0.15)
-                flameIcon(at: 132, diameter: size * 0.15)
-                flameIcon(at: 8, diameter: size * 0.12)
-                flameIcon(at: 172, diameter: size * 0.12)
-            }
-        }
-    }
-
-    private func flameIcon(at degrees: Double, diameter: CGFloat) -> some View {
-        Image(systemName: "flame.fill")
-            .font(.stv(diameter, weight: .bold))
-            .foregroundStyle(LinearGradient(colors: [Color(red: 1.00, green: 0.80, blue: 0.28),
-                                                     Color(red: 0.94, green: 0.30, blue: 0.14)],
-                                            startPoint: .top, endPoint: .bottom))
-            // 火苗朝外：底部火焰朝下、两侧朝外。
-            .rotationEffect(.degrees(degrees - 90))
-            .position(ringPoint(degrees))
-    }
-
-    // MARK: 手绘虚线：双层蜡笔虚线 + 小星星
-
-    private var doodleFrame: some View {
-        let pink = Color(red: 0.96, green: 0.52, blue: 0.68)
-        return ZStack {
-            AvatarMaskInRect(kind: shape, inset: inset)
-                .stroke(pink, style: StrokeStyle(lineWidth: line * 1.5, lineCap: .round,
-                                                 dash: [size * 0.07, size * 0.05]))
-            AvatarMaskInRect(kind: shape, inset: inset + line * 2.6)
-                .stroke(pink.opacity(0.45), style: StrokeStyle(lineWidth: line * 0.8, lineCap: .round,
-                                                               dash: [size * 0.05, size * 0.06],
-                                                               dashPhase: size * 0.04))
-            if showsOrnaments {
-                sparkle(at: -42, diameter: size * 0.12, color: STVTheme.gold)
-                sparkle(at: 148, diameter: size * 0.09, color: pink)
-            }
-        }
-    }
-}
-
-/// 五瓣樱花：五片椭圆花瓣绕中心排布 + 白芯，纯代码绘制。
-private struct SakuraFlower: View {
-    let diameter: CGFloat
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<5, id: \.self) { index in
-                Ellipse()
-                    .fill(LinearGradient(colors: [Color(red: 1.00, green: 0.80, blue: 0.88),
-                                                  Color(red: 0.97, green: 0.58, blue: 0.72)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: diameter * 0.44, height: diameter * 0.62)
-                    .offset(y: -diameter * 0.26)
-                    .rotationEffect(.degrees(Double(index) * 72))
-            }
-            Circle()
-                .fill(Color.white.opacity(0.95))
-                .frame(width: diameter * 0.20, height: diameter * 0.20)
-            Circle()
-                .fill(Color(red: 1.00, green: 0.84, blue: 0.43))
-                .frame(width: diameter * 0.09, height: diameter * 0.09)
-        }
-        .frame(width: diameter, height: diameter)
-        .shadow(color: Color(red: 0.95, green: 0.48, blue: 0.65).opacity(0.35), radius: 2, y: 1)
     }
 }
 
@@ -957,7 +694,7 @@ final class AvatarDraftStore: ObservableObject {
 /// - 底部 Sheet 小窗，最大高度受限，保留安全边距；系统遮罩压暗底层页面，弹窗自身语义背景不透明穿透；
 /// - 打开即基于已保存的源图 / 裁剪参数 / 形状 / 头像框继续调整；
 /// - 换图只用右下角小相机，不再有整行「更换头像」大按钮；
-/// - 形状 5 种，头像框全部可选并跟随形状轮廓；缩略图 56×56 统一容器、实时裁剪预览、选中态在容器外圈高亮。
+/// - 只管图片与裁剪；形状 / 头像框在「自定义外观」页选，预览按当前形状与框实时合成。
 struct AvatarEditorSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var theme = AppThemeStore.shared
@@ -1025,7 +762,7 @@ struct AvatarEditorSheet: View {
         sheetContent(croppedSquare)
     }
 
-    private func sheetContent(_ cropped: UIImage?) -> some View {
+    private func sheetContent(_ cropped: UIImage?) -> some View { _ = cropped
         // 统一弹窗容器：标题栏固定在顶，只有中间内容滚动，卡片自带不透明表面。
         // 「无头像 / 已选图 / 裁剪中」都在同一个容器里换中间内容，不替换弹窗根视图，弹窗不会被解散。
         AppModalContainer(
@@ -1053,8 +790,7 @@ struct AvatarEditorSheet: View {
                     .padding(.horizontal, DS.Space.page)
                     .padding(.top, 2)
                 VStack(spacing: 12) {
-                    shapeSection(cropped)
-                    frameSection(cropped)
+                    // 形状 / 头像框是外观设置，统一在「自定义外观」页选；这里只管图片与裁剪。
                     resetSection
                 }
                 .padding(.horizontal, DS.Space.page)
@@ -1244,111 +980,17 @@ struct AvatarEditorSheet: View {
         )
     }
 
-    // MARK: 形状（5 种）
-
-    private func shapeSection(_ thumb: UIImage?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("形状")
-                    .font(.stv(13, weight: .semibold))
-                    .foregroundStyle(STVTheme.textSecondary)
-                Spacer(minLength: 0)
-                Text("\(AvatarShape.allCases.count) 种")
-                    .font(.stv(10))
-                    .foregroundStyle(STVTheme.textTertiary)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(AvatarShape.allCases) { item in
-                        Button {
-                            DS.tick()
-                            withAnimation(DS.motion(DS.select, reduce: false)) { shape = item }
-                        } label: {
-                            VStack(spacing: 4) {
-                                ShapeThumb(shape: item, image: thumb, selected: shape == item)
-                                Text(item.title)
-                                    .font(.stv(9.5, weight: shape == item ? .semibold : .regular))
-                                    .foregroundStyle(shape == item ? STVTheme.accentPrimary : STVTheme.textTertiary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                                    .frame(width: 56)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("形状 \(item.title)")
-                    }
-                }
-                .padding(.vertical, 2)
-                .padding(.horizontal, DS.Space.xxs)
-            }
-        }
-        .padding(12)
-        .dsCard(DS.Radius.lg)
-    }
-
-    // MARK: 头像框（全部跟随当前形状轮廓）
-
-    private func frameSection(_ thumb: UIImage?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("头像框")
-                    .font(.stv(13, weight: .semibold))
-                    .foregroundStyle(STVTheme.textSecondary)
-                Spacer(minLength: 0)
-                Text("\(AvatarFrame.allCases.count) 种 · 跟随形状")
-                    .font(.stv(10))
-                    .foregroundStyle(STVTheme.textTertiary)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(AvatarFrame.available(for: shape)) { item in
-                        Button {
-                            DS.tick()
-                            withAnimation(DS.motion(DS.select, reduce: false)) { frame = item }
-                        } label: {
-                            VStack(spacing: 5) {
-                                FrameThumb(frame: item, shape: shape, image: thumb, selected: frame == item)
-                                Text(item.title)
-                                    .font(.stv(10.5, weight: frame == item ? .semibold : .regular))
-                                    .foregroundStyle(frame == item ? STVTheme.accentPrimary : STVTheme.textTertiary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                                    .frame(width: 64)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("头像框 \(item.title)")
-                    }
-                }
-                .padding(.vertical, 2)
-                .padding(.horizontal, DS.Space.xxs)
-            }
-        }
-        .padding(12)
-        .dsCard(DS.Radius.lg)
-    }
-
     // MARK: 恢复
 
     private var resetSection: some View {
-        HStack(spacing: 10) {
-            resetButton(title: "恢复默认头像", tint: STVTheme.danger) {
-                DS.tick()
-                // 只改弹窗内状态；点「完成」才清掉本机头像，点「取消」不会误删。
-                source = nil
-                pickedNewImage = false
-                clearedAvatar = true
-                crop = .default
-                toast = "将恢复默认头像，记得点完成"
-            }
-            resetButton(title: "恢复默认形状 / 框", tint: STVTheme.textSecondary) {
-                DS.tick()
-                withAnimation(DS.motion(DS.select, reduce: false)) {
-                    shape = .circle
-                    frame = .pink
-                }
-                toast = "已恢复默认形状与头像框"
-            }
+        resetButton(title: "恢复默认头像", tint: STVTheme.danger) {
+            DS.tick()
+            // 只改弹窗内状态；点「完成」才清掉本机头像，点「取消」不会误删。
+            source = nil
+            pickedNewImage = false
+            clearedAvatar = true
+            crop = .default
+            toast = "将恢复默认头像，记得点完成"
         }
     }
 
@@ -1370,7 +1012,7 @@ struct AvatarEditorSheet: View {
 
     // MARK: 状态
 
-    /// 当前裁剪结果的实时预览：五个形状缩略图和头像框缩略图共用同一张正方形裁切（已降到缩略图尺寸）。
+    /// 当前裁剪结果的实时预览（正方形裁切，已降到缩略图尺寸）。
     private var croppedSquare: UIImage? {
         guard let source else { return nil }
         guard let cropped = AvatarImagePipeline.squareCrop(source, params: crop) else { return nil }
@@ -1419,48 +1061,5 @@ struct AvatarEditorSheet: View {
         store.commitAvatar(source: source, crop: crop, shape: shape, frame: frame)
         DS.tick()
         dismiss()
-    }
-}
-
-// MARK: - 缩略图（56×56 统一容器）
-
-/// 形状缩略图：统一 56×56 外接容器，内部 34pt 实时裁剪预览；选中态只加容器外圈，不放大内部图形。
-private struct ShapeThumb: View {
-    let shape: AvatarShape
-    let image: UIImage?
-    let selected: Bool
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                .fill(selected ? STVTheme.accentSoft : STVTheme.glass)
-            AvatarTile(image: image, shape: shape, frame: .none, size: 40)
-        }
-        .frame(width: 56, height: 56)
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-            .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
-                    lineWidth: selected ? 1.6 : 0.7))
-        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-    }
-}
-
-/// 头像框缩略图：64×64 容器（比形状图大一号，框的细节看得清），框按 overflow 预留空间，装饰不被裁。
-private struct FrameThumb: View {
-    let frame: AvatarFrame
-    let shape: AvatarShape
-    let image: UIImage?
-    let selected: Bool
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                .fill(selected ? STVTheme.accentSoft : STVTheme.glass)
-            AvatarTile(image: image, shape: shape, frame: frame, size: 50)
-        }
-        .frame(width: 64, height: 64)
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-            .stroke(selected ? STVTheme.accentPrimary : STVTheme.glassBorderLine,
-                    lineWidth: selected ? 1.6 : 0.7))
-        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
 }
