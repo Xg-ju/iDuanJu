@@ -12,11 +12,10 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS runner（默认 macos-14，探测可用池；macos-15 备用）"
+        description: "macOS runner（固定 macos-15）"
         type: choice
-        default: macos-14
+        default: macos-15
         options:
-          - macos-14
           - macos-15
 
 permissions:
@@ -24,7 +23,7 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: ${{ inputs.runner || 'macos-14' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - name: Checkout app
@@ -45,9 +44,9 @@ jobs:
           path: |
             DerivedDataRelease/Build/Intermediates.noindex
             DerivedDataRelease/ModuleCache.noindex
-          key: dd-pre-${{ inputs.runner || 'macos-14' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          key: dd-pre-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
           restore-keys: |
-            dd-pre-${{ inputs.runner || 'macos-14' }}-
+            dd-pre-${{ inputs.runner || 'macos-15' }}-
             dd-
 
       - name: Fetch prebuilt core
