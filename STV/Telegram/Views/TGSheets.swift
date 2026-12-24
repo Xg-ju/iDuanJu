@@ -492,6 +492,24 @@ struct DownloadsView: View {
     }
 
     private func row(_ d: TGDownload) -> some View {
+        TGDownloadRowView(
+            download: d,
+            onMessage: { message = $0 },
+            onOpenPhoto: { url in viewer = .init(urls: [url.absoluteString], index: 0) }
+        )
+    }
+}
+
+/// 频道下载行（下载管理页与阶段 D 统一下载页共用）：进度/暂停/继续/离线打开/存相册。
+struct TGDownloadRowView: View {
+    let download: TGDownload
+    var showsDelete = false
+    var onMessage: (String) -> Void = { _ in }
+    var onOpenPhoto: (URL) -> Void = { _ in }
+    @ObservedObject private var dl = TGDownloads.shared
+
+    var body: some View {
+        let d = download
         HStack(spacing: 12) {
             CoverView(url: d.state == .done && d.kind == .photo ? (d.localURL?.absoluteString ?? d.thumb) : d.thumb, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
                 .frame(width: 80, height: 60)
@@ -532,23 +550,27 @@ struct DownloadsView: View {
                 icon("square.and.arrow.down", "保存到相册") {
                     guard let u = d.localURL else { return }
                     Task {
-                        do { try await TGDownloads.saveToPhotos(u, video: d.kind == .video); message = "已保存到相册" }
-                        catch { message = error.localizedDescription }
+                        do { try await TGDownloads.saveToPhotos(u, video: d.kind == .video); onMessage("已保存到相册") }
+                        catch { onMessage(error.localizedDescription) }
                     }
                 }
                 .accessibilityIdentifier("downloads.save.\(d.id)")
             }
+            if showsDelete {
+                icon("trash", "删除", tint: DSTone.danger) { dl.delete(d) }
+                    .accessibilityIdentifier("downloads.delete.\(d.id)")
+            }
         }
     }
 
-    private func icon(_ name: String, _ label: String, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: name).font(.stv(20)).foregroundStyle(STVTheme.accent).frame(width: 40, height: 44).contentShape(Rectangle()) }
+    private func icon(_ name: String, _ label: String, tint: Color = STVTheme.accent, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: name).font(.stv(20)).foregroundStyle(tint).frame(width: 40, height: 44).contentShape(Rectangle()) }
             .buttonStyle(PressScale()).accessibilityLabel(label)
     }
 
     private func open(_ d: TGDownload) {
         if d.kind == .video { Router.push(.play(TGVideoProvider.series(download: d), 0)) }
-        else if let u = d.localURL { viewer = .init(urls: [u.absoluteString], index: 0) }
+        else if let u = d.localURL { onOpenPhoto(u) }
     }
 }
 

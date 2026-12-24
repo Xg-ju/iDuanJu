@@ -401,6 +401,25 @@ final class AppBackgroundStore: ObservableObject {
         }
     }
 
+    /// 设置页预览的合成结果：与实际背景层走完全相同的 compose/composeFill/
+    /// averageColor + BackgroundLayerRepresentable，预览即实际（WYSIWYG）。
+    /// 主图先降到长边 900 再 compose：模糊半径公式与图宽成正比，相对模糊
+    /// 程度与全尺寸合成严格一致，只是合成更快。
+    struct PreviewRender {
+        var main: UIImage?
+        var fill: UIImage?
+        var color: UIColor?
+    }
+
+    static func previewRender(source: UIImage, blur: Double, dim: Double,
+                              scheme: ColorScheme) -> PreviewRender {
+        let schemeDim = dim * (scheme == .dark ? 1.0 : 0.8)
+        return PreviewRender(
+            main: compose(downscaled(source, maxPixel: 900), blur: blur, dim: schemeDim),
+            fill: composeFill(source, dim: schemeDim),
+            color: averageColor(source))
+    }
+
     private static func compose(_ image: UIImage, blur: Double, dim: Double) -> UIImage? {
         guard let ci = CIImage(image: image) else { return nil }
         var out = ci
@@ -617,6 +636,19 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
     }
 }
 
+/// 当前窗口真实尺寸（分屏/台前调度时 ≠ 整屏）：预览框与裁剪框的宽高比
+/// 必须与实际背景层（ignoresSafeArea 铺满窗口）严格一致，不能用可能
+/// 量化滞后的 layoutMetrics 桶值。
+enum BackgroundWindowSize {
+    static func current(fallback: LayoutMetrics) -> CGSize {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.first(where: { $0.activationState == .foregroundActive })?.keyWindow
+            ?? scenes.first?.keyWindow
+        if let size = window?.bounds.size, size.width > 1, size.height > 1 { return size }
+        return CGSize(width: fallback.width, height: fallback.height)
+    }
+}
+
 /// 设置 - 外观与背景 里的「自定义背景」面板。
 struct AppBackgroundSettingsView: View {
     @ObservedObject private var store = AppBackgroundStore.shared
@@ -634,6 +666,9 @@ struct AppBackgroundSettingsView: View {
     @State private var draftDim: Double = 0.18
     @State private var draftCardOpacity: Double = 0.72
     @State private var editingSlider: String?
+    @State private var previewRender: AppBackgroundStore.PreviewRender?
+    @State private var previewRenderKey = ""
+    @State private var previewRenderImageID = 0
     // 只编辑当前模式的背景：浅色模式改浅色图，深色模式改深色图，不跨模式编辑。
     private var editScheme: ColorScheme { scheme }
     private var editDark: Bool { scheme == .dark }
@@ -884,7 +919,8 @@ struct AppBackgroundSettingsView: View {
     /// 背景未启用时降饱和 + 「未启用」角标，不误导为已生效。
     private var preview: some View {
         GeometryReader { geo in
-            let aspect = layout.width > 1 && layout.height > 1 ? layout.height / layout.width : 2.16
+            let window = BackgroundWindowSize.current(fallback: layout)
+            let aspect = window.width > 1 && window.height > 1 ? window.height / window.width : 2.16
             // 竖屏窗口比例很长：限高 440 并按比例收窄居中，比例本身不打折。
             let height = min(geo.size.width * aspect, 440, previewHeight)
             let width = height / aspect
@@ -893,10 +929,12 @@ struct AppBackgroundSettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: previewHeight)
+        .task(id: previewTaskKey) { await refreshPreviewRender() }
     }
 
     private var previewHeight: CGFloat {
-        let aspect = layout.width > 1 && layout.height > 1 ? layout.height / layout.width : 2.16
+        let window = BackgroundWindowSize.current(fallback: layout)
+        let aspect = window.width > 1 && window.height > 1 ? window.height / window.width : 2.16
         // 宽度未知时按面板常见宽估算上限，GeometryReader 内再精确收窄。
         return aspect >= 1 ? 440 : min(700 * aspect, 440)
     }
@@ -907,13 +945,19 @@ struct AppBackgroundSettingsView: View {
             RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .fill(STVTheme.surface(opacity: draftCardOpacity))
             if let image = store.resolvedImage(for: editScheme), store.hasImage {
-                previewFill(image: image)
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .blur(radius: draftBlur * 0.6)
-                Color.black.opacity(draftDim * (editDark ? 1.0 : 0.8))
+                // 与实际背景层同一组件、同一合成管线（草稿值）：模糊/压暗/
+                // 三档边缘填充/取色全部严格一致，不再 SwiftUI blur 近似。
+                // 换图后旧合成图作废（不拿上一张图冒充）；同图拖滑块时
+                // 保留上一帧合成图，停手 70ms 后换新，不闪回原图。
+                let render = previewRenderImageID == ObjectIdentifier(image).hashValue
+                    ? previewRender : nil
+                BackgroundLayerRepresentable(
+                    image: render?.main ?? image,
+                    fillImage: render?.fill,
+                    mode: store.fillMode,
+                    fillColor: render?.color,
+                    dim: draftDim * (editDark ? 1.0 : 0.8)
+                )
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
@@ -991,25 +1035,30 @@ struct AppBackgroundSettingsView: View {
         }
     }
 
-    /// 预览垫底填充，与实际背景层同逻辑：模糊拉伸 / 平均色纯色 / 平均色渐变。
-    @ViewBuilder
-    private func previewFill(image: UIImage) -> some View {
-        let base = store.fillColor(for: editScheme).map { Color($0) } ?? STVTheme.surface(opacity: 1)
-        switch store.fillMode {
-        case .blur:
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .blur(radius: 24)
-                .clipped()
-        case .solid:
-            base
-        case .gradient:
-            LinearGradient(colors: [base.opacity(0.95), base.opacity(0.45)],
-                           startPoint: .top, endPoint: .bottom)
-                .background(base)
+    /// 草稿/图片变化后防抖重合成预览（拖动中不逐帧 compose，停手约 70ms
+    /// 出图；松手应用后草稿=store，预览与实际层为同一合成结果）。
+    private var previewTaskKey: String {
+        let imageID = store.resolvedImage(for: editScheme).map { ObjectIdentifier($0).hashValue } ?? 0
+        return "\(imageID)|\(editDark)|\(Int((draftBlur * 100).rounded()))|\(Int((draftDim * 1000).rounded()))"
+    }
+
+    private func refreshPreviewRender() async {
+        let key = previewTaskKey
+        guard key != previewRenderKey,
+              let source = store.resolvedImage(for: editScheme), store.hasImage else { return }
+        // 首次出图不防抖；拖动中的连续变化只合成停手后的最后一次。
+        if previewRender != nil {
+            try? await Task.sleep(nanoseconds: 70_000_000)
+            guard !Task.isCancelled, key == previewTaskKey else { return }
         }
+        let blur = draftBlur, dim = draftDim, scheme = editScheme
+        let render = await Task.detached(priority: .userInitiated) {
+            AppBackgroundStore.previewRender(source: source, blur: blur, dim: dim, scheme: scheme)
+        }.value
+        guard !Task.isCancelled, key == previewTaskKey else { return }
+        previewRender = render
+        previewRenderKey = key
+        previewRenderImageID = ObjectIdentifier(source).hashValue
     }
 
     /// 草稿滑块：拖动中只改草稿（预览实时跟随），松手 `onCommit` 全量应用；
@@ -1077,10 +1126,9 @@ struct BackgroundCropEditor: View {
     /// 裁剪框高/宽 = 当前窗口高/宽（分屏/台前调度时窗口≠整屏，按整屏裁会和实际显示对不上）。
     /// layoutMetrics 来自根视图的窗口视口；未播种时才回落整屏。
     private var cropAspect: CGFloat {
-        if layout.width > 1, layout.height > 1 { return layout.height / layout.width }
-        let bounds = UIScreen.main.bounds
-        guard bounds.width > 1 else { return 2 }
-        return bounds.height / bounds.width
+        let window = BackgroundWindowSize.current(fallback: layout)
+        guard window.width > 1, window.height > 1 else { return 2 }
+        return window.height / window.width
     }
 
     var body: some View {

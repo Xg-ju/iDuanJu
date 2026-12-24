@@ -812,6 +812,7 @@ private struct ProfileLinks: View {
         VStack(alignment: .leading, spacing: 18) {
             // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
             DSSection("资源管理", separatorInset: 58) {
+                DSLinkRow("片库", route: Route.library, icon: "play.square.stack.fill", value: "收藏 · 历史")
                 DSLinkRow("下载管理", route: Route.downloads, icon: "arrow.down.circle", value: counts.downloads)
                 DSLinkRow("片源管理", route: Route.sources, icon: "square.stack.3d.down.right", value: counts.sources)
                 DSLinkRow("音乐与音源管理", route: Route.musicSettings, icon: "music.note.list", value: counts.music)

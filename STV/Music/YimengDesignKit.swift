@@ -615,55 +615,9 @@ struct YMQualityBadge: View {
     }
 }
 
-/// 音乐封面缓存：网络层保留 MusicDirectNet（直连去代理，音乐 CDN 的硬要求），
-/// 但解码走共享降采样（按显示尺寸分档），不再 UIImage(data:) 原图全分辨率常驻。
-/// 缓存键含像素档位，小图不占大图内存、大图不被小图糊弄。
-private final class YMCoverCache {
-    static let shared = YMCoverCache()
-    private let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 180
-        c.totalCostLimit = 64 * 1024 * 1024
-        return c
-    }()
-    private let lock = NSLock()
-    private var inflight: [String: Task<UIImage?, Never>] = [:]
-
-    private func key(_ url: String, _ px: Int) -> String { "\(url)|px\(px)" }
-
-    func cached(_ url: String, px: Int) -> UIImage? {
-        cache.object(forKey: key(url, px) as NSString)
-    }
-
-    func load(_ urlString: String, px: Int) async -> UIImage? {
-        if let hit = cached(urlString, px: px) { return hit }
-        guard let url = URL(string: urlString), !urlString.isEmpty else { return nil }
-        let cacheKey = key(urlString, px)
-        let task: Task<UIImage?, Never> = lock.withLock {
-            if let existing = inflight[cacheKey] { return existing }
-            let created = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
-                defer {
-                    self?.lock.withLock { _ = self?.inflight.removeValue(forKey: cacheKey) }
-                }
-                var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 15)
-                req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-                guard let (data, resp) = try? await MusicDirectNet.session.data(for: req),
-                      let http = resp as? HTTPURLResponse,
-                      (200...299).contains(http.statusCode),
-                      let img = SharedImageDecode.downsampled(data: data, maxPixel: px)
-                else { return nil }
-                let cost = img.cgImage.map { $0.bytesPerRow * $0.height } ?? data.count
-                self?.cache.setObject(img, forKey: cacheKey as NSString, cost: cost)
-                return img
-            }
-            inflight[cacheKey] = created
-            return created
-        }
-        return await task.value
-    }
-}
-
-/// 音乐封面：共享降采样解码 + 按显示尺寸分档缓存，确定性渐变兜底。
+/// 音乐封面：全站共享 CoverStore（内存+磁盘+降采样+请求合并），传输走
+/// 直连去代理（direct，音乐 CDN 硬要求）；确定性渐变兜底。不再有音乐
+/// 独立 NSCache——同一张图在音乐/首页/锁屏只缓存一份。
 struct YMCoverImage: View {
     let url: String
     var corner: CGFloat = 12
@@ -674,10 +628,19 @@ struct YMCoverImage: View {
     @State private var measuredPx: Int?
     @Environment(\.displayScale) private var scale
 
+    /// `//host/...` 补 https，与抖音区归一化一致；缓存键用归一化后的地址。
+    private var normalizedURL: String {
+        let text = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.hasPrefix("//") ? "https:" + text : text
+    }
+
     var body: some View {
         let px = measuredPx ?? CoverPixels.poster
+        let key = normalizedURL
         // 同 url 升档时保留旧图防闪烁；url 已变则旧图是别人的封面，不显示。
-        let img = (loadedURL == url ? loaded : nil) ?? YMCoverCache.shared.cached(url, px: px)
+        let img = (loadedURL == key ? loaded : nil)
+            ?? CoverStore.shared.cachedImage(url: key, maxPixelSize: px)
+            ?? CoverStore.shared.cachedVariant(url: key)
         Group {
             if let img {
                 Image(uiImage: img)
@@ -694,15 +657,18 @@ struct YMCoverImage: View {
             // 只升档：转场缩小不触发重新解码。
             if b > (measuredPx ?? 0) { measuredPx = b }
         }
-        .task(id: "\(url)|\(px)") {
-            if let hit = YMCoverCache.shared.cached(url, px: px) {
+        .task(id: "\(key)|\(px)") {
+            guard !key.isEmpty else { return }
+            if let hit = CoverStore.shared.cachedImage(url: key, maxPixelSize: px) {
                 loaded = hit
-                loadedURL = url
+                loadedURL = key
                 return
             }
-            if let fetched = await YMCoverCache.shared.load(url, px: px) {
+            if let fetched = try? await CoverStore.shared.image(
+                url: key, headers: ["User-Agent": "Mozilla/5.0"],
+                maxPixelSize: px, direct: true), !Task.isCancelled {
                 loaded = fetched
-                loadedURL = url
+                loadedURL = key
             }
         }
     }

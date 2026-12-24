@@ -467,6 +467,7 @@ final class LiveHubRoomModel: ObservableObject {
                 connectDanmaku(endpointPath: endpoint)
             }
         } catch {
+            if error.isStaleAccount { return }
             let apiError = error as? CoreAPIError
             if apiError?.code == "room_offline" {
                 isOffline = true
@@ -539,7 +540,7 @@ final class LiveHubRoomModel: ObservableObject {
                 action: "follow", on: !followed)
             followed = actions.followed ?? !followed
         } catch {
-            commentError = liveAudioErrorText(error)
+            if !error.isStaleAccount { commentError = liveAudioErrorText(error) }
         }
         followBusy = false
     }
@@ -555,7 +556,7 @@ final class LiveHubRoomModel: ObservableObject {
                                       colorHex: item.color, isMine: true))
         } catch {
             // need_login / companion 等内核文案原样展示（如「登录抖音后才能…」）。
-            commentError = liveAudioErrorText(error)
+            if !error.isStaleAccount { commentError = liveAudioErrorText(error) }
         }
         commentBusy = false
     }

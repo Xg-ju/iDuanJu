@@ -308,7 +308,7 @@ struct PlayerPortraitDock: View {
             .accessibilityIdentifier(isLive ? "player.guide" : "player.rate")
 
             Button(action: onDanmakuOrQuality) {
-                Image(systemName: isLive ? "antenna.radiowaves.left.and.right" : (danmakuEnabled && danmakuAvailable ? "captions.bubble.fill" : "captions.bubble"))
+                Image(systemName: isLive ? "antenna.radiowaves.left.and.right" : (danmakuEnabled && danmakuAvailable ? "text.bubble.fill" : "text.bubble"))
                     .font(.stv(15, weight: .medium))
                     .foregroundStyle(isLive ? PlayerPalette.ivory : (danmakuAvailable && danmakuEnabled ? PlayerPalette.signal : .white.opacity(danmakuAvailable ? 0.82 : 0.36)))
                     .frame(width: 36, height: 36)
@@ -929,7 +929,7 @@ struct MoreSettingsPopover: View {
                     if let onOpenAudio {
                         Button(action: onOpenAudio) {
                             HStack(spacing: 6) {
-                                Image(systemName: "captions.bubble").font(.stv(14, weight: .medium))
+                                Image(systemName: "text.bubble").font(.stv(14, weight: .medium))
                                 Text("音轨与字幕").font(.stv(13, weight: .semibold)).lineLimit(1)
                             }
                             .foregroundStyle(PlayerPalette.ivory)

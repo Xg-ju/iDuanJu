@@ -69,7 +69,7 @@ struct LiveHubHomeView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     LiveAudioSearchField(
-                        placeholder: "搜直播间 / 主播，或粘贴房间链接",
+                        placeholder: "搜直播间 / 主播（粘贴链接点右上角 +）",
                         keyword: $keyword,
                         onSubmit: submitSearch,
                         onClear: { searchTerm = nil; Task { await reload() } }
@@ -273,7 +273,7 @@ struct LiveHubHomeView: View {
             openedRoom = result.card
         } catch {
             followBusy = false
-            followMessage = liveAudioErrorText(error)
+            if !error.isStaleAccount { followMessage = liveAudioErrorText(error) }
         }
     }
 
@@ -365,7 +365,7 @@ struct LiveHubHomeView: View {
             hasMore = pageHasMore && !pageItems.isEmpty
             loadError = nil
         } catch {
-            guard gen == generation else { return }
+            guard gen == generation, !error.isStaleAccount else { return }
             if replacing {
                 items = []
                 loadError = liveAudioErrorText(error)

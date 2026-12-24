@@ -473,6 +473,35 @@ struct SearchView: View {
 
     @ViewBuilder private var landing: some View {
         VStack(alignment: .leading, spacing: 20) {
+            // 阶段 D 全局搜索聚合入口：短剧/抖音/影视/小说/音乐/用户/直播一次搜全。
+            NavigationLink(value: Route.globalSearch(nil)) {
+                HStack(spacing: 12) {
+                    Image(systemName: "globe")
+                        .font(.stv(16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(STVTheme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("全局搜索")
+                            .dsFont(15, .semibold, relativeTo: .subheadline)
+                            .foregroundStyle(STVTheme.text)
+                        Text("短剧 · 抖音 · 影视 · 小说 · 音乐 · 用户 · 直播，一次搜全")
+                            .dsFont(12, relativeTo: .caption)
+                            .foregroundStyle(STVTheme.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.stv(11, weight: .bold))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+                .padding(14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale(scale: 0.99))
+            .dsCard(DS.Radius.lg)
+            .padding(.horizontal, DS.Space.page)
+            .accessibilityIdentifier("search.globalEntry")
             SearchHistorySection(editing: $editingHistory, pick: pick)
             if !discover.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
@@ -600,8 +629,8 @@ struct SearchView: View {
     }
 
     private func retriggerSearchIfNeeded() {
+        // 只重跑已提交的搜索；输入中的词不因切范围被提交并写历史。
         if !submitted.isEmpty { run() }
-        else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !query.hasPrefix("@") { submit() }
     }
 
     private func smartSourceStrip(sources: [DramaSource]) -> some View {
@@ -945,7 +974,8 @@ private struct GroupedSearchGrid: View {
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.zoomNS) private var ns
 
-    private var landscape: Bool { groups.first?.primary.isLandscapeCover ?? false }
+    /// 网格方向按多数决，不由第一项决定整格横竖。
+    private var landscape: Bool { groups.filter { $0.primary.isLandscapeCover }.count * 2 > groups.count }
     private var cols: [GridItem] { landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10) }
 
     var body: some View {

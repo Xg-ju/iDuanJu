@@ -246,13 +246,25 @@ struct NovelReaderView: View {
     /// 当前章真实文本长度。网文章节在书架里是合成的 1000 字槽位，不能拿来算比例。
     private var currentChapterLength: Int {
         guard book.chapters.indices.contains(ref.chapter) else { return 1 }
-        if book.isWeb { return max(1, paginator.chapter(ref.chapter).text.length) }
+        // 滚动模式分母必须与 trackScroll 写偏移时用的 scrollChapter 同源，
+        // 否则两边缓存/占位状态不一致时比例会系统性超前或落后。
+        if book.isWeb {
+            return max(1, isScrollMode ? paginator.scrollChapter(ref.chapter).length
+                                       : paginator.chapter(ref.chapter).text.length)
+        }
         return max(1, book.chapters[ref.chapter].length)
     }
     private var withinChapterFraction: Double {
         min(1, max(0, Double(effectiveOffsetInChapter) / Double(currentChapterLength)))
     }
-    private var bookOffset: Int { (book.chapters.indices.contains(ref.chapter) ? book.chapters[ref.chapter].start : 0) + offsetInChapter }
+    /// 全书字数位置。必须用 effectiveOffsetInChapter：此前用翻页模式的页首偏移
+    /// offsetInChapter，滚动模式下恒为 0，本地书百分比整章冻结在章首、跳章才跳变
+    /// （剩余时间/当前页码同错）。夹紧到本章槽位长，网文合成 1000 字槽位不越章。
+    private var bookOffset: Int {
+        guard book.chapters.indices.contains(ref.chapter) else { return 0 }
+        let ch = book.chapters[ref.chapter]
+        return ch.start + min(max(0, effectiveOffsetInChapter), max(0, ch.length))
+    }
     private var fraction: Double {
         // 网文按章算：(当前章 + 章内比例) / 总章数。此前用真实章内字数叠加合成槽位，
         // 百分比系统性超前（读到第 10 章中段能显示成第 13 章的位置）。
@@ -608,7 +620,7 @@ struct NovelReaderView: View {
                             }
                         }
                         .compatOnFrame(in: .named("novel.scroll")) { f in
-                            trackScroll(i, f)
+                            trackScroll(i, f, viewportHeight: geo.size.height)
                         }
                     }
                 }
@@ -656,24 +668,27 @@ struct NovelReaderView: View {
         return m
     }
 
-    private func trackScroll(_ i: Int, _ f: CGRect) {
+    private func trackScroll(_ i: Int, _ f: CGRect, viewportHeight: CGFloat) {
+        // 标题线 y=40（章名浮层下方第一行可读文字处）穿过本章时，本章为当前章。
         guard Date() >= suppressScrollTrackUntil, f.minY <= 40, f.maxY > 40, f.height > 0 else { return }
-        // 章顶已滚出视口的比例 → 章内字数偏移，滚动进度不再恒为 0。
-        let scrolled = min(1, max(0, Double(40 - f.minY) / Double(f.height)))
+        // 章内比例按实际滚动行程算：章首（章顶到标题线）=0，章末（章底进入视口底）=1，
+        // 分母 = 章高 − (视口高 − 标题线)。此前分母用整章高，章末永远到不了 100%
+        // （末章滚到底也只到 (章高−视口高)/章高），且与恢复锚点口径不一致、恢复后回退。
+        // 章高不超过一屏时整章已全部可见，比例直接为 1。
+        let travel = f.height - max(0, viewportHeight - 40)
+        let scrolled = travel > 0
+            ? min(1, max(0, Double(40 - f.minY) / Double(travel)))
+            : 1.0
         let len = book.isWeb ? max(1, paginator.scrollChapter(i).length)
                              : (book.chapters.indices.contains(i) ? max(1, book.chapters[i].length) : 1)
         let offset = Int(scrolled * Double(len))
         let chapterChanged = i != ref.chapter
         if chapterChanged { ref = NovelPageRef(chapter: i, index: 0) }
-        if scrollPos.chapter != i || abs(scrollPos.offset - offset) >= 200 {
-            scrollPos.chapter = i
-            scrollPos.offset = offset
-            save()
-        } else if chapterChanged {
-            scrollPos.chapter = i
-            scrollPos.offset = offset
-            save(force: true)
-        }
+        // scrollPos 是引用盒、更新不触发重绘：每帧都写最新值，百分比才不滞后；
+        // 落盘节流交给 save() 内部的 200 字阈值（换章强制写）。
+        scrollPos.chapter = i
+        scrollPos.offset = offset
+        save(force: chapterChanged)
     }
 
     // MARK: Floating glass: top bar, toolbar ↔ panel, 听书
@@ -1149,7 +1164,7 @@ struct NovelReaderView: View {
                                 .buttonStyle(PressScale(scale: 0.99))
                                 rule
                             }
-                            if hits.isEmpty, !query.isEmpty, !searching { Text("没有找到匹配内容").font(.stv(14)).foregroundStyle(pal.secondary).frame(maxWidth: .infinity).padding(.top, 24) }
+                            if hits.isEmpty, !query.isEmpty, !searching { Text(book.isWeb ? "没有找到匹配内容（网文仅搜已缓存章节）" : "没有找到匹配内容").font(.stv(14)).foregroundStyle(pal.secondary).frame(maxWidth: .infinity).padding(.top, 24) }
                         } else {
                             ForEach(book.chapters.indices, id: \.self) { i in tocRow(i, per) }
                         }
@@ -1603,13 +1618,20 @@ struct PillSlider: View {
     var leading: AnyView? = nil
     var trailing: AnyView? = nil
     var onEditing: (Bool) -> Void = { _ in }
+    /// 草稿节流：拖动中圆钮跟草稿，绑定（字号/边距等全局 prefs、亮度）
+    /// 按此间隔提交、松手提交终值，避免逐像素整章重排版。
+    var commitInterval: TimeInterval = 0.12
     @State private var dragging = false
+    @State private var draft: Double?
+    @State private var lastCommit: Date?
+
+    private var shownValue: Double { draft ?? value }
 
     var body: some View {
         GeometryReader { g in
             let h: CGFloat = g.size.height
             let d: CGFloat = h - 6
-            let x: CGFloat = 3 + (g.size.width - d - 6) * CGFloat(value.clamped)
+            let x: CGFloat = 3 + (g.size.width - d - 6) * CGFloat(shownValue.clamped)
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
                 HStack {
@@ -1625,16 +1647,26 @@ struct PillSlider: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    if !dragging { withAnimation(DS.press) { dragging = true }; onEditing(true) }
-                    value = ((v.location.x - d / 2 - 3) / (g.size.width - d - 6)).clamped
+                    if !dragging { withAnimation(DS.press) { dragging = true }; lastCommit = nil; onEditing(true) }
+                    let next = ((v.location.x - d / 2 - 3) / (g.size.width - d - 6)).clamped
+                    draft = next
+                    let now = Date()
+                    if lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true {
+                        lastCommit = now
+                        value = next
+                    }
             }.onEnded { _ in
                     withAnimation(DS.press) { dragging = false }
+                    // 先提交终值再报松手：进度跳转等 onEditing(false) 读到的是终值。
+                    if let draft { value = draft }
+                    draft = nil
+                    lastCommit = nil
                     onEditing(false)
             })
         }
         .frame(height: 46)
         .accessibilityElement()
-        .accessibilityValue("\(Int((value.clamped * 100).rounded()))%")
+        .accessibilityValue("\(Int((shownValue.clamped * 100).rounded()))%")
         .accessibilityAdjustableAction { dir in
             onEditing(true)
             value = (value + (dir == .increment ? 0.05 : -0.05)).clamped

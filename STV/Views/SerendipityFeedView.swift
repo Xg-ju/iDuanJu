@@ -484,6 +484,8 @@ private struct SerendipityPlayerPage: View {
     @State private var loadError: String?
     @State private var userPaused = false
     @State private var showPauseIcon = false
+    @State private var osdText: String?
+    @State private var suppressTapUntil: Date?
     @State private var pendingTap: DispatchWorkItem?
 
     @MainActor init(series: HGSeries, isActive: Bool, onFinale: @escaping () -> Void,
@@ -561,15 +563,40 @@ private struct SerendipityPlayerPage: View {
                             .background(.ultraThinMaterial, in: Capsule())
                     }
                     Spacer(minLength: 0)
+                    // 投屏入口与整页播放器同一判定：代理/header/MPV 源明示
+                    // 不可投（MPV 可一键切系统播放器），能投才露 RoutePicker。
+                    PlayerAirPlayButton(co: co) { text in
+                        osdText = text
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                            if osdText == text { osdText = nil }
+                        }
+                    }
+                    .background(.ultraThinMaterial, in: Capsule())
+                    // 点投屏不触发整页单点暂停（按钮点按会冒泡到整页手势）：
+                    // 同时手势取消已排队的暂停并短暂抑制随后到达的单点。
+                    .simultaneousGesture(TapGesture().onEnded {
+                        pendingTap?.cancel()
+                        pendingTap = nil
+                        suppressTapUntil = Date().addingTimeInterval(0.5)
+                    })
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 112)
                 Spacer()
+                if let osdText {
+                    Text(osdText)
+                        .font(.stv(12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14).frame(height: 32)
+                        .background(.black.opacity(0.55), in: Capsule())
+                        .padding(.bottom, 12)
+                        .allowsHitTesting(false)
+                }
                 SerendipityProgressBar(clock: co.clock)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 24)
+                    .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
@@ -578,6 +605,7 @@ private struct SerendipityPlayerPage: View {
             onDoubleTap()
         }
         .onTapGesture {
+            if let suppressTapUntil, Date() < suppressTapUntil { return }
             // 单点延迟 0.28s 等双击判定，避免双击收藏时误触暂停。
             pendingTap?.cancel()
             let work = DispatchWorkItem { togglePause() }

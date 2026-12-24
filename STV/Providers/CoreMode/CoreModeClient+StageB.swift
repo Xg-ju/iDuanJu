@@ -165,24 +165,35 @@ extension CoreModeClient {
         if !info.token.isEmpty {
             request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            let envelope = try? JSONDecoder().decode(CoreStageBErrorEnvelope.self, from: data)
-            let errorBody = envelope?.error
-            let raw = String(decoding: data.prefix(200), as: UTF8.self)
-            throw CoreAPIError(
-                code: errorBody?.code ?? "http_\(status)",
-                message: errorBody?.message ?? (raw.isEmpty ? "内核 HTTP \(status)" : "内核 HTTP \(status) · \(raw)"),
-                action: errorBody?.action,
-                status: status,
-                verifyPageURL: errorBody?.verify?.pageUrl
-            )
-        }
+        // 账号代次守卫与主 transport 同语义：switch/remove/logout 成功递增代次，
+        // 切换前发出的在途请求回包即丢弃，不写新账号状态。
+        let accountGuard = await CoreAccountGuard.classify(
+            path: path, query: [], body: body, method: method)
         do {
-            return try JSONDecoder().decode(T.self, from: data)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else {
+                let envelope = try? JSONDecoder().decode(CoreStageBErrorEnvelope.self, from: data)
+                let errorBody = envelope?.error
+                let raw = String(decoding: data.prefix(200), as: UTF8.self)
+                throw CoreAPIError(
+                    code: errorBody?.code ?? "http_\(status)",
+                    message: errorBody?.message ?? (raw.isEmpty ? "内核 HTTP \(status)" : "内核 HTTP \(status) · \(raw)"),
+                    action: errorBody?.action,
+                    status: status,
+                    verifyPageURL: errorBody?.verify?.pageUrl
+                )
+            }
+            let decoded: T
+            do {
+                decoded = try JSONDecoder().decode(T.self, from: data)
+            } catch {
+                throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+            }
+            try await accountGuard.verifySuccess()
+            return decoded
         } catch {
-            throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+            try await accountGuard.verifyFailure(error)
         }
     }
 }

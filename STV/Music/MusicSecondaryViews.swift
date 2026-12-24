@@ -757,7 +757,9 @@ struct MusicSettingsView: View {
         .scrollIndicators(.hidden)
         .background(YMTheme.base(scheme).ignoresSafeArea())
         .dsNavigation("音乐与音源管理")
-        .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? DS.Metric.toastMiniPlayerBottom : DS.Metric.toastBottom)
+        .dsToast($toast, icon: (toast?.contains("失败") == true || toast?.contains("错误") == true)
+                    ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
+                 bottom: player.shouldShowGlobalMiniBar ? DS.Metric.toastMiniPlayerBottom : DS.Metric.toastBottom)
         .sheet(isPresented: Binding(get: { loginPluginID != nil }, set: { if !$0 { loginPluginID = nil } })) {
             if let pid = loginPluginID {
                 if let kind = MusicSourceKind.fromPluginID(pid) {

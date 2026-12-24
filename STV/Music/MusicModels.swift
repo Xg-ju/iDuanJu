@@ -1094,16 +1094,20 @@ final class MusicStore: ObservableObject {
     func deleteNAS(id: String) { removeNAS(id: id) }
 
     func setNASTracks(_ tracks: [MusicTrack], for configId: String? = nil) {
+        // 拉取层无法区分「连接/鉴权/解析失败」与「曲库真为空」，一律返回空数组；
+        // 空结果绝不替换已有曲目（内存与落盘缓存都不动），只有成功且非空才替换。
+        // 真要清空某源，走删除该 NAS 配置（removeNAS）。此前只有无 configId 的
+        // 旧入口有此守卫，四个真实调用全带 configId，空拉取照样抹掉该源曲目并落盘。
+        guard !tracks.isEmpty else { return }
         if let cid = configId, !cid.isEmpty {
+            // 同步在途时配置被删：不把曲目写回已删除的源（落盘后也只会被过滤掉）。
+            guard nasConfigs.contains(where: { $0.id == cid }) else { return }
             nasTracksByConfig[cid] = tracks
-            rebuildNASTracksAndPersist()
         } else {
-            // 无 configId 的旧入口会整表替换：空结果（多半拉取失败）绝不抹掉已有曲目，
-            // 非空也只更新 _default 槽、保留各已配置源的曲目。
-            if tracks.isEmpty { return }
+            // 无 configId 的旧入口只更新 _default 槽、保留各已配置源的曲目。
             nasTracksByConfig["_default"] = tracks
-            rebuildNASTracksAndPersist()
         }
+        rebuildNASTracksAndPersist()
     }
 
     private func rebuildNASTracksAndPersist() {

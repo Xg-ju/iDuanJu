@@ -29,6 +29,11 @@ struct DouyinFeedView: View {
     @State private var liveCard: CoreMediaCard?
     /// 切换/删除/退出账号后递增，通知我的/直播页重拉（旧账号数据不能再用）。
     @State private var accountToken = 0
+    /// 账号代次观察：从任何入口（账号页/登录页/「我的」页/伴侣同步）切账号，
+    /// 本页都清互动/播放池并重拉，不只靠账号页的 onChanged 回调。
+    @ObservedObject private var accountSession = CoreAccountSession.shared
+    /// 已处理过的账号代次：代次观察与账号页 onChanged 同轮触发时只处理一次。
+    @State private var handledAccountGeneration = 0
     /// 网格/搜索/作者点入的全屏流覆盖层（nil = 当前频道本身）。
     @State private var override: Override?
     @Environment(\.layoutMetrics) private var layout
@@ -74,9 +79,15 @@ struct DouyinFeedView: View {
             && liveCard == nil && !showAccounts && commentsCard == nil && !showSwitcher
     }
 
-    /// iPad 液态玻璃主导航是顶部悬浮胶囊：顶栏给它留位，不与频道行重叠。
+    /// 宽屏主导航已改侧边栏（内容区由根视图 leading inset 避让），顶栏不再给顶部胶囊留位；
+    /// 仅平板窄窗仍走系统顶部胶囊时才留位，不与频道行重叠。
     private var topNavReserve: CGFloat {
-        (usesNativeLiquidTabBar && layout.isTabletCanvas) ? 54 : 0
+        (usesNativeLiquidTabBar && layout.isTabletCanvas && !layout.useRail) ? 54 : 0
+    }
+
+    /// 顶栏可用宽：扣掉侧边导航占位，频道行居中宽随展开/收起收缩，不被侧边栏顶出屏外。
+    private var topBarContentWidth: CGFloat {
+        layout.width - (layout.useRail ? layout.railWidth : 0)
     }
 
     /// 顶栏底（弹幕区起点）：状态栏下方留位 + 顶栏高。
@@ -162,12 +173,7 @@ struct DouyinFeedView: View {
                         presentAfterDismiss { onLogin() }
                     },
                     onChanged: {
-                        // 切账号：互动状态清零防串号，播放池与列表一并重拉。
-                        store.resetForAccountChange()
-                        pool.teardownAll()
-                        accountToken += 1
-                        model.refreshAfterLogin()
-                        Task { await authStore.refresh(mode: platform.mode) }
+                        handleAccountChange()
                     }
                 )
                 .onDisappear {
@@ -225,12 +231,20 @@ struct DouyinFeedView: View {
             model.start()
             await authStore.refresh(mode: platform.mode)
         }
+        .onChange(of: accountSession.generation(for: platform.mode)) { _ in
+            handleAccountChange()
+        }
         .onChange(of: reloadToken) { _ in
-            // 重新登录可能换了账号：互动状态清零再重拉。
-            store.resetForAccountChange()
-            pool.teardownAll()
-            model.refreshAfterLogin()
-            Task { await authStore.refresh(mode: platform.mode) }
+            // 登录页关闭：若期间换了账号，代次观察已处理，这里只处理
+            // 没换账号的关闭（保持原有刷新行为）；换了账号则走统一入口去重。
+            if accountSession.generation(for: platform.mode) != handledAccountGeneration {
+                handleAccountChange()
+            } else {
+                store.resetForAccountChange()
+                pool.teardownAll()
+                model.refreshAfterLogin()
+                Task { await authStore.refresh(mode: platform.mode) }
+            }
         }
         .onChange(of: model.channel.id) { _ in
             if model.channel.kind == .mine { visitedMine = true }
@@ -489,15 +503,11 @@ struct DouyinFeedView: View {
                     } label: {
                         Text(option.label)
                             .font(.stv(13, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? .black : .white.opacity(0.88))
-                            .padding(.horizontal, 13)
+                            .foregroundStyle(.white.opacity(active ? 1 : 0.72))
+                            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                            .padding(.horizontal, 8)
                             .frame(height: 32)
-                            .background(
-                                active ? AnyShapeStyle(Color.white)
-                                       : AnyShapeStyle(.ultraThinMaterial),
-                                in: Capsule()
-                            )
-                            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -520,10 +530,9 @@ struct DouyinFeedView: View {
                     .font(.stv(10, weight: .bold))
             }
             .foregroundStyle(.white.opacity(0.92))
-            .padding(.horizontal, 13)
+            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
             .frame(height: 36)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
@@ -680,9 +689,9 @@ struct DouyinFeedView: View {
                         Image(systemName: "chevron.left")
                             .font(.stv(15, weight: .bold))
                             .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                             .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.7))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("返回")
@@ -705,9 +714,9 @@ struct DouyinFeedView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.stv(15, weight: .bold))
                         .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                         .frame(width: 40, height: 40)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.7))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("douyin.search")
@@ -741,10 +750,9 @@ struct DouyinFeedView: View {
                     .opacity(0.7)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 16)
+            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
             .frame(height: 40)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.7))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize()
@@ -787,10 +795,10 @@ struct DouyinFeedView: View {
                 }
             }
             .padding(.horizontal, 2)
-            .frame(minWidth: layout.isTabletCanvas ? 560 : max(0, layout.width - 188),
+            .frame(minWidth: layout.isTabletCanvas ? min(560, max(0, topBarContentWidth - 188)) : max(0, layout.width - 188),
                    alignment: .center)
         }
-        .frame(maxWidth: layout.isTabletCanvas ? CGFloat(640) : nil)
+        .frame(maxWidth: layout.isTabletCanvas ? min(640, max(0, topBarContentWidth - 140)) : nil)
         .onAppear {
             proxy.scrollTo(model.channel.id, anchor: .center)
         }
@@ -800,6 +808,19 @@ struct DouyinFeedView: View {
             }
         }
         }
+    }
+
+    /// 切账号统一处理（代次观察/账号页回调/登录页关闭共用，按代次去重）：
+    /// 互动状态清零防串号，播放池拆掉旧会话，我的/直播常驻层失效，列表重拉。
+    private func handleAccountChange() {
+        let generation = accountSession.generation(for: platform.mode)
+        guard generation != handledAccountGeneration else { return }
+        handledAccountGeneration = generation
+        store.resetForAccountChange()
+        pool.teardownAll()
+        accountToken += 1
+        model.refreshAfterLogin()
+        Task { await authStore.refresh(mode: platform.mode) }
     }
 
     // MARK: 播放同步 / 预加载 / 历史
@@ -818,14 +839,13 @@ struct DouyinFeedView: View {
         if visibleItems.indices.contains(index - 1) {
             pool.prepare(card: visibleItems[index - 1], level: .full)
         }
-        // 相邻封面预取进共享缓存，滑到新条不现拉。
-        for offset in [1, 2, -1] {
+        // 相邻封面预取进共享缓存，滑到新条不现拉（走统一 prefetch API）。
+        let neighborCovers = [1, 2, -1].compactMap { offset -> String? in
             let at = index + offset
-            if visibleItems.indices.contains(at), let cover = visibleItems[at].cover,
-               let normalized = DouyinRemoteImage<EmptyView>.normalize(cover) {
-                Task { _ = try? await CoverStore.shared.image(url: normalized, maxPixelSize: CoverPixels.hero) }
-            }
+            guard visibleItems.indices.contains(at) else { return nil }
+            return DouyinRemoteImage<EmptyView>.normalize(visibleItems[at].cover)
         }
+        CoverStore.shared.prefetch(urls: neighborCovers, maxPixelSize: CoverPixels.hero)
         let keep = Set((index - 1...index + 2).compactMap {
             visibleItems.indices.contains($0) ? visibleItems[$0].id : nil
         })
@@ -1198,6 +1218,7 @@ private struct DouyinSearchSheet: View {
             )
             searched = true
         } catch {
+            if error.isStaleAccount { return }
             failed = error.localizedDescription
             searched = true
         }

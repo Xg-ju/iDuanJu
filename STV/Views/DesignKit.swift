@@ -575,7 +575,7 @@ struct ChipRow<T: Hashable>: View {
                 // Lazy: a dimension can carry 40+ options and several rows sit in one panel.
                 LazyHStack(spacing: DS.Space.sm) {
                     ForEach(items, id: \.self) { it in
-                        Button { DS.tick(); withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { selection = it } } label: { Text(label(it)) }
+                        Button { guard it != selection else { return }; DS.tick(); withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { selection = it } } label: { Text(label(it)) }
                             .buttonStyle(ToneChipStyle(on: it == selection, neutral: neutral(it), small: small, floating: floating))
                             .id(it)
                             .accessibilityIdentifier("\(idPrefix).\(label(it))")

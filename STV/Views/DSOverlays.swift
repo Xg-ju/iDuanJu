@@ -96,6 +96,52 @@ struct DSSheetFooter<Content: View>: View {
     }
 }
 
+// MARK: - 内容高 sheet（账号管理等短内容弹窗统一规格）
+
+/// 账号管理类 sheet 的统一高度规格：detent 跟着内容走，
+/// 不用 .medium 撑出大片空白，也不用固定高度把多账号列表挤成滚动区。
+/// 抖音账号页（DSSheet）与各模式账号页（AppModalContainer）共用同一套
+/// 测量 + 钳制，只是标题栏 chrome 高度不同。
+enum ContentSizedSheet {
+    /// 最小高度：免登录模式那种只有状态卡+一句说明的内容也不至于太扁。
+    static let minHeight: CGFloat = 260
+    /// 首次呈现（还没量到内容）的估算高度，量到后立即收敛。
+    static let initialHeight: CGFloat = 380
+    /// 最大占屏比：账号再多也留一点背景，超出部分在 sheet 内滚动，
+    /// 并保留 .large detent 可拖满。
+    static let maxScreenFraction: CGFloat = 0.92
+
+    static func height(content: CGFloat, chrome: CGFloat) -> CGFloat {
+        min(max(content + chrome, minHeight),
+            UIScreen.main.bounds.height * maxScreenFraction)
+    }
+}
+
+struct SheetContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+extension View {
+    /// 把本视图（sheet 内容）量出的高度写回 detent 高度绑定。
+    /// - Parameter chrome: 内容之外固定占的高度（标题栏+容器内边距等）。
+    /// 变化太小不抖 detent，避免量高回环引起弹窗跳动。
+    func contentSizedSheetHeight(_ height: Binding<CGFloat>, chrome: CGFloat) -> some View {
+        background(GeometryReader { geo in
+            Color.clear.preference(key: SheetContentHeightKey.self, value: geo.size.height)
+        })
+        .onPreferenceChange(SheetContentHeightKey.self) { content in
+            guard content > 0 else { return }
+            let target = ContentSizedSheet.height(content: content, chrome: chrome)
+            if abs(target - height.wrappedValue) > 12 {
+                height.wrappedValue = target
+            }
+        }
+    }
+}
+
 extension View {
     /// Sheet chrome shared by all sheets: detents, drag indicator, corner radius, glass background.
     func dsSheetChrome(_ detents: Set<PresentationDetent> = [.medium, .large], indicator: Visibility = .hidden) -> some View {

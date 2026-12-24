@@ -911,7 +911,10 @@ struct AvatarEditorSheet: View {
         HStack(spacing: 8) {
             // 图片缩小 / 放大：点按一档，长按连续步进（热区 44pt）。
             zoomStepButton("minus.magnifyingglass", zoomIn: false)
-            Slider(value: scaleBinding, in: AvatarCropParams.minScale...AvatarCropParams.maxScale)
+            ThrottledSlider(value: Binding(get: { Double(scaleBinding.wrappedValue) },
+                                           set: { scaleBinding.wrappedValue = CGFloat($0) }),
+                            range: Double(AvatarCropParams.minScale)...Double(AvatarCropParams.maxScale),
+                            commitInterval: 0.05)
                 .tint(STVTheme.accentPrimary)
                 .disabled(source == nil)
                 .accessibilityLabel("裁剪框大小")

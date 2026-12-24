@@ -17,7 +17,7 @@ enum PlatformSwitcherGroup: CaseIterable {
         case .hongguo: return "红果短剧"
         case .videoCommunity: return "视频社区"
         case .drama: return "影视剧集"
-        case .live: return "聚合直播"
+        case .live: return "直播"
         case .readListen: return "阅读听书"
         }
     }
@@ -39,7 +39,7 @@ enum PlatformSwitcherGroup: CaseIterable {
         case .hongguo: return ["hongguo"]
         case .videoCommunity: return ["bili", "youtube"]
         case .drama: return ["renren", "tvbox", "dongpian"]
-        case .live: return ["live"]
+        case .live: return ["live", "iptv"]
         case .readListen: return ["fanqie", "ximalaya", "weread"]
         }
     }
@@ -110,6 +110,7 @@ struct PlatformSwitcherSheet: View {
     @State private var proxyFor: DiscoverPlatform?
     @State private var loginFor: DiscoverPlatform?
     @State private var showLibrary = false
+    @State private var showGlobalSearch = false
     @State private var showPlatformSettings = false
     @State private var pendingSelect: DiscoverPlatform?
     @State private var query = ""
@@ -178,6 +179,13 @@ struct PlatformSwitcherSheet: View {
         .sheet(isPresented: $showLibrary) {
             PlatformLibrarySheet()
         }
+        .sheet(isPresented: $showGlobalSearch) {
+            NavigationStack {
+                GlobalSearchView()
+                    .routes()
+            }
+            .dsSheetChrome([.large])
+        }
         .sheet(isPresented: $showPlatformSettings) {
             PlatformSettingsSheet(proxySubtitle: proxySubtitle)
         }
@@ -214,6 +222,8 @@ struct PlatformSwitcherSheet: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             searchField
+            entryButton(icon: "magnifyingglass", title: "全搜",
+                        id: "switcher.globalSearch") { showGlobalSearch = true }
             entryButton(icon: "play.square.stack.fill", title: "片库",
                         id: "switcher.library") { showLibrary = true }
             entryButton(icon: "gearshape.fill", title: "设置",
@@ -363,7 +373,7 @@ struct PlatformSwitcherSheet: View {
         PlatformSwitcherRow(
             platform: platform,
             isCurrent: platform.id == currentID,
-            state: status.state(platform.mode),
+            state: status.state(for: platform),
             signedIn: status.info(platform.mode)?.signedIn == true,
             needsLogin: status.info(platform.mode)?.needsLogin == true,
             installed: status.isInstalled(platform),
@@ -547,23 +557,13 @@ private struct PlatformSwitcherRow: View, Equatable {
     }
 }
 
-/// 片库：收藏 / 观看历史枢纽（复用现有 LibraryListView，详情走全局 routes）。
+/// 片库：阶段 D 汇聚页（各平台收藏 / 历史一页，详情走全局 routes）。
 private struct PlatformLibrarySheet: View {
-    @State private var kind: LibraryListView.Kind = .favorites
-
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                SegmentedTabs(items: [.favorites, .history], selection: $kind,
-                              label: { $0 == .favorites ? "我的收藏" : "观看历史" },
-                              idPrefix: "switcher.library")
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.vertical, 10)
-                LibraryListView(kind: kind)
-                    .id(kind)
-            }
-            .background(STVTheme.bg.ignoresSafeArea())
-            .routes()
+            UnifiedLibraryView()
+                .background(STVTheme.bg.ignoresSafeArea())
+                .routes()
         }
         .dsSheetChrome([.large])
         .accessibilityIdentifier("screen.platformLibrary")

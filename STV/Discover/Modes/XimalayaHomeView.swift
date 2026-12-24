@@ -317,7 +317,7 @@ struct XimalayaHomeView: View {
             }
             loadError = nil
         } catch {
-            guard gen == generation else { return }
+            guard gen == generation, !error.isStaleAccount else { return }
             if replacing {
                 shelves = []
                 items = []

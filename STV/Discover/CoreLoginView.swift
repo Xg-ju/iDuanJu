@@ -24,6 +24,9 @@ struct CoreLoginSheet: View {
     @State private var entry: Entry
     @State private var browser: CookieBrowser?
     @State private var isAdding = false
+    /// 没能向内核确认登录态就按添加账号隔离打开（防回落共享会话串旧账号），
+    /// 需要把这件事明确告诉用户，而不是假装已确认是首次登录。
+    @State private var isolationUnconfirmed = false
     /// 本机已保存账号数；nil = 还没查到（查不到就不显示「切换账号」入口）。
     @State private var savedAccountCount: Int?
     @State private var busy = false
@@ -56,13 +59,7 @@ struct CoreLoginSheet: View {
                     .accessibilityIdentifier("login.entry")
                 }
                 if isAdding {
-                    Text("正在添加账号：网页以未登录状态打开，当前账号会保留，导入后可随时切换。")
-                        .font(.stv(12, weight: .medium))
-                        .foregroundStyle(STVTheme.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(STVTheme.accentSoft)
+                    addingBanner
                 }
                 switch entry {
                 case .web:
@@ -286,24 +283,79 @@ struct CoreLoginSheet: View {
 
     // MARK: 准备（判断是否添加账号，决定网页会话是否隔离）
 
-    private func prepare() async {
-        var adding = addingAccount ?? false
-        var count: Int?
-        if MyDouyinCoreBuiltin.isLinked {
-            let state = try? await CoreModeClient.shared.authState(platform.mode)
-            if let list = try? await CoreModeClient.shared.accounts(platform.mode) {
-                count = list.count
+    /// 添加账号横幅三档：隔离正常 / 登录态未确认已隔离打开 / 隔离没生效回落共享会话。
+    /// 回落时必须讲清「可能仍是旧账号登录态」和处理办法，不能让用户直接导入旧账号。
+    @ViewBuilder
+    private var addingBanner: some View {
+        if browser?.isolationFailed == true {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.stv(13))
+                    .foregroundStyle(STVTheme.accentWarm)
+                Text("隔离会话没生效，当前页面可能仍是旧账号的登录态。不要直接点导入（会把旧账号重复导入）；请先在网页里退出当前账号，再登录要添加的账号，或关闭后重试，也可以改用「粘贴导入」。")
+                    .font(.stv(12, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
-            if addingAccount == nil {
-                // 已登录或已有保存账号时再导入 = 添加账号，走隔离会话；
-                // 首次登录（未登录且无保存账号）保持原默认会话。
-                adding = (state?.signedIn ?? false) || (count ?? 0) > 0
-            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(STVTheme.warmSoft)
+            .accessibilityIdentifier("login.isolationFailed")
+        } else if isolationUnconfirmed {
+            Text("没能确认当前登录状态，为避免串到旧账号，网页已用隔离会话打开：请登录要添加的账号；若页面显示的仍是旧账号，请先在网页里退出再登录，不要直接导入。")
+                .font(.stv(12, weight: .medium))
+                .foregroundStyle(STVTheme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(STVTheme.accentSoft)
+                .accessibilityIdentifier("login.isolationUnconfirmed")
+        } else {
+            Text("正在添加账号：网页以未登录状态打开，当前账号会保留，导入后可随时切换。")
+                .font(.stv(12, weight: .medium))
+                .foregroundStyle(STVTheme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(STVTheme.accentSoft)
         }
+    }
+
+    private func prepare() async {
+        var count: Int?
+        var signedIn: Bool?
+        var confirmed = false
+        if MyDouyinCoreBuiltin.isLinked {
+            do {
+                signedIn = try await CoreModeClient.shared.authState(platform.mode)?.signedIn
+            } catch {
+                signedIn = nil
+            }
+            do {
+                count = try await CoreModeClient.shared.accounts(platform.mode).count
+            } catch let apiError as CoreAPIError where apiError.isUnsupported || apiError.status == 404 {
+                count = 0 // 旧内核无多账号：没有保存账号可串，按已确认处理。
+            } catch {
+                count = nil
+            }
+            confirmed = signedIn != nil && count != nil
+        }
+        // 已登录/已有保存账号时再导入 = 添加账号，必须隔离；
+        // 登录态没确认成（内核未链接/查询失败）也按添加账号隔离打开，
+        // 绝不静默回落共享会话把旧账号登录态带进来，并明确提示用户。
+        // 只有确认未登录且无保存账号、且调用方没要求添加时，才用默认会话。
+        let adding = addingAccount == true
+            || (signedIn ?? false)
+            || (count ?? 0) > 0
+            || !confirmed
+        isolationUnconfirmed = adding && !confirmed
         isAdding = adding
         savedAccountCount = count
         if platform.supportsCookieLogin, browser == nil {
-            browser = CookieBrowser(url: Self.loginURL(for: platform), isolated: adding)
+            browser = CookieBrowser(
+                url: Self.loginURL(for: platform), isolated: adding,
+                hostSuffix: platform.cookieHost ?? "douyin.com")
         }
     }
 
@@ -373,7 +425,10 @@ struct CoreLoginSheet: View {
             account = state.account ?? "已登录"
         } catch {
             busy = false
-            if let apiError = error as? CoreAPIError, apiError.isUnsupported || apiError.status == 404 {
+            if error.isStaleAccount {
+                // 导入期间账号已被另一次变更取代：不写错误态，关闭后按新账号确认。
+                self.error = "账号状态已变化，请关闭登录页后到账号管理确认当前账号。"
+            } else if let apiError = error as? CoreAPIError, apiError.isUnsupported || apiError.status == 404 {
                 self.error = "当前内核不支持为\(platform.name)导入登录（\(apiError.message)），请更新内核后再试。"
             } else {
                 self.error = "导入失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
@@ -521,8 +576,17 @@ final class CookieBrowser: NSObject, ObservableObject, WKNavigationDelegate {
     private let initialURL: URL
     @Published var loading = false
     @Published var lastError: String?
+    /// 要求隔离却回落到共享会话：数据仓是持久化的，或打开前就已有目标站的
+    /// 登录 Cookie——页面很可能仍是旧账号登录态，父级必须明确提示用户。
+    @Published private(set) var isolationFailed = false
 
-    init(url: URL, isolated: Bool = false) {
+    /// 各平台登录 Cookie 名（打开前探到即说明不是干净的隔离会话）。
+    private static let loginCookieNames: Set<String> = [
+        "sessionid", "sessionid_ss", "sid_tt", "uid_tt", "uid_tt_ss", "sid_guard",
+        "sessdata", "bili_jct", "dedeuserid", "dedeuserid__ckmd5"
+    ]
+
+    init(url: URL, isolated: Bool = false, hostSuffix: String = "douyin.com") {
         initialURL = url
         let config = WKWebViewConfiguration()
         config.websiteDataStore = isolated ? .nonPersistent() : .default()
@@ -531,7 +595,37 @@ final class CookieBrowser: NSObject, ObservableObject, WKNavigationDelegate {
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         loading = true
-        webView.load(URLRequest(url: url))
+        guard isolated else {
+            webView.load(URLRequest(url: url))
+            return
+        }
+        // 隔离实测：.nonPersistent 数据仓不该是持久化的；若回落成共享会话，
+        // 立刻标记，父级横幅提示用户先退出旧账号再登录，不要直接导入。
+        if webView.configuration.websiteDataStore.isPersistent {
+            isolationFailed = true
+            webView.load(URLRequest(url: url))
+            return
+        }
+        // 加载前先探一遍 Cookie：干净的隔离仓里不该有目标站登录 Cookie，
+        // 有就说明会话被共享了（旧账号登录态）。探完再加载，避免站点
+        // 新下的访客 Cookie 误报。
+        let suffix = hostSuffix.lowercased()
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self else { return }
+            let hasLoginCookie = cookies.contains { cookie in
+                var domain = cookie.domain.lowercased()
+                if domain.hasPrefix(".") { domain.removeFirst() }
+                let hostMatches = domain == suffix || domain.hasSuffix("." + suffix)
+                    || suffix.hasSuffix("." + domain)
+                let name = cookie.name.lowercased()
+                return hostMatches && !cookie.value.isEmpty
+                    && (Self.loginCookieNames.contains(name) || name.contains("session"))
+            }
+            DispatchQueue.main.async {
+                if hasLoginCookie { self.isolationFailed = true }
+                self.webView.load(URLRequest(url: url))
+            }
+        }
     }
 
     func reload() {

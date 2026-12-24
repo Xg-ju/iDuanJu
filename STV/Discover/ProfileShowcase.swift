@@ -276,11 +276,11 @@ struct ProfileShowcaseSheet: View {
                 }
                 HStack(spacing: 8) {
                     stepButton("minus") { center.setWornLimit(center.wornLimit - 1); syncLimitText() }
-                    Slider(
+                    ThrottledSlider(
                         value: Binding(get: { Double(center.wornLimit) },
                                        set: { center.setWornLimit(Int($0.rounded())); syncLimitText() }),
-                        in: 1...Double(AchievementCenter.totalBadges),
-                        step: 1
+                        range: 1...Double(AchievementCenter.totalBadges),
+                        step: 1, releaseOnly: true
                     )
                     .tint(STVTheme.accentPrimary)
                     stepButton("plus") { center.setWornLimit(center.wornLimit + 1); syncLimitText() }

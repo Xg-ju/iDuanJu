@@ -40,14 +40,16 @@ struct PlayerTech: Equatable {
     static func resolutionLabel(_ size: CGSize) -> String {
         let s = Int(min(size.width, size.height).rounded())
         guard s > 0 else { return "" }
-        switch s {
-        case 2000...: return "4K"
-        case 1400..<2000: return "2K"
-        case 1000..<1400: return "1080P"
-        case 700..<1000: return "720P"
-        case 460..<700: return "480P"
-        default: return "\(s)P"
+        // 按短边就近标准档（容差 8%），不把 540×960 误标 480P；
+        // 非标准尺寸如实报短边。
+        let standards: [(Int, String)] = [
+            (2160, "4K"), (1440, "2K"), (1080, "1080P"),
+            (720, "720P"), (540, "540P"), (480, "480P"), (360, "360P"),
+        ]
+        for (value, label) in standards where abs(s - value) * 100 <= value * 8 {
+            return label
         }
+        return "\(s)P"
     }
 
     static func codecName(_ fourCC: FourCharCode) -> String {

@@ -373,6 +373,7 @@ struct HomePage: View {
     @Binding var tab: HomeTab
     var body: some View {
         switch source {
+        case .mixed: MixedHomeFeedView()
         case .discoverEmpty: HomePluginsEmptyPage()
         case .channels: ChannelFeedView(embedded: true)
         case .manga: MangaHomeView(embedded: true)
@@ -473,7 +474,13 @@ struct HomeFeedPage: View {
         .accessibilityIdentifier("home.page.\(source.label)")
         .homePageInset()
         .refreshable {
-            if tab == .actorRank { await ActorRankStore.shared.reload() } else { boards.forEach { BoardCache.shared.feed($0).load(force: true) } }
+            if tab == .actorRank { await ActorRankStore.shared.reload() } else {
+                await withTaskGroup(of: Void.self) { group in
+                    for board in boards {
+                        group.addTask { await BoardCache.shared.feed(board).loadAndWait() }
+                    }
+                }
+            }
         }
         .task(id: legacyReloadKey) { await reloadLegacyIfStale() }
     }
@@ -491,7 +498,7 @@ struct HomeFeedPage: View {
             LazyHStack(spacing: 8) {
                 ForEach(Array(boards.enumerated()), id: \.element.id) { i, b in
                     NavigationLink(value: Route.board(b)) { Text(b.title) }
-                    .buttonStyle(ToneChipStyle(on: i == 0, neutral: true))
+                    .buttonStyle(ToneChipStyle(on: false, neutral: true)) // 导航入口无选中态，首个不高亮冒充当前
                     .accessibilityIdentifier("home.sub.\(b.title)")
                 }
             }.padding(.horizontal, gutter).padding(.vertical, 5)
@@ -757,7 +764,7 @@ private enum PluginSubTab: Hashable, Identifiable {
                 let g = (c.group ?? "").trimmingCharacters(in: .whitespacesAndNewlines).nonEmptyOr("推荐")
                 let tabLabel = g == "全部" ? "全部榜单" : g
                 let rawTitle = c.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                let shelfTitle = (c.isRank && !rawTitle.hasSuffix("榜")) ? (rawTitle + "榜") : rawTitle
+                let shelfTitle = (c.isRank && !rawTitle.hasSuffix("榜") && !rawTitle.hasSuffix("榜单")) ? (rawTitle + "榜") : rawTitle
                 let sc = SiteCategory(id: c.id, title: shelfTitle, path: c.id, isRank: c.isRank, group: g)
                 appendBoard(groupKey: g, groupLabel: tabLabel, board: BoardSpec(kind: .site(source, sc)))
             }
@@ -768,14 +775,14 @@ private enum PluginSubTab: Hashable, Identifiable {
                 let suffix = parts.count == 2 && !parts[1].isEmpty ? parts[1] : c.name
                 let tabLabel = g == "全部" ? "全部榜单" : g
                 let prefix = g == "全部" ? "" : g
-                let rankSuffix = (c.isRank && !suffix.hasSuffix("榜")) ? (suffix + "榜") : suffix
+                let rankSuffix = (c.isRank && !suffix.hasSuffix("榜") && !suffix.hasSuffix("榜单")) ? (suffix + "榜") : suffix
                 let shelfTitle = prefix + rankSuffix
                 let sc = SiteCategory(id: c.id, title: shelfTitle, path: c.id, isRank: c.isRank, group: g)
                 appendBoard(groupKey: g, groupLabel: tabLabel, board: BoardSpec(kind: .site(source, sc)))
             }
         } else if rankCount >= 2 {
             for c in categories where c.isRank {
-                let shelfTitle = c.name.hasSuffix("榜") ? c.name : (c.name + "榜")
+                let shelfTitle = (c.name.hasSuffix("榜") || c.name.hasSuffix("榜单")) ? c.name : (c.name + "榜")
                 let sc = SiteCategory(id: c.id, title: shelfTitle, path: c.id, isRank: true, group: "榜单")
                 appendBoard(groupKey: "榜单", groupLabel: "全部榜单", board: BoardSpec(kind: .site(source, sc)))
             }
@@ -917,7 +924,11 @@ private struct PluginEditorialFeed: View {
                 await ActorRankStore.shared.selectPlugin(pid)
                 await ActorRankStore.shared.reload()
             } else {
-                boards.forEach { BoardCache.shared.feed($0).load(force: true) }
+                await withTaskGroup(of: Void.self) { group in
+                    for board in boards {
+                        group.addTask { await BoardCache.shared.feed(board).loadAndWait() }
+                    }
+                }
             }
         }
     }

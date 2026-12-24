@@ -21,7 +21,9 @@ import Foundation
 extension CoreMediaCard {
     /// `huya` / `douyu` / `bilibili` / `douyin`。
     var livePlatform: String? { extra?["platform"]?.stringValue }
-    var liveRoomId: String? { extra?["roomId"]?.stringValue }
+    /// extra.roomId 内核可能给字符串也可能给数字（虎牙/斗鱼/B站房间号是数字），
+    /// 只认 stringValue 时数字房号取不到、进房/弹幕拿错号。
+    var liveRoomId: String? { extra?["roomId"]?.idStringValue }
     /// `live` / `offline` / `replay` / `unknown`（内核 live.State*）。
     var liveState: String? { extra?["state"]?.stringValue ?? extra?["liveStatus"]?.stringValue }
     var isRoomOnline: Bool { isLive == true || liveState == "live" }
@@ -237,15 +239,25 @@ extension CoreModeClient {
             request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await liveAudioURLSession.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            throw Self.liveAudioAPIError(data: data, status: status)
-        }
+        // 账号代次守卫与主 transport 同语义（直播/喜马拉雅切账号同样不串回调）。
+        let accountGuard = await CoreAccountGuard.classify(
+            path: path, query: query, body: body, method: method)
         do {
-            return try JSONDecoder().decode(T.self, from: data)
+            let (data, response) = try await liveAudioURLSession.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else {
+                throw Self.liveAudioAPIError(data: data, status: status)
+            }
+            let decoded: T
+            do {
+                decoded = try JSONDecoder().decode(T.self, from: data)
+            } catch {
+                throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+            }
+            try await accountGuard.verifySuccess()
+            return decoded
         } catch {
-            throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+            try await accountGuard.verifyFailure(error)
         }
     }
 

@@ -75,19 +75,27 @@ final class PlayerAdjuster: ObservableObject {
         let v = min(1, max(0, startValue + fraction))
         switch side {
         case .brightness:
-            UIScreen.main.brightness = CGFloat(v)
+            // 量化写入：逐像素写亮度 + 发布 HUD 会让播放页逐帧重排。
+            if abs(v - Double(UIScreen.main.brightness)) >= 0.004 || v == 0 || v == 1 {
+                UIScreen.main.brightness = CGFloat(v)
+            }
         case .volume:
             if abs(v - lastAppliedVolume) >= 0.008 || v == 0 || v == 1 {
                 lastAppliedVolume = v
                 applySystemVolume(Float(v))
             }
         }
-        hud = (side, v)
+        if hud?.side != side || abs((hud?.value ?? -1) - v) >= 0.004 {
+            hud = (side, v)
+        }
     }
 
     func end() {
         if let current = hud, current.side == .volume {
             applySystemVolume(Float(current.value))
+        }
+        if let current = hud, current.side == .brightness {
+            UIScreen.main.brightness = CGFloat(current.value)
         }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(0.8))

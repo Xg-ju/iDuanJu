@@ -23,8 +23,14 @@ final class XimalayaPlayerEngine: ObservableObject {
     @Published private(set) var positionSec: Double = 0
     @Published private(set) var durationSec: Double = 0
     @Published private(set) var errorMessage: String?
-    @Published var rate: Float = 1.0 {
-        didSet { if isPlaying { player?.rate = rate } }
+    @Published var rate: Float = {
+        let saved = UserDefaults.standard.object(forKey: "stv.ximalaya.rate") as? Double ?? 1.0
+        return Float(min(max(saved, 0.5), 3.0))
+    }() {
+        didSet {
+            UserDefaults.standard.set(Double(rate), forKey: "stv.ximalaya.rate")
+            if isPlaying { player?.rate = rate }
+        }
     }
     /// 睡眠定时剩余秒数；nil = 关。-1 = 本集播完停。
     @Published private(set) var sleepRemainingSec: Int?
@@ -235,7 +241,7 @@ final class XimalayaPlayerEngine: ObservableObject {
             startPlayer(url: url, headers: fetched.headers ?? [:], resumeAt: resumeAt)
             lastReportAt = Date()
         } catch {
-            guard gen == generation else { return }
+            guard gen == generation, !error.isStaleAccount else { return }
             teardownPlayer()
             errorMessage = liveAudioErrorText(error)
             isPlaying = false
@@ -444,10 +450,11 @@ final class XimalayaPlayerEngine: ObservableObject {
 
     private func fetchArtworkIfNeeded() {
         guard let cover = session?.cover ?? album?.cover, !cover.isEmpty,
-              artwork?.url != cover, let url = URL(string: cover) else { return }
+              artwork?.url != cover else { return }
+        let key = cover.hasPrefix("//") ? "https:" + cover : cover
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = UIImage(data: data) else { return }
+            guard let image = try? await CoverStore.shared.image(
+                url: key, maxPixelSize: CoverPixels.hero) else { return }
             artwork = (cover, image)
             updateNowPlaying()
         }

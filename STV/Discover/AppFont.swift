@@ -662,18 +662,4 @@ struct AppFontSettingsView: View {
         return 0.2126 * linear(components[0]) + 0.7152 * linear(components[1]) + 0.0722 * linear(components[2])
     }
 
-    private func pickFile() async {
-        var types: [UTType] = []
-        for ext in ["ttf", "otf", "ttc"] {
-            if let t = UTType(filenameExtension: ext) { types.append(t) }
-        }
-        types.append(.data)
-        let urls = await SystemFilePicker.pick(types: types)
-        guard let url = urls.first else { return }
-        if let family = store.importFont(from: url) {
-            message = "已导入并应用 \(family.title)"
-        } else if let error = store.lastError {
-            message = error
-        }
-    }
 }

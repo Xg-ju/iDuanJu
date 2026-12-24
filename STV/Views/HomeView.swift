@@ -22,6 +22,7 @@ struct HomeView: View {
     @State private var renamingSource: HomeSource? = nil
     @State private var aliasDraft = ""
     @State private var homeToast: String? = nil
+    @State private var pendingUninstall: (id: String, label: String)?
     /// Lazy page mounting: only build the active page, its immediate ±1 swipe neighbors, and previously visited pages
     /// so jumping across tabs or installing a new plugin never instantiates all intermediate pages on the main thread.
     @State private var visited: Set<HomeSource>
@@ -261,6 +262,20 @@ struct HomeView: View {
                 Text("原名：\(s.rawLabel)。仅修改首页与搜索栏显示名称，不影响插件底层配置。")
             }
         }
+        .alert("彻底卸载插件？", isPresented: Binding(get: { pendingUninstall != nil },
+                                                     set: { if !$0 { pendingUninstall = nil } })) {
+            Button("取消", role: .cancel) { pendingUninstall = nil }
+            Button("彻底卸载", role: .destructive) {
+                if let pending = pendingUninstall {
+                    pluginStore.uninstall(pending.id)
+                    refreshSources()
+                    homeToast = "已彻底卸载「\(pending.label)」"
+                }
+                pendingUninstall = nil
+            }
+        } message: {
+            Text("将删除「\(pendingUninstall?.label ?? "")」插件及其本机数据，此操作不可恢复。")
+        }
         .dsToast($homeToast, icon: "checkmark.circle.fill")
         .fullScreenCover(isPresented: $novelSearching) { NovelSearchView() }
         .fullScreenCover(item: $serendipityMode) { mode in SerendipityFeedView(mode: mode) }
@@ -442,7 +457,11 @@ struct HomeView: View {
             .frame(width: 40, height: 40)
             .contentShape(Circle())
             .ymControlSurface(Circle(), floating: true)
-        if source == .novel {
+        if source == .mixed {
+            // 综合页的搜索是全局聚合搜（短剧/抖音/影视/小说/音乐/用户/直播）。
+            NavigationLink(value: Route.globalSearch(nil)) { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("全局搜索").accessibilityIdentifier("home.search")
+        } else if source == .novel {
             Button { novelSearching = true } label: { icon }
                 .buttonStyle(GlassPress()).accessibilityLabel("搜索书名或作者").accessibilityIdentifier("home.search")
         } else if let activeFolderEntry {
@@ -658,9 +677,10 @@ struct HomeView: View {
         }
 
         Button {
+            // clearAll 清的是全部榜单缓存，文案如实说全部，不冒充只刷该源。
             BoardCache.shared.clearAll()
-            homeToast = "已刷新「\(item.label)」缓存"
-        } label: { Label("刷新片源缓存", systemImage: "arrow.clockwise") }
+            homeToast = "已刷新全部片源缓存"
+        } label: { Label("刷新全部片源缓存", systemImage: "arrow.clockwise") }
 
         if inFolder == nil, item.canHideFromHome, topEntries.count > 1 {
             Button {
@@ -700,9 +720,7 @@ struct HomeView: View {
 
             if let pid = ds.pluginID {
                 Button(role: .destructive) {
-                    pluginStore.uninstall(pid)
-                    refreshSources()
-                    homeToast = "已彻底卸载「\(item.rawLabel)」"
+                    pendingUninstall = (pid, item.rawLabel)
                 } label: { Label("彻底卸载插件", systemImage: "trash") }
             }
         default:
@@ -769,7 +787,7 @@ struct HomeView: View {
 
     private func channelBucket(for item: HomeSource) -> HomeChannelBucket {
         switch item {
-        case .hongguo, .huangguo, .ai, .discoverEmpty, .channels, .manga, .novel:
+        case .mixed, .hongguo, .huangguo, .ai, .discoverEmpty, .channels, .manga, .novel:
             return .builtin
         case .site(let s):
             if let pid = s.pluginID, let p = pluginStore.plugin(pid) {

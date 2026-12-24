@@ -8,12 +8,13 @@ import UIKit
 struct VideoRoutePickerButton: UIViewRepresentable {
     var tint: UIColor = .white
     var activeTint: UIColor = UIColor(STVTheme.accent)
+    var prioritizesVideo: Bool = true
 
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
         v.tintColor = tint
         v.activeTintColor = activeTint
-        v.prioritizesVideoDevices = true
+        v.prioritizesVideoDevices = prioritizesVideo
         v.setContentHuggingPriority(.required, for: .horizontal)
         v.setContentHuggingPriority(.required, for: .vertical)
         v.accessibilityLabel = "投屏"
@@ -89,6 +90,59 @@ struct PlayerAirPlayButton: View {
                 ]
             }
             return [.primary("知道了", disabled: { false }) {}]
+        }
+    }
+}
+
+
+/// 非协调器播放面（抖音流 / 详情内嵌预览）的投屏入口：能投时是真正的
+/// RoutePicker；代理源/header 源/未就绪时是同图标按钮，点开明示原因，
+/// 不打开选择器假装能投。`circle` 样式与抖音「弹」开关、详情控件同形。
+struct StreamAirPlayButton: View {
+    var blocker: AirPlayBlocker?
+    var circle: Bool = false
+    var circleSize: CGFloat = 38
+    var video: Bool = true
+    var identifier: String = "stream.airplay"
+
+    @State private var shownBlocker: AirPlayBlocker?
+
+    var body: some View {
+        Group {
+            if blocker == nil {
+                VideoRoutePickerButton(prioritizesVideo: video)
+                    .frame(width: circle ? circleSize : 44, height: circle ? circleSize : 40)
+                    .background { if circle { circleBackground } }
+                    .accessibilityLabel("投屏")
+                    .accessibilityIdentifier(identifier)
+            } else {
+                Button {
+                    shownBlocker = blocker
+                } label: {
+                    Image(systemName: video ? "airplayvideo" : "airplayaudio")
+                        .font(.stv(circle ? 15 : 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(width: circle ? circleSize : 44, height: circle ? circleSize : 40)
+                        .background { if circle { circleBackground } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("投屏")
+                .accessibilityIdentifier(identifier)
+            }
+        }
+        .dsDialog(shownBlocker?.title ?? "投屏",
+                  isPresented: Binding(get: { shownBlocker != nil },
+                                       set: { if !$0 { shownBlocker = nil } }),
+                  message: shownBlocker?.message) {
+            [.primary("知道了", disabled: { false }) {}]
+        }
+    }
+
+    private var circleBackground: some View {
+        ZStack {
+            Circle().fill(.black.opacity(0.38))
+            Circle().stroke(.white.opacity(0.35), lineWidth: 0.8)
         }
     }
 }

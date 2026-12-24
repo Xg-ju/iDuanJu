@@ -65,24 +65,28 @@ extension MusicProviderHub {
             }
         }
 
-        func fetchSubsonicSongs(_ endpoint: String) async -> [[String: Any]] {
+        // nil = 拉取失败（断网/非 200/解析失败/服务端 status=failed，如鉴权错误），
+        // [] = 服务端确认无结果。两者必须分开：分页中途失败若把已收集的残缺结果
+        // 交出去，会替换掉完整旧曲库；返回 [] 则由 MusicStore 保留旧数据。
+        func fetchSubsonicSongs(_ endpoint: String) async -> [[String: Any]]? {
             guard let url = URL(string: endpoint),
                   let (data, resp) = try? await session.data(from: url),
                   (resp as? HTTPURLResponse)?.statusCode == 200,
                   let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let sub = root["subsonic-response"] as? [String: Any] else { return [] }
-            if let sr = sub["searchResult3"] as? [String: Any], let arr = sr["song"] as? [[String: Any]] {
-                return arr
+                  let sub = root["subsonic-response"] as? [String: Any] else { return nil }
+            if let status = sub["status"] as? String, status != "ok" { return nil }
+            if let sr = sub["searchResult3"] as? [String: Any] {
+                return sr["song"] as? [[String: Any]] ?? []
             }
-            if let rs = sub["randomSongs"] as? [String: Any], let arr = rs["song"] as? [[String: Any]] {
-                return arr
+            if let rs = sub["randomSongs"] as? [String: Any] {
+                return rs["song"] as? [[String: Any]] ?? []
             }
-            return []
+            return nil
         }
 
         if let q = query, !q.isEmpty {
             let endpoint = "\(base)/rest/search3.view?\(authQ)&query=\(Self.urlEnc(q))&songCount=50&albumCount=0&artistCount=0"
-            return parseSongs(await fetchSubsonicSongs(endpoint))
+            return parseSongs(await fetchSubsonicSongs(endpoint) ?? [])
         }
 
         // OpenSubsonic full-library pagination via search3 with empty query; fallback to getRandomSongs if server rejects empty query.
@@ -91,7 +95,11 @@ extension MusicProviderHub {
         var offset = 0
         while collected.count < Self.nasMaxTracks {
             let endpoint = "\(base)/rest/search3.view?\(authQ)&query=&songCount=\(Self.nasPageSize)&songOffset=\(offset)&albumCount=0&artistCount=0"
-            let raw = await fetchSubsonicSongs(endpoint)
+            guard let raw = await fetchSubsonicSongs(endpoint) else {
+                // 中途失败：整批作废返回空，保留旧曲库；首屏就失败才走随机兜底。
+                if !collected.isEmpty { return [] }
+                break
+            }
             if raw.isEmpty { break }
             var added = 0
             for t in parseSongs(raw) where seen.insert(t.id).inserted {
@@ -99,12 +107,15 @@ extension MusicProviderHub {
                 added += 1
             }
             offset += raw.count
-            if raw.count < Self.nasPageSize || added == 0 { break }
+            // 满页却一首新增都没有（服务端忽略 offset 反复回同一页，或整页解析不出）：
+            // 结果必然残缺，作废保留旧库，而不是拿第一页冒充全库。
+            if added == 0, raw.count >= Self.nasPageSize { return [] }
+            if raw.count < Self.nasPageSize { break }
         }
         if !collected.isEmpty { return collected }
 
         let fallback = "\(base)/rest/getRandomSongs.view?\(authQ)&size=200"
-        return parseSongs(await fetchSubsonicSongs(fallback))
+        return parseSongs(await fetchSubsonicSongs(fallback) ?? [])
     }
 
     func fetchEmbyTracks(config: MusicNASConfig, query: String?) async -> [MusicTrack] {
@@ -186,21 +197,27 @@ extension MusicProviderHub {
         }
 
         // Full-library pagination via StartIndex + Limit=200 until TotalRecordCount is reached.
+        // 中途任何失败/提前空页/满页零新增都整批作废返回空（MusicStore 保留旧曲库），
+        // 绝不拿残缺结果替换完整旧库；只有正常翻到末页才返回收集结果。
         var collected: [MusicTrack] = []
         var seen = Set<String>()
         var startIndex = 0
         var totalExpected = Int.max
         while collected.count < Self.nasMaxTracks && startIndex < totalExpected {
             let endpoint = "\(pathPrefix)?IncludeItemTypes=Audio&Recursive=true&SortBy=Album,ParentIndexNumber,IndexNumber,SortName&SortOrder=Ascending&StartIndex=\(startIndex)&Limit=\(Self.nasPageSize)&Fields=MediaSources&api_key=\(encToken)"
-            guard let listURL = URL(string: endpoint) else { break }
+            guard let listURL = URL(string: endpoint) else { return [] }
             var listReq = URLRequest(url: listURL)
             listReq.setValue(token, forHTTPHeaderField: "X-Emby-Token")
             guard let (data, resp) = try? await session.data(for: listReq),
                   (resp as? HTTPURLResponse)?.statusCode == 200,
                   let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let items = root["Items"] as? [[String: Any]], !items.isEmpty else { break }
+                  let items = root["Items"] as? [[String: Any]] else { return [] }
             if let total = root["TotalRecordCount"] as? Int, total > 0 {
                 totalExpected = min(total, Self.nasMaxTracks)
+            }
+            if items.isEmpty {
+                // 首屏空 = 曲库真为空（返回空保留旧库）；已收集却未达总数就空 = 残缺，作废。
+                return collected.isEmpty || startIndex >= totalExpected ? collected : []
             }
             var added = 0
             for t in parseItems(items) where seen.insert(t.id).inserted {
@@ -208,8 +225,8 @@ extension MusicProviderHub {
                 added += 1
             }
             startIndex += items.count
+            if added == 0, items.count >= Self.nasPageSize { return [] }
             if items.count < Self.nasPageSize && totalExpected == Int.max { break }
-            if added == 0 { break }
         }
         return collected
     }
@@ -273,11 +290,13 @@ extension MusicProviderHub {
             return parseFnos(list)
         }
 
+        // 同 Emby：中途失败/提前空页/满页零新增整批作废返回空，保留旧曲库，
+        // 不拿残缺结果替换；正常翻到末页（短页/达总数/总数未知时空页）才返回。
         var collected: [MusicTrack] = []
         var seen = Set<String>()
         var page = 1
         while collected.count < Self.nasMaxTracks {
-            guard let url = URL(string: "\(base)/music/api/v1/track/list?page=\(page)&pageSize=\(Self.nasPageSize)") else { break }
+            guard let url = URL(string: "\(base)/music/api/v1/track/list?page=\(page)&pageSize=\(Self.nasPageSize)") else { return [] }
             var req = URLRequest(url: url)
             req.setValue("music-token=\(token)", forHTTPHeaderField: "Cookie")
             req.setValue("v1", forHTTPHeaderField: "X-Music-API")
@@ -285,15 +304,19 @@ extension MusicProviderHub {
                   (resp as? HTTPURLResponse)?.statusCode == 200,
                   let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let d = root["data"] as? [String: Any],
-                  let list = (d["list"] as? [[String: Any]]) ?? (d["tracks"] as? [[String: Any]]),
-                  !list.isEmpty else { break }
+                  let list = (d["list"] as? [[String: Any]]) ?? (d["tracks"] as? [[String: Any]]) else { return [] }
+            let total = (d["total"] as? Int) ?? (d["totalCount"] as? Int) ?? 0
+            if list.isEmpty {
+                if collected.isEmpty { return [] }
+                return total > 0 && collected.count < total ? [] : collected
+            }
             var added = 0
             for t in parseFnos(list) where seen.insert(t.id).inserted {
                 collected.append(t)
                 added += 1
             }
-            let total = (d["total"] as? Int) ?? (d["totalCount"] as? Int) ?? 0
-            if list.count < Self.nasPageSize || (total > 0 && collected.count >= total) || added == 0 { break }
+            if added == 0, list.count >= Self.nasPageSize { return [] }
+            if list.count < Self.nasPageSize || (total > 0 && collected.count >= total) { break }
             page += 1
         }
         return collected

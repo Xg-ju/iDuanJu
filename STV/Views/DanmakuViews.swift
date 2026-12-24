@@ -2038,7 +2038,7 @@ struct DanmakuSettingsSheet: View {
             // Opacity continuous slider
             VStack(alignment: .leading, spacing: 6) {
                 sectionRow("不透明度", value: "\(Int((settings.opacity * 100).rounded()))%", color: STVTheme.accent)
-                Slider(value: $settings.opacity, in: 0.20...1.00)
+                ThrottledSlider(value: $settings.opacity, range: 0.20...1.00)
                     .tint(STVTheme.accent)
             }
 
@@ -2049,7 +2049,7 @@ struct DanmakuSettingsSheet: View {
                     value: "\(Int((settings.fontScale * 100).rounded()))% · \(Int(settings.fontPoints.rounded()))pt",
                     color: STVTheme.accent
                 )
-                Slider(value: $settings.fontScale, in: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale)
+                ThrottledSlider(value: $settings.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale)
                     .tint(STVTheme.accent)
                 HStack(spacing: 6) {
                     ForEach(DanmakuSettings.fontScalePresets, id: \.label) { preset in

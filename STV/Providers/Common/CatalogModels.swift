@@ -49,11 +49,13 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     static let zhihu = DramaSource("zhihu")
     static let tvbox = DramaSource("tvbox")
     static let live = DramaSource("live")
+    /// 电视直播：用户自备 m3u 列表（无内置源），频道在本机解析、直连播放。
+    static let iptv = DramaSource("iptv")
     static let ximalaya = DramaSource("ximalaya")
     /// 曾经下线、现已恢复入口的平台（保留集合名兼容旧引用）。
     static let retiredPlatformSources: [DramaSource] = []
     static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .hongguo, .fanqie, .dongpian, .xhs, .weread,
-                                                 .tiktok, .youtube, .zhihu, .tvbox, .live, .ximalaya]
+                                                 .tiktok, .youtube, .zhihu, .tvbox, .live, .iptv, .ximalaya]
 
     static func plugin(_ id: String) -> DramaSource { DramaSource("p." + id) }
     /// JS plugin id when this is a plugin source.
@@ -96,6 +98,7 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .zhihu: "知乎"
         case .tvbox: "影视 TVBox"
         case .live: "聚合直播"
+        case .iptv: "电视直播"
         case .ximalaya: "喜马拉雅"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.name ?? "插件（已移除）" }

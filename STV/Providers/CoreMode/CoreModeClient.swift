@@ -9,6 +9,9 @@ import Foundation
 /// 值类型不固定，用小枚举兜住 string / number / bool。
 enum CoreExtraValue: Decodable, Hashable {
     case string(String)
+    /// 整数单独存：房间号等长 ID 走 Double 会丢精度（>2^53 舍入），
+    /// 先按 Int64 解，解不出（小数/超范围）再落 Double。
+    case int(Int64)
     case number(Double)
     case bool(Bool)
     case null
@@ -19,6 +22,8 @@ enum CoreExtraValue: Decodable, Hashable {
             self = .null
         } else if let value = try? c.decode(Bool.self) {
             self = .bool(value)
+        } else if let value = try? c.decode(Int64.self) {
+            self = .int(value)
         } else if let value = try? c.decode(Double.self) {
             self = .number(value)
         } else if let value = try? c.decode(String.self) {
@@ -29,8 +34,24 @@ enum CoreExtraValue: Decodable, Hashable {
     }
 
     var stringValue: String? { if case .string(let v) = self { return v }; return nil }
+    /// ID 类字段（roomId 等）内核可能给字符串也可能给数字，两种都认：
+    /// 字符串去空白、空串按缺失；数字只认整数值，不拼出 "123.0"。
+    var idStringValue: String? {
+        switch self {
+        case .string(let v):
+            let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? nil : t
+        case .int(let v):
+            return String(v)
+        case .number(let v) where v.isFinite && v == v.rounded():
+            return String(format: "%.0f", v)
+        default:
+            return nil
+        }
+    }
     var intValue: Int64? {
         switch self {
+        case .int(let v): return v
         case .number(let v): return Int64(v)
         case .string(let v): return Int64(v)
         default: return nil
@@ -83,30 +104,103 @@ struct CoreMediaCard: Decodable, Hashable, Identifiable {
     var photoCount: Int64? { extra?["photoCount"]?.intValue }
     var isPhotosPost: Bool { (photoCount ?? 0) > 0 }
     var isLiveCard: Bool { isLive == true || id.hasPrefix("live:") }
-    /// 发布时间（内核 extra["pubTime"]，如 "2026-12-13" 或秒级时间戳）→ 作者名后的日期文案。
+    /// 发布时间（内核 extra["pubTime"]）→ 作者名后的相对日期文案。
+    /// 内核给的类型不固定：数字（秒/毫秒/微秒时间戳）、数字串、日期串
+    /// （"2026-12-13" / "2026-12-13 10:30:00" / ISO8601 / "2026/12/13"）、
+    /// 甚至现成相对串（"3天前"）都要认——旧版数字串长度 ≥10 时先被
+    /// yyyy-MM-dd 分支吞掉解析失败，日期就不显示了。
     var pubTimeText: String? {
-        let date: Date?
-        if let raw = extra?["pubTime"]?.stringValue {
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.count >= 10 {
-                let f = DateFormatter()
-                f.locale = Locale(identifier: "en_US_POSIX")
-                f.dateFormat = "yyyy-MM-dd"
-                date = f.date(from: String(text.prefix(10)))
-            } else if let value = Double(text), value > 0 {
-                date = Date(timeIntervalSince1970: value > 10_000_000_000 ? value / 1000 : value)
-            } else { date = nil }
-        } else if let value = extra?["pubTime"]?.intValue, value > 0 {
-            let seconds = value > 10_000_000_000 ? Double(value) / 1000 : Double(value)
-            date = Date(timeIntervalSince1970: seconds)
-        } else { date = nil }
-        guard let date else { return nil }
+        guard let raw = extra?["pubTime"] else { return nil }
+        switch raw {
+        case .number(let value):
+            return Self.relativeText(epoch: value, hasTime: true)
+        case .string(let text):
+            return Self.pubTimeText(fromString: text)
+        case .bool, .null:
+            return nil
+        }
+    }
+
+    private static func pubTimeText(fromString raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "\"")))
+        guard !text.isEmpty else { return nil }
+        // 内核已给相对串：直接用，不再解析。
+        if text == "刚刚" || text == "今天" || text == "昨天"
+            || (text.hasSuffix("前") && text.count <= 8) {
+            return text
+        }
+        // 纯数字串（含小数）：秒/毫秒/微秒时间戳。必须先于日期串判断，
+        // 10 位秒级串和 "2026-12-13" 一样长。
+        if text.allSatisfy({ $0.isNumber || $0 == "." }),
+           let value = Double(text), value > 0 {
+            return relativeText(epoch: value, hasTime: true)
+        }
+        // ISO8601（带 T 与时区，含/不含小数秒）。
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: text) {
+            return relativeText(date: date, hasTime: true)
+        }
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: text) {
+            return relativeText(date: date, hasTime: true)
+        }
+        // 常见日期/日期时间串；只有日期的 hasTime=false，不冒充"几小时前"。
+        let formats: [(String, Bool)] = [
+            ("yyyy-MM-dd HH:mm:ss", true), ("yyyy-MM-dd HH:mm", true),
+            ("yyyy/MM/dd HH:mm:ss", true), ("yyyy/MM/dd HH:mm", true),
+            ("yyyy-MM-dd", false), ("yyyy/MM/dd", false), ("yyyy.MM.dd", false),
+            ("yyyy年M月d日", false)
+        ]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        for (format, hasTime) in formats {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: text) {
+                return relativeText(date: date, hasTime: hasTime)
+            }
+            // 日期时间串尾巴带多余部分时退到日期部分再试。
+            if !hasTime, text.count > 10,
+               let date = formatter.date(from: String(text.prefix(10))) {
+                return relativeText(date: date, hasTime: false)
+            }
+        }
+        return nil
+    }
+
+    /// 时间戳量级归一：≥1e14 微秒、≥1e11 毫秒、其余秒。
+    private static func relativeText(epoch value: Double, hasTime: Bool) -> String? {
+        guard value > 0, value.isFinite else { return nil }
+        let seconds: Double
+        if value >= 100_000_000_000_000 { seconds = value / 1_000_000 }
+        else if value >= 100_000_000_000 { seconds = value / 1_000 }
+        else { seconds = value }
+        return relativeText(date: Date(timeIntervalSince1970: seconds), hasTime: hasTime)
+    }
+
+    private static func relativeText(date: Date, hasTime: Bool) -> String? {
+        let now = Date()
+        // 明显垃圾值（1970 前后/远未来）不显示，免得作者名后挂怪日期。
+        guard date.timeIntervalSince1970 > 946_684_800,
+              date.timeIntervalSince(now) < 2 * 86_400 else { return nil }
         let cal = Calendar.current
+        if hasTime {
+            let elapsed = now.timeIntervalSince(date)
+            if elapsed < 60 { return "刚刚" }
+            if elapsed < 3_600 { return "\(Int(elapsed / 60))分钟前" }
+            if elapsed < 86_400 { return "\(Int(elapsed / 3_600))小时前" }
+        }
         if cal.isDateInToday(date) { return "今天" }
         if cal.isDateInYesterday(date) { return "昨天" }
+        let days = cal.dateComponents([.day],
+                                      from: cal.startOfDay(for: date),
+                                      to: cal.startOfDay(for: now)).day ?? 0
+        if days > 1, days <= 6 { return "\(days)天前" }
         let parts = cal.dateComponents([.year, .month, .day], from: date)
         guard let month = parts.month, let day = parts.day else { return nil }
-        if parts.year == cal.component(.year, from: Date()) { return "\(month)月\(day)日" }
+        if parts.year == cal.component(.year, from: now) { return "\(month)月\(day)日" }
         return "\(parts.year ?? 0)年\(month)月\(day)日"
     }
 }
@@ -447,6 +541,185 @@ private struct CoreErrorEnvelope: Decodable {
     var error: Body?
 }
 
+// MARK: - 账号代次守卫（切账号在途回调不串号）
+
+/// 每个模式的「账号代次」：切换/删除/退出/导入登录成功后递增。
+/// 传输层在发请求前记下代次、回包后复核：代次变了说明这份结果是旧账号的
+/// （内核在切换前用旧 Cookie 执行的），抛 `CoreStaleAccountError` 丢弃，
+/// 绝不让旧账号的列表/计数/登录态写进新账号的页面。错误回包同理丢弃，
+/// 调用方 catch 里见 `error.isStaleAccount` 直接 return，不写失败态/提示。
+/// UI 也可观察它：任何入口（账号页/登录页/「我的」页）切了账号，
+/// 常驻页面都能收到失效信号，不依赖各入口手动递 reloadToken。
+@MainActor
+final class CoreAccountSession: ObservableObject {
+    static let shared = CoreAccountSession()
+    @Published private(set) var generations: [String: Int] = [:]
+    /// 见过的模式（守卫/UI 查询时登记）：伴侣同步这类全模式账号变更要能
+    /// 把每个模式的代次都推进，包括还没切过账号、代次为 0 的模式。
+    private var knownModes: Set<String> = []
+
+    func generation(for mode: String) -> Int {
+        knownModes.insert(mode)
+        return generations[mode] ?? 0
+    }
+
+    /// 缓存键用的账号标识：模式 + 代次 + 账号 id（id 未知时只靠代次区分）。
+    func accountKey(mode: String, accountId: String?) -> String {
+        "\(mode)#\(generation(for: mode))#\(accountId ?? "-")"
+    }
+
+    /// 账号变更成功时原子地「复核代次未被别的变更推进 + 递增」：
+    /// 返回 false 说明期间已有别的变更，这份回包已过期。
+    func noteAccountChanged(mode: String, ifGeneration expected: Int) -> Bool {
+        guard generation(for: mode) == expected else { return false }
+        generations[mode, default: 0] += 1
+        return true
+    }
+
+    /// 全模式账号变更（伴侣配对/同步/切换伴侣会同步电脑端登录）：
+    /// 所有已知模式代次一起推进，在途回调全部作废。
+    /// 原子版：快照已被别的变更推进时返回 false（这份回包过期，不再递增）。
+    func noteAllAccountsChanged(ifSnapshot snapshot: [String: Int]) -> Bool {
+        guard generations == snapshot else { return false }
+        for mode in knownModes.union(generations.keys) {
+            generations[mode, default: 0] += 1
+        }
+        return true
+    }
+}
+
+/// 在途请求的结果属于切换前的旧账号，已被传输层丢弃。不是真失败：
+/// 页面应静默等待新账号的重拉，不要上屏、不要回滚新账号的状态。
+struct CoreStaleAccountError: LocalizedError {
+    var errorDescription: String? { "账号已切换，旧账号的结果已丢弃" }
+}
+
+extension Error {
+    var isStaleAccount: Bool { self is CoreStaleAccountError }
+}
+
+/// 一次请求的账号守卫快照（传输层内部用，三个 transport 共用同一套语义）。
+struct CoreAccountGuard {
+    enum Kind {
+        /// 与账号无关（伴侣/市场/设置/TVBox/释放播放会话）：不守卫。
+        case none
+        /// 绑定单个模式账号的普通请求。
+        case mode(String)
+        /// 全模式汇总（auth/status、modes 列表含各模式 signedIn）：任一模式切账号都丢弃。
+        case allModes
+        /// 账号变更操作本身（switch/remove/logout/import）：成功后递增代次，
+        /// 自己的回包不被自己丢弃；失败时若代次已被别的变更推进，错误也丢弃。
+        case accountChange(String)
+        /// 全模式账号变更（伴侣同步登录）：成功后所有模式代次一起推进。
+        case accountChangeAll
+    }
+
+    var kind: Kind
+    /// 发请求时的代次快照（.allModes 时是全表，.none 时为空）。
+    var snapshot: [String: Int]
+
+    /// 按路径/query/body 判定请求绑定的模式。判定不了的按无关处理，
+    /// 宁可漏守卫伴侣/市场这类无账号请求，也不误杀它们。
+    static func classify(path: String, query: [URLQueryItem], body: Data?,
+                         method: String) async -> CoreAccountGuard {
+        let parts = path.split(separator: "/").map(String.init)
+        // /api/v1/auth/status、/api/v1/modes：全模式登录态汇总。
+        if path == "/api/v1/auth/status" || path == "/api/v1/modes" {
+            return CoreAccountGuard(
+                kind: .allModes,
+                snapshot: await CoreAccountSession.shared.generations)
+        }
+        // 伴侣配对/同步/切换会把电脑端登录同步下来，等于全模式换账号。
+        if (path == "/api/v1/companion/pair" && method == "POST")
+            || path == "/api/v1/companion/sync"
+            || path == "/api/v1/companion/activate" {
+            return CoreAccountGuard(
+                kind: .accountChangeAll,
+                snapshot: await CoreAccountSession.shared.generations)
+        }
+        var mode: String?
+        var isChange = false
+        if parts.count >= 4, parts[0] == "api", parts[1] == "v1",
+           parts[2] == "modes" || parts[2] == "auth" {
+            mode = parts[3]
+            if parts[2] == "auth" {
+                // switch/remove/logout/import 是账号变更；accounts 列表/verified 是普通请求。
+                isChange = parts.last == "switch" || parts.last == "logout"
+                    || parts.last == "import"
+                    || (method == "DELETE" && parts.count >= 6 && parts[4] == "accounts")
+            }
+        }
+        if mode == nil {
+            // search/suggest 带 mode query，danmaku 带 source query。
+            mode = query.first(where: { $0.name == "mode" || $0.name == "source" })?.value
+        }
+        if mode == nil, let body,
+           let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+            // play/interact/progress/live-comment 带 source 字段。
+            mode = (object["source"] as? String) ?? (object["mode"] as? String)
+        }
+        if mode == nil, parts.count >= 3, parts[2] == "live" {
+            // live/follows 不带 source，关注的是抖音直播账号。
+            mode = "douyin"
+        }
+        guard let mode, !mode.isEmpty else {
+            return CoreAccountGuard(kind: .none, snapshot: [:])
+        }
+        let generation = await CoreAccountSession.shared.generation(for: mode)
+        return CoreAccountGuard(
+            kind: isChange ? .accountChange(mode) : .mode(mode),
+            snapshot: [mode: generation])
+    }
+
+    private func isStale() async -> Bool {
+        switch kind {
+        case .none:
+            return false
+        case .accountChange(let mode):
+            // 变更操作自己的成功回包不算过期（走 verifySuccess 递增）；
+            // 但若期间别的变更已推进代次，它的失败错误仍要丢弃，见 verifyFailure。
+            return await CoreAccountSession.shared.generation(for: mode)
+                != (snapshot[mode] ?? 0)
+        case .accountChangeAll:
+            return await CoreAccountSession.shared.generations != snapshot
+        case .mode(let mode):
+            return await CoreAccountSession.shared.generation(for: mode)
+                != (snapshot[mode] ?? 0)
+        case .allModes:
+            let current = await CoreAccountSession.shared.generations
+            return current != snapshot
+        }
+    }
+
+    /// 成功回包复核：普通请求过期抛 stale；账号变更成功则递增代次，
+    /// 让所有更早发出的在途请求在回包时被丢弃。
+    /// - Parameter accountChanged: 账号变更操作是否真的换了账号
+    ///   （导入回包 signedIn=false 时内核没切换，不递增代次，只做过期复核）。
+    func verifySuccess(accountChanged: Bool = true) async throws {
+        if case .accountChange(let mode) = kind, accountChanged {
+            // 期间已有别的账号变更：这份回包描述的已不是当前账号，丢弃且不再递增。
+            let advanced = await CoreAccountSession.shared.noteAccountChanged(
+                mode: mode, ifGeneration: snapshot[mode] ?? 0)
+            if !advanced { throw CoreStaleAccountError() }
+            return
+        }
+        if case .accountChangeAll = kind, accountChanged {
+            let advanced = await CoreAccountSession.shared
+                .noteAllAccountsChanged(ifSnapshot: snapshot)
+            if !advanced { throw CoreStaleAccountError() }
+            return
+        }
+        if await isStale() { throw CoreStaleAccountError() }
+    }
+
+    /// 失败复核：过期请求的错误（need_login/风控/网络）同样属于旧账号，
+    /// 换成 stale 丢弃，避免旧账号的失效提示盖到新账号头上。
+    func verifyFailure(_ error: Error) async throws -> Never {
+        if await isStale() { throw CoreStaleAccountError() }
+        throw error
+    }
+}
+
 // MARK: - Client
 
 /// 只跟本机内核说话：先 `MyDouyinCoreStart` 拿 `apiBaseUrl`，之后所有请求打本地 HTTP。
@@ -630,15 +903,23 @@ actor CoreModeClient {
         request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            throw Self.apiError(data: data, status: status, fallback: "导入登录失败（HTTP \(status)）")
+        // 导入是账号变更：成功且真登录上才递增代次，旧账号在途回调随之作废。
+        let accountGuard = await CoreAccountGuard.classify(
+            path: "/api/v1/auth/\(mode)/import", query: [], body: nil, method: "POST")
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else {
+                throw Self.apiError(data: data, status: status, fallback: "导入登录失败（HTTP \(status)）")
+            }
+            guard let state = try? JSONDecoder().decode(CoreAuthState.self, from: data) else {
+                throw ProviderError.upstream("内核返回的登录状态无法解析")
+            }
+            try await accountGuard.verifySuccess(accountChanged: state.signedIn ?? false)
+            return state
+        } catch {
+            try await accountGuard.verifyFailure(error)
         }
-        guard let state = try? JSONDecoder().decode(CoreAuthState.self, from: data) else {
-            throw ProviderError.upstream("内核返回的登录状态无法解析")
-        }
-        return state
     }
 
     // MARK: Transport
@@ -672,15 +953,25 @@ actor CoreModeClient {
         if photos { request.setValue("1", forHTTPHeaderField: "X-MyDouyin-Photos") }
         if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
 
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            throw Self.apiError(data: data, status: status, fallback: "内核 HTTP \(status)")
-        }
+        // 账号代次守卫：回包时账号已切换就丢弃这份旧账号结果（见 CoreAccountGuard）。
+        let accountGuard = await CoreAccountGuard.classify(
+            path: path, query: query, body: body, method: method)
         do {
-            return try JSONDecoder().decode(T.self, from: data)
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else {
+                throw Self.apiError(data: data, status: status, fallback: "内核 HTTP \(status)")
+            }
+            let decoded: T
+            do {
+                decoded = try JSONDecoder().decode(T.self, from: data)
+            } catch {
+                throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+            }
+            try await accountGuard.verifySuccess()
+            return decoded
         } catch {
-            throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+            try await accountGuard.verifyFailure(error)
         }
     }
 

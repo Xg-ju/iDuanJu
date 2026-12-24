@@ -88,6 +88,10 @@ enum Route: Hashable {
     case actorRank
     case favorites
     case history
+    /// 阶段 D 片库汇聚（各平台收藏/历史一页）。
+    case library
+    /// 阶段 D 全局搜索聚合（可带初始关键词）。
+    case globalSearch(String?)
     case watchReport
     case sources
     case licenses
@@ -176,6 +180,8 @@ extension View {
                 case .actorRank: ActorRankView()
                 case .favorites: LibraryListView(kind: .favorites)
                 case .history: LibraryListView(kind: .history)
+                case .library: UnifiedLibraryView()
+                case .globalSearch(let q): GlobalSearchView(initialQuery: q)
                 case .watchReport: WatchReportView()
                 case .sources: SourcesView()
                 case .licenses: LicensesView()
@@ -184,7 +190,7 @@ extension View {
                 case .tgRules: TGRulesView()
                 case .tgSearch(let c): TGSearchView(channel: c)
                 case .tgChannel(let u, let mid): TGChannelPreviewView(username: u, focusMsgId: mid)
-                case .downloads: DownloadsView()
+                case .downloads: UnifiedDownloadsView()
                 case .tdlib: TDLibSettingsView()
                 case .mangaHome: MangaHomeView()
                 case .musicHome: MusicHomeView(isRootTab: false)

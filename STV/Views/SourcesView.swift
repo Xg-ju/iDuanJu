@@ -118,7 +118,8 @@ struct SourcesView: View {
         .sheet(isPresented: $showHomeOrder) { HomeSourceOrderSheet() }
         .sheet(isPresented: $showBottomTabOrder) { BottomTabOrderSheet() }
         .sheet(isPresented: $showAdultManage) { AdultSourcesManageSheet() }
-        .task { if gate.lockEnabled { await gate.unlock() } }
+        // 进页不自动弹 Face ID：锁定时页面已给出「用 Face ID 解锁」行，
+        // 用户点按才验证（此前 .task 进页即弹，逛设置也被打断）。
         .task { cacheBytes = await Task.detached { PrefetchStore.shared.totalBytes() }.value }
     }
 
@@ -226,7 +227,7 @@ struct SourcesView: View {
             .dsRow(vertical: 14)
             VStack(alignment: .leading, spacing: 8) {
                 DSRowLabel(title: "弹幕不透明度", icon: "circle.lefthalf.filled", value: "\(Int((danmaku.opacity * 100).rounded()))%")
-                Slider(value: $danmaku.opacity, in: 0.20...1.0, step: 0.05)
+                ThrottledSlider(value: $danmaku.opacity, range: 0.20...1.0, step: 0.05)
                     .tint(STVTheme.accent)
             }
             .dsRow(vertical: 12)
@@ -236,7 +237,7 @@ struct SourcesView: View {
                     icon: "textformat.size",
                     value: "\(Int((danmaku.fontScale * 100).rounded()))% · \(Int(danmaku.fontPoints.rounded())) pt"
                 )
-                Slider(value: $danmaku.fontScale, in: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, step: 0.05)
+                ThrottledSlider(value: $danmaku.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, step: 0.05)
                     .tint(STVTheme.accent)
                 HStack(spacing: 6) {
                     ForEach(DanmakuSettings.fontScalePresets, id: \.label) { preset in

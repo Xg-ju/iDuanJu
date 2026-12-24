@@ -28,6 +28,9 @@ struct DouyinSlideView: View {
     @State private var photoIndex = 0
     @State private var danmakuItems: [CoreDanmakuItem] = []
     @State private var danmakuLoadedFor: String?
+    /// 下一个待拉的弹幕 segment（内核 6 分钟一段）与是否已拉完。
+    @State private var danmakuNextSegment = 0
+    @State private var danmakuExhausted = false
     @State private var scrubFraction: Double?
     // 单击立即暂停、双击点赞纠正用的序列状态。
     @State private var lastTapAt: Date?
@@ -66,7 +69,8 @@ struct DouyinSlideView: View {
                     items: danmakuItems,
                     player: entry?.player,
                     topInset: topInset + 8,
-                    paused: userPaused
+                    paused: userPaused,
+                    identity: card.id
                 )
             }
             if !isPhotos {
@@ -87,7 +91,7 @@ struct DouyinSlideView: View {
             }
             interactionRail
             infoBlock
-            danmakuButton
+            bottomLeadingControls
             if heartPop {
                 Image(systemName: "heart.fill")
                     .font(.stv(92, weight: .bold))
@@ -108,6 +112,12 @@ struct DouyinSlideView: View {
         }
         .task(id: danmakuTaskKey) {
             await loadDanmakuIfNeeded()
+        }
+        .task(id: photoCarouselKey) {
+            await advancePhotoCarousel()
+        }
+        .onChange(of: card.id) { _ in
+            photoIndex = 0
         }
         .onOpenURL { url in
             handleTitleLink(url)
@@ -186,7 +196,11 @@ struct DouyinSlideView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { doubleTapLike() }
+                    // 单击立即暂停/恢复音频+轮播，双击点赞：与视频同一套
+                    // 「单击先行、双击纠正」序列（handleSingle/DoubleTap），
+                    // simultaneous 不挡 TabView 横滑翻页，滑动时 tap 自行失败。
+                    .simultaneousGesture(TapGesture(count: 1).onEnded { handleSingleTap() })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { handleDoubleTap() })
                     .tag(pair.offset)
                 }
             }
@@ -217,11 +231,27 @@ struct DouyinSlideView: View {
         }
     }
 
+    /// 图文轮播计时键：暂停/切走/手动翻页都重启计时（手动翻页后重新等满一轮）。
+    private var photoCarouselKey: String {
+        "\(card.id)|\(active)|\(userPaused)|\(photos.count)|\(photoIndex)"
+    }
+
+    /// 图文自动轮播：当前条、未暂停、>1 张时每 3 秒进一张（末张回首张）；
+    /// 单击暂停同时停音频（pool）与轮播（本任务被 key 变化取消）。
+    private func advancePhotoCarousel() async {
+        guard active, isPhotos, !userPaused, photos.count > 1 else { return }
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        guard !Task.isCancelled, active, !userPaused, photos.count > 1 else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            photoIndex = (photoIndex + 1) % photos.count
+        }
+    }
+
     @ViewBuilder
     private var coverPlaceholder: some View {
         if entry?.player == nil {
             // 会话未到：封面即时铺底（共享缓存），按钮/信息不等待。
-            DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
+            DouyinRemoteImage(rawURL: card.cover, contentMode: (isLive || videoGravity == .resizeAspect) ? .fit : .fill,
                               maxPixelSize: CoverPixels.hero) {
                 LinearGradient(colors: [Color(white: 0.16), Color(white: 0.05)],
                                startPoint: .top, endPoint: .bottom)
@@ -421,7 +451,7 @@ struct DouyinSlideView: View {
         } else if pool.isLoading(card.id), active {
             ProgressView().tint(.white)
                 .allowsHitTesting(false)
-        } else if userPaused, active, !isPhotos {
+        } else if userPaused, active {
             Image(systemName: "play.fill")
                 .font(.stv(42, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.82))
@@ -431,6 +461,25 @@ struct DouyinSlideView: View {
     }
 
     // MARK: 左下「弹」开关（一键开关，与更多菜单/直播间同一状态源）
+
+    /// 左下控件组：弹幕开关 + 投屏（图文帖无视频可投，不显示投屏）。
+    private var bottomLeadingControls: some View {
+        HStack(spacing: 10) {
+            danmakuButton
+            if !isPhotos {
+                StreamAirPlayButton(
+                    blocker: AirPlayBlocker.forStream(
+                        urlString: session?.streamUrl,
+                        headers: session?.headers ?? [:],
+                        ready: entry?.player != nil),
+                    circle: true,
+                    identifier: "douyin.airplay")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .padding(.leading, 12)
+        .padding(.bottom, bottomContentInset + 96)
+    }
 
     private var danmakuButton: some View {
         Button {
@@ -454,9 +503,6 @@ struct DouyinSlideView: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, 12)
-        .padding(.bottom, bottomContentInset + 96)
         .accessibilityLabel(danmakuPrefs.enabled ? "关闭弹幕" : "开启弹幕")
         .accessibilityIdentifier("douyin.danmakuToggle")
     }
@@ -741,10 +787,7 @@ struct DouyinSlideView: View {
                     Text("图文 · \(card.photoCount ?? Int64(photos.count))张")
                         .font(.stv(10.5, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 }
             }
 
@@ -861,16 +904,75 @@ struct DouyinSlideView: View {
         "\(card.id)|\(active)|\(session?.danmaku?.supported == true)"
     }
 
+    /// 内核点播弹幕分段时长（adaptDanmakuSeg：6 分钟一段）。
+    private static let danmakuSegmentSec: Double = 360
+
+    /// 按 segment 分段加载：只拉当前播放段 + 预取下一段，长视频不全量拉取，
+    /// seek 跳段时补齐中间段；空段/越过时长即收尾。任务随 active 启停，
+    /// 切回当前条从已拉段续拉，不重拉已加载段。
     private func loadDanmakuIfNeeded() async {
         guard active, !isLive, !isPhotos,
               session?.danmaku?.supported == true,
-              (session?.danmaku?.mode ?? "vod") == "vod",
-              danmakuLoadedFor != card.id else { return }
-        danmakuLoadedFor = card.id
-        if let items = try? await CoreModeClient.shared.danmaku(mode: mode, id: card.id) {
-            danmakuItems = items.sorted { $0.timeSec < $1.timeSec }
-        } else {
-            danmakuLoadedFor = nil // 失败可重试，不永久空白
+              (session?.danmaku?.mode ?? "vod") == "vod" else { return }
+        if danmakuLoadedFor != card.id {
+            danmakuLoadedFor = card.id
+            danmakuItems = []
+            danmakuNextSegment = 0
+            danmakuExhausted = false
+        }
+        while !Task.isCancelled, active, !danmakuExhausted {
+            let duration = max(pool.duration(of: card.id),
+                               Double(session?.durationSec ?? 0))
+            let currentTime = pool.currentTime(of: card.id)
+            // 目标段：当前段；距下一段 <60s 或已知时长覆盖下一段时预取下一段。
+            var target = Int(currentTime / Self.danmakuSegmentSec)
+            let nextStart = Double(target + 1) * Self.danmakuSegmentSec
+            if nextStart - currentTime < 60, duration <= 0 || duration > nextStart {
+                target += 1
+            }
+            if duration > 0 {
+                target = min(target, max(0, Int(ceil(duration / Self.danmakuSegmentSec)) - 1))
+            }
+            var progressed = false
+            while danmakuNextSegment <= target, !danmakuExhausted, !Task.isCancelled {
+                let segment = danmakuNextSegment
+                if duration > 0, Double(segment) * Self.danmakuSegmentSec >= duration {
+                    danmakuExhausted = true
+                    break
+                }
+                do {
+                    let items = try await CoreModeClient.shared.danmaku(
+                        mode: mode, id: card.id, segment: segment)
+                    guard !Task.isCancelled else { return }
+                    danmakuNextSegment = segment + 1
+                    progressed = true
+                    if items.isEmpty {
+                        // 空段 = 后面没有了（短视频 seg1 即空），不再追拉。
+                        danmakuExhausted = true
+                    } else {
+                        let known = Set(danmakuItems)
+                        danmakuItems += items.filter { !known.contains($0) }
+                        danmakuItems.sort { $0.timeSec < $1.timeSec }
+                    }
+                } catch {
+                    if danmakuItems.isEmpty, segment == 0 {
+                        danmakuLoadedFor = nil // 首段失败可重试，不永久空白
+                        return
+                    }
+                    // 后续段失败：退避后重试同一段，不打爆内核。
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    break
+                }
+            }
+            if duration > 0,
+               Double(danmakuNextSegment) * Self.danmakuSegmentSec >= duration {
+                danmakuExhausted = true
+            }
+            if danmakuExhausted { return }
+            // 已追上播放进度：等播放推进再查下一段（seek 也靠这轮询发现）。
+            if !progressed || danmakuNextSegment > target {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
         }
     }
 }

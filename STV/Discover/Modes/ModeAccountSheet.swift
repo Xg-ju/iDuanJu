@@ -24,6 +24,12 @@ struct ModeAccountSheet: View {
     @State private var showLogin = false
     @State private var pendingDelete: CoreSavedAccount?
     @State private var confirmLogout = false
+    /// 高度按内容收（与抖音账号页同一规格）：账号少不留大片空白，
+    /// 账号多时封顶 92% 屏高内滚动 + 可拖 .large。
+    @State private var contentHeight: CGFloat = ContentSizedSheet.initialHeight
+    /// 是否成功向内核确认过登录态：没确认时登录页按「添加账号」隔离打开，
+    /// 不能凭空断言首次登录而回落共享会话串旧账号。
+    @State private var didLoadAuth = false
 
     private var signedIn: Bool { auth?.signedIn ?? false }
 
@@ -34,39 +40,42 @@ struct ModeAccountSheet: View {
             confirmTitle: "完成",
             onConfirm: { dismiss() }
         ) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    statusCard
-                    if spec.loginOptional {
-                        Text("\(platform.name)免登录即可使用；「\(spec.collectLabel)」与观看进度保存在本机，登录后可云同步。")
-                            .font(.stv(12)).foregroundStyle(STVTheme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        accountsSection
-                        loginButton
-                        if !platform.supportsCookieLogin {
-                            Text("\(platform.name)没有内置网页登录页：点上方按钮粘贴浏览器登录后的 Cookie 导入，或在插件内登录后回来刷新。")
-                                .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if signedIn { logoutButton }
-                        Text("登录信息只保存在本机内核里，不上传。再次登录会新增一个账号，可在上方切换。")
+            // AppModalContainer 自带 ScrollView，这里不再套一层（双层滚动
+            // 会让量高量到视口高而不是内容高，detent 就收不下来）。
+            VStack(alignment: .leading, spacing: 14) {
+                statusCard
+                if spec.loginOptional {
+                    Text("\(platform.name)免登录即可使用；「\(spec.collectLabel)」与观看进度保存在本机，登录后可云同步。")
+                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    accountsSection
+                    loginButton
+                    if !platform.supportsCookieLogin {
+                        Text("\(platform.name)没有内置网页登录页：点上方按钮粘贴浏览器登录后的 Cookie 导入，或在插件内登录后回来刷新。")
                             .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-                    }
-                    if let message {
-                        Text(message)
-                            .font(.stv(12)).foregroundStyle(STVTheme.accentWarm)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if signedIn { logoutButton }
+                    Text("登录信息只保存在本机内核里，不上传。再次登录会新增一个账号，可在上方切换。")
+                        .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 }
-                .padding(16)
+                if let message {
+                    Text(message)
+                        .font(.stv(12)).foregroundStyle(STVTheme.accentWarm)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(16)
+            // chrome = AppModalContainer 标题栏 52 + 分隔线 + 底部留白 28 + 外边距 16。
+            .contentSizedSheetHeight($contentHeight, chrome: 97)
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(contentHeight), .large])
         .presentationDragIndicator(.hidden)
         .task { await refresh() }
         .sheet(isPresented: $showLogin) {
-            CoreLoginSheet(platform: platform, addingAccount: signedIn || !accounts.isEmpty)
+            CoreLoginSheet(platform: platform,
+                           addingAccount: didLoadAuth ? (signedIn || !accounts.isEmpty) : nil)
                 .onDisappear {
                     Task {
                         await refresh()
@@ -270,13 +279,21 @@ struct ModeAccountSheet: View {
     private func refresh() async {
         guard MyDouyinCoreBuiltin.isLinked,
               (try? await MyDouyinCoreRuntime.shared.info()) != nil else { return }
-        auth = try? await CoreModeClient.shared.authState(spec.mode)
+        do {
+            auth = try await CoreModeClient.shared.authState(spec.mode)
+            didLoadAuth = true
+        } catch {
+            // 旧账号在途刷新被丢弃：不把登录态写成未登录。
+            if error.isStaleAccount { return }
+            auth = nil
+        }
         do {
             accounts = try await CoreModeClient.shared.accounts(spec.mode)
             accountsUnsupported = false
             accountsUnsupportedMessage = nil
             accountsError = nil
         } catch {
+            if error.isStaleAccount { return }
             if let apiError = error as? CoreAPIError, apiError.isUnsupported {
                 accounts = []
                 accountsUnsupported = true
@@ -302,12 +319,19 @@ struct ModeAccountSheet: View {
             do {
                 accounts = try await CoreModeClient.shared.switchAccount(spec.mode, id: account.id)
                 accountsError = nil
-                auth = try? await CoreModeClient.shared.authState(spec.mode)
+                if let state = try? await CoreModeClient.shared.authState(spec.mode) {
+                    auth = state
+                }
                 busy = false
                 onAuthChanged()
             } catch {
                 busy = false
-                message = ModeBrowserModel.interactMessage(error, platform: platform)
+                if error.isStaleAccount {
+                    // 已被另一次账号变更取代：不报错，但通知页面按新账号重拉。
+                    onAuthChanged()
+                } else {
+                    message = ModeBrowserModel.interactMessage(error, platform: platform)
+                }
             }
         }
     }
@@ -320,12 +344,19 @@ struct ModeAccountSheet: View {
             do {
                 accounts = try await CoreModeClient.shared.removeAccount(spec.mode, id: account.id)
                 accountsError = nil
-                auth = try? await CoreModeClient.shared.authState(spec.mode)
+                if let state = try? await CoreModeClient.shared.authState(spec.mode) {
+                    auth = state
+                }
                 busy = false
                 onAuthChanged()
             } catch {
                 busy = false
-                message = ModeBrowserModel.interactMessage(error, platform: platform)
+                if error.isStaleAccount {
+                    // 已被另一次账号变更取代：不报错，但通知页面按新账号重拉。
+                    onAuthChanged()
+                } else {
+                    message = ModeBrowserModel.interactMessage(error, platform: platform)
+                }
             }
         }
     }
@@ -341,7 +372,12 @@ struct ModeAccountSheet: View {
                 onAuthChanged()
             } catch {
                 busy = false
-                message = ModeBrowserModel.interactMessage(error, platform: platform)
+                if error.isStaleAccount {
+                    // 已被另一次账号变更取代：不报错，但通知页面按新账号重拉。
+                    onAuthChanged()
+                } else {
+                    message = ModeBrowserModel.interactMessage(error, platform: platform)
+                }
             }
         }
     }
@@ -453,6 +489,7 @@ struct ModeFolderSheet: View {
         } catch let error as CoreAPIError where error.isUnsupported {
             unsupported = true
         } catch {
+            if error.isStaleAccount { return }
             message = ModeBrowserModel.interactMessage(error, platform: platform)
             unsupported = true
         }
@@ -471,7 +508,9 @@ struct ModeFolderSheet: View {
                 dismiss()
             } catch {
                 busy = false
-                message = ModeBrowserModel.interactMessage(error, platform: platform)
+                if !error.isStaleAccount {
+                    message = ModeBrowserModel.interactMessage(error, platform: platform)
+                }
             }
         }
     }

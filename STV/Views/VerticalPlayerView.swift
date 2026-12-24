@@ -1125,6 +1125,10 @@ struct PlayerScreen: View {
     private func landSubline(_ i: Int) -> String {
         let e = co.episodes[i]
         let epNum = displayEp(i)
+        // 直播频道（电视直播 suppliedDetail）先于章节文案：副行是分组，不是「第 X 章」。
+        if co.channelList {
+            return [e.page ?? "", liveSourceLabel(i)].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         if suppliedDetail != nil { return "第 \(e.ep) 章 · " + e.title }
         if longForm {
             return co.episodes.count > 1 ? "S1:E\(epNum)" + (e.title.isEmpty ? "" : " · " + e.title) : (series.subtitle ?? Fmt.meta(series))

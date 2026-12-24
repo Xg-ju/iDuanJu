@@ -264,7 +264,8 @@ final class AppAccentStore: ObservableObject {
         Self.applyFromStores()
     }
 
-    /// 删除一个自定义色块；预设色不可删，正在用的这个被删时回落到默认强调色。
+    /// 删除一个自定义色块；预设色不可删，正在用的这个被删时切到剩余的
+    /// 最后一个自定义色，没有剩余才回落默认强调色。
     func deleteCustom(_ hex: String) {
         guard customColors.contains(where: { $0.uppercased() == hex.uppercased() }) else { return }
         customColors.removeAll { $0.uppercased() == hex.uppercased() }
@@ -309,6 +310,9 @@ final class AppAccentStore: ObservableObject {
         }
         let clean = Self.sanitizedColors(colors)
         if customColors != clean { customColors = clean }
+        // 备份恢复后色名也要刷新，否则显示旧名/自动名。
+        let names = (d.dictionary(forKey: Self.namesKey) as? [String: String]) ?? [:]
+        if customNames != names { customNames = names }
         Self.applyFromStores()
     }
 

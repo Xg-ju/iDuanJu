@@ -81,15 +81,30 @@ struct DouyinRiskPrompt: Identifiable {
     var message: String
 
     /// 内核签名（a_bogus/msToken 等）失败：对用户只说人话，且不弹窗（见 store 的小提示）。
+    /// 内核措辞不固定（sign_failed / a-bogus / 验签失败 / ms_token invalid…），
+    /// 按归一化分词匹配，漏认就会把原始内核错误弹给用户。
     static func isSignatureFailure(_ error: Error) -> Bool {
-        let text: String
+        let raw: String
         if let api = error as? CoreAPIError {
-            text = (api.code + " " + api.message).lowercased()
+            raw = api.code + " " + api.message + " " + (api.action ?? "")
         } else {
-            text = error.localizedDescription.lowercased()
+            raw = error.localizedDescription
         }
-        return ["签名", "signature", "a_bogus", "abogus", "x-bogus", "xbogus", "mstoken", "ms_token", "sign failed", "sign error"]
-            .contains { text.contains($0) }
+        let text = raw.lowercased()
+        if ["签名", "验签", "signature", "bogus", "mstoken", "ms_token", "ms-token"]
+            .contains(where: { text.contains($0) }) {
+            return true
+        }
+        // sign 作为独立词出现（sign_failed / sign error / invalid sign）；
+        // 不用裸子串，免得 "not signed in" 这类登录错误被误判。
+        let tokens = text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        return tokens.contains("sign") || tokens.contains("signing")
+    }
+
+    /// 需要用户去登录/验证才可恢复（这类保留弹窗引导，其余失败只给小提示）。
+    static func needsUserAction(_ error: Error) -> Bool {
+        guard let api = error as? CoreAPIError else { return false }
+        return api.isNeedVerify || api.isNeedLogin
     }
 
     static func signatureNotice(actionName: String) -> String {
@@ -161,9 +176,13 @@ final class DouyinInteractionStore: ObservableObject {
     }
 
     private var inFlight: Set<String> = []
+    /// 本地账号代次：reset 后旧账号在途互动的回调（成功对齐/失败回滚/提示）
+    /// 一律作废——回滚尤其危险，会把旧账号的 previous 写进新账号状态。
+    private var accountGeneration = 0
 
     /// 切账号/重新登录：互动状态全部清零，绝不把上一个账号的点赞收藏关注串到新账号。
     func resetForAccountChange() {
+        accountGeneration += 1
         states = [:]
         authorFollowed = [:]
         inFlight = []
@@ -281,15 +300,19 @@ final class DouyinInteractionStore: ObservableObject {
 
     /// 不感兴趣：内核本地保存，成功后由调用方把这条从流里移除。
     func dislike(mode: String, card: CoreMediaCard, onDone: @escaping (Bool) -> Void) {
+        let gen = accountGeneration
         Task {
             do {
                 _ = try await CoreModeClient.shared.interact(
                     mode: mode, id: card.id, authorId: card.authorId ?? "",
                     action: "dislike", on: true
                 )
-                onDone(true)
+                // 切账号后回来的成功不移除新账号流里的条目。
+                onDone(gen == accountGeneration)
             } catch {
-                riskPrompt = DouyinRiskPrompt.from(error, actionName: "不感兴趣")
+                if !error.isStaleAccount, gen == accountGeneration {
+                    riskPrompt = DouyinRiskPrompt.from(error, actionName: "不感兴趣")
+                }
                 onDone(false)
             }
         }
@@ -311,13 +334,16 @@ final class DouyinInteractionStore: ObservableObject {
             authorFollowed[authorId] = on
         }
 
+        let gen = accountGeneration
         Task {
-            defer { inFlight.remove(key) }
+            // 旧代次的 defer 不得摘掉新账号同 key 的在途标记。
+            defer { if gen == accountGeneration { inFlight.remove(key) } }
             do {
                 let actions = try await CoreModeClient.shared.interact(
                     mode: mode, id: card.id, authorId: card.authorId ?? "",
                     action: action, on: on
                 )
+                guard gen == accountGeneration else { return }
                 // 内核确认值对齐（计数以服务端为准；开关态以本次操作为准，
                 // 避免内核缓存的旧视频对象把刚切换的状态盖回去）。
                 var confirmed = states[card.id] ?? optimisticState
@@ -330,12 +356,17 @@ final class DouyinInteractionStore: ObservableObject {
                 confirmed.canFollow = actions.canFollow
                 states[card.id] = confirmed
             } catch {
+                // 旧账号的失败不回滚、不提示：状态已清零，回滚会把旧值写进新账号。
+                guard gen == accountGeneration, !error.isStaleAccount else { return }
                 // 回滚乐观更新，并把原因讲清楚（风控/登录/其他）。
                 states[card.id] = previous
                 if action == "follow", let authorId = card.authorId, !authorId.isEmpty {
                     authorFollowed[authorId] = previousFollow
                 }
-                if DouyinRiskPrompt.isSignatureFailure(error) {
+                // 签名失败静默回滚+人话小提示；点赞的其余非可恢复失败同样
+                // 不弹原始内核错误（登录/验证类仍弹窗引导，那是人话且可操作）。
+                if DouyinRiskPrompt.isSignatureFailure(error)
+                    || (action == "like" && !DouyinRiskPrompt.needsUserAction(error)) {
                     transientNotice = TransientNotice(
                         text: DouyinRiskPrompt.signatureNotice(actionName: actionName))
                 } else {
@@ -564,7 +595,8 @@ final class DouyinFeedModel: ObservableObject {
                 authExpired = false
             }
         } catch {
-            guard gen == generation else { return }
+            // 旧账号在途请求的失败不写新账号的 phase（重拉由切账号流程触发）。
+            guard gen == generation, !error.isStaleAccount else { return }
             if error is CoreRuntimeError {
                 phase = .kernelUnavailable(
                     (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

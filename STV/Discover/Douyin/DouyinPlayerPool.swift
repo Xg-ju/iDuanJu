@@ -95,8 +95,10 @@ final class DouyinPlayerPool: ObservableObject {
         let id = card.id
         if level == .full { desiredLevel[id] = .full }
         if let existing = entries[id], quality.isEmpty || existing.quality == quality {
-            if level == .full, existing.player == nil, (existing.session.photos ?? []).isEmpty,
-               let stream = existing.session.streamUrl, !stream.isEmpty {
+            // 图文帖同样要升级建 player 播音频（旧版把图文排除在外，
+            // sessionOnly 预取过的图文滑到当前条也没有声音）。
+            if level == .full, existing.player == nil,
+               Self.playableSource(existing.session) != nil {
                 attachPlayer(card: card, session: existing.session, quality: existing.quality, resumeAt: 0)
             }
             return
@@ -123,6 +125,8 @@ final class DouyinPlayerPool: ObservableObject {
                 self.onSession?(card, session)
             } catch is CancellationError {
                 // 池外淘汰取消的预取：静默，不写失败态。
+            } catch let error where error.isStaleAccount {
+                // 切账号前预取的旧账号会话：静默丢弃，不写失败态、不进池。
             } catch {
                 if !Task.isCancelled, self.entries[id] == nil {
                     self.failed[id] = error.localizedDescription
@@ -257,7 +261,7 @@ final class DouyinPlayerPool: ObservableObject {
     private func attachPlayer(card: CoreMediaCard, session: CorePlaySession,
                               quality: String, resumeAt: Double) {
         let id = card.id
-        guard let text = session.streamUrl, !text.isEmpty, let url = Self.streamURL(text) else { return }
+        guard let text = Self.playableSource(session), let url = Self.streamURL(text) else { return }
         var options: [String: Any] = [:]
         if let headers = session.headers, !headers.isEmpty {
             options["AVURLAssetHTTPHeaderFieldsKey"] = headers
@@ -267,6 +271,9 @@ final class DouyinPlayerPool: ObservableObject {
         // 预缓冲：相邻条提前拉一段，滑过去不转圈。
         item.preferredForwardBufferDuration = 8
         let created = AVPlayer(playerItem: item)
+        // AirPlay：显式允许外部播放；能不能投由 slide 的 StreamAirPlayButton
+        // 按源判定（代理/header 源明示不可投），这里只保证播放器不拦。
+        created.allowsExternalPlayback = true
         created.actionAtItemEnd = .none
         created.automaticallyWaitsToMinimizeStalling = true
 
@@ -301,6 +308,15 @@ final class DouyinPlayerPool: ObservableObject {
     private func applyRate() {
         guard let activeId, let player = entries[activeId]?.player, player.rate > 0 else { return }
         player.rate = holdRate ?? rate
+    }
+
+    /// 可播源：视频走 streamUrl；图文帖音乐可能只在 audioUrl（streamUrl 为空），
+    /// 回退到它建纯音频 player。非图文不回退，避免把分离音轨当视频播成黑屏。
+    static func playableSource(_ session: CorePlaySession) -> String? {
+        if let stream = session.streamUrl, !stream.isEmpty { return stream }
+        if !(session.photos ?? []).isEmpty,
+           let audio = session.audioUrl, !audio.isEmpty { return audio }
+        return nil
     }
 
     static func streamURL(_ raw: String) -> URL? {
@@ -347,8 +363,8 @@ enum DouyinVideoGravity {
         guard aspect > 0, containerSize.width > 1, containerSize.height > 1 else {
             return aspect >= 1 ? .resizeAspect : .resizeAspectFill
         }
+        if isLive { return .resizeAspect } // 直播一律完整显示：横版直播 aspect 常缺失/误标竖版，fill 会裁成特写
         if aspect >= 0.95 { return .resizeAspect } // 横版/方形：完整
-        if isLive, aspect >= 0.8 { return .resizeAspect } // 直播横/方：完整
         let containerAspect = Double(containerSize.width / containerSize.height)
         let ratio = containerAspect / aspect
         let crop = 1 - min(ratio, 1 / ratio)
@@ -368,10 +384,13 @@ struct DouyinDanmakuOverlay: View {
     var topInset: CGFloat = 116
     /// 暂停时停表（保留当前帧），不空转 60fps。
     var paused: Bool = false
+    /// 作品标识：换条即重置轨道分配，避免上一条的 lane 状态串过来。
+    var identity: String = ""
 
     private static let travel: Double = 7 // 一条滚动弹幕穿屏秒数
     private static let staticDuration: Double = 4 // 顶部/底部固定弹幕停留秒数
     private static let lanes = 6
+    private static let staticLanes = 3 // 顶部/底部固定弹幕各 3 轨
     private static let laneHeight: CGFloat = 26
     private static let fontSize: CGFloat = 14
 
@@ -381,8 +400,20 @@ struct DouyinDanmakuOverlay: View {
         var textWidth: CGFloat
     }
 
+    private struct LaneTail {
+        var entryTime: Double = -Double.infinity // 尾巴完全进屏时刻
+        var exitTime: Double = -Double.infinity // 完全离场时刻
+        var speed: Double = 0
+    }
+
     @State private var prepared: [Prepared] = []
-    @State private var preparedKey = ""
+    /// 已做过轨道分配的源条数：新 segment 追加时只处理增量，不全量重扫。
+    @State private var preparedSourceCount = 0
+    @State private var preparedIdentity: String?
+    @State private var preparedWidthBucket = -1
+    @State private var scrollLaneTails: [LaneTail] = []
+    /// 固定弹幕各轨释放时刻（顶部 mode5 / 底部 mode4 分开记）。
+    @State private var staticLaneFreeAt: [Int: [Double]] = [:]
 
     var body: some View {
         GeometryReader { geo in
@@ -393,7 +424,8 @@ struct DouyinDanmakuOverlay: View {
             }
             .onAppear { prepareIfNeeded(width: geo.size.width) }
             .onChange(of: geo.size.width) { width in prepareIfNeeded(width: width) }
-            .onChange(of: items.count) { _ in prepareIfNeeded(width: geo.size.width, force: true) }
+            .onChange(of: items.count) { _ in prepareIfNeeded(width: geo.size.width) }
+            .onChange(of: identity) { _ in prepareIfNeeded(width: geo.size.width) }
         }
         .allowsHitTesting(false)
         .clipped()
@@ -408,18 +440,25 @@ struct DouyinDanmakuOverlay: View {
         let end = upperBound(time)
         guard start < end else { return }
         var drawn = 0
+        var scanned = 0
         for index in start..<end {
-            if drawn >= 72 { break }
+            if drawn >= 72 || scanned >= 240 { break }
+            scanned += 1
             let entry = prepared[index]
             let item = entry.item
             let elapsed = time - item.timeSec
-            let y = topInset + CGFloat(entry.lane) * Self.laneHeight
-            if y > size.height - 120 { continue } // 不压底部信息区
             let x: CGFloat
+            let y: CGFloat
             if item.mode == 4 || item.mode == 5 {
                 guard elapsed < Self.staticDuration else { continue }
                 x = max(8, (size.width - entry.textWidth) / 2)
+                // 顶部固定贴弹幕区顶，底部固定贴信息区上方，两组轨互不重叠。
+                y = item.mode == 5
+                    ? topInset + CGFloat(entry.lane) * Self.laneHeight
+                    : size.height - 170 - CGFloat(entry.lane + 1) * Self.laneHeight
             } else {
+                y = topInset + CGFloat(entry.lane) * Self.laneHeight
+                if y > size.height - 120 { continue } // 不压底部信息区
                 let fraction = elapsed / Self.travel
                 x = size.width - (size.width + entry.textWidth) * CGFloat(fraction)
                 if x + entry.textWidth < 0 { continue }
@@ -458,29 +497,52 @@ struct DouyinDanmakuOverlay: View {
         return lo
     }
 
-    /// 轨道分配：同轨上一条的尾巴完全进屏、且新条不会在上一条离场前追尾，
-    /// 才进该轨；六轨都忙就丢弃这条（宁缺毋叠）。
-    private func prepareIfNeeded(width: CGFloat, force: Bool = false) {
+    /// 轨道分配（增量）：新 segment 追加时只处理新增条目，lane 状态跨段延续，
+    /// 不全量重扫；换作品/宽度档变化/源条数回退/新条时间倒插时才整表重排。
+    /// 滚动轨：同轨上一条尾巴完全进屏、且新条不会在上一条离场前追尾才进轨；
+    /// 固定轨（顶/底各 3 轨）：同轨上一条停留结束才进轨。轨都忙就丢弃（宁缺毋叠）。
+    private func prepareIfNeeded(width: CGFloat) {
         let bucket = Int(width / 40)
-        let key = "\(items.count)|\(items.first?.timeSec ?? 0)|\(items.last?.timeSec ?? 0)|\(bucket)"
-        guard force || key != preparedKey else { return }
-        preparedKey = key
+        let timeReversed = preparedSourceCount > 0 && items.count > preparedSourceCount
+            && items[preparedSourceCount].timeSec < (prepared.last?.item.timeSec ?? -Double.infinity)
+        if preparedIdentity != identity || preparedWidthBucket != bucket
+            || items.count < preparedSourceCount || timeReversed {
+            prepared = []
+            preparedSourceCount = 0
+            preparedIdentity = identity
+            preparedWidthBucket = bucket
+            scrollLaneTails = Array(repeating: LaneTail(), count: Self.lanes)
+            staticLaneFreeAt = [:]
+        }
+        guard items.count > preparedSourceCount else { return }
+        if scrollLaneTails.count != Self.lanes {
+            scrollLaneTails = Array(repeating: LaneTail(), count: Self.lanes)
+        }
         let screenWidth = max(width, 320)
-        var laneTail: [(entryTime: Double, exitTime: Double, speed: Double)] =
-            Array(repeating: (-Double.infinity, -Double.infinity, 0), count: Self.lanes)
+        var laneTail = scrollLaneTails
+        var staticFree = staticLaneFreeAt
         var out: [Prepared] = []
-        out.reserveCapacity(items.count)
-        for item in items {
+        out.reserveCapacity(items.count - preparedSourceCount)
+        for item in items[preparedSourceCount...] {
             let textWidth = Self.estimateWidth(item.text)
             if item.mode == 4 || item.mode == 5 {
-                out.append(Prepared(item: item, lane: out.count % 3, textWidth: textWidth))
+                let mode = item.mode ?? 5
+                var freeAt = staticFree[mode]
+                    ?? Array(repeating: -Double.infinity, count: Self.staticLanes)
+                guard let lane = freeAt.firstIndex(where: { item.timeSec >= $0 }) else {
+                    staticFree[mode] = freeAt
+                    continue // 同组三轨都还在停留，丢弃防重叠
+                }
+                freeAt[lane] = item.timeSec + Self.staticDuration + 0.1
+                staticFree[mode] = freeAt
+                out.append(Prepared(item: item, lane: lane, textWidth: textWidth))
                 continue
             }
             let speed = Double(screenWidth + textWidth) / Self.travel
             var chosen: Int?
             for lane in 0..<Self.lanes {
                 let tail = laneTail[lane]
-                // 上一条尾巴进屏时刻 = entryTime + textWidth/speed（entryTime 已含此量，见下）
+                // 上一条尾巴完全进屏后新条才能进（entryTime 已含尾巴进屏时刻+间隔）。
                 guard item.timeSec >= tail.entryTime else { continue }
                 // 追尾检查：新条更快时，在上一条完全离场前不得贴上它的尾巴。
                 if speed > tail.speed, tail.exitTime > item.timeSec {
@@ -491,22 +553,26 @@ struct DouyinDanmakuOverlay: View {
                 break
             }
             guard let lane = chosen else { continue }
-            laneTail[lane] = (
+            laneTail[lane] = LaneTail(
                 entryTime: item.timeSec + Double(textWidth) / speed + 0.15,
                 exitTime: item.timeSec + Self.travel,
                 speed: speed
             )
             out.append(Prepared(item: item, lane: lane, textWidth: textWidth))
         }
-        prepared = out
+        scrollLaneTails = laneTail
+        staticLaneFreeAt = staticFree
+        prepared += out
+        preparedSourceCount = items.count
     }
 
+    /// 文本宽估算宁可高估：低估会让同轨间隔算小、实际渲染追尾重叠。
     private static func estimateWidth(_ text: String) -> CGFloat {
         var width: CGFloat = 0
         for scalar in text.unicodeScalars {
-            width += scalar.value > 0x2E7F ? fontSize : fontSize * 0.55
+            width += scalar.value > 0x2E7F ? fontSize * 1.05 : fontSize * 0.62
         }
-        return width + 4
+        return width + 12
     }
 
     private func color(of item: CoreDanmakuItem) -> Color {

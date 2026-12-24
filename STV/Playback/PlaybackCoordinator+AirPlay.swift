@@ -55,6 +55,31 @@ enum AirPlayBlocker: Equatable {
     }
 }
 
+extension AirPlayBlocker {
+    /// 非协调器播放面（抖音流 / 详情内嵌预览）的纯判定：只有直连 http(s)
+    /// 且无自定义 header 的源能投；loopback 代理源明示不可投，不假装能投。
+    /// `ready=false`（还没开始播/会话未到）优先报未就绪，调用方若已知
+    /// 必然走代理（如详情 HLS 预览）应直接传 `.localProxy` 覆盖。
+    static func forStream(urlString: String?, headers: [String: String] = [:],
+                          ready: Bool = true) -> AirPlayBlocker? {
+        guard ready, let raw = urlString?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return .notReady }
+        let text = raw.hasPrefix("//") ? "https:" + raw : raw
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased() else {
+            return .notReady
+        }
+        if scheme == "file" { return nil }
+        guard scheme == "http" || scheme == "https" else { return .localScheme }
+        if let host = url.host?.lowercased(),
+           host == "127.0.0.1" || host == "localhost" || host.hasSuffix(".localhost")
+            || host == "::1" || host == "0.0.0.0" {
+            return .localProxy
+        }
+        if !headers.isEmpty { return .customHeaders }
+        return nil
+    }
+}
+
 extension PlaybackCoordinator {
 
     /// 纯判定（可测）：内容层面的不可投原因优先于引擎——切了引擎也投不了

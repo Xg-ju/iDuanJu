@@ -959,7 +959,8 @@ final class MusicPlayerEngine: ObservableObject {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? playbackRate : 0.0
         ]
-        if let art = cachedArtwork, art.url == t.coverURL {
+        let coverKey = t.coverURL.hasPrefix("//") ? "https:" + t.coverURL : t.coverURL
+        if let art = cachedArtwork, art.url == coverKey {
             let img = art.image
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
         }
@@ -968,11 +969,19 @@ final class MusicPlayerEngine: ObservableObject {
     }
 
     private func fetchArtworkForLockScreen(urlString: String) {
-        guard !urlString.isEmpty, cachedArtwork?.url != urlString, let u = URL(string: urlString) else { return }
+        let key = urlString.hasPrefix("//") ? "https:" + urlString : urlString
+        guard !key.isEmpty, cachedArtwork?.url != key else { return }
+        // 锁屏图与列表封面共用 CoverStore（直连传输），不另拉一份原图常驻。
+        if let hit = CoverStore.shared.cachedVariant(url: key) {
+            cachedArtwork = (key, hit)
+            updateLockScreenInfo()
+            return
+        }
         Task {
-            guard let (data, _) = try? await MusicDirectNet.session.data(from: u),
-                  let img = UIImage(data: data) else { return }
-            self.cachedArtwork = (urlString, img)
+            guard let img = try? await CoverStore.shared.image(
+                url: key, headers: ["User-Agent": "Mozilla/5.0"],
+                maxPixelSize: CoverPixels.hero, direct: true) else { return }
+            self.cachedArtwork = (key, img)
             self.updateLockScreenInfo()
         }
     }

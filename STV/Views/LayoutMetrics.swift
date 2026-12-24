@@ -10,6 +10,13 @@ enum SizeTier: Equatable, Hashable {
 struct LayoutMetrics: Equatable {
     var width: CGFloat = 390
     var height: CGFloat = 844
+    /// iPad 侧边导航展开态（根视图由 @AppStorage 注入，持久化跨启动保留）：
+    /// 展开图标+文字、收起只图标。只影响 railWidth，不影响 tier/列数。
+    var sideNavExpanded: Bool = true
+
+    /// 侧边导航两档宽度（含量外侧留白）：展开 / 收起。
+    static let sideNavExpandedWidth: CGFloat = 212
+    static let sideNavCollapsedWidth: CGFloat = 72
 
     var tier: SizeTier {
         if width >= 840 { return .expanded }
@@ -43,6 +50,7 @@ struct LayoutMetrics: Equatable {
         var episodeCols: Int
         var continueGridCols: Int
         var useRail: Bool
+        var sideNavExpanded: Bool
         var isLandscape: Bool
         var isTabletCanvas: Bool
         var widthBucket: Int
@@ -63,6 +71,7 @@ struct LayoutMetrics: Equatable {
             episodeCols: episodeCols,
             continueGridCols: continueGridCols,
             useRail: useRail,
+            sideNavExpanded: sideNavExpanded,
             isLandscape: isLandscape,
             isTabletCanvas: isTabletCanvas,
             widthBucket: Int(width / 40),
@@ -73,8 +82,11 @@ struct LayoutMetrics: Equatable {
     }
 
     var isUltra: Bool { width >= 1180 }
-    var useRail: Bool { width >= 840 }
-    var railWidth: CGFloat { 72 }
+    /// 侧边导航：平板画布（iPad / 折叠屏内屏）宽 >= 600 即走侧边（含 iPad 竖屏，
+    /// 不再落到底部/顶部胶囊）；非平板保持原 >= 840 宽屏轨，iPhone 常规宽度底部导航不变。
+    /// iPad 分屏窄窗（< 600）回落底部胶囊，避免侧边挤占内容。
+    var useRail: Bool { width >= 840 || (isTabletCanvas && width >= 600) }
+    var railWidth: CGFloat { sideNavExpanded ? Self.sideNavExpandedWidth : Self.sideNavCollapsedWidth }
     var useTwoPageReader: Bool { width >= 840 && isLandscape }
 
     /// Horizontal page gutter: 16 phone, 24 tablet portrait/split, 28 tablet landscape.

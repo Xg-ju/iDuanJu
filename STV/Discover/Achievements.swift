@@ -746,11 +746,11 @@ struct AchievementsView: View {
                 stepButton("minus") { center.setWornLimit(center.wornLimit - 1) }
                 stepButton("plus") { center.setWornLimit(center.wornLimit + 1) }
             }
-            Slider(
+            ThrottledSlider(
                 value: Binding(get: { Double(center.wornLimit) },
                                set: { center.setWornLimit(Int($0.rounded())) }),
-                in: 1...Double(AchievementCenter.totalBadges),
-                step: 1
+                range: 1...Double(AchievementCenter.totalBadges),
+                step: 1, releaseOnly: true
             )
             .tint(STVTheme.accentPrimary)
             Text("已达上限再佩戴会提示；调低上限只保留前 N 枚。")
@@ -920,11 +920,11 @@ struct BadgeDetailSheet: View {
                         Text("佩戴上限")
                             .font(.stv(11))
                             .foregroundStyle(STVTheme.textSecondary)
-                        Slider(
+                        ThrottledSlider(
                             value: Binding(get: { Double(center.wornLimit) },
                                            set: { center.setWornLimit(Int($0.rounded())) }),
-                            in: 1...Double(AchievementCenter.totalBadges),
-                            step: 1
+                            range: 1...Double(AchievementCenter.totalBadges),
+                            step: 1, releaseOnly: true
                         )
                         .tint(STVTheme.accentPrimary)
                         Text("\(center.wornLimit)/\(AchievementCenter.totalBadges)")

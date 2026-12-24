@@ -1195,8 +1195,10 @@ struct MusicNowPlayingView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 4) {
-                        ForEach(player.queue) { t in
-                            let on = player.currentTrack?.id == t.id
+                        // 同一首歌可多次入队：用下标作标识，移除也按下标，
+                        // 不按 trackId（会删错/标识冲突）。
+                        ForEach(Array(player.queue.enumerated()), id: \.offset) { idx, t in
+                            let on = player.currentIndex == idx
                             HStack(spacing: 12) {
                                 Button {
                                     player.play(track: t, in: player.queue)
@@ -1225,7 +1227,7 @@ struct MusicNowPlayingView: View {
 
                                 Button {
                                     withAnimation(.easeOut(duration: 0.2)) {
-                                        player.removeFromQueue(trackId: t.id)
+                                        player.removeFromQueue(at: idx)
                                     }
                                 } label: {
                                     Image(systemName: "xmark")
@@ -1676,8 +1678,8 @@ struct MusicNowPlayingView: View {
     private var queueSheet: some View {
         DSSheet("播放队列", subtitle: "共 \(player.queue.count) 首 · \(player.playMode.label)") {
             List {
-                ForEach(player.queue) { t in
-                    MusicTrackRow(track: t, isCurrent: player.currentTrack?.id == t.id) {
+                ForEach(Array(player.queue.enumerated()), id: \.offset) { idx, t in
+                    MusicTrackRow(track: t, isCurrent: player.currentIndex == idx) {
                         player.play(track: t, in: player.queue)
                         showQueueSheet = false
                     }
@@ -1688,7 +1690,7 @@ struct MusicNowPlayingView: View {
                         Button(role: .destructive) {
                             DS.tick()
                             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
-                                player.removeFromQueue(trackId: t.id)
+                                player.removeFromQueue(at: idx)
                             }
                             if player.queue.isEmpty { showQueueSheet = false }
                         } label: {

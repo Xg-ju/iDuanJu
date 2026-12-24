@@ -92,6 +92,8 @@ struct PluginsView: View {
     @State private var subQuery = ""
     @State private var subFilter: SubFilter = .all
     @State private var confirmClearFailedSubs = false
+    /// 左滑删除订阅源的待确认项；非 nil 时弹确认框，与插件左滑卸载一致，确认前不删。
+    @State private var pendingDeleteSub: PluginSubscription?
 
     @State private var pending: PendingInstall?
     @State private var batch: BatchInstall?
@@ -288,6 +290,21 @@ struct PluginsView: View {
             }
             store.uninstall(p.id)
             message = "已卸载 \(p.manifest.name)"
+        }
+        .dsConfirm(
+            "删除订阅源「\(pendingDeleteSub.map { $0.name.isEmpty ? (URL(string: $0.url)?.host ?? $0.url) : $0.name } ?? "")」？",
+            isPresented: Binding(get: { pendingDeleteSub != nil }, set: { if !$0 { pendingDeleteSub = nil } }),
+            message: "仅移除订阅地址，已安装的插件不受影响。此操作不可恢复，之后需重新添加订阅地址。",
+            confirm: "删除"
+        ) {
+            guard let s = pendingDeleteSub else { return }
+            pendingDeleteSub = nil
+            guard store.subscriptions.contains(where: { $0.url == s.url }) else {
+                message = "该订阅源已不存在"
+                return
+            }
+            store.removeSubscription(s.url)
+            message = "已移除订阅源"
         }
         .sheet(item: $pending) { p in
             PluginConsentSheet(pending: p) { ok in
@@ -1052,10 +1069,10 @@ struct PluginsView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(CardSlice(first: idx == 0, last: idx == list.count - 1).padding(.horizontal, DS.Space.page))
+                    // 左滑只打开确认框，确认前不删（与插件左滑卸载一致，防误删）。
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
-                            store.removeSubscription(s.url)
-                            message = "已移除订阅源"
+                            pendingDeleteSub = s
                         } label: { Label("删除", systemImage: "trash") }
                     }
             }

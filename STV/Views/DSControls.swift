@@ -89,11 +89,16 @@ struct DSSlider: View {
     /// Spoken value; percentages by default.
     var valueLabel: ((Double) -> String)? = nil
     var onEditing: (Bool) -> Void = { _ in }
+    /// 草稿节流：拖动中滑块跟草稿，绑定按此间隔提交、松手提交终值。
+    var commitInterval: TimeInterval = 0.12
     @State private var dragging = false
+    @State private var draft: Double?
+    @State private var lastCommit: Date?
     @Environment(\.isEnabled) private var enabled
 
     private var span: Double { max(range.upperBound - range.lowerBound, .ulpOfOne) }
-    private var fraction: Double { min(max((value - range.lowerBound) / span, 0), 1) }
+    private var shownValue: Double { draft ?? value }
+    private var fraction: Double { min(max((shownValue - range.lowerBound) / span, 0), 1) }
 
     var body: some View {
         GeometryReader { g in
@@ -110,15 +115,21 @@ struct DSSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    if !dragging { withAnimation(DS.press) { dragging = true }; onEditing(true) }
-                    apply(range.lowerBound + span * min(max((v.location.x - thumb / 2) / room, 0), 1))
+                    if !dragging { withAnimation(DS.press) { dragging = true }; lastCommit = nil; onEditing(true) }
+                    applyDraft(range.lowerBound + span * min(max((v.location.x - thumb / 2) / room, 0), 1))
                 }
-                .onEnded { _ in withAnimation(DS.press) { dragging = false }; onEditing(false) })
+                .onEnded { _ in
+                    withAnimation(DS.press) { dragging = false }
+                    if let draft { apply(draft) }
+                    draft = nil
+                    lastCommit = nil
+                    onEditing(false)
+                })
         }
         .frame(height: 36)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityElement()
-        .accessibilityValue(valueLabel?(value) ?? "\(Int((fraction * 100).rounded()))%")
+        .accessibilityValue(valueLabel?(shownValue) ?? "\(Int((fraction * 100).rounded()))%")
         .accessibilityAdjustableAction { d in
             let delta = step ?? span / 20
             onEditing(true); apply(min(max(value + (d == .increment ? delta : -delta), range.lowerBound), range.upperBound)); onEditing(false)
@@ -133,9 +144,80 @@ struct DSSlider: View {
         }
     }
 
+    private func applyDraft(_ raw: Double) {
+        let v = min(max(step.map { (raw / $0).rounded() * $0 } ?? raw,
+                        range.lowerBound), range.upperBound)
+        draft = v
+        let now = Date()
+        if lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true {
+            lastCommit = now
+            if v != value { value = v }
+        }
+    }
+
     private func apply(_ raw: Double) {
         let v = step.map { (raw / $0).rounded() * $0 } ?? raw
         if v != value { value = min(max(v, range.lowerBound), range.upperBound) }
+    }
+}
+
+/// 系统 Slider 的草稿节流版：拖动中只更新本地草稿（滑块跟手），按
+/// `commitInterval` 节流提交到绑定，松手提交终值。绑定背后是全局 store /
+/// 落盘 / 音频参数时，逐帧提交会整树重排 + 反复写盘，就是「滑块顿」。
+/// `releaseOnly` 用于提交有破坏性副作用（裁剪已佩戴徽章）或 seek 的场景：
+/// 拖动中完全不提交，松手一次应用。辅助功能步进无拖动过程，值变即提交。
+struct ThrottledSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var step: Double? = nil
+    var commitInterval: TimeInterval = 0.12
+    var releaseOnly: Bool = false
+
+    @State private var draft: Double?
+    @State private var editing = false
+    @State private var lastCommit: Date?
+
+    var body: some View {
+        Group {
+            if let step {
+                Slider(value: draftBinding, in: range, step: step, onEditingChanged: editingChanged)
+            } else {
+                Slider(value: draftBinding, in: range, onEditingChanged: editingChanged)
+            }
+        }
+    }
+
+    private var draftBinding: Binding<Double> {
+        Binding(
+            get: { draft ?? value },
+            set: { next in
+                draft = next
+                if !editing {
+                    commit(next) // 辅助功能/键盘步进：没有松手事件，立即应用
+                } else if !releaseOnly {
+                    let now = Date()
+                    if lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true {
+                        commit(next)
+                        lastCommit = now
+                    }
+                }
+            }
+        )
+    }
+
+    private func editingChanged(_ isEditing: Bool) {
+        editing = isEditing
+        if isEditing {
+            lastCommit = nil
+        } else {
+            if let draft { commit(draft) }
+            draft = nil
+            lastCommit = nil
+        }
+    }
+
+    private func commit(_ next: Double) {
+        if value != next { value = next }
     }
 }
 

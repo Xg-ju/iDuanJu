@@ -366,6 +366,7 @@ struct DouyinAuthorView: View {
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
             loadMoreFailure = nil
         } catch {
+            if error.isStaleAccount { return }
             if reset || items.isEmpty {
                 failed = error.localizedDescription
                 hasMore = false

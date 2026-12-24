@@ -54,6 +54,10 @@ struct PlatformDiscoverView: View {
                     } else if platform.id == "live" {
                         LiveHubHomeView()
                             .id(platform.id)
+                    } else if platform.id == "iptv" {
+                        // 电视直播：用户自备 m3u，本机解析，不经内核（无内置源）。
+                        IPTVHomeView()
+                            .id(platform.id)
                     } else if platform.id == "ximalaya" {
                         XimalayaHomeView()
                             .id(platform.id)
@@ -106,7 +110,7 @@ struct PlatformDiscoverView: View {
     private var header: some View {
         HStack(spacing: 8) {
             switcher
-            if platform.id != "live" && platform.id != "ximalaya" {
+            if platform.id != "live" && platform.id != "iptv" && platform.id != "ximalaya" {
                 searchField
             } else {
                 Spacer()

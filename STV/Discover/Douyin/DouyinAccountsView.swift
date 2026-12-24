@@ -90,6 +90,8 @@ final class DouyinAuthStore: ObservableObject {
                 health = .signedIn(account: displayAccount, verified: wasVerified)
             }
         } catch {
+            // 旧账号在途刷新的失败不盖新账号的健康状态。
+            if error.isStaleAccount { return }
             if error is CoreRuntimeError {
                 health = .kernelUnavailable(
                     (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
@@ -107,6 +109,7 @@ final class DouyinAuthStore: ObservableObject {
             health = .signedIn(account: displayAccount, verified: true)
             probeMessage = "登录有效，刚刚向抖音确认过。"
         } catch {
+            if error.isStaleAccount { return }
             note(error: error)
             if case .expired = health {
                 probeMessage = "登录已失效：本机 Cookie 还在，但抖音已经不认了，请重新登录。"
@@ -121,7 +124,8 @@ final class DouyinAuthStore: ObservableObject {
     /// 其他页面（我的/关注/历史/直播）撞到 need_login / need_verify 时喂进来，
     /// 让账号区和横幅同步变成「已失效/需验证」，而不是还显示已登录。
     func note(error: Error) {
-        guard let api = error as? CoreAPIError else { return }
+        // 旧账号的 need_login/need_verify 不许把新账号标成失效/需验证。
+        guard !error.isStaleAccount, let api = error as? CoreAPIError else { return }
         if api.isNeedVerify {
             health = .needsVerify(message: api.message)
         } else if api.isNeedLogin, health.isSignedInLocally || !accountName.isEmpty {
@@ -146,6 +150,7 @@ final class DouyinAuthStore: ObservableObject {
             accountsUnsupportedMessage = nil
             accountsError = nil
         } catch {
+            if error.isStaleAccount { return }
             if let apiError = error as? CoreAPIError, apiError.isUnsupported {
                 accounts = []
                 accountsUnsupported = true
@@ -200,8 +205,8 @@ struct DouyinAccountsView: View {
     @State private var pendingDelete: CoreSavedAccount?
     @State private var confirmLogout = false
     @State private var riskPrompt: DouyinRiskPrompt?
-    /// 弹窗高度按内容收：量内容高做 detent，未登录时不再下半截全空。
-    @State private var contentHeight: CGFloat = 420
+    /// 弹窗高度按内容收（与各模式账号页同一规格）：未登录时不再下半截全空。
+    @State private var contentHeight: CGFloat = ContentSizedSheet.initialHeight
 
     var body: some View {
         DSSheet("抖音账号", content: {
@@ -218,21 +223,13 @@ struct DouyinAccountsView: View {
                 }
                 .padding(16)
                 .padding(.bottom, 12)
-                .background(GeometryReader { geo in
-                    Color.clear.preference(key: AccountsContentHeightKey.self, value: geo.size.height)
-                })
+                // chrome = DSSheet 标题栏（top 22 + 标题 + bottom 间距）。
+                .contentSizedSheetHeight($contentHeight, chrome: 72)
             }
             .scrollIndicators(.hidden)
             .background(STVTheme.bg)
         })
         .dsSheetChrome([.height(contentHeight), .large])
-        .onPreferenceChange(AccountsContentHeightKey.self) { height in
-            // 内容高 + DSSheet 标题栏；钳在合理区间，变化太小不抖 detent。
-            let target = min(max(height + 72, 320), UIScreen.main.bounds.height * 0.92)
-            if abs(target - contentHeight) > 12 {
-                contentHeight = target
-            }
-        }
         .task { await store.refresh(mode: mode) }
         .alert(item: $riskPrompt) { prompt in riskAlert(prompt) }
         .confirmationDialog(
@@ -429,15 +426,12 @@ struct DouyinAccountsView: View {
 
     private func accountRow(_ account: CoreSavedAccount) -> some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: account.avatar ?? "")) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.stv(30))
-                        .foregroundStyle(STVTheme.tertiary)
-                }
+            // 头像走全站共享缓存（原 AsyncImage 无缓存、原图直拉，列表滚动反复下载）。
+            DouyinRemoteImage(rawURL: account.avatar, contentMode: .fill,
+                              maxPixelSize: CoverPixels.thumb) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.stv(30))
+                    .foregroundStyle(STVTheme.tertiary)
             }
             .frame(width: 42, height: 42)
             .clipShape(Circle())
@@ -561,7 +555,9 @@ struct DouyinAccountsView: View {
                 onChanged()
                 await store.refresh(mode: mode, probe: true)
             } catch {
-                riskPrompt = DouyinRiskPrompt.from(error, actionName: "切换账号")
+                if !error.isStaleAccount {
+                    riskPrompt = DouyinRiskPrompt.from(error, actionName: "切换账号")
+                }
                 await store.refresh(mode: mode)
             }
         }
@@ -578,7 +574,9 @@ struct DouyinAccountsView: View {
                 onChanged()
                 await store.refresh(mode: mode)
             } catch {
-                riskPrompt = DouyinRiskPrompt.from(error, actionName: "删除账号")
+                if !error.isStaleAccount {
+                    riskPrompt = DouyinRiskPrompt.from(error, actionName: "删除账号")
+                }
                 await store.refresh(mode: mode)
             }
         }
@@ -593,7 +591,9 @@ struct DouyinAccountsView: View {
                 onChanged()
                 await store.refresh(mode: mode)
             } catch {
-                riskPrompt = DouyinRiskPrompt.from(error, actionName: "退出登录")
+                if !error.isStaleAccount {
+                    riskPrompt = DouyinRiskPrompt.from(error, actionName: "退出登录")
+                }
                 await store.refresh(mode: mode)
             }
         }
@@ -623,13 +623,5 @@ struct DouyinAccountsView: View {
                 dismissButton: .default(Text("知道了"))
             )
         }
-    }
-}
-
-/// 账号弹窗内容高测量：detent 跟着内容走，未登录时不留大片空白。
-private struct AccountsContentHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
     }
 }

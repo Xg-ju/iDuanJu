@@ -1836,6 +1836,17 @@ private struct InlineBlockVideoPlayer: View {
         return ("", "mp4", nil, [:], nil)
     }
 
+    /// 投屏判定：HLS/直连预览经本地代理（127.0.0.1）播放，电视连不到，
+    /// 明示不可投；直连无 header 源才露真正的 RoutePicker。
+    private var airPlayBlocker: AirPlayBlocker? {
+        if proxyToken != nil { return .localProxy }
+        let meta = currentMeta
+        let isHLS = meta.format.lowercased() == "hls" || meta.url.lowercased().contains(".m3u8")
+        if player == nil, isHLS || prefersDirect { return .localProxy }
+        return AirPlayBlocker.forStream(urlString: meta.url, headers: meta.headers,
+                                        ready: player != nil)
+    }
+
     private func lineLabel(for blk: HGDetailBlock, index: Int) -> String {
         if case .video(_, let fmt, _, _, let cap) = blk.kind {
             if let cap, !cap.isEmpty {
@@ -1892,6 +1903,8 @@ private struct InlineBlockVideoPlayer: View {
                                     .padding(.horizontal, DS.Space.sm).padding(.vertical, 3)
                                     .background(.black.opacity(0.55), in: Capsule())
                                 Spacer()
+                                StreamAirPlayButton(blocker: airPlayBlocker, circle: true,
+                                                    circleSize: 30, identifier: "detail.preview.airplay")
                                 Button {
                                     isMuted.toggle()
                                     player.isMuted = isMuted
@@ -1937,7 +1950,7 @@ private struct InlineBlockVideoPlayer: View {
                                     .font(.stv(11, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.9))
 
-                                Slider(
+                                ThrottledSlider(
                                     value: Binding(
                                         get: { durationSec > 0 ? min(currentSec, durationSec) : 0 },
                                         set: { v in
@@ -1945,7 +1958,8 @@ private struct InlineBlockVideoPlayer: View {
                                             player.seek(to: CMTime(seconds: v, preferredTimescale: 600))
                                         }
                                     ),
-                                    in: 0...max(durationSec, 1)
+                                    range: 0...max(durationSec, 1),
+                                    releaseOnly: true
                                 )
                                 .tint(STVTheme.accent)
 
@@ -1997,6 +2011,7 @@ private struct InlineBlockVideoPlayer: View {
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
 
             if variants.count > 1 {
+                HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(variants.enumerated()), id: \.offset) { idx, blk in
@@ -2017,11 +2032,26 @@ private struct InlineBlockVideoPlayer: View {
                         }
                     }
                 }
-            } else if let cap = meta.caption, !cap.isEmpty {
-                Text(cap)
-                    .dsFont(DS.FontSize.chipSmall, relativeTo: .caption)
-                    .foregroundStyle(STVTheme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !isActive {
+                    StreamAirPlayButton(blocker: airPlayBlocker, circle: true,
+                                        circleSize: 30, identifier: "detail.preview.airplay")
+                }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    if let cap = meta.caption, !cap.isEmpty {
+                        Text(cap)
+                            .dsFont(DS.FontSize.chipSmall, relativeTo: .caption)
+                            .foregroundStyle(STVTheme.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    if !isActive {
+                        StreamAirPlayButton(blocker: airPlayBlocker, circle: true,
+                                            circleSize: 30, identifier: "detail.preview.airplay")
+                    }
+                }
             }
         }
         .compatOnChange(of: activePlayerID) { next in
@@ -2057,6 +2087,7 @@ private struct InlineBlockVideoPlayer: View {
         let asset = AVURLAsset(url: playURL, options: assetOptions)
         let item = AVPlayerItem(asset: asset)
         let av = AVPlayer(playerItem: item)
+        av.allowsExternalPlayback = true
         av.isMuted = isMuted
         self.player = av
         self.isBuffering = true
@@ -2162,7 +2193,7 @@ private struct InlineBlockAudioPlayer: View {
                     Text(Fmt.clock(Int(currentSec)))
                         .font(.stv(11, design: .monospaced))
                         .foregroundStyle(STVTheme.tertiary)
-                    Slider(
+                    ThrottledSlider(
                         value: Binding(
                             get: { durationSec > 0 ? min(currentSec, durationSec) : 0 },
                             set: { v in
@@ -2170,7 +2201,8 @@ private struct InlineBlockAudioPlayer: View {
                                 player?.seek(to: CMTime(seconds: v, preferredTimescale: 600))
                             }
                         ),
-                        in: 0...max(durationSec, 1)
+                        range: 0...max(durationSec, 1),
+                        releaseOnly: true
                     )
                     .tint(STVTheme.accent)
                     Text(Fmt.clock(Int(durationSec)))
@@ -2178,6 +2210,14 @@ private struct InlineBlockAudioPlayer: View {
                         .foregroundStyle(STVTheme.tertiary)
                 }
             }
+
+            StreamAirPlayButton(
+                blocker: proxyToken != nil
+                    ? .localProxy
+                    : AirPlayBlocker.forStream(urlString: url, headers: headers,
+                                               ready: player != nil),
+                circle: true, circleSize: 34, video: false,
+                identifier: "detail.previewAudio.airplay")
         }
         .padding(12)
         .dsCard(DS.Radius.lg)
@@ -2202,6 +2242,7 @@ private struct InlineBlockAudioPlayer: View {
             opts["AVURLAssetHTTPHeaderFieldsKey"] = headers
         }
         let av = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: playURL, options: opts)))
+        av.allowsExternalPlayback = true
         player = av
         timeObserver = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.4, preferredTimescale: 600), queue: .main) { t in
             if t.seconds.isFinite && t.seconds >= 0 { currentSec = t.seconds }
@@ -2301,8 +2342,10 @@ private struct DetailReserveButton: View {
     @ObservedObject private var notifier = UpcomingNotifier.shared
     @State private var toastMsg: String? = nil
 
+    /// 预约态只看提醒本身：收藏了不等于预约（旧版收藏显示「已预约」，
+    /// 点它还会把收藏一起取消）。
     private var reserved: Bool {
-        library.isFavorite(series) || notifier.isReserved(series.id)
+        notifier.isReserved(series.id)
     }
 
     private var buttonTitle: String {
@@ -2320,9 +2363,9 @@ private struct DetailReserveButton: View {
             Button {
                 DS.tick()
                 if reserved {
-                    if library.isFavorite(series) { library.toggleFavorite(series) }
+                    // 只取消提醒，收藏是用户独立状态，不连带删除。
                     notifier.cancel(series.id)
-                    showToast("已取消预约及上线提醒")
+                    showToast("已取消预约上线提醒")
                 } else {
                     if !library.isFavorite(series) { library.toggleFavorite(series) }
                     Task {

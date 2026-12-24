@@ -102,6 +102,21 @@ actor CoverStore {
         c.urlCache = nil
         return URLSession(configuration: c)
     }()
+    /// 直连会话（系统代理全关）：音乐 CDN 走系统代理会挂，是原音乐独立缓存的
+    /// 硬要求。缓存/解码仍全站共用这一份，只是传输层不同。
+    private let directSession: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 15
+        c.timeoutIntervalForResource = 25
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.urlCache = nil
+        c.connectionProxyDictionary = [
+            "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
+            "HTTPProxy": "", "HTTPSProxy": "", "SOCKSProxy": "",
+        ]
+        return URLSession(configuration: c)
+    }()
 
     private static let diskDir: URL = {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -154,7 +169,7 @@ actor CoverStore {
         return nil
     }
 
-    func image(url raw: String, headers: [String: String] = [:], maxPixelSize: Int? = nil, maxWidth: Int? = nil) async throws -> UIImage {
+    func image(url raw: String, headers: [String: String] = [:], maxPixelSize: Int? = nil, maxWidth: Int? = nil, direct: Bool = false) async throws -> UIImage {
         let url = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let key: NSString
         if let maxWidth, maxPixelSize == nil {
@@ -163,12 +178,14 @@ actor CoverStore {
             key = Self.key(url, maxPixelSize)
         }
         if let hit = memory.object(forKey: key) { return hit }
-        let name = key as String
+        // flight 按传输层分开：直连与普通请求不能互相合并成对方的失败；
+        // 缓存键不分，拿到图后全站共用。
+        let name = (key as String) + (direct ? "|direct" : "")
         let flight: CoverFlight<UIImage>
         if let running = images[name] {
             flight = running
         } else {
-            flight = CoverFlight(Task.detached(priority: .userInitiated) { try await self.load(url: url, headers: headers, px: maxPixelSize, maxWidth: maxWidth) })
+            flight = CoverFlight(Task.detached(priority: .userInitiated) { try await self.load(url: url, headers: headers, px: maxPixelSize, maxWidth: maxWidth, direct: direct) })
             images[name] = flight
         }
         flight.waiters += 1
@@ -195,7 +212,7 @@ actor CoverStore {
         if f.gone >= f.waiters { f.task.cancel(); bodies[url] = nil }
     }
 
-    private nonisolated func load(url: String, headers: [String: String], px: Int?, maxWidth: Int? = nil) async throws -> UIImage {
+    private nonisolated func load(url: String, headers: [String: String], px: Int?, maxWidth: Int? = nil, direct: Bool = false) async throws -> UIImage {
         #if DEBUG
         if url.hasPrefix("fixture://"), let art = CoverFixture.art(url) { return art }
         #endif
@@ -216,7 +233,7 @@ actor CoverStore {
         }
         try Task.checkCancellation()
         // One raw file on disk per URL, persisted only after ImageIO validates the bytes.
-        let payload = try await body(url: url, headers: headers)
+        let payload = try await body(url: url, headers: headers, direct: direct)
         switch payload {
         case .data(let data):
             let img = try await Self.offMain { try Self.decode(data: data, px: px, maxWidth: maxWidth) }
@@ -239,12 +256,13 @@ actor CoverStore {
     }
 
     /// Downloaded (and decrypted) bytes or directly unscrambled display image; disk caching happens asynchronously.
-    private func body(url: String, headers: [String: String]) async throws -> PluginMedia.DisplayPayload {
+    private func body(url: String, headers: [String: String], direct: Bool = false) async throws -> PluginMedia.DisplayPayload {
+        let flightKey = url + (direct ? "|direct" : "")
         let flight: CoverFlight<PluginMedia.DisplayPayload>
-        if let running = bodies[url] {
+        if let running = bodies[flightKey] {
             flight = running
         } else {
-            let session = session
+            let session = direct ? directSession : session
             flight = CoverFlight(Task.detached(priority: .userInitiated) {
                 if url.hasPrefix(PluginMedia.scheme) {
                     // Plugin images: allow-list + per-plugin cookies + bounded native transforms (PluginMedia).
@@ -253,13 +271,13 @@ actor CoverStore {
                     return .data(try await Self.download(url: url, headers: headers, session: session))
                 }
             })
-            bodies[url] = flight
+            bodies[flightKey] = flight
             trimOnce()
         }
         flight.waiters += 1
         let task = flight.task
-        defer { if bodies[url] === flight { bodies[url] = nil } }
-        return try await withTaskCancellationHandler { try await task.value } onCancel: { Task { await self.leaveBody(url) } }
+        defer { if bodies[flightKey] === flight { bodies[flightKey] = nil } }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { Task { await self.leaveBody(flightKey) } }
     }
 
     private static func download(url: String, headers: [String: String], session: URLSession) async throws -> Data {
@@ -433,10 +451,10 @@ actor CoverStore {
 
     /// 列表/网格预取下一屏封面：走同一 flight 合并与缓存，重复调用不重复下载。
     /// 上限 24 张，避免预取把正在显示的图挤出解码队列。
-    nonisolated func prefetch(urls: [String], maxPixelSize: Int = CoverPixels.poster) {
+    nonisolated func prefetch(urls: [String], maxPixelSize: Int = CoverPixels.poster, direct: Bool = false) {
         for url in urls.prefix(24) where !url.isEmpty {
             if cachedImage(url: url, maxPixelSize: maxPixelSize) != nil { continue }
-            Task(priority: .utility) { _ = try? await self.image(url: url, maxPixelSize: maxPixelSize) }
+            Task(priority: .utility) { _ = try? await self.image(url: url, maxPixelSize: maxPixelSize, direct: direct) }
         }
     }
 
@@ -486,13 +504,15 @@ struct CoverImage<Placeholder: View>: View {
     var fallback: String? = nil
     /// When set, the cover is one accessibility element with this id and value loaded / failed / loading.
     var a11yID: String? = nil
+    /// 直连去代理传输（音乐 CDN）；缓存仍全站共用。
+    var direct: Bool = false
     let placeholder: (CoverPhase) -> Placeholder
     @State private var image: UIImage?
     @State private var failed = false
     @State private var measured: Int?
     @Environment(\.displayScale) private var scale
 
-    init(url: String, headers: [String: String] = [:], corner: CGFloat = 0, maxPixelSize: Int? = nil, fallback: String? = nil, a11yID: String? = nil,
+    init(url: String, headers: [String: String] = [:], corner: CGFloat = 0, maxPixelSize: Int? = nil, fallback: String? = nil, a11yID: String? = nil, direct: Bool = false,
          @ViewBuilder placeholder: @escaping (CoverPhase) -> Placeholder) {
         self.url = url
         self.headers = headers
@@ -500,6 +520,7 @@ struct CoverImage<Placeholder: View>: View {
         self.maxPixelSize = maxPixelSize
         self.fallback = fallback
         self.a11yID = a11yID
+        self.direct = direct
         self.placeholder = placeholder
         let store = CoverStore.shared
         _image = State(initialValue: store.cachedImage(url: url, fallback: fallback, maxPixelSize: maxPixelSize) ?? store.cachedVariant(url: url, fallback: fallback))
@@ -544,7 +565,7 @@ struct CoverImage<Placeholder: View>: View {
         var tried = Set<String>()
         for u in [url, fallback ?? ""] where !u.isEmpty && tried.insert(u).inserted {
             do {
-                let loaded = try await CoverStore.shared.image(url: u, headers: headers, maxPixelSize: want)
+                let loaded = try await CoverStore.shared.image(url: u, headers: headers, maxPixelSize: want, direct: direct)
                 try Task.checkCancellation()
                 image = loaded
                 #if DEBUG
@@ -584,16 +605,14 @@ struct CoverView: View {
 /// 新代码一律用它，不要再写 `AsyncImage`（无共享缓存、原图全分辨率解码、
 /// 滚动复用时重复下载）或自建 NSCache。
 ///
-/// Douyin 处迁移接口（A 流，本流未改 `STV/Discover/Douyin/` 内文件）：
 /// ```swift
 /// // 头像/网格封面：maxPixelSize 按显示尺寸给档位
 /// SharedRemoteImage(url: avatarURL, corner: 22, maxPixelSize: CoverPixels.thumb) { _ in
 ///     STVTheme.elevated
 /// }
-/// // 全屏 slide 封面：hero 档；需要请求头/兜底图时传 headers/fallback
-/// SharedRemoteImage(url: coverURL, headers: headers, maxPixelSize: CoverPixels.hero,
-///                   fallback: listCoverURL) { _ in Color.black }
-/// // 列表预取（可选）：CoverStore.shared.prefetch(urls: nextPageCovers, maxPixelSize: CoverPixels.poster)
+/// // 列表预取：CoverStore.shared.prefetch(urls: nextPageCovers, maxPixelSize: CoverPixels.poster)
+/// // 音乐等直连去代理源：CoverStore.shared.image(url:direct:) 传 direct: true，
+/// // 缓存仍是这一份（YMCoverImage 即此路）。
 /// ```
 /// 注意：`url` 为空/nil 时只画 placeholder；填充方式恒为 scaledToFill 并裁剪到 frame。
 struct SharedRemoteImage<Placeholder: View>: View {
@@ -624,22 +643,6 @@ struct SharedRemoteImage<Placeholder: View>: View {
             placeholder(.failed)
                 .modifier(CoverClip(corner: corner))
         }
-    }
-}
-
-/// 已拿到 Data 时的共享降采样解码（ImageIO 缩略图直出，修正 EXIF 方向，
-/// 不全图 decode）。给自带网络层（如音乐直连去代理）的封面加载用。
-enum SharedImageDecode {
-    static func downsampled(data: Data, maxPixel: Int) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixel),
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return UIImage(cgImage: cg, scale: 1, orientation: .up)
     }
 }
 

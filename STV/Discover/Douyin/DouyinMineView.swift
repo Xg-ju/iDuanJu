@@ -33,7 +33,18 @@ struct DouyinMineView: View {
     @State private var mixFailure: String?
     @State private var loadMoreFailure: String?
     /// 各 tab 内容缓存：切回已看过的 tab 即显，不空白不延迟重拉。
+    /// key 含账号（代次+账号 id，见 cacheKey）：旧账号的缓存永远读不到，
+    /// 切账号时整表失效——常驻层不销毁也不能串数据。
     @State private var tabCache: [String: TabCache] = [:]
+    /// 账号代次观察：任何入口（账号页/登录页/「我的」页/伴侣同步）切账号
+    /// 都能让常驻的本页失效重拉，不只靠父级 reloadToken。
+    @ObservedObject private var accountSession = CoreAccountSession.shared
+    /// 上次已知的当前账号 id：已知 id 变成另一个已知 id 时同样失效
+    /// （代次没变但账号变了的兜底，如内核侧自动切换后刷新到新 id）。
+    @State private var lastKnownAccountId: String?
+    /// 同账号同 tab 的 reset 加载合并：代次观察与 reloadToken 可能同轮触发，
+    /// 只发一份请求，后到的一次不把先到的作废。
+    @State private var inFlightResetKey: String?
 
     private struct TabCache {
         var items: [CoreMediaCard]
@@ -100,11 +111,20 @@ struct DouyinMineView: View {
         }
         .scrollIndicators(.hidden)
         .refreshable { await load(reset: true) }
-        .task { await load(reset: true) }
+        .task {
+            lastKnownAccountId = authStore.activeAccount?.id
+            await load(reset: true)
+        }
         .onChange(of: reloadToken) { _ in
-            tabCache = [:] // 换账号后旧缓存不能再用
-            mixFailure = nil
-            Task { await load(reset: true) }
+            invalidateForAccountChange()
+        }
+        .onChange(of: accountSession.generation(for: mode)) { _ in
+            invalidateForAccountChange()
+        }
+        .onChange(of: authStore.activeAccount?.id) { newId in
+            defer { if let newId { lastKnownAccountId = newId } }
+            guard let newId, let oldId = lastKnownAccountId, newId != oldId else { return }
+            invalidateForAccountChange()
         }
         .accessibilityIdentifier("douyin.mine")
     }
@@ -145,10 +165,9 @@ struct DouyinMineView: View {
                         .font(.stv(13, weight: .semibold))
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 13)
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 .frame(height: 34)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("douyin.mine.accounts")
@@ -222,11 +241,14 @@ struct DouyinMineView: View {
                         DS.tick()
                         // 先存当前 tab，再恢复目标 tab 缓存即显；无缓存才清列表转圈，
                         // 不把旧 tab 内容顶在新 tab 标题下，也不空白干等。
-                        tabCache[selectedTab] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
+                        tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
+                        // 作废旧 tab 在途加载：回来时不许把旧 tab 数据写进新 tab/新缓存键。
+                        generation += 1
+                        loadingMore = false
                         selectedTab = tab.value
                         failure = nil
                         loadMoreFailure = nil
-                        if let cached = tabCache[tab.value], !cached.items.isEmpty {
+                        if let cached = tabCache[cacheKey(tab.value)], !cached.items.isEmpty {
                             items = cached.items
                             cursor = cached.cursor
                             hasMore = cached.hasMore
@@ -239,15 +261,11 @@ struct DouyinMineView: View {
                     } label: {
                         Text(tab.label)
                             .font(.stv(13, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? .black : .white.opacity(0.88))
-                            .padding(.horizontal, 13)
+                            .foregroundStyle(.white.opacity(active ? 1 : 0.72))
+                            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                            .padding(.horizontal, 8)
                             .frame(height: 32)
-                            .background(
-                                active ? AnyShapeStyle(Color.white)
-                                       : AnyShapeStyle(.ultraThinMaterial),
-                                in: Capsule()
-                            )
-                            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -523,6 +541,7 @@ struct DouyinMineView: View {
                     mixFailure = "这个合集暂时没有可播放的作品。"
                 }
             } catch {
+                if error.isStaleAccount { return }
                 authStore.note(error: error)
                 // 合集失败显形为横幅，不写 failure（旧版既看不见又堵死分页）。
                 mixFailure = "合集打开失败：\(error.localizedDescription)"
@@ -537,9 +556,38 @@ struct DouyinMineView: View {
         Task { await load(reset: false) }
     }
 
+    /// 当前账号的缓存标识：模式 + 账号代次 + 账号 id（id 未知时靠代次区分）。
+    private var accountKey: String {
+        accountSession.accountKey(mode: mode, accountId: authStore.activeAccount?.id)
+    }
+
+    private func cacheKey(_ tab: String) -> String { "\(accountKey)|\(tab)" }
+
+    /// 切账号失效：缓存整表清掉、旧列表立刻下屏，再按新账号重拉当前 tab。
+    /// 旧账号在途请求回来时会被传输层代次守卫 + 本地 generation 双重丢弃。
+    private func invalidateForAccountChange() {
+        tabCache = [:]
+        mixFailure = nil
+        failure = nil
+        loadMoreFailure = nil
+        items = []
+        cursor = ""
+        hasMore = true
+        loading = true
+        openingMixId = nil
+        Task { await load(reset: true) }
+    }
+
     private func load(reset: Bool) async {
+        let resetKey = reset ? cacheKey(selectedTab) : nil
+        if let resetKey {
+            // 同账号同 tab 已有 reset 在途：合并，不重复发请求也不作废先到的一份。
+            guard inFlightResetKey != resetKey else { return }
+            inFlightResetKey = resetKey
+        }
         generation += 1
         let gen = generation
+        let accountGen = accountSession.generation(for: mode)
         if reset {
             cursor = ""
             hasMore = true
@@ -552,6 +600,9 @@ struct DouyinMineView: View {
             loadMoreFailure = nil
         }
         defer {
+            if let resetKey, inFlightResetKey == resetKey {
+                inFlightResetKey = nil
+            }
             if gen == generation {
                 loading = false
                 loadingMore = false
@@ -563,7 +614,8 @@ struct DouyinMineView: View {
             let page = try await CoreModeClient.shared.feed(
                 mode, channel: "mine", cursor: reset ? "" : cursor,
                 filter: filter, photos: true)
-            guard gen == generation else { return }
+            guard gen == generation,
+                  accountGen == accountSession.generation(for: mode) else { return }
             if let group = page.filters?.first(where: { $0.key == "tab" }),
                let options = group.options, !options.isEmpty {
                 tabs = options
@@ -579,10 +631,12 @@ struct DouyinMineView: View {
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !fresh.isEmpty
             failure = nil
             loadMoreFailure = nil
-            tabCache[selectedTab] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
+            // 写入时用当前账号 key：加载期间账号 id 刚解析出来也落到正确的键上。
+            tabCache[cacheKey(selectedTab)] = TabCache(items: items, cursor: cursor, hasMore: hasMore)
             authStore.noteSuccess()
         } catch {
-            guard gen == generation else { return }
+            guard gen == generation, !error.isStaleAccount,
+                  accountGen == accountSession.generation(for: mode) else { return }
             authStore.note(error: error)
             if reset || items.isEmpty {
                 failure = makeFailure(error)

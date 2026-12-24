@@ -240,7 +240,9 @@ struct CorePlatformDetailView: View {
                 failed = "这个平台还没登录，登录后才有内容。"
             }
         } catch {
-            failed = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if !error.isStaleAccount {
+                failed = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
         loading = false
     }
@@ -396,7 +398,9 @@ struct CoreChapterReaderView: View {
         do {
             chapter = try await CoreModeClient.shared.chapter(mode: current.mode, book: current.book, item: current.item)
         } catch {
-            failed = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if !error.isStaleAccount {
+                failed = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
         loading = false
     }

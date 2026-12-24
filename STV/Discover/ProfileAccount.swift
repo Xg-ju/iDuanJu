@@ -592,10 +592,12 @@ struct ProfileAccountSection: View {
         VStack(alignment: .leading, spacing: 10) {
             // 说明行左右缘与卡片内边距对齐：左「佩戴徽章 · 共 N 枚」，右「成就 N ›」。
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if store.showBadgeRow {
                 Text("佩戴徽章 · 共 \(center.wornBadges.count) 枚")
                     .font(.stv(DS.FontSize.footnote, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.textTertiary)
+                }
                 Spacer(minLength: 8)
                 achievementEntry
             }
@@ -693,8 +695,12 @@ struct TagsEditorSheet: View {
 
     private var canAdd: Bool {
         let v = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !v.isEmpty && v.count <= LocalProfileStore.tagLimit
-            && !store.tags.contains(v) && store.tags.count < LocalProfileStore.maxTags
+        guard !v.isEmpty, v.count <= LocalProfileStore.tagLimit else { return false }
+        if let editing {
+            // 改名不占新名额：标签满 8 个也能改（旧版保存恒灰）。
+            return v == editing || !store.tags.contains(v)
+        }
+        return !store.tags.contains(v) && store.tags.count < LocalProfileStore.maxTags
     }
 
     var body: some View {
@@ -912,7 +918,7 @@ struct PlatformAccountsCard: View {
 
     private func platformTile(_ platform: DiscoverPlatform) -> some View {
         let isSigned = signed[platform.mode] ?? false
-        let linked = status.state(platform.mode) != .notLinked
+        let linked = status.state(for: platform) != .notLinked
         return Button {
             guard platform.supportsCookieLogin, !isSigned else { return }
             DS.tick()
@@ -930,7 +936,7 @@ struct PlatformAccountsCard: View {
                     Spacer(minLength: 0)
                 }
                 Text(isSigned ? "已登录"
-                         : status.state(platform.mode) == .notInstalled ? "需安装插件"
+                         : status.state(for: platform) == .notInstalled ? "需安装插件"
                          : (platform.supportsCookieLogin ? (linked ? "点此登录" : "未内置") : "免登录"))
                     .dsFont(11, relativeTo: .caption2)
                     .foregroundStyle(isSigned ? STVTheme.ok : STVTheme.tertiary)

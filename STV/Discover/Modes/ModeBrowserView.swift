@@ -448,13 +448,18 @@ struct ModeBrowserView: View {
     /// heart + label when collected, outline heart otherwise.
     private func collectButton(_ card: CoreMediaCard) -> some View {
         let collected = model.collectedIds.contains(card.id)
+        let busy = model.collectBusyIds.contains(card.id)
         return Button {
             DS.tick()
             Task { await model.toggleCollect(card) }
         } label: {
             HStack(spacing: 3) {
-                Image(systemName: collected ? "heart.fill" : "heart")
-                    .font(.stv(12, weight: .semibold))
+                if busy {
+                    DSSpinner(size: 14, tint: .white)
+                } else {
+                    Image(systemName: collected ? "heart.fill" : "heart")
+                        .font(.stv(12, weight: .semibold))
+                }
                 if collected {
                     Text("已\(model.spec.collectLabel)")
                         .font(.stv(11, weight: .semibold))
@@ -467,6 +472,8 @@ struct ModeBrowserView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressScale(scale: 0.92))
+        .disabled(busy)
+        .opacity(busy ? 0.7 : 1)
         .accessibilityLabel(collected ? "取消\(model.spec.collectLabel)" : model.spec.collectLabel)
         .accessibilityIdentifier("mode.collect.\(card.id)")
     }
@@ -480,6 +487,7 @@ struct ModeBrowserView: View {
             Label(collected ? "取消\(model.spec.collectLabel)" : model.spec.collectLabel,
                   systemImage: collected ? "heart.slash" : "heart")
         }
+        .disabled(model.collectBusyIds.contains(card.id))
         if model.spec.supportsFolders {
             Button {
                 folderCard = card

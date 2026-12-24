@@ -1015,6 +1015,18 @@ import QuartzCore
         XCTAssertTrue(LayoutMetrics(width: 669, height: 951).isTabletCanvas)
     }
 
+    func testSideNavRailBreakpointsAndWidths() {
+        // iPad 竖屏量级（平板画布 >= 600）走侧边导航，不再落到底部/顶部胶囊。
+        XCTAssertTrue(LayoutMetrics(width: 768, height: 1024).useRail)
+        XCTAssertTrue(LayoutMetrics(width: 834, height: 1194).useRail)
+        // 平板分屏窄窗与 iPhone 常规宽度保持底部导航。
+        XCTAssertFalse(LayoutMetrics(width: 500, height: 900).useRail)
+        XCTAssertFalse(LayoutMetrics(width: 390, height: 844).useRail)
+        // 展开图标+文字 212 / 收起只图标 72，内容区 leading inset 读同一 railWidth。
+        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true).railWidth, 212)
+        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: false).railWidth, 72)
+    }
+
     func testPlayerStatusBarStaysWhiteInLightModeWithoutFlippingUnderlyingTheme() async throws {
         let origAppearance = AppThemeStore.shared.appearance
         AppThemeStore.shared.appearance = .light

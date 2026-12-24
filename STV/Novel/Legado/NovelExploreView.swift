@@ -176,7 +176,7 @@ struct NovelExploreView: View {
                 HStack(spacing: 8) {
                     DSBackButton { dismiss() }
                     HStack(spacing: 6) {
-                        Text("小说榜单").dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1).minimumScaleFactor(0.8)
+                        Text("排行榜").dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1).minimumScaleFactor(0.8)
                             .accessibilityAddTraits(.isHeader)
                             .overlay(alignment: .bottomLeading) {
                                 YMCrayonWave(waves: 3)

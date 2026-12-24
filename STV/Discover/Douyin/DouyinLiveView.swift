@@ -27,6 +27,10 @@ struct DouyinLiveGridView: View {
     @State private var failure: Failure?
     @State private var loadMoreFailure: String?
     @State private var generation = 0
+    /// 账号代次观察：常驻层切账号后旧账号的关注直播列表立刻失效重拉。
+    @ObservedObject private var accountSession = CoreAccountSession.shared
+    @State private var inFlightResetKey: String?
+    @State private var emptyAutoPages = 0
     @Environment(\.layoutMetrics) private var layout
 
     private struct Failure {
@@ -50,7 +54,10 @@ struct DouyinLiveGridView: View {
         .refreshable { await load(reset: true) }
         .task { await load(reset: true) }
         .onChange(of: reloadToken) { _ in
-            Task { await load(reset: true) }
+            invalidateForAccountChange()
+        }
+        .onChange(of: accountSession.generation(for: mode)) { _ in
+            invalidateForAccountChange()
         }
         .onChange(of: channelId) { _ in
             Task { await load(reset: true) }
@@ -217,9 +224,28 @@ struct DouyinLiveGridView: View {
         Task { await load(reset: false) }
     }
 
+    private func invalidateForAccountChange() {
+        items = []
+        cursor = ""
+        hasMore = true
+        failure = nil
+        loadMoreFailure = nil
+        loading = true
+        Task { await load(reset: true) }
+    }
+
     private func load(reset: Bool) async {
+        let resetKey = reset
+            ? accountSession.accountKey(mode: mode, accountId: authStore.activeAccount?.id)
+                + "|\(channelId)"
+            : nil
+        if let resetKey {
+            guard inFlightResetKey != resetKey else { return }
+            inFlightResetKey = resetKey
+        }
         generation += 1
         let gen = generation
+        let accountGen = accountSession.generation(for: mode)
         if reset {
             cursor = ""
             hasMore = true
@@ -232,6 +258,7 @@ struct DouyinLiveGridView: View {
             loadMoreFailure = nil
         }
         defer {
+            if let resetKey, inFlightResetKey == resetKey { inFlightResetKey = nil }
             if gen == generation {
                 loading = false
                 loadingMore = false
@@ -240,7 +267,8 @@ struct DouyinLiveGridView: View {
         do {
             let page = try await CoreModeClient.shared.feed(
                 mode, channel: channelId, cursor: reset ? "" : cursor)
-            guard gen == generation else { return }
+            guard gen == generation,
+                  accountGen == accountSession.generation(for: mode) else { return }
             // 只留直播卡：频道里混入的非直播卡不进直播间网格。
             let fresh = (page.items ?? []).filter(\.isLiveCard)
             if reset {
@@ -251,11 +279,24 @@ struct DouyinLiveGridView: View {
             }
             cursor = page.nextCursor ?? ""
             hasMore = (page.hasMore ?? !cursor.isEmpty) && !(page.items ?? []).isEmpty
+            // 过滤后整页无直播卡但还有下一页：自动续拉（上限 3 页），
+            // 不留假空网格让人以为没直播。
+            if fresh.isEmpty, hasMore, emptyAutoPages < 3 {
+                emptyAutoPages += 1
+                let gen = generation
+                Task {
+                    try? await Task.sleep(nanoseconds: 60_000_000)
+                    if gen == generation { loadMore() }
+                }
+            } else if !fresh.isEmpty {
+                emptyAutoPages = 0
+            }
             failure = nil
             loadMoreFailure = nil
             if channelId == "follow_live" { authStore.noteSuccess() }
         } catch {
-            guard gen == generation else { return }
+            guard gen == generation, !error.isStaleAccount,
+                  accountGen == accountSession.generation(for: mode) else { return }
             authStore.note(error: error)
             if reset || items.isEmpty {
                 let api = error as? CoreAPIError
@@ -407,7 +448,10 @@ struct DouyinLiveRoomView: View {
     }
 
     private var roomId: String {
-        card.id.hasPrefix("live:") ? String(card.id.dropFirst(5)) : card.id
+        // 真房号在 extra.roomId（字符串/数字都可能）；card.id 可能是作品 id
+        // 或 live:<非房号>，只在 extra 缺失时才从 id 兜底剥前缀。
+        if let roomId = card.liveRoomId { return roomId }
+        return card.id.hasPrefix("live:") ? String(card.id.dropFirst(5)) : card.id
     }
 
     private var authorName: String {
@@ -464,7 +508,7 @@ struct DouyinLiveRoomView: View {
     @ViewBuilder
     private var videoLayer: some View {
         ZStack {
-            DouyinRemoteImage(rawURL: session?.cover ?? card.cover, contentMode: .fill,
+            DouyinRemoteImage(rawURL: session?.cover ?? card.cover, contentMode: .fit,
                               maxPixelSize: CoverPixels.hero) {
                 Color.black
             }
@@ -602,10 +646,9 @@ struct DouyinLiveRoomView: View {
                     Text("画质")
                         .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 11)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                         .frame(height: 34)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                        .contentShape(Rectangle())
                 }
             }
 
@@ -616,9 +659,9 @@ struct DouyinLiveRoomView: View {
                 Image(systemName: danmakuPrefs.enabled ? "text.bubble.fill" : "text.bubble")
                     .font(.stv(14, weight: .semibold))
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                     .frame(width: 38, height: 38)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(danmakuPrefs.enabled ? "隐藏弹幕" : "显示弹幕")
@@ -630,9 +673,9 @@ struct DouyinLiveRoomView: View {
                 Image(systemName: "xmark")
                     .font(.stv(14, weight: .bold))
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                     .frame(width: 38, height: 38)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("退出直播间")
@@ -698,6 +741,7 @@ struct DouyinLiveRoomView: View {
                 authStore.noteSuccess()
                 flash(target ? "已关注主播" : "已取消关注")
             } catch {
+                if error.isStaleAccount { return }
                 authStore.note(error: error)
                 riskPrompt = DouyinRiskPrompt.from(error, actionName: "关注主播")
             }
@@ -802,9 +846,9 @@ struct DouyinLiveRoomView: View {
                 Image(systemName: "heart")
                     .font(.stv(17, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
-                    .frame(width: 42, height: 42)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("直播点赞（内核暂不支持）")
@@ -851,6 +895,7 @@ struct DouyinLiveRoomView: View {
                 draft = ""
                 authStore.noteSuccess()
             } catch {
+                if error.isStaleAccount { return }
                 authStore.note(error: error)
                 riskPrompt = DouyinRiskPrompt.from(error, actionName: "发送直播评论")
             }

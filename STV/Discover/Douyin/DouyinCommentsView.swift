@@ -27,6 +27,9 @@ struct DouyinCommentsView: View {
     @State private var emotePackages: [CoreEmotePackage] = []
     @State private var emotesFailed = false
     @FocusState private var inputFocused: Bool
+    /// 不弹窗的小提示（评论点赞签名失败等）。
+    @State private var notice: String?
+    @State private var noticeToken = 0
 
     struct ReplyTarget: Equatable {
         var floorId: String
@@ -41,9 +44,34 @@ struct DouyinCommentsView: View {
             inputBar
         })
         .dsSheetChrome([.fraction(0.66), .large])
+        .overlay(alignment: .bottom) {
+            if let notice {
+                Text(notice)
+                    .font(.stv(12.5, weight: .medium))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(.black.opacity(0.78), in: Capsule())
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 84)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
         .task { await load(reset: true) }
         .alert(item: $store.riskPrompt) { prompt in
             riskAlert(prompt)
+        }
+    }
+
+    private func flashNotice(_ text: String) {
+        noticeToken += 1
+        let token = noticeToken
+        withAnimation(.easeOut(duration: 0.18)) { notice = text }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            guard noticeToken == token else { return }
+            withAnimation(.easeIn(duration: 0.2)) { notice = nil }
         }
     }
 
@@ -101,7 +129,8 @@ struct DouyinCommentsView: View {
                                 replyTarget = target
                                 inputFocused = true
                             },
-                            onRisk: { store.riskPrompt = $0 }
+                            onRisk: { store.riskPrompt = $0 },
+                            onNotice: { flashNotice($0) }
                         )
                         Divider().opacity(0.35).padding(.leading, 52)
                     }
@@ -340,6 +369,7 @@ struct DouyinCommentsView: View {
             canPost = page.canPost ?? true
             if let value = page.total, value > 0 { total = value }
         } catch {
+            if error.isStaleAccount { return }
             if reset || comments.isEmpty {
                 failed = error.localizedDescription
                 hasMore = false
@@ -355,7 +385,7 @@ struct DouyinCommentsView: View {
             emotePackages = try await CoreModeClient.shared.emotes(mode: mode)
             emotesFailed = emotePackages.isEmpty
         } catch {
-            emotesFailed = true
+            if !error.isStaleAccount { emotesFailed = true }
         }
     }
 
@@ -398,6 +428,7 @@ struct DouyinCommentsView: View {
                     if let value = total { total = value + 1 }
                 }
             } catch {
+                if error.isStaleAccount { return }
                 // 不清空草稿、不假装成功：风控/登录给出可恢复引导。
                 store.riskPrompt = DouyinRiskPrompt.from(error, actionName: "发评论")
             }
@@ -442,6 +473,7 @@ private struct DouyinCommentRow: View {
     let comment: CoreComment
     var onReply: (DouyinCommentsView.ReplyTarget) -> Void
     var onRisk: (DouyinRiskPrompt) -> Void
+    var onNotice: (String) -> Void = { _ in }
 
     @State private var liked: Bool
     @State private var likeCount: Int64
@@ -453,12 +485,14 @@ private struct DouyinCommentRow: View {
 
     init(mode: String, videoId: String, comment: CoreComment,
          onReply: @escaping (DouyinCommentsView.ReplyTarget) -> Void,
-         onRisk: @escaping (DouyinRiskPrompt) -> Void) {
+         onRisk: @escaping (DouyinRiskPrompt) -> Void,
+         onNotice: @escaping (String) -> Void = { _ in }) {
         self.mode = mode
         self.videoId = videoId
         self.comment = comment
         self.onReply = onReply
         self.onRisk = onRisk
+        self.onNotice = onNotice
         _liked = State(initialValue: comment.liked ?? false)
         _likeCount = State(initialValue: comment.likeCount ?? 0)
     }
@@ -567,9 +601,18 @@ private struct DouyinCommentRow: View {
                     mode: mode, id: videoId, commentId: comment.id, like: target
                 )
             } catch {
+                // 旧账号的失败不回滚新账号界面上的点赞态、不弹提示。
+                if error.isStaleAccount { return }
                 liked = !target
                 likeCount = max(0, likeCount + (target ? -1 : 1))
-                onRisk(DouyinRiskPrompt.from(error, actionName: "评论点赞"))
+                // 签名失败静默回滚+人话小提示，不弹原始内核错误；
+                // 登录/验证类仍走弹窗引导。
+                if DouyinRiskPrompt.isSignatureFailure(error)
+                    || !DouyinRiskPrompt.needsUserAction(error) {
+                    onNotice(DouyinRiskPrompt.signatureNotice(actionName: "评论点赞"))
+                } else {
+                    onRisk(DouyinRiskPrompt.from(error, actionName: "评论点赞"))
+                }
             }
         }
     }
@@ -695,7 +738,9 @@ private struct DouyinCommentRow: View {
             repliesCursor = page.nextCursor ?? ""
             repliesHasMore = (page.hasMore ?? !repliesCursor.isEmpty) && !fresh.isEmpty
         } catch {
-            onRisk(DouyinRiskPrompt.from(error, actionName: "加载回复"))
+            if !error.isStaleAccount {
+                onRisk(DouyinRiskPrompt.from(error, actionName: "加载回复"))
+            }
         }
     }
 

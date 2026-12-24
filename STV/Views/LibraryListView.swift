@@ -69,7 +69,8 @@ struct LibraryListView: View {
             }
             .refreshable { await PluginAccountManager.shared.syncAllLoggedIn(force: true) }
         } else {
-            let landscape = favorites.first?.isLandscapeCover ?? false
+            // 网格方向按多数决，不由第一项决定整格横竖。
+            let landscape = favorites.filter(\.isLandscapeCover).count * 2 > favorites.count
             let cols = landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10)
             ZStack(alignment: .bottom) {
                 ScrollView {

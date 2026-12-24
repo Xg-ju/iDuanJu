@@ -722,7 +722,7 @@ struct MusicHomeView: View {
                                     badgeSymbol: "calendar",
                                     headline: "每日推荐",
                                     caption: dailyIsPersonalized ? "根据你的口味每天更新" : "今日多源精选混排",
-                                    detail: dailyDesc.isEmpty ? "30 首为你挑选的今日曲目" : dailyDesc,
+                                    detail: dailyTracks.isEmpty ? "今日推荐暂未拉到，稍后再来" : (dailyDesc.isEmpty ? "\(dailyTracks.count) 首为你挑选的今日曲目" : dailyDesc),
                                     style: dailyCover.isEmpty
                                         ? .mix(palette: CodaTheme.limeMixPalette, variant: 0)
                                         : .cover(url: dailyCover, fallbackPalette: CodaTheme.limeMixPalette),
@@ -732,6 +732,8 @@ struct MusicHomeView: View {
                                     onPlay: {
                                         if let first = dailyTracks.first {
                                             player.play(track: first, in: dailyTracks, openFull: false)
+                                        } else {
+                                            showToast("今日推荐暂未拉到，稍后再试")
                                         }
                                     }
                                 )

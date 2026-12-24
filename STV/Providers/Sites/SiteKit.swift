@@ -73,6 +73,7 @@ extension DramaSource {
         case .zhihu: "zhihu.com"
         case .tvbox: "tvbox"
         case .live: "live"
+        case .iptv: "iptv"
         case .ximalaya: "ximalaya.com"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.httpDomains.first ?? p }

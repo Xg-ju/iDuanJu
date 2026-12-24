@@ -786,7 +786,7 @@ struct MusicEffectsSheet: View {
                     .font(.stv(13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(YMTheme.secondary(scheme))
             }
-            Slider(value: value, in: range, step: 0.5)
+            ThrottledSlider(value: value, range: range, step: 0.5, commitInterval: 0.15)
                 .tint(YMTheme.accent(scheme))
         }
     }

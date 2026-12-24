@@ -225,11 +225,11 @@ struct AccentPickerSheet: View {
             Image(systemName: "sun.min")
                 .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textTertiary)
-            Slider(value: Binding(get: { brightness },
+            ThrottledSlider(value: Binding(get: { brightness },
                                   set: { value in
                                       brightness = value
                                       syncHexFromHSB()
-                                  }), in: 0.05...1)
+                                  }), range: 0.05...1, commitInterval: 0.05)
                 .tint(currentColor)
                 .accessibilityLabel("亮度")
             Image(systemName: "sun.max")
@@ -299,6 +299,12 @@ struct AccentPickerSheet: View {
     }
 
     private func commit() {
+        // Hex 框里是非法值时明确报错，不静默提交圆盘的另一个颜色。
+        let typed = hexText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty, AppAccentStore.normalizedHex(typed) == nil {
+            errorText = "Hex 不合法，用 #RRGGBB 或 3 位缩写"
+            return
+        }
         let hex = currentHex
         guard AppAccentStore.color(fromHex: hex) != nil else {
             errorText = "Hex 不合法，用 #RRGGBB 或 3 位缩写"

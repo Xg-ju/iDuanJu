@@ -3,7 +3,12 @@ import SwiftUI
 /// 发现页的搜索状态：搜索框画在「发现」页顶部（切换平台按钮右侧），
 /// 具体平台的内容页只负责按这个状态取数，所以换平台不会丢输入法焦点。
 final class PlatformSearchModel: ObservableObject {
-    @Published var keyword = ""
+    @Published var keyword = "" {
+        didSet {
+            // 删光输入即退出搜索态，不留已提交 term 继续展示旧结果。
+            if keyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { term = nil }
+        }
+    }
     @Published var term: String?
 
     func submit() {
@@ -271,7 +276,10 @@ struct PlatformHomeView: View {
                 }
             } catch {
                 await MainActor.run {
-                    guard gen == generation else { return }
+                    guard gen == generation, !error.isStaleAccount else {
+                        if gen == generation { loading = false }
+                        return
+                    }
                     self.error = error
                     hasMore = false
                     loading = false
@@ -288,6 +296,8 @@ struct PlatformMeSheet: View {
     let signedIn: Bool
     var onLogin: () -> Void
     @Environment(\.dismiss) private var dismiss
+    /// 高度按内容收（与各模式账号页同一规格），不再固定 340 留空白。
+    @State private var contentHeight: CGFloat = ContentSizedSheet.initialHeight
 
     var body: some View {
         AppModalContainer(
@@ -333,8 +343,10 @@ struct PlatformMeSheet: View {
                     .font(.stv(11)).foregroundStyle(STVTheme.textTertiary)
             }
             .padding(16)
+            // chrome = AppModalContainer 标题栏 52 + 分隔线 + 底部留白 28 + 外边距 16。
+            .contentSizedSheetHeight($contentHeight, chrome: 97)
         }
-        .presentationDetents([.height(340), .medium])
+        .presentationDetents([.height(contentHeight), .large])
         .presentationDragIndicator(.hidden)
     }
 }

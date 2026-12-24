@@ -289,7 +289,7 @@ struct XimalayaAlbumView: View {
                 action: "collect", on: !subscribed)
             subscribed = actions.collected ?? !subscribed
         } catch {
-            actionError = liveAudioErrorText(error)
+            if !error.isStaleAccount { actionError = liveAudioErrorText(error) }
         }
         subscribeBusy = false
     }
@@ -302,7 +302,7 @@ struct XimalayaAlbumView: View {
             detail = fetched
             subscribed = fetched.collected ?? false
         } catch {
-            loadError = liveAudioErrorText(error)
+            if !error.isStaleAccount { loadError = liveAudioErrorText(error) }
         }
         loading = false
     }

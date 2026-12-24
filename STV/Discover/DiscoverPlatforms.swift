@@ -88,6 +88,9 @@ struct DiscoverPlatform: Identifiable, Hashable {
     /// 由内核插件提供：未安装时不进空壳页，引导去插件市场安装。
     /// 懂片帝 / 微信读书是预装插件，同样适用（被卸载后走同一引导）。
     var pluginBacked: Bool = false
+    /// 本地平台（电视直播）：内容来自用户导入、本机解析，不经内核，
+    /// 因此不受「插件未装 / 内核未内置」状态影响，永远可进入。
+    var isLocal: Bool = false
     /// 竖屏内容（动态插件按内核 `isVertical` 填）。
     var isVertical: Bool = false
     /// 内核给的强调色（`#RRGGBB`），动态平台持久化用。
@@ -225,6 +228,21 @@ struct DiscoverPlatform: Identifiable, Hashable {
             form: .live,
             loginURL: nil,
             cookieHost: nil
+        ),
+        DiscoverPlatform(
+            id: "iptv",
+            name: "电视直播",
+            subtitle: "自备 m3u · 频道 · 收藏",
+            detail: "导入你自己的 m3u 频道列表观看，App 不内置任何直播源",
+            symbol: "tv.fill",
+            tint: Color(red: 0.20, green: 0.55, blue: 0.95),
+            source: .iptv,
+            mode: "iptv",
+            kind: .live,
+            form: .live,
+            loginURL: nil,
+            cookieHost: nil,
+            isLocal: true
         ),
         DiscoverPlatform(
             id: "fanqie",
@@ -397,8 +415,15 @@ final class DiscoverStatusStore: ObservableObject {
     /// 模式是否已在内核里（内置或插件已装）。还没拉到模式表时按「在」处理，
     /// 不误拦；拉到后以模式表为准。
     func isInstalled(_ platform: DiscoverPlatform) -> Bool {
+        if platform.isLocal { return true }
         guard isLinked, let modeInfos else { return true }
         return modeInfos[platform.mode] != nil
+    }
+
+    /// 平台级状态：本地平台（电视直播）不经内核，永远可用；
+    /// 其余按内核模式状态。
+    func state(for platform: DiscoverPlatform) -> State {
+        platform.isLocal ? .ready : state(platform.mode)
     }
 
     func state(_ mode: String) -> State {
@@ -442,8 +467,11 @@ final class DiscoverStatusStore: ObservableObject {
                 (info.label ?? info.name).map { (info.id, $0) }
             }))
         } catch {
-            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            if modeInfos == nil { failure = message }
+            // 切账号期间的旧汇总结果被丢弃：不写失败态，下轮刷新拿新账号状态。
+            if !error.isStaleAccount {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                if modeInfos == nil { failure = message }
+            }
         }
         lastRefreshAt = Date()
         // 市场与代理是附加信息：拉不到不拖垮状态灯。

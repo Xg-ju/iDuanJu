@@ -47,7 +47,17 @@ final class Pager: ObservableObject {
                     var ids = Set(items.map(\.id))
                     let fresh = p.items.filter { ids.insert($0.id).inserted }
                     let room = max(0, maximumItems - items.count)
-                    items += fresh.prefix(room)
+                    let added = Array(fresh.prefix(room))
+                    items += added
+                    // 新页封面预取进共享缓存（首页/找剧/搜索共用此 Pager）：
+                    // 滚动到新页时图已在内存/磁盘，不现拉。竖版 poster 档、
+                    // 横版 wide 档，与网格实际解码档位一致。
+                    CoverStore.shared.prefetch(
+                        urls: added.filter { !$0.isLandscapeCover }.map(\.cover),
+                        maxPixelSize: CoverPixels.poster)
+                    CoverStore.shared.prefetch(
+                        urls: added.filter(\.isLandscapeCover).map(\.cover),
+                        maxPixelSize: CoverPixels.wide)
                     page = p
                     hasMore = p.hasMore && !p.items.isEmpty && items.count < maximumItems
                     error = nil

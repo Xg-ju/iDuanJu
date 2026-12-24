@@ -37,6 +37,10 @@ final class ModeBrowserModel: ObservableObject {
     @Published private(set) var auth: CoreAuthState?
     /// 本地已确认的收藏状态（interact 返回后回填，长按菜单文案用）。
     @Published private(set) var collectedIds: Set<String> = []
+    /// 收藏请求进行中的卡片 id：按钮禁用 + 模型层连点守卫共用一份。
+    @Published private(set) var collectBusyIds: Set<String> = []
+    /// 当前收藏种子所属账号标识（见 `accountKey`）；切账号时整份换种子，不串号。
+    private var collectedAccountKey = "guest"
     @Published var toast: String?
 
     private var nextCursor = ""
@@ -54,18 +58,47 @@ final class ModeBrowserModel: ObservableObject {
         self.filterSelection = spec.defaultFilters[spec.defaultChannel] ?? [:]
         // Seed from the last known state so cards show 已收藏/已追剧 on entry,
         // not only after toggling in this session. Feed data re-seeds below.
-        self.collectedIds = Self.loadCollectedIds(mode: spec.mode)
+        // 登录态还没回来，先按 guest 桶种；refreshAuth 拿到账号后整份换成该账号的。
+        self.collectedIds = Self.loadCollectedIds(mode: spec.mode, accountKey: collectedAccountKey)
     }
 
-    private static func collectedDefaultsKey(mode: String) -> String { "stv.mode.collected.\(mode)" }
+    /// 收藏种子 key 必须含账号：此前只按 mode 存，A 账号收藏的卡切到 B 账号
+    /// （或退出登录）仍显示已收藏。未登录/免登录（红果本机追剧）归 guest 桶。
+    private var accountKey: String {
+        guard let auth, auth.signedIn == true else { return "guest" }
+        let name = (auth.account ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // 已登录但内核没给账号名：单独一桶，也不能和 guest/具名账号混。
+        return name.isEmpty ? "signed-in" : "account:\(name)"
+    }
 
-    private static func loadCollectedIds(mode: String) -> Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: collectedDefaultsKey(mode: mode)) ?? [])
+    private static func collectedDefaultsKey(mode: String, accountKey: String) -> String {
+        "stv.mode.collected.\(mode).\(accountKey)"
+    }
+
+    private static func loadCollectedIds(mode: String, accountKey: String) -> Set<String> {
+        let defaults = UserDefaults.standard
+        let key = collectedDefaultsKey(mode: mode, accountKey: accountKey)
+        if let saved = defaults.stringArray(forKey: key) { return Set(saved) }
+        // 旧版无账号 key：只迁进 guest 桶（红果免登录追剧即 guest），
+        // 绝不迁给某个登录账号——那正是串号来源；登录账号靠 feed 重新种。
+        let legacyKey = "stv.mode.collected.\(mode)"
+        guard accountKey == "guest", let legacy = defaults.stringArray(forKey: legacyKey) else { return [] }
+        defaults.set(legacy, forKey: key)
+        defaults.removeObject(forKey: legacyKey)
+        return Set(legacy)
     }
 
     private func persistCollectedIds() {
         UserDefaults.standard.set(Array(collectedIds).sorted(),
-                                  forKey: Self.collectedDefaultsKey(mode: spec.mode))
+                                  forKey: Self.collectedDefaultsKey(mode: spec.mode, accountKey: collectedAccountKey))
+    }
+
+    /// 登录态变化后把种子换成当前账号的那份（整份替换，不合并上一账号的）。
+    private func syncCollectedAccount() {
+        let key = accountKey
+        guard key != collectedAccountKey else { return }
+        collectedAccountKey = key
+        collectedIds = Self.loadCollectedIds(mode: spec.mode, accountKey: key)
     }
 
     /// Merge kernel-reported collect state from a batch of cards. Cards in
@@ -119,6 +152,7 @@ final class ModeBrowserModel: ObservableObject {
         guard coreState == .ready || coreState == .checking else { return }
         if let state = try? await CoreModeClient.shared.authState(spec.mode) {
             auth = state
+            syncCollectedAccount()
         }
     }
 
@@ -207,7 +241,8 @@ final class ModeBrowserModel: ObservableObject {
         } catch {
             guard gen == generation else { return }
             loading = false
-            applyError(error)
+            // 旧账号在途失败不写新账号的错误态（切账号后 authChanged 会重拉）。
+            if !error.isStaleAccount { applyError(error) }
         }
     }
 
@@ -228,7 +263,7 @@ final class ModeBrowserModel: ObservableObject {
                 applyFeed(page, append: true)
             }
         } catch {
-            guard gen == generation else { return }
+            guard gen == generation, !error.isStaleAccount else { return }
             // 翻页失败不清空已加载内容，只停分页并提示。
             hasMore = false
             toast = (error as? LocalizedError)?.errorDescription ?? "加载更多失败"
@@ -320,11 +355,17 @@ final class ModeBrowserModel: ObservableObject {
     /// 长按卡片的收藏开关。红果免登录走本机追剧；B站未登录时内核回
     /// need_login，页面据此引导登录，绝不假装成功。
     func toggleCollect(_ card: CoreMediaCard) async {
+        // 连点守卫：同一张卡请求中再点直接忽略，避免收藏/取消来回翻。
+        guard collectBusyIds.insert(card.id).inserted else { return }
+        defer { collectBusyIds.remove(card.id) }
+        let account = collectedAccountKey
         let on = !collectedIds.contains(card.id)
         do {
             let actions = try await CoreModeClient.shared.interact(
                 mode: spec.mode, id: card.id, authorId: card.authorId ?? "",
                 action: "collect", on: on)
+            // 请求期间切了账号：结果属于旧账号，不写进新账号的种子。
+            guard account == collectedAccountKey else { return }
             if actions.collected ?? on {
                 collectedIds.insert(card.id)
                 toast = "已\(spec.collectLabel)「\(card.title ?? "")」"
@@ -334,21 +375,29 @@ final class ModeBrowserModel: ObservableObject {
             }
             persistCollectedIds()
         } catch {
-            toast = Self.interactMessage(error, platform: platform)
+            if !error.isStaleAccount {
+                toast = Self.interactMessage(error, platform: platform)
+            }
         }
     }
 
     /// 收藏到指定收藏夹（内核支持 folders 的模式）；unsupported 时回落默认夹。
     func collect(_ card: CoreMediaCard, folder: CoreCollectFolder, on: Bool) async {
+        guard collectBusyIds.insert(card.id).inserted else { return }
+        defer { collectBusyIds.remove(card.id) }
+        let account = collectedAccountKey
         do {
             _ = try await CoreModeClient.shared.interact(
                 mode: spec.mode, id: card.id, authorId: card.authorId ?? "",
                 action: "collect", on: on, folderId: folder.id)
+            guard account == collectedAccountKey else { return }
             if on { collectedIds.insert(card.id) } else { collectedIds.remove(card.id) }
             persistCollectedIds()
             toast = on ? "已收藏到「\(folder.title ?? "收藏夹")」" : "已移出「\(folder.title ?? "收藏夹")」"
         } catch {
-            toast = Self.interactMessage(error, platform: platform)
+            if !error.isStaleAccount {
+                toast = Self.interactMessage(error, platform: platform)
+            }
         }
     }
 
