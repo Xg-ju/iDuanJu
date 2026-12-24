@@ -31,6 +31,7 @@ struct XimalayaHomeView: View {
     @State private var keyword = ""
     @State private var searchTerm: String?
     @State private var openedAlbum: CoreMediaCard?
+    @Environment(\.layoutMetrics) private var layout
     @ObservedObject private var player = XimalayaPlayerEngine.shared
     @ObservedObject private var musicPlayer = MusicPlayerEngine.shared
 
@@ -147,8 +148,7 @@ struct XimalayaHomeView: View {
                 }
             }
             if !items.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)],
-                          spacing: 16) {
+                LazyVGrid(columns: layout.posterGridItems(spacing: 12), spacing: 16) {
                     ForEach(items) { card in
                         Button {
                             DS.tick()
@@ -162,7 +162,7 @@ struct XimalayaHomeView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, layout.pagePadding)
             }
             if loading {
                 DSSpinner(tint: STVTheme.accent)
@@ -174,10 +174,7 @@ struct XimalayaHomeView: View {
 
     private func shelfSection(_ shelf: CoreShelf, items: [CoreMediaCard]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(shelf.title ?? "")
-                .font(.stv(16, weight: .semibold))
-                .foregroundStyle(STVTheme.text)
-                .padding(.horizontal, 16)
+            DSSectionHeader(title: shelf.title ?? "", inset: layout.pagePadding)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(items) { card in
@@ -186,12 +183,12 @@ struct XimalayaHomeView: View {
                             openedAlbum = card
                         } label: {
                             XimalayaAlbumCard(card: card)
-                                .frame(width: 104)
+                                .frame(width: DS.Poster.standard.width)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, layout.pagePadding)
             }
             .scrollIndicators(.hidden)
         }
@@ -341,7 +338,7 @@ struct XimalayaAlbumCard: View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topLeading) {
                 LiveAudioCover(url: card.cover, symbol: "headphones")
-                    .aspectRatio(3 / 4, contentMode: .fit)
+                    .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                 if let badge = card.badge, !badge.isEmpty {
                     Text(badge)
                         .font(.stv(10, weight: .bold))

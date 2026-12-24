@@ -448,7 +448,7 @@ struct DouyinFeedView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, layout.pagePadding)
                 loadMoreFooter
             }
             .padding(.top, 64 + topNavReserve)
@@ -1231,10 +1231,7 @@ private struct FlowChips: View {
     var onPick: (String) -> Void
 
     var body: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
-            alignment: .leading, spacing: 8
-        ) {
+        ChipFlowLayout {
             ForEach(words, id: \.self) { word in
                 Button {
                     DS.tick()

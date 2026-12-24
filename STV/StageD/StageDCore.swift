@@ -235,7 +235,7 @@ struct StageDPosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
-                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                 .overlay { CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.poster) }
                 .overlay(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.55)],
@@ -286,7 +286,7 @@ struct StageDWideCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                 .overlay { CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.wide) }
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 5) {

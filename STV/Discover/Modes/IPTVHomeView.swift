@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// 来自用户粘贴 / 链接 / 文件。播放复用现有播放器（`PlayerScreen` +
 /// 直播频道骨架，见 `IPTVPlayback`），不在这里另造播放页。
 struct IPTVHomeView: View {
+    @Environment(\.layoutMetrics) private var layout
     @ObservedObject private var store = IPTVStore.shared
     @State private var selectedSourceID: String?
     @State private var filter: Filter = .all
@@ -113,7 +114,7 @@ struct IPTVHomeView: View {
                     .font(.stv(15, weight: .semibold))
                     .foregroundStyle(STVTheme.onAccent)
                     .padding(.horizontal, 22)
-                    .frame(height: 44)
+                    .frame(height: DS.Metric.pillButtonHeight)
                     .background(STVTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -184,6 +185,8 @@ struct IPTVHomeView: View {
             Text("\(source.channels.count) 个频道")
                 .font(.stv(12))
                 .foregroundStyle(STVTheme.tertiary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 4)
             Button {
                 DS.tick()
@@ -261,8 +264,7 @@ struct IPTVHomeView: View {
                             : "换个关键词或分组试试。")
                 .padding(.top, 40)
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)],
-                      spacing: 16) {
+            LazyVGrid(columns: layout.wideGridItems(spacing: 12), spacing: 16) {
                 ForEach(safeRows, id: \.self) { index in
                     let channel = source.channels[index]
                     IPTVChannelCard(
@@ -279,7 +281,7 @@ struct IPTVHomeView: View {
                     )
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, layout.pagePadding)
         }
     }
 
@@ -317,7 +319,7 @@ private struct IPTVChannelCard: View {
             Button(action: onPlay) {
                 VStack(alignment: .leading, spacing: 7) {
                     LiveAudioCover(url: channel.logo, symbol: "tv")
-                        .aspectRatio(16 / 10, contentMode: .fit)
+                        .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                     Text(channel.name)
                         .font(.stv(14, weight: .semibold))
                         .foregroundStyle(STVTheme.text)
@@ -381,7 +383,7 @@ struct IPTVImportSheet: View {
                                   },
                                   idPrefix: "iptv.import.mode")
                     TextField("名称（可选）", text: $name)
-                        .font(.stv(15))
+                        .font(.stv(14))
                         .foregroundStyle(STVTheme.text)
                         .padding(.horizontal, 12)
                         .frame(height: 44)
@@ -399,7 +401,7 @@ struct IPTVImportSheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                            .font(.stv(15))
+                            .font(.stv(14))
                             .foregroundStyle(STVTheme.text)
                             .padding(.horizontal, 12)
                             .frame(height: 44)

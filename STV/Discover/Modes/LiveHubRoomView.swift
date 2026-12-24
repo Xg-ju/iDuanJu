@@ -152,7 +152,7 @@ struct LiveHubRoomView: View {
                 Spacer()
             }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
+        .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipped()
     }

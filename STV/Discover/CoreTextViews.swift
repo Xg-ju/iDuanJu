@@ -100,7 +100,7 @@ struct CorePlatformDetailView: View {
         HStack(alignment: .top, spacing: 14) {
             CoverView(url: detail?.cover.isEmpty == false ? (detail?.cover ?? "") : series.cover,
                       corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
-                .frame(width: kind == .note ? 108 : 92, height: kind == .note ? 144 : 124)
+                .dsPosterFrame(DS.Poster.standard)
             VStack(alignment: .leading, spacing: 6) {
                 Text(detail?.title ?? series.title)
                     .dsFont(20, .heavy, relativeTo: .title3)
@@ -199,12 +199,12 @@ struct CorePlatformDetailView: View {
             let related = detail?.relatedSeries ?? []
             if !related.isEmpty {
                 Text("更多笔记").dsFont(15, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 12) {
+                LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 12) {
                     ForEach(related) { item in
                         NavigationLink(value: Route.series(item)) {
                             VStack(alignment: .leading, spacing: 6) {
                                 CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
-                                    .aspectRatio(0.75, contentMode: .fill)
+                                    .aspectRatio(DS.Poster.aspect, contentMode: .fill)
                                 Text(item.title)
                                     .dsFont(12, relativeTo: .caption)
                                     .foregroundStyle(STVTheme.text)

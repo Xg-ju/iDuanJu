@@ -27,7 +27,7 @@ struct PlayerTechStrip: View {
                 if !landscape && tech.network > 0 { Text(PlayerTech.speed(tech.network)).monospacedDigit() }
             }
             .font(.stv(11, weight: .medium)).tracking(0.3).foregroundStyle(.white.opacity(0.55))
-            .lineLimit(1).fixedSize().shadow(color: .black.opacity(0.4), radius: 2)
+            .lineLimit(1).truncationMode(.tail).shadow(color: .black.opacity(0.4), radius: 2)
             .accessibilityElement(children: .combine).accessibilityIdentifier("player.tech")
         }
     }

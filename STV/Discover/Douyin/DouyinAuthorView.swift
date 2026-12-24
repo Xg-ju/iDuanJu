@@ -11,7 +11,7 @@ struct DouyinGridCard: View {
             ZStack(alignment: .bottomLeading) {
                 Rectangle()
                     .fill(Color(white: 0.14))
-                    .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                    .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                     .overlay {
                         DouyinRemoteImage(rawURL: card.cover, contentMode: .fill,
                                           maxPixelSize: CoverPixels.poster) {
@@ -190,6 +190,8 @@ struct DouyinAuthorView: View {
             Text(DouyinCount.text(value) ?? "—")
                 .font(.stv(15, weight: .bold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(label)
                 .font(.stv(11))
                 .foregroundStyle(.white.opacity(0.55))
@@ -215,7 +217,7 @@ struct DouyinAuthorView: View {
                 .font(.stv(14, weight: .semibold))
                 .foregroundStyle(followed ? .white.opacity(0.85) : .white)
                 .padding(.horizontal, 22)
-                .frame(height: 38)
+                .frame(height: DS.Metric.menuHeight)
                 .background(
                     followed ? Color.white.opacity(0.16)
                              : Color(red: 1.0, green: 0.23, blue: 0.36),

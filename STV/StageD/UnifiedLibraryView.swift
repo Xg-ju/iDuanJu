@@ -506,7 +506,7 @@ struct UnifiedLibraryView: View {
                     HStack(spacing: 12) {
                         CoverView(url: book.coverURL ?? "", corner: DS.Radius.sm,
                                   maxPixelSize: CoverPixels.thumb)
-                            .frame(width: 46, height: 62)
+                            .dsPosterFrame(DS.Poster.thumb)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(book.title)
@@ -595,8 +595,10 @@ struct UnifiedLibraryView: View {
 
     // MARK: 分区外壳
 
-    private func shown<T>(_ items: [T], key: String, preview: Int = 9) -> [T] {
-        expanded.contains(key) ? items : Array(items.prefix(preview))
+    private func shown<T>(_ items: [T], key: String, preview: Int? = nil) -> [T] {
+        // 海报网格预览至少两整行（列数随标准海报宽变化，平板不再只露 9 张碎行）。
+        let count = preview ?? max(9, layout.posterCols * 2)
+        return expanded.contains(key) ? items : Array(items.prefix(count))
     }
 
     @ViewBuilder
@@ -635,6 +637,7 @@ struct UnifiedLibraryView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .lineLimit(1)
             content()
         }
         .padding(.horizontal, layout.pagePadding)

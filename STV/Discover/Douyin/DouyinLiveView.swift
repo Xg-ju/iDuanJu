@@ -111,7 +111,8 @@ struct DouyinLiveGridView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 60)
         } else {
-            LazyVGrid(columns: layout.wideGridItems(spacing: 10), spacing: 14) {
+            // 卡片是 3:4 竖海报，列数按竖版标准宽（旧横版列数把卡拉成 174×232）。
+            LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
                 ForEach(items, id: \.id) { card in
                     Button {
                         DS.tick()
@@ -125,7 +126,7 @@ struct DouyinLiveGridView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, layout.pagePadding)
             if loadingMore {
                 ProgressView().tint(.white)
                     .frame(maxWidth: .infinity)

@@ -244,7 +244,7 @@ struct PluginMarketplaceSheet: View {
             TextField("搜插件", text: $keyword)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .font(.stv(14)).foregroundStyle(STVTheme.text)
+                .font(.stv(15)).foregroundStyle(STVTheme.text)
             if !keyword.isEmpty {
                 Button {
                     keyword = ""
@@ -269,7 +269,7 @@ struct PluginMarketplaceSheet: View {
             Text("重试")
                 .font(.stv(14, weight: .semibold))
                 .foregroundStyle(STVTheme.accent)
-                .frame(maxWidth: .infinity).frame(height: 42)
+                .frame(maxWidth: .infinity).frame(height: DS.Metric.pillButtonHeight)
                 .background(STVTheme.accentSoft, in: Capsule())
         }
         .buttonStyle(.plain)

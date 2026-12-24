@@ -586,7 +586,7 @@ struct ProfileAccountSection: View {
         }
     }
 
-    // MARK: 佩戴徽章区（居中放大；成就数在行右侧，点开成就墙）
+    // MARK: 佩戴徽章区（compact 档居中排；成就数在行右侧，点开成就墙）
 
     private var badgesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -636,7 +636,7 @@ struct ProfileAccountSection: View {
     private var medalRow: some View {
         HStack(spacing: 12) {
             ForEach(center.wornBadges) { spec in
-                BadgeMedal(spec: spec, size: 44, lit: true, showsLock: false, worn: true)
+                BadgeMedal(spec: spec, tier: .compact, lit: true, showsLock: false, worn: true)
                     .accessibilityLabel(spec.name)
             }
         }

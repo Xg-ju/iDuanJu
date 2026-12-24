@@ -427,7 +427,7 @@ struct WatchReportView: View {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(badges) { spec in
                             VStack(spacing: 6) {
-                                BadgeMedal(spec: spec, size: 52)
+                                BadgeMedal(spec: spec, tier: .regular)
                                 Text(spec.name).font(.stv(11, weight: .medium)).foregroundStyle(STVTheme.secondary)
                                     .lineLimit(1).frame(width: 64)
                             }

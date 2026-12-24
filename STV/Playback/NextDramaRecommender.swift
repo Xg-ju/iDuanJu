@@ -171,7 +171,7 @@ struct NextDramaOverlayCard: View {
         VStack(spacing: 16) {
             HStack(spacing: 14) {
                 CoverView(url: pick.series.cover, corner: DS.Radius.md)
-                    .frame(width: 78, height: 104)
+                    .dsPosterFrame(DS.Poster.small)
                     .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
 
                 VStack(alignment: .leading, spacing: 6) {

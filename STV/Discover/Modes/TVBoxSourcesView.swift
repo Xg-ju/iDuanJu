@@ -105,7 +105,7 @@ struct TVBoxHomeView: View {
                     Text("片源管理").font(.stv(13, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.accent)
-                .padding(.horizontal, 12).frame(height: 34)
+                .padding(.horizontal, 12).frame(height: DS.Metric.chipHeight)
                 .background(STVTheme.accentSoft, in: Capsule())
                 .contentShape(Capsule())
             }
@@ -174,7 +174,7 @@ struct TVBoxHomeView: View {
                 Text(title).font(.stv(15, weight: .semibold))
             }
             .foregroundStyle(filled ? STVTheme.onAccent : STVTheme.accent)
-            .frame(maxWidth: .infinity).frame(height: 46)
+            .frame(maxWidth: .infinity).frame(height: DS.Metric.pillButtonHeight)
             .background(filled ? STVTheme.accent : STVTheme.accentSoft, in: Capsule())
             .contentShape(Capsule())
         }
@@ -199,7 +199,6 @@ struct TVBoxHomeView: View {
             }
             .padding(.horizontal, 28)
             Spacer()
-            Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -215,7 +214,7 @@ struct TVBoxHomeView: View {
                 } label: {
                     Text(loading ? "重试中…" : "重试")
                         .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.onAccent)
-                        .padding(.horizontal, 22).frame(height: 42)
+                        .padding(.horizontal, 22).frame(height: DS.Metric.pillButtonHeight)
                         .background(STVTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -227,7 +226,7 @@ struct TVBoxHomeView: View {
                 } label: {
                     Text("片源管理")
                         .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                        .padding(.horizontal, 22).frame(height: 42)
+                        .padding(.horizontal, 22).frame(height: DS.Metric.pillButtonHeight)
                         .background(STVTheme.accentSoft, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -345,25 +344,30 @@ struct TVBoxSourcesSheet: View {
     // MARK: 添加入口
 
     private var addRow: some View {
-        HStack(spacing: 8) {
-            addButton("订阅", symbol: "link.badge.plus") { editor = TVBoxEditorState(kind: .sub) }
-            addButton("直播", symbol: "dot.radiowaves.left.and.right") { editor = TVBoxEditorState(kind: .live) }
-            addButton("网盘", symbol: "externaldrive.badge.plus") { editor = TVBoxEditorState(kind: .disk) }
-            addButton("粘贴导入", symbol: "doc.on.clipboard") { showImport = true }
-            Button {
-                DS.tick()
-                Task { await load() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(STVTheme.accentSoft, in: Circle())
-                    .contentShape(Circle())
+        // 两行等宽：一行塞四个添加钮 + 刷新在 iPhone 上必截断（约 370pt > 可用 338pt）。
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                addButton("订阅", symbol: "link.badge.plus") { editor = TVBoxEditorState(kind: .sub) }
+                addButton("直播", symbol: "dot.radiowaves.left.and.right") { editor = TVBoxEditorState(kind: .live) }
+                addButton("网盘", symbol: "externaldrive.badge.plus") { editor = TVBoxEditorState(kind: .disk) }
             }
-            .buttonStyle(.plain)
-            .disabled(loading)
-            .accessibilityLabel("刷新片源列表")
-            .accessibilityIdentifier("tvbox.refreshList")
+            HStack(spacing: 8) {
+                addButton("粘贴导入", symbol: "doc.on.clipboard") { showImport = true }
+                Button {
+                    DS.tick()
+                    Task { await load() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                        .frame(width: 40, height: 40)
+                        .background(STVTheme.accentSoft, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(loading)
+                .accessibilityLabel("刷新片源列表")
+                .accessibilityIdentifier("tvbox.refreshList")
+            }
         }
     }
 
@@ -377,7 +381,8 @@ struct TVBoxSourcesSheet: View {
                 Text(title).font(.stv(13, weight: .semibold)).lineLimit(1)
             }
             .foregroundStyle(STVTheme.accent)
-            .padding(.horizontal, 10).frame(height: 40)
+            .frame(maxWidth: .infinity)
+            .frame(height: DS.Metric.menuHeight)
             .background(STVTheme.accentSoft, in: Capsule())
             .contentShape(Capsule())
         }
@@ -395,7 +400,7 @@ struct TVBoxSourcesSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(11)
+        .padding(12)
         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
     }
 
@@ -838,11 +843,9 @@ struct TVBoxSourceEditorSheet: View {
                 }
                 .buttonStyle(.plain)
                 if state.kind == .disk {
-                    Picker("类型", selection: $diskType) {
-                        Text("OpenList").tag("openlist")
-                        Text("WebDAV").tag("webdav")
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedTabs(items: ["openlist", "webdav"], selection: $diskType,
+                                  label: { $0 == "openlist" ? "OpenList" : "WebDAV" },
+                                  idPrefix: "tvbox.diskType")
                     field("用户名（可空）", text: $username, placeholder: "")
                     secureField("密码（可空）", text: $password)
                     if diskType == "openlist" {
@@ -864,7 +867,7 @@ struct TVBoxSourceEditorSheet: View {
                         Text(error).font(.stv(12)).foregroundStyle(STVTheme.text)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(11)
+                    .padding(12)
                     .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 }
                 if busy {
@@ -913,7 +916,7 @@ struct TVBoxSourceEditorSheet: View {
                 .keyboardType(mono ? .URL : .default)
                 .font(mono ? .system(size: 13, design: .monospaced) : .stv(14))
                 .foregroundStyle(STVTheme.text)
-                .padding(.horizontal, 12).frame(minHeight: 42)
+                .padding(.horizontal, 12).frame(minHeight: 44)
                 .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .stroke(STVTheme.glassBorder, lineWidth: 0.7))
@@ -927,7 +930,7 @@ struct TVBoxSourceEditorSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(.stv(14)).foregroundStyle(STVTheme.text)
-                .padding(.horizontal, 12).frame(minHeight: 42)
+                .padding(.horizontal, 12).frame(minHeight: 44)
                 .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .stroke(STVTheme.glassBorder, lineWidth: 0.7))
@@ -1013,29 +1016,10 @@ struct TVBoxImportSheet: View {
                 Text("粘贴一个或多个链接（一行一个，可带名称，如「名称,链接」），或整段分享文本 / JSON。M3U/M3U8 会自动识别为直播源，其余按下面选的类型导入；每个源都会经内核真实校验，失败的会逐条显示原因；导入多个订阅时最后一个成为启用订阅。")
                     .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Picker("默认类型", selection: $defaultKind) {
-                    Text("订阅").tag(TVBoxSourceKind.sub)
-                    Text("直播").tag(TVBoxSourceKind.live)
-                }
-                .pickerStyle(.segmented)
-                ZStack(alignment: .topLeading) {
-                    TextEditor(text: $text)
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundStyle(STVTheme.text)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 130)
-                        .padding(8)
-                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                            .stroke(STVTheme.glassBorder, lineWidth: 0.7))
-                    if text.isEmpty {
-                        Text("https://…")
-                            .font(.system(size: 13, design: .monospaced))
-                            .foregroundStyle(STVTheme.tertiary)
-                            .padding(.horizontal, 13).padding(.vertical, 16)
-                            .allowsHitTesting(false)
-                    }
-                }
+                SegmentedTabs(items: [TVBoxSourceKind.sub, .live], selection: $defaultKind,
+                              label: \.title, idPrefix: "tvbox.importKind")
+                DSTextEditor(placeholder: "https://…", text: $text, mono: true)
+                    .frame(minHeight: 130)
                 HStack(spacing: 14) {
                     Button {
                         DS.tick()
@@ -1082,8 +1066,8 @@ struct TVBoxImportSheet: View {
                             }
                         }
                     }
-                    .padding(11)
-                    .dsCard(DS.Radius.md)
+                    .padding(12)
+                    .dsCard(DS.Radius.lg)
                 }
                 if !results.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1107,8 +1091,8 @@ struct TVBoxImportSheet: View {
                             }
                         }
                     }
-                    .padding(11)
-                    .dsCard(DS.Radius.md)
+                    .padding(12)
+                    .dsCard(DS.Radius.lg)
                 }
             }
             .padding(.horizontal, DS.Space.page)

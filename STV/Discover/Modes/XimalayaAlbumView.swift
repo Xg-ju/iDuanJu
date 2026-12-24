@@ -88,7 +88,7 @@ struct XimalayaAlbumView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
             LiveAudioCover(url: detail?.card.cover ?? card.cover, symbol: "headphones")
-                .frame(width: 104, height: 138)
+                .dsPosterFrame(DS.Poster.standard)
             VStack(alignment: .leading, spacing: 6) {
                 Text(detail?.card.title ?? card.title ?? "专辑")
                     .font(.stv(17, weight: .bold))

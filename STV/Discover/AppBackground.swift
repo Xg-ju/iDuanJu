@@ -79,7 +79,7 @@ final class AppBackgroundStore: ObservableObject {
     /// 预渲染好的「模糊 + 压暗」合成图：滚动、切页、开弹窗时不再实时模糊。
     @Published private(set) var renderedLight: UIImage?
     @Published private(set) var renderedDark: UIImage?
-    /// 模糊填充用的小图（长边 ≤256、重模糊 + 压暗）：GPU 拉伸铺满边缘，开销可忽略。
+    /// 模糊填充用的小图（长边 ≤384、模糊 + 压暗）：GPU 拉伸铺满边缘，开销可忽略。
     @Published private(set) var renderedFillLight: UIImage?
     @Published private(set) var renderedFillDark: UIImage?
     /// 纯色/渐变填充的取色：原图平均色（未压暗，显示层按 dim 折算）。
@@ -438,11 +438,14 @@ final class AppBackgroundStore: ObservableObject {
         return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
     }
 
-    /// 模糊填充垫底图：先缩到长边 256 再重模糊，显示层 GPU 拉伸铺满，
+    /// 模糊填充垫底图：先缩到长边 384 再模糊，显示层 GPU 拉伸铺满，
     /// 边缘是同图的拉伸模糊（不是纯色块），且不占整屏纹理。
+    /// 模糊别过头：旧参数（长边 256 + blur 18，sigma 约占图宽 1/8）把颜色
+    /// 结构抹到近乎平均色，横屏两侧看起来就是纯色空白；blur 12 仍柔和，
+    /// 但保留同图的色块走向。预览走同一 composeFill，WYSIWYG 不变。
     private static func composeFill(_ image: UIImage, dim: Double) -> UIImage? {
-        let small = downscaled(image, maxPixel: 256)
-        return compose(small, blur: 18, dim: dim)
+        let small = downscaled(image, maxPixel: 384)
+        return compose(small, blur: 12, dim: dim)
     }
 
     /// 原图平均色（CIAreaAverage），供纯色/渐变填充取色；失败返回 nil，显示层回落主题底色。
@@ -525,6 +528,10 @@ struct AppBackgroundLayer: View {
                     fillColor: store.fillColor(for: scheme),
                     dim: store.dim * (scheme == .dark ? 1.0 : 0.8)
                 )
+                // 显式吃满父级提案（外层 ignoresSafeArea 后即整窗含安全区外）：
+                // 纯 UIView 的 representable 不写 frame/sizeThatFits 时尺寸靠系统
+                // 推断，iPad 先竖屏后转横屏会停留在竖屏宽，背景只剩中间一条竖带。
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .transition(.opacity)
                 .animation(.easeOut(duration: 0.25), value: store.enabled)
             }
@@ -550,19 +557,40 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
         view.apply(image: image, fillImage: fillImage, mode: mode, fillColor: fillColor, dim: dim)
     }
 
+    /// 尺寸恒等于父级提案：根层/PushedPageGround 的提案是整窗，预览的提案是
+    /// 预览框，两处同逻辑（WYSIWYG）。不实现时系统按 intrinsic/systemLayoutSizeFitting
+    /// 推断纯 UIView 的尺寸，旋转/分屏后可能不跟随新提案（竖屏宽的竖带 bug）。
+    /// 提案无有限值时返回 nil 回落系统默认，不臆造尺寸。
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: BackgroundLayerView,
+                      context: Context) -> CGSize? {
+        guard let w = proposal.width, let h = proposal.height,
+              w.isFinite, h.isFinite, w > 0, h > 0 else { return nil }
+        return CGSize(width: w, height: h)
+    }
+
     final class BackgroundLayerView: UIView {
         private let gradientLayer = CAGradientLayer()
         private let fillLayer = CALayer()
         private let mainLayer = CALayer()
         private var appliedImage: UIImage?
         private var appliedFillImage: UIImage?
-        private var appliedMode: BackgroundFillMode?
-        private var appliedColorKey: String?
+
+        /// 无固有尺寸：宽高完全由 SwiftUI 提案决定（见 sizeThatFits），
+        /// 不让 Auto Layout 推断把旋转前的旧宽高粘住。
+        override var intrinsicContentSize: CGSize {
+            CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isOpaque = true
+            clipsToBounds = true
+            setContentHuggingPriority(.defaultLow, for: .horizontal)
+            setContentHuggingPriority(.defaultLow, for: .vertical)
+            setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            setContentCompressionResistancePriority(.defaultLow, for: .vertical)
             // 垫底在下、主图在上；渐变层与模糊填充层二选一显隐。
             layer.addSublayer(gradientLayer)
             layer.addSublayer(fillLayer)
@@ -590,32 +618,35 @@ struct BackgroundLayerRepresentable: UIViewRepresentable {
 
         func apply(image: UIImage, fillImage: UIImage?, mode: BackgroundFillMode,
                    fillColor: UIColor?, dim: Double) {
-            if appliedImage !== image {
+            // contents 只在图 identity 变化（或还没写过）时写：静态 CALayer 纹理，
+            // 滚动/旋转不重传位图。显隐/底色/渐变每次同步（只是 layer 属性赋值），
+            // 不用「模式+取色没变就早退」的守卫——那会让填充层停在旧显隐状态，
+            // 边缘露出纯色底而非模糊填充。
+            if appliedImage !== image || mainLayer.contents == nil {
                 appliedImage = image
                 mainLayer.contents = image.cgImage
                 mainLayer.contentsScale = image.scale
             }
             let base = fillColor ?? .black
-            let colorKey = "\(mode.rawValue)|\(base)|\(dim)"
-            guard appliedMode != mode || appliedColorKey != colorKey || appliedFillImage !== fillImage else { return }
-            appliedMode = mode
-            appliedColorKey = colorKey
-            appliedFillImage = fillImage
+            // 三档填充都铺满 bounds（frame 在 layoutSubviews 跟随 bounds）：
+            // blur=同图预渲染模糊 resizeAspectFill，solid=取色底，gradient=取色渐变层。
+            backgroundColor = Self.dimmed(base, by: dim)
             switch mode {
             case .blur:
                 gradientLayer.isHidden = true
                 fillLayer.isHidden = false
-                backgroundColor = Self.dimmed(base, by: dim)
-                fillLayer.contents = (fillImage ?? image).cgImage
-                fillLayer.contentsScale = (fillImage ?? image).scale
+                let fill = fillImage ?? image
+                if appliedFillImage !== fill || fillLayer.contents == nil {
+                    appliedFillImage = fill
+                    fillLayer.contents = fill.cgImage
+                    fillLayer.contentsScale = fill.scale
+                }
             case .solid:
                 gradientLayer.isHidden = true
                 fillLayer.isHidden = true
-                backgroundColor = Self.dimmed(base, by: dim)
             case .gradient:
                 fillLayer.isHidden = true
                 gradientLayer.isHidden = false
-                backgroundColor = Self.dimmed(base, by: dim)
                 gradientLayer.colors = [
                     Self.scaled(base, by: 1.25, dim: dim).cgColor,
                     Self.scaled(base, by: 0.55, dim: dim).cgColor,
@@ -958,6 +989,8 @@ struct AppBackgroundSettingsView: View {
                     fillColor: render?.color,
                     dim: draftDim * (editDark ? 1.0 : 0.8)
                 )
+                // 与实际层同口径显式吃满提案（预览框），旋转后预览框变比例时跟随。
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")

@@ -159,7 +159,7 @@ struct UnifiedDownloadsView: View {
         return HStack(spacing: 12) {
             CoverView(url: book.coverURL ?? "", corner: DS.Radius.sm,
                       maxPixelSize: CoverPixels.thumb)
-                .frame(width: 46, height: 62)
+                .dsPosterFrame(DS.Poster.thumb)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(book.title)
@@ -258,7 +258,7 @@ struct UnifiedDownloadsView: View {
                 HStack(spacing: 12) {
                     CoverView(url: entry.item.cover, corner: DS.Radius.sm,
                               maxPixelSize: CoverPixels.thumb)
-                        .frame(width: 46, height: 62)
+                        .dsPosterFrame(DS.Poster.thumb)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(entry.item.title)
@@ -330,7 +330,7 @@ struct UnifiedDownloadsView: View {
                         .foregroundStyle(.white)
                         .frame(width: 42, height: 42)
                         .background(StageDPlatform.music.tint,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("已缓存 \(musicStore.cachedCount) 首 · \(musicStore.formattedCacheSize)")
                             .dsFont(15, .semibold, relativeTo: .subheadline)
@@ -342,13 +342,10 @@ struct UnifiedDownloadsView: View {
                     }
                     Spacer(minLength: 0)
                     if musicStore.cachedCount > 0 {
-                        Button("清空") { confirmClearMusic = true }
-                            .font(.stv(13, weight: .semibold))
-                            .foregroundStyle(DSTone.danger)
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(DSTone.danger.opacity(0.12), in: Capsule())
-                            .buttonStyle(PressScale())
+                        Button { confirmClearMusic = true } label: {
+                            MiniButtonLabel(title: "清空", tint: DSTone.danger, ground: DSTone.dangerSoft)
+                        }
+                        .buttonStyle(PressScale())
                     }
                 }
             }
@@ -393,7 +390,7 @@ struct UnifiedDownloadsView: View {
                 .foregroundStyle(STVTheme.accent)
                 .frame(width: 42, height: 42)
                 .background(STVTheme.accentSoft,
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .dsFont(15, .semibold, relativeTo: .subheadline)
@@ -454,6 +451,7 @@ struct UnifiedDownloadsView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .lineLimit(1)
             content()
         }
         .padding(.horizontal, layout.pagePadding)

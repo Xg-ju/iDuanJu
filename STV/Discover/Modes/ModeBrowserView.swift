@@ -115,7 +115,7 @@ struct ModeBrowserView: View {
             .background(STVTheme.glass, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
         .padding(.top, 8)
     }
 
@@ -133,7 +133,7 @@ struct ModeBrowserView: View {
                     label: { id in model.channels.first { $0.id == id }?.title ?? id },
                     idPrefix: "mode.channel"
                 )
-                .padding(.horizontal, DS.Space.page)
+                .padding(.horizontal, layout.pagePadding)
             }
             accountButton
                 .padding(.trailing, DS.Space.page)
@@ -161,6 +161,7 @@ struct ModeBrowserView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .frame(maxWidth: 150)
         .accessibilityIdentifier("mode.account")
     }
 
@@ -217,7 +218,7 @@ struct ModeBrowserView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
     }
 
     // MARK: 内容
@@ -242,7 +243,7 @@ struct ModeBrowserView: View {
     private func degradedCard(title: String, message: String) -> some View {
         DSEmptyState(title, systemImage: "shippingbox", message: message)
             .padding(.top, 40)
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, layout.pagePadding)
     }
 
     @ViewBuilder
@@ -259,14 +260,14 @@ struct ModeBrowserView: View {
                     } label: {
                         Text("登录\(platform.name)")
                             .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.onAccent)
-                            .padding(.horizontal, 28).frame(height: 46)
+                            .padding(.horizontal, 28).frame(height: DS.Metric.pillButtonHeight)
                             .background(STVTheme.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.top, 40)
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, layout.pagePadding)
         } else if let error = model.error, model.isEmpty {
             ErrorStateView(error: error) { model.reload() }
                 .padding(.top, 40)
@@ -322,25 +323,22 @@ struct ModeBrowserView: View {
                     }
             }
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
     }
 
     private func shelfSection(_ shelf: CoreShelf) -> some View {
         let cards = shelf.items ?? []
         let landscape = cards.first?.hgSeries(source: platform.source).orientation != "portrait"
         return VStack(alignment: .leading, spacing: 10) {
-            Text(shelf.title ?? "")
-                .font(.stv(DS.FontSize.headline, weight: .bold))
-                .foregroundStyle(STVTheme.text)
-                .padding(.horizontal, DS.Space.page)
+            DSSectionHeader(title: shelf.title ?? "", inset: layout.pagePadding)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 10) {
                     ForEach(cards, id: \.id) { card in
                         cardCell(card, landscape: landscape)
-                            .frame(width: landscape ? layout.shelfCardWidth * 1.7 : layout.shelfCardWidth)
+                            .frame(width: landscape ? layout.wideShelfCardWidth : layout.shelfCardWidth)
                     }
                 }
-                .padding(.horizontal, DS.Space.page)
+                .padding(.horizontal, layout.pagePadding)
             }
         }
     }
@@ -350,7 +348,7 @@ struct ModeBrowserView: View {
         NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                     .overlay {
                         CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
                                   corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide)
@@ -376,7 +374,7 @@ struct ModeBrowserView: View {
         .contextMenu { collectMenu(card) }
         collectButton(card).padding(10)
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
     }
 
     private func cardCell(_ card: CoreMediaCard, landscape: Bool) -> some View {
@@ -384,7 +382,7 @@ struct ModeBrowserView: View {
         NavigationLink(value: Route.series(card.hgSeries(source: platform.source))) {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear
-                    .aspectRatio(landscape ? 16 / 10 : 3 / 4, contentMode: .fit)
+                    .aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                     .overlay {
                         CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
                                   corner: 0,
@@ -503,13 +501,13 @@ struct ModeBrowserView: View {
         return LazyVGrid(columns: cols, spacing: DS.Space.lg) {
             ForEach(0..<9, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 6) {
-                    ShimmerBlock().aspectRatio(landscape ? 16 / 10 : 3 / 4, contentMode: .fit)
+                    ShimmerBlock().aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                     ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     ShimmerBlock(corner: DS.Radius.xs).frame(width: 60, height: 10)
                 }
             }
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
     }
 
     @ViewBuilder

@@ -138,7 +138,7 @@ struct CompanionPairingSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(11)
+        .padding(12)
         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
     }
 
@@ -154,6 +154,7 @@ struct CompanionPairingSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(status.isPaired ? status.displayName : "尚未配对")
                         .font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text)
+                        .lineLimit(1)
                     HStack(spacing: 4) {
                         Circle()
                             .fill(status.isPaired
@@ -172,7 +173,7 @@ struct CompanionPairingSheet: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 36, height: 36)
                         .background(STVTheme.accentSoft, in: Circle())
                         .contentShape(Circle())
                 }
@@ -225,7 +226,8 @@ struct CompanionPairingSheet: View {
                 Text(title).font(.stv(13, weight: .semibold))
             }
             .foregroundStyle(filled ? STVTheme.onAccent : STVTheme.accentWarm)
-            .padding(.horizontal, 14).frame(height: 38)
+            .frame(maxWidth: .infinity)
+            .frame(height: DS.Metric.menuHeight)
             .background(filled ? STVTheme.accent : STVTheme.accentWarm.opacity(0.12),
                         in: Capsule())
             .contentShape(Capsule())
@@ -278,7 +280,7 @@ struct CompanionPairingSheet: View {
                     } label: {
                         Image(systemName: "trash")
                             .font(.stv(13, weight: .medium)).foregroundStyle(STVTheme.accentWarm)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 36, height: 36)
                             .background(STVTheme.accentWarm.opacity(0.12), in: Circle())
                             .contentShape(Circle())
                     }
@@ -314,7 +316,7 @@ struct CompanionPairingSheet: View {
                         Text(discovering ? "发现中…" : "发现电脑").font(.stv(13, weight: .semibold))
                     }
                     .foregroundStyle(STVTheme.accent)
-                    .padding(.horizontal, 12).frame(height: 34)
+                    .padding(.horizontal, 12).frame(height: DS.Metric.chipHeight)
                     .background(STVTheme.accentSoft, in: Capsule())
                     .contentShape(Capsule())
                 }
@@ -349,7 +351,7 @@ struct CompanionPairingSheet: View {
                         Spacer(minLength: 4)
                         Text("填入").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.accent)
                     }
-                    .padding(11)
+                    .padding(12)
                     .dsCard(DS.Radius.lg)
                     .contentShape(Rectangle())
                 }
@@ -383,7 +385,7 @@ struct CompanionPairingSheet: View {
                         .font(.stv(15, weight: .semibold))
                 }
                 .foregroundStyle(STVTheme.onAccent)
-                .frame(maxWidth: .infinity).frame(height: 46)
+                .frame(maxWidth: .infinity).frame(height: DS.Metric.pillButtonHeight)
                 .background(canPair ? STVTheme.accent : STVTheme.accent.opacity(0.4),
                             in: Capsule())
                 .contentShape(Capsule())
@@ -406,7 +408,7 @@ struct CompanionPairingSheet: View {
                 .keyboardType(keyboard)
                 .font(.system(size: 14, design: .monospaced))
                 .foregroundStyle(STVTheme.text)
-                .padding(.horizontal, 12).frame(minHeight: 42)
+                .padding(.horizontal, 12).frame(minHeight: 44)
                 .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .stroke(STVTheme.glassBorder, lineWidth: 0.7))

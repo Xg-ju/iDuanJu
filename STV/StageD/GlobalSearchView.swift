@@ -786,19 +786,11 @@ struct GlobalSearchView: View {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { groupFilter = group }
         } label: {
-            HStack(spacing: 4) {
-                if let group {
-                    Image(systemName: group.platform.symbol).font(.stv(11, weight: .bold))
-                }
+            AdaptiveChip(active: active, leadingSymbol: group?.platform.symbol, symbolSize: 12) {
                 Text(count > 0 ? "\(title) \(count)" : title)
-                    .font(.stv(13, weight: active ? .bold : .medium))
+                    .font(.stv(14, weight: active ? .semibold : .regular))
+                    .foregroundStyle(active ? STVTheme.accent : STVTheme.text)
             }
-            .foregroundStyle(active ? STVTheme.onAccent : STVTheme.secondary)
-            .padding(.horizontal, 14)
-            .frame(height: 32)
-            .background(active ? STVTheme.accent : STVTheme.glass, in: Capsule())
-            .overlay(Capsule().strokeBorder(active ? Color.clear : STVTheme.cardBorder, lineWidth: 0.8))
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("globalSearch.chip.\(title)")
@@ -824,25 +816,13 @@ struct GlobalSearchView: View {
             if !library.searchHistory.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     DSSectionHeader(title: "历史搜索", inset: 0)
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
-                        alignment: .leading, spacing: 8
-                    ) {
+                    ChipFlowLayout {
                         ForEach(library.searchHistory.prefix(12), id: \.self) { word in
                             Button {
                                 query = word
                                 submit()
-                            } label: {
-                                Text(word)
-                                    .font(.stv(13))
-                                    .foregroundStyle(STVTheme.text)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 32)
-                                    .background(STVTheme.glass, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
-                            }
-                            .buttonStyle(.plain)
+                            } label: { Text(word).lineLimit(1) }
+                            .buttonStyle(ToneChipStyle(on: false))
                         }
                     }
                 }
@@ -852,10 +832,10 @@ struct GlobalSearchView: View {
                 ForEach(GlobalSearchGroup.allCases, id: \.self) { group in
                     HStack(spacing: 10) {
                         Image(systemName: group.platform.symbol)
-                            .font(.stv(13, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(group.platform.tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .frame(width: 36, height: 36)
+                            .background(group.platform.tint, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         Text(group.title)
                             .dsFont(14, .semibold, relativeTo: .subheadline)
                             .foregroundStyle(STVTheme.text)
@@ -889,7 +869,7 @@ struct GlobalSearchView: View {
         let all = model.items[group] ?? []
         let failures = model.failures[group] ?? []
         let expanded = expandedGroups.contains(group)
-        let previewCount = group.usesPosterGrid ? 9 : (group == .live ? 6 : 6)
+        let previewCount = group.usesPosterGrid ? max(9, layout.posterCols * 2) : 6
         let shown = expanded ? all : Array(all.prefix(previewCount))
         VStack(alignment: .leading, spacing: 12) {
             DSSectionHeader(title: group.title, note: all.isEmpty ? nil : "\(all.count)", inset: 0) {
@@ -924,7 +904,7 @@ struct GlobalSearchView: View {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                         rowCell(item)
                         if index < shown.count - 1 {
-                            Hairline().padding(.leading, 64)
+                            Hairline().padding(.leading, 72)
                         }
                     }
                 }
@@ -999,7 +979,7 @@ struct GlobalSearchView: View {
                     .clipShape(Circle())
             } else {
                 CoverView(url: item.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
-                    .frame(width: 46, height: item.group == .music ? 46 : 62)
+                    .frame(width: DS.Poster.thumb.width, height: item.group == .music ? DS.Poster.thumb.width : DS.Poster.thumb.height)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

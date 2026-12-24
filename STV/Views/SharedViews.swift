@@ -130,10 +130,11 @@ struct PushedPageGround: View {
     @ObservedObject private var background = AppBackgroundStore.shared
     var body: some View {
         ZStack {
+            // 与根层同口径：实底恒在最下兜底，背景图铺满其上；光晕只在背景关闭时。
+            STVTheme.bgBase.ignoresSafeArea()
             if background.enabled && background.hasImage {
                 AppBackgroundLayer()
             } else {
-                STVTheme.bgBase.ignoresSafeArea()
                 AmbientGlow()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .ignoresSafeArea()
@@ -141,6 +142,7 @@ struct PushedPageGround: View {
                     .accessibilityHidden(true)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

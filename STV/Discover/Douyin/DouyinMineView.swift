@@ -476,7 +476,7 @@ struct DouyinMineView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, layout.pagePadding)
             loadMoreFooter
         }
     }

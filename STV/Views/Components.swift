@@ -66,7 +66,7 @@ struct NumberedPosterCell: View {
         NavigationLink(value: Route.series(series)) {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear
-                    .aspectRatio(series.isLandscapeCover ? 16/10 : 3/4, contentMode: .fit)
+                    .aspectRatio(series.isLandscapeCover ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                     .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: series.isLandscapeCover ? CoverPixels.wide : CoverPixels.poster) }
                     .overlay(alignment: .bottom) {
                         LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
@@ -124,13 +124,13 @@ struct NumberedGrid: View {
             if loading {
                 ForEach(0..<(items.isEmpty ? 9 : cols.count), id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 6) {
-                        ShimmerBlock().aspectRatio(landscape ? 16/10 : 3/4, contentMode: .fit)
+                        ShimmerBlock().aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                         ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     }
                 }
             }
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
         if !hasMore && !loading && !items.isEmpty {
             Text("没有更多了").font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
         }
@@ -146,7 +146,7 @@ struct TopRankCard: View {
     var body: some View {
         NavigationLink(value: Route.series(series)) {
             Color.clear
-                .aspectRatio(0.6, contentMode: .fit)
+                .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                 .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster) }
                 .overlay {
                     // Gradient with its own alpha ramp; masking a gradient per card needed an offscreen pass each.
@@ -176,7 +176,7 @@ struct CompactRankRow: View {
         NavigationLink(value: Route.series(series)) {
             HStack(spacing: 10) {
                 CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
-                    .frame(width: 46, height: 62)
+                    .dsPosterFrame(DS.Poster.thumb)
                     .zoomSource(series.id, ns)
                     .overlay(alignment: .topTrailing) {
                         Text("\(rank)").font(.stv(DS.FontSize.caption, weight: .heavy)).foregroundStyle(.white)
@@ -215,6 +215,7 @@ extension SectionHeader where Trailing == EmptyView {
 /// Poster strip of 继续观看 (我的).
 struct ContinueRow: View {
     @Environment(\.zoomNS) private var ns
+    @Environment(\.layoutMetrics) private var layout
     let items: [WatchProgress]
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -227,7 +228,7 @@ struct ContinueRow: View {
                         NavigationLink(value: Route.series(p.series)) {
                             VStack(alignment: .leading, spacing: 6) {
                                 CoverView(url: p.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                                    .frame(width: 112, height: 150)
+                                    .dsPosterFrame(DS.Poster.standard)
                                     .overlay {
                                         LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
                                     }
@@ -240,14 +241,14 @@ struct ContinueRow: View {
                                     }
                                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                     .zoomSource(p.series.id, ns)
-                                Text(p.series.title).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 112, alignment: .leading)
+                                Text(p.series.title).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: DS.Poster.standard.width, alignment: .leading)
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressScale(scale: DS.Press.regular))
                         .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
                     }
-                }.padding(.horizontal, DS.Space.page)
+                }.padding(.horizontal, layout.pagePadding)
             }
             // Content narrower than the screen → don't grab horizontal drags (首页横滑翻来源页).
             .compatScrollBounceBasedOnSize(axes: .horizontal)

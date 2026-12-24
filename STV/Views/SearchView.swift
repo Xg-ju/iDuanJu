@@ -519,14 +519,15 @@ struct SearchView: View {
                 SectionHeader(title: "搜索实时排行")
                 if let hotError, hot.isEmpty { ErrorStateView(error: hotError) { Task { await loadHot() } } }
                 else if hot.isEmpty {
-                    HStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().aspectRatio(0.6, contentMode: .fit) } }.padding(.horizontal, DS.Space.page)
+                    LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().aspectRatio(DS.Poster.aspect, contentMode: .fit) } }.padding(.horizontal, layout.pagePadding)
                 } else {
-                    HStack(spacing: 8) {
+                    // 前三名走标准海报网格（旧 HStack 三等分在平板上把卡拉到 180+ 宽）。
+                    LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 10) {
                         ForEach(0..<min(3, hot.count), id: \.self) { i in TopRankCard(series: hot[i], rank: i + 1) }
-                    }.padding(.horizontal, DS.Space.page)
+                    }.padding(.horizontal, layout.pagePadding)
                     LazyVGrid(columns: layout.wideGridItems(spacing: 14), spacing: 14) {
                         ForEach(Array(hot.dropFirst(3).enumerated()), id: \.element.id) { i, s in CompactRankRow(series: s, rank: i + 4) }
-                    }.padding(.horizontal, DS.Space.page)
+                    }.padding(.horizontal, layout.pagePadding)
                 }
             }
         }.padding(.vertical, 8)
@@ -1003,13 +1004,13 @@ private struct GroupedSearchGrid: View {
             if loading {
                 ForEach(0..<cols.count, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 6) {
-                        ShimmerBlock().aspectRatio(landscape ? 16/10 : 3/4, contentMode: .fit)
+                        ShimmerBlock().aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                         ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     }
                 }
             }
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, layout.pagePadding)
         if !hasMore && !loading && !groups.isEmpty {
             Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding()
         }
@@ -1019,7 +1020,7 @@ private struct GroupedSearchGrid: View {
         let series = g.primary
         return VStack(alignment: .leading, spacing: 6) {
             Color.clear
-                .aspectRatio(series.isLandscapeCover ? 16/10 : 3/4, contentMode: .fit)
+                .aspectRatio(series.isLandscapeCover ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                 .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: series.isLandscapeCover ? CoverPixels.wide : CoverPixels.poster) }
                 .overlay(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
@@ -1077,7 +1078,7 @@ private struct SearchGroupSourcesSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 CoverView(url: item.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
-                                    .frame(width: 48, height: 64)
+                                    .dsPosterFrame(DS.Poster.thumb)
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         Text(displayName(item.source))

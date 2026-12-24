@@ -332,13 +332,13 @@ struct DramaDetailView: View {
 
             GeometryReader { geo in
                 let maxW = min(geo.size.width, layout.detailMaxWidth ?? 1240)
-                let leftW = min(max(maxW * 0.36, 330), 420)
+                // 左栏宽随 DS.Poster.large 定档（旧 330-420 栏把海报拉到 320+ 宽）。
+                let leftW = min(max(maxW * 0.32, series.isLandscapeCover ? DS.Poster.Wide.large(layout.tier).width : 280), 340)
                 HStack(alignment: .top, spacing: 34) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
                             CoverView(url: cover, corner: DS.Radius.xl, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
-                                .aspectRatio(series.isLandscapeCover ? 16 / 9 : 3 / 4, contentMode: .fit)
-                                .frame(maxHeight: 430)
+                                .dsPosterFrame(series.isLandscapeCover ? DS.Poster.Wide.large(layout.tier) : DS.Poster.large(layout.tier))
                                 .modifier(PosterLift(corner: DS.Radius.xl))
                             DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
                             Text(title).dsFont(26, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text)
@@ -422,8 +422,8 @@ struct DramaDetailView: View {
         ZStack(alignment: .bottom) {
             if let d = detail, d.blocks.isEmpty, d.nestedItems.isEmpty, !d.episodes.isEmpty, actionsOut {
                 HStack(spacing: 10) {
-                    DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 50, expand: !barCompact, floating: true, id: "detail.playbar")
-                    DetailHeart(series: series, size: 50, floating: true, id: "detail.bar.favorite")
+                    DetailPlayButton(series: series, multi: episodes(d).count > 1, height: DS.Metric.pillButtonHeight, expand: !barCompact, floating: true, id: "detail.playbar")
+                    DetailHeart(series: series, size: DS.Metric.pillButtonHeight, floating: true, id: "detail.bar.favorite")
                     if barCompact { Spacer(minLength: 0) }
                 }
                 .padding(.horizontal, DS.Space.xl).padding(.bottom, 4)
@@ -475,7 +475,7 @@ struct DramaDetailView: View {
 
             HStack(alignment: .bottom, spacing: 16) {
                 CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.poster, fallback: series.cover, a11yID: "detail.poster")
-                    .frame(width: 112, height: 150)
+                    .dsPosterFrame(DS.Poster.standard)
                     .overlay(
                         RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                             .strokeBorder(.white.opacity(0.18), lineWidth: 0.8)
@@ -579,7 +579,7 @@ struct DramaDetailView: View {
     @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail?) -> some View {
         HStack(alignment: .center, spacing: 22) {
             CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide, fallback: series.cover, a11yID: "detail.poster")
-                .frame(width: 172, height: 230)
+                .dsPosterFrame(DS.Poster.large(layout.tier))
                 .modifier(PosterLift(corner: DS.Radius.lg))
 
             VStack(alignment: .leading, spacing: 10) {
@@ -623,14 +623,14 @@ struct DramaDetailView: View {
             HStack(spacing: 12) {
                 if !hidePlay {
                     if d.isUpcoming {
-                        DetailReserveButton(series: series, detail: d, height: 50)
+                        DetailReserveButton(series: series, detail: d, height: DS.Metric.pillButtonHeight)
                     } else {
-                        DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 50, id: "detail.play", enabled: !d.episodes.isEmpty)
+                        DetailPlayButton(series: series, multi: episodes(d).count > 1, height: DS.Metric.pillButtonHeight, id: "detail.play", enabled: !d.episodes.isEmpty)
                     }
                 }
-                DetailHeart(series: series, size: 50, id: "detail.favorite")
+                DetailHeart(series: series, size: DS.Metric.pillButtonHeight, id: "detail.favorite")
                 if canSwitchSource {
-                    DetailSwitchSourceButton(size: 50, id: "detail.switchSource") { showSwitchSource = true }
+                    DetailSwitchSourceButton(size: DS.Metric.pillButtonHeight, id: "detail.switchSource") { showSwitchSource = true }
                 }
                 if hidePlay { Spacer(minLength: 0) }
             }
@@ -666,8 +666,8 @@ struct DramaDetailView: View {
                                             .foregroundStyle(STVTheme.secondary)
                                             .lineLimit(1)
                                     }
-                                    .padding(.horizontal, DS.Space.sm)
-                                    .frame(height: 24)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: DS.Metric.chipSmallHeight)
                                     .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 0.6))
                                     .contentShape(Rectangle().inset(by: -6))
@@ -965,13 +965,13 @@ struct DramaDetailView: View {
                 .padding(.horizontal, DS.Space.xl).padding(.top, 10)
                 .sheet(item: $verifySheet) { t in SiteVerifySheet(target: t, onDone: retrySources) }
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 52) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: sourceCols), spacing: 8) {
+                    ForEach(0..<sourceCols, id: \.self) { _ in ShimmerBlock().frame(height: 52) }
                 }.padding(.horizontal, DS.Space.xl)
             }
         } else {
             let current = SitePrefs.preferredStream[series.id] ?? sources.first?.id
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: sourceCols), spacing: 8) {
                 ForEach(sources) { s in
                     let on = s.id == current
                     NavigationLink(value: Route.play(series, 0)) {
@@ -1002,6 +1002,14 @@ struct DramaDetailView: View {
                 }
             }
             .padding(.horizontal, DS.Space.xl)
+        }
+    }
+
+    private var sourceCols: Int {
+        switch layout.tier {
+        case .compact: return 3
+        case .medium: return 4
+        case .expanded: return 6
         }
     }
 
@@ -1039,7 +1047,7 @@ struct DramaDetailView: View {
         }
     }
 
-    /// `系列` shelf: 104 pt posters, the current season ringed in accent with a 当前 badge.
+    /// `系列` shelf: DS.Poster.standard posters, the current season ringed in accent with a 当前 badge.
     @ViewBuilder private func relatedShelf(_ items: [HGSeries], currentId: String, title: String = "同系列剧集", note: String? = nil, searchSeries: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             DSSectionHeader(title: title, note: note ?? "共 \(items.count) 季", inset: 20) {
@@ -1069,7 +1077,7 @@ struct DramaDetailView: View {
     private func relatedPoster(_ s: HGSeries, current: Bool, label: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
-                .frame(width: 104, height: 139)
+                .dsPosterFrame(DS.Poster.standard)
                 .continuityZoomSource(s.id, in: ns)
                 .overlay(alignment: .topLeading) {
                     if current {
@@ -1088,7 +1096,7 @@ struct DramaDetailView: View {
             Text([label, s.episodeCount > 0 ? "\(s.episodeCount) 集" : nil].compactMap { $0 }.joined(separator: " · "))
                 .font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
         }
-        .frame(width: 104, alignment: .leading)
+        .frame(width: DS.Poster.standard.width, alignment: .leading)
     }
 
     /// Once per loaded detail: remembered line, episode naming, resume group.
@@ -1322,7 +1330,7 @@ private struct DetailSourceSwitchSheet: View {
                                 } label: {
                                     HStack(spacing: 12) {
                                         CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
-                                            .frame(width: 54, height: 72)
+                                            .dsPosterFrame(DS.Poster.thumb)
                                         VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(sourceLabel(item.source))
@@ -1551,11 +1559,7 @@ private struct RichNestedListView: View {
 
             if gridMode {
                 let isWide = prefersLandscape
-                let colsCount: Int = {
-                    if layout.tier == .expanded { return isWide ? 4 : 5 }
-                    if layout.tier == .medium { return isWide ? 3 : 4 }
-                    return isWide ? 2 : 3
-                }()
+                let colsCount = isWide ? layout.wideCardCols : layout.posterCols
                 let cols = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: colsCount)
                 LazyVGrid(columns: cols, spacing: 16) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
@@ -1571,7 +1575,7 @@ private struct RichNestedListView: View {
                                         maxPixelSize: CoverPixels.wide,
                                         fallback: item.cover
                                     )
-                                    .aspectRatio(isWide ? 16 / 9 : 3 / 4, contentMode: .fit)
+                                    .aspectRatio(isWide ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                                     .frame(maxWidth: .infinity)
                                     if !badge.isEmpty && badge.count <= 12 {
                                         Text(badge)
@@ -1611,7 +1615,7 @@ private struct RichNestedListView: View {
                             HStack(alignment: .center, spacing: 12) {
                                 if !item.cover.isEmpty {
                                     CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide, fallback: item.cover)
-                                        .frame(width: 136, height: 80)
+                                        .dsPosterFrame(DS.Poster.Wide.thumb)
                                 }
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(item.title)
@@ -1981,7 +1985,7 @@ private struct InlineBlockVideoPlayer: View {
                     } label: {
                         ZStack {
                             CoverView(url: posterURL, corner: DS.Radius.lg, maxPixelSize: CoverPixels.hero)
-                                .aspectRatio(16 / 9, contentMode: .fit)
+                                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                                 .frame(maxWidth: .infinity)
                             Color.black.opacity(0.28)
                             Image(systemName: "play.fill")
@@ -2005,7 +2009,7 @@ private struct InlineBlockVideoPlayer: View {
                     .accessibilityLabel(meta.caption ?? "点击播放视频")
                 }
             }
-            .aspectRatio(16 / 9, contentMode: .fit)
+            .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))

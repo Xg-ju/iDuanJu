@@ -36,7 +36,7 @@ struct SeasonPickerSheet: View {
                         let on = s.seriesId == currentId
                         Button { if !on { onPick(s) } } label: {
                             HStack(spacing: 12) {
-                                CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 72)
+                                CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb)
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         if let l = SeasonStore.label(s, in: seasons) { DSStatus(text: l, tone: on ? .accent : .muted) }

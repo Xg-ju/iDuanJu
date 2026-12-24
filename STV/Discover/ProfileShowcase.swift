@@ -347,7 +347,7 @@ struct ProfileShowcaseSheet: View {
             }
         } label: {
             VStack(spacing: 4) {
-                BadgeMedal(spec: spec, size: 38, lit: unlocked, showsLock: !unlocked, worn: worn)
+                BadgeMedal(spec: spec, tier: .compact, lit: unlocked, showsLock: !unlocked, worn: worn)
                     .overlay(alignment: .topTrailing) {
                         if worn {
                             Image(systemName: "checkmark.circle.fill")

@@ -132,7 +132,7 @@ struct NovelHomeView: View {
                                 .accessibilityIdentifier("novel.book.\(b.title)")
                         }
                     }
-                    .padding(.horizontal, DS.Space.page).padding(.top, 14)
+                    .padding(.horizontal, layout.pagePadding).padding(.top, 14)
                 }
             }
             .padding(.bottom, 108)
@@ -326,6 +326,8 @@ struct NovelHomeView: View {
             quickOpen("书源", "books.vertical", id: "novel.sources") { managing = true }
             quickOpen("导入", "square.and.arrow.down", id: "novel.import") { importSheet = true }
         }
+        // 宽屏上限宽，避免四个入口被拉到整行、图标之间大片空白。
+        .frame(maxWidth: 640)
         .padding(.horizontal, DS.Space.page)
     }
 
@@ -392,7 +394,7 @@ struct NovelHomeView: View {
                                 Text(f.rawValue)
                                     .font(.stv(12, weight: on ? .semibold : .regular))
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-                                    .padding(.horizontal, DS.Space.sm).frame(height: 26)
+                                    .padding(.horizontal, DS.Space.sm).frame(height: DS.Metric.chipSmallHeight)
                                     .background(Capsule().fill(on ? STVTheme.accentSoft : .clear))
                                     .contentShape(Capsule().inset(by: -8))
                             }
@@ -409,7 +411,7 @@ struct NovelHomeView: View {
                         Text(editingShelf ? "完成" : "管理")
                             .font(.stv(12, weight: .semibold))
                             .foregroundStyle(editingShelf ? STVTheme.accent : STVTheme.text)
-                            .padding(.horizontal, 10).frame(height: 26)
+                            .padding(.horizontal, 10).frame(height: DS.Metric.chipSmallHeight)
                             .background(Capsule().fill(editingShelf ? STVTheme.accentSoft : STVTheme.glass))
                             .contentShape(Capsule().inset(by: -8))
                     }

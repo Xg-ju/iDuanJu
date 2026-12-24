@@ -496,12 +496,31 @@ final class AchievementCenter: ObservableObject {
 
 // MARK: - 奖章视图
 
-/// 徽章奖章：恢复特色但不拼盘——形状按类别（时间=圆 / 趣味=圆角方 / 隐藏=盾形，
-/// 传说稀有度统一星形，共 4 种），底色按稀有度渐变，图标白色实心感；
-/// 佩戴中（worn）加同色微光与高光描边。未点亮 = 中性灰渐变 + 锁 / 问号。
+/// 徽章奖章统一规格（真机反馈：佩戴徽章太大、各类形状不一显拼盘）：
+/// - 外框：所有徽章同一圆形外框、同一 footprint，类别/稀有度不再改外形；
+///   差异只在内里——金属渐变按稀有度（铜/银/金/铂金/钻石/传说），
+///   内圈纹样按类别（时间=实线环 / 趣味=虚线环 / 隐藏=点线环，传说再加一道内环）。
+/// - 尺寸：只用下面四档，禁止各处写魔法数字；同档严格一致。
+///   compact 36 = 账号卡佩戴行 + 展示设置选择格（所见即所戴）；
+///   regular 52 = 成就页徽章格 + 观影报告；celebration 64 = 解锁庆祝；hero 88 = 徽章详情。
+/// - 图标：固定边长盒子内等比缩放居中，长边恒为外框的 48%，宽窄图标占比一致。
+/// - 进度环：未点亮的可量化进度画在外框边缘内侧，不外溢、不改变 footprint。
+/// 佩戴中（worn）加同色微光与更亮的描边；未点亮 = 中性灰渐变 + 锁 / 问号。
 struct BadgeMedal: View {
+    enum Tier {
+        case compact, regular, celebration, hero
+        var size: CGFloat {
+            switch self {
+            case .compact: return 36
+            case .regular: return 52
+            case .celebration: return 64
+            case .hero: return 88
+            }
+        }
+    }
+
     let spec: BadgeSpec
-    var size: CGFloat = 64
+    var tier: Tier = .regular
     var lit: Bool = true
     var showsLock: Bool = true
     /// 佩戴中：账号卡 / 展示设置里已佩戴的徽章带微光，与普通点亮区分。
@@ -509,16 +528,18 @@ struct BadgeMedal: View {
     /// 未点亮进度 0...1（nil 不画环）。
     var progress: Double? = nil
 
+    private var size: CGFloat { tier.size }
     private var tint: Color { spec.rarity.tint }
 
-    private var shape: BadgeShapeKind {
-        if spec.rarity == .legend { return .star }
-        switch spec.category {
-        case .time: return .circle
-        case .fun: return .roundedSquare
-        case .hidden: return .shield
-        }
-    }
+    /// 描边线宽各档同比例；佩戴与否只改透明度，不改线宽，保证外框尺寸恒定。
+    private var rimLine: CGFloat { max(size * 0.035, 1) }
+    /// 圆盘直径：描边居中于盘缘，内收半个线宽后 footprint 恰为 size。
+    private var disc: CGFloat { size - rimLine }
+    /// 图标盒边长：图标长边恒占外框 48%。
+    private var iconBox: CGFloat { size * 0.48 }
+    /// 进度环线宽与直径：外缘恰与外框齐平，不外溢。
+    private var ringLine: CGFloat { max(size * 0.055, 2) }
+    private var ringDiameter: CGFloat { size - ringLine }
 
     private var fill: LinearGradient {
         if lit {
@@ -532,46 +553,83 @@ struct BadgeMedal: View {
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
+    /// 内圈纹样描边：类别只改虚实，不改位置与直径。
+    private var motifStyle: StrokeStyle {
+        let line = max(size * 0.022, 0.7)
+        switch spec.category {
+        case .time:
+            return StrokeStyle(lineWidth: line)
+        case .fun:
+            return StrokeStyle(lineWidth: line, lineCap: .round,
+                               dash: [size * 0.07, size * 0.05])
+        case .hidden:
+            return StrokeStyle(lineWidth: line * 1.6, lineCap: .round,
+                               dash: [0.1, size * 0.075])
+        }
+    }
+
     var body: some View {
         ZStack {
-            shape.path(in: CGRect(x: 0, y: 0, width: size, height: size))
+            Circle()
                 .fill(fill)
-            shape.path(in: CGRect(x: 0, y: 0, width: size, height: size))
+                .frame(width: disc, height: disc)
+            Circle()
                 .stroke(lit ? Color.white.opacity(worn ? 0.65 : 0.35) : STVTheme.borderSubtle,
-                        lineWidth: worn ? max(size * 0.045, 1.2) : max(size * 0.03, 0.8))
+                        lineWidth: rimLine)
+                .frame(width: disc, height: disc)
             if lit {
-                // 金属光泽：左上高光椭圆 + 内圈浮雕线。
-                Ellipse()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(width: size * 0.55, height: size * 0.32)
-                    .offset(x: -size * 0.14, y: -size * 0.24)
-                    .blur(radius: size * 0.06)
-                    .mask(shape.path(in: CGRect(x: 0, y: 0, width: size, height: size)).fill(Color.white))
-                shape.path(in: CGRect(x: size * 0.09, y: size * 0.09,
-                                      width: size * 0.82, height: size * 0.82))
-                    .stroke(Color.white.opacity(0.28), lineWidth: max(size * 0.02, 0.6))
+                // 金属光泽：左上高光椭圆，先模糊再按圆盘裁切（mask 居中于外框，不随椭圆 offset 偏）。
+                ZStack {
+                    Ellipse()
+                        .fill(Color.white.opacity(0.35))
+                        .frame(width: size * 0.55, height: size * 0.32)
+                        .offset(x: -size * 0.14, y: -size * 0.24)
+                }
+                .frame(width: size, height: size)
+                .blur(radius: size * 0.06)
+                .mask(Circle().frame(width: disc, height: disc))
+            }
+            // 内圈浮雕纹样（点亮/未点亮都在，位置直径恒定）。
+            Circle()
+                .stroke(lit ? Color.white.opacity(0.30) : STVTheme.textTertiary.opacity(0.35),
+                        style: motifStyle)
+                .frame(width: size * 0.78, height: size * 0.78)
+            if spec.rarity == .legend {
+                // 传说标记：一道更细的内环，不改外框。
+                Circle()
+                    .stroke(lit ? Color.white.opacity(0.22) : STVTheme.textTertiary.opacity(0.25),
+                            lineWidth: max(size * 0.016, 0.6))
+                    .frame(width: size * 0.66, height: size * 0.66)
             }
             if !lit, let progress, progress > 0 {
-                // 进度环：轨道 + 稀有度色弧，差多少解锁一眼看清。
+                // 进度环贴外框内侧：轨道 + 稀有度色弧，footprint 与点亮徽章一致。
                 Circle()
-                    .stroke(STVTheme.borderSubtle, lineWidth: max(size * 0.05, 1.5))
-                    .frame(width: size * 1.10, height: size * 1.10)
+                    .stroke(STVTheme.borderSubtle, lineWidth: ringLine)
+                    .frame(width: ringDiameter, height: ringDiameter)
                 Circle()
                     .trim(from: 0, to: progress)
                     .stroke(spec.rarity.metal.base,
-                            style: StrokeStyle(lineWidth: max(size * 0.05, 1.5), lineCap: .round))
-                    .frame(width: size * 1.10, height: size * 1.10)
+                            style: StrokeStyle(lineWidth: ringLine, lineCap: .round))
+                    .frame(width: ringDiameter, height: ringDiameter)
                     .rotationEffect(.degrees(-90))
             }
 
             if lit {
+                // 不走 .stv：全局字号倍率会让图标占比随字号设置漂移；
+                // 系统字重只定笔画粗细，resizable + 固定盒子定占比。
                 Image(systemName: spec.icon)
-                    .font(.stv(size * 0.42, weight: .bold))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: iconBox, height: iconBox)
+                    .font(.system(size: iconBox, weight: .bold))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.25), radius: size * 0.03, y: size * 0.02)
             } else if showsLock {
                 Image(systemName: spec.hidden ? "questionmark" : "lock.fill")
-                    .font(.stv(size * 0.34, weight: .bold))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size * 0.40, height: size * 0.40)
+                    .font(.system(size: size * 0.40, weight: .bold))
                     .foregroundStyle(STVTheme.textTertiary)
             }
         }
@@ -579,47 +637,6 @@ struct BadgeMedal: View {
         .shadow(color: lit && worn ? tint.opacity(0.55) : .clear,
                 radius: size * 0.16, y: size * 0.04)
         .accessibilityLabel(lit ? "\(spec.name)（\(spec.rarity.title)）" : "未解锁徽章")
-    }
-}
-
-/// 徽章外形（4 种封顶）：圆 / 圆角方 / 盾形 / 星形。
-enum BadgeShapeKind {
-    case circle, roundedSquare, shield, star
-
-    func path(in rect: CGRect) -> Path {
-        switch self {
-        case .circle:
-            return Path(ellipseIn: rect)
-        case .roundedSquare:
-            return Path(roundedRect: rect, cornerRadius: rect.width * 0.30, style: .continuous)
-        case .shield:
-            var p = Path()
-            let w = rect.width, h = rect.height
-            p.move(to: CGPoint(x: rect.minX + w * 0.5, y: rect.minY + h * 0.04))
-            p.addLine(to: CGPoint(x: rect.minX + w * 0.92, y: rect.minY + h * 0.16))
-            p.addCurve(to: CGPoint(x: rect.minX + w * 0.5, y: rect.minY + h * 0.98),
-                       control1: CGPoint(x: rect.minX + w * 0.92, y: rect.minY + h * 0.62),
-                       control2: CGPoint(x: rect.minX + w * 0.74, y: rect.minY + h * 0.86))
-            p.addCurve(to: CGPoint(x: rect.minX + w * 0.08, y: rect.minY + h * 0.16),
-                       control1: CGPoint(x: rect.minX + w * 0.26, y: rect.minY + h * 0.86),
-                       control2: CGPoint(x: rect.minX + w * 0.08, y: rect.minY + h * 0.62))
-            p.closeSubpath()
-            return p
-        case .star:
-            var p = Path()
-            let center = CGPoint(x: rect.midX, y: rect.midY)
-            let outer = min(rect.width, rect.height) * 0.5
-            let inner = outer * 0.55
-            for i in 0..<10 {
-                let radius = i.isMultiple(of: 2) ? outer : inner
-                let angle = -Double.pi / 2 + Double(i) * Double.pi / 5
-                let point = CGPoint(x: center.x + radius * cos(angle),
-                                    y: center.y + radius * sin(angle))
-                if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
-            }
-            p.closeSubpath()
-            return p
-        }
     }
 }
 
@@ -832,7 +849,7 @@ struct AchievementsView: View {
             detail = spec
         } label: {
             VStack(spacing: 6) {
-                BadgeMedal(spec: spec, size: 58, lit: lit, progress: lit ? nil : center.progress(for: spec))
+                BadgeMedal(spec: spec, tier: .regular, lit: lit, progress: lit ? nil : center.progress(for: spec))
                 Text(lit || !spec.hidden ? spec.name : "???")
                     .font(.stv(11, weight: lit ? .semibold : .regular))
                     .foregroundStyle(lit ? STVTheme.textPrimary : STVTheme.textTertiary)
@@ -870,7 +887,7 @@ struct BadgeDetailSheet: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            BadgeMedal(spec: spec, size: 96, lit: date != nil, progress: date == nil ? center.progress(for: spec) : nil)
+            BadgeMedal(spec: spec, tier: .hero, lit: date != nil, progress: date == nil ? center.progress(for: spec) : nil)
             Text(date != nil || !spec.hidden ? spec.name : "???")
                 .font(.stv(19, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
@@ -963,7 +980,7 @@ struct BadgeCelebrationOverlay: View {
                 HStack(spacing: 14) {
                     ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, spec in
                         VStack(spacing: 6) {
-                            BadgeMedal(spec: spec, size: 66, lit: true, showsLock: false, worn: true)
+                            BadgeMedal(spec: spec, tier: .celebration, lit: true, showsLock: false, worn: true)
                                 .scaleEffect(shown || reduceMotion ? 1 : 0.3)
                                 .rotationEffect(.degrees(shown || reduceMotion ? 0 : -14))
                                 .animation(reduceMotion ? nil

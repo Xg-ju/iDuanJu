@@ -72,6 +72,52 @@ enum DS {
         static let display: CGFloat = 24
     }
 
+    /// 全站海报尺寸 token（竖版 3:4 / 横版 16:9 各自统一，不再各页写死宽高）。
+    /// 规格依据 git 历史原始尺寸：standard 112×150 是 feb30f7 起的货架/继续观看/
+    /// 详情海报宽（e465592 首页 hero 同宽），small 76×102 是 3a266f3 我的页三行
+    /// 紧凑化定下的小卡，large 按 tier 取原 hero 海报宽 112/132/168，横版
+    /// standard 176×99 是原 hero 横封面、large 取原平板 hero 230/320。
+    /// 网格列数由 LayoutMetrics 按 standard 目标宽反推（扣侧边栏与页边距），
+    /// 所以网格海报与货架 standard 同宽，不再随窗口/侧边栏展开被拉大。
+    enum Poster {
+        /// 竖版海报宽高比（宽/高），全站唯一。
+        static let aspect: CGFloat = 3 / 4
+        /// 横版封面宽高比（宽/高），全站唯一（原 16:10 与 16:9 混用统一到 16:9）。
+        static let wideAspect: CGFloat = 16 / 9
+        /// 列表行缩略图（榜单行/历史行/搜索行等）。
+        static let thumb = CGSize(width: 54, height: 72)
+        /// 小卡横滑行（我的页继续观看/观看历史/收藏等）。
+        static let small = CGSize(width: 76, height: 76 / aspect)
+        /// 标准海报：网格、首页各分区货架、继续观看、详情（手机）。
+        static let standard = CGSize(width: 112, height: 112 / aspect)
+        /// 大海报：hero / 平板详情。手机与 standard 同宽，平板才放大一档。
+        static func large(_ tier: SizeTier) -> CGSize {
+            let w: CGFloat = switch tier {
+            case .compact: 112
+            case .medium: 132
+            case .expanded: 168
+            }
+            return CGSize(width: w, height: w / aspect)
+        }
+
+        /// 横版封面（16:9）档位，与竖版分开但同样全站统一。
+        enum Wide {
+            /// 列表行横缩略图（详情嵌套列表等）。
+            static let thumb = CGSize(width: 128, height: 72)
+            /// 标准横封面：横版网格、横版货架（手机）、hero（手机）。
+            static let standard = CGSize(width: 176, height: 99)
+            /// 大横封面：平板 hero / 平板详情。
+            static func large(_ tier: SizeTier) -> CGSize {
+                let w: CGFloat = switch tier {
+                case .compact: 176
+                case .medium: 230
+                case .expanded: 320
+                }
+                return CGSize(width: w, height: w / Poster.wideAspect)
+            }
+        }
+    }
+
     /// Press feedback: two tiers only (audit P1-4). `PressScale` snaps any
     /// legacy scale value to the nearest tier, so call sites converge centrally.
     enum Press {
@@ -1072,6 +1118,13 @@ struct IconWell: View {
 
 // MARK: - Posters
 
+extension View {
+    /// 按 DS.Poster 档位定海报框（宽高成对引用 token，避免各页写死数字）。
+    func dsPosterFrame(_ size: CGSize) -> some View {
+        frame(width: size.width, height: size.height)
+    }
+}
+
 /// Yimeng hand-drawn rank badge on posters: tilted gold crown for #1, scribble-circled medal for #2/#3, clean pill for #4+.
 struct PosterRankNumeral: View {
     let rank: Int
@@ -1117,7 +1170,7 @@ struct PosterArt: View {
     var showEpisodes = true
     var body: some View {
         Color.clear
-            .aspectRatio(series.isLandscapeCover ? 16 / 9 : 3 / 4, contentMode: .fit)
+            .aspectRatio(series.isLandscapeCover ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
             .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: series.isLandscapeCover ? CoverPixels.wide : CoverPixels.poster) }
             .overlay {
                 // 多停点缓入，避免单段渐变在停点处留横带硬边。
@@ -1172,7 +1225,7 @@ struct PosterCellView: View {
     }
 }
 
-/// Ranked list row from #4 on (`.rrow`): numeral · 62×84 poster · title, tags, episodes + heat.
+/// Ranked list row from #4 on (`.rrow`): numeral · DS.Poster.thumb poster · title, tags, episodes + heat.
 struct RankListRow: View {
     let series: HGSeries
     let rank: Int
@@ -1183,7 +1236,7 @@ struct RankListRow: View {
                 Text("\(rank)").font(.stv(DS.FontSize.title, weight: .heavy)).italic()
                     .foregroundStyle(STVTheme.rankColor(rank)).frame(width: 26)
                     .minimumScaleFactor(0.6).lineLimit(1)
-                CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).frame(width: 62, height: 84).continuityZoomSource(series.id, in: ns)
+                CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb).continuityZoomSource(series.id, in: ns)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(series.title).font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     let tags = Array((series.tags + (series.isNew ? ["新剧"] : [])).prefix(3))

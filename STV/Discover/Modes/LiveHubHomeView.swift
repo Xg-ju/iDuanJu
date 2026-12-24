@@ -8,6 +8,7 @@ import SwiftUI
 /// 这是内核的既有语义（feedFollowed vs feedRec*），空态里把这件事说清楚，
 /// 并给「去看热门 / 粘贴链接加关注」两个出口，不让人对着空网格猜。
 struct LiveHubHomeView: View {
+    @Environment(\.layoutMetrics) private var layout
     @State private var kernelState: LiveAudioKernelState = .checking
     @State private var channels: [CoreChannelTab] = []
     @State private var selectedChannelId: String?
@@ -136,8 +137,7 @@ struct LiveHubHomeView: View {
         } else if items.isEmpty {
             emptyState
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 12)],
-                      spacing: 16) {
+            LazyVGrid(columns: layout.wideGridItems(spacing: 12), spacing: 16) {
                 ForEach(items) { card in
                     Button {
                         DS.tick()
@@ -151,7 +151,7 @@ struct LiveHubHomeView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, layout.pagePadding)
             if loading {
                 DSSpinner(tint: STVTheme.accent)
                     .frame(maxWidth: .infinity)
@@ -174,7 +174,7 @@ struct LiveHubHomeView: View {
             VStack(spacing: 14) {
                 DSEmptyState("这里还没有关注的直播间", systemImage: "person.2",
                              message: "开播中 / 全部关注 / 四个平台频道显示的是你关注的房间。先去热门里逛逛，或粘贴房间链接加关注。")
-                HStack(spacing: 10) {
+                ChipFlowLayout(spacing: 10, centered: true) {
                     ForEach(channels.filter { $0.id == "rec_bili" || $0.id == "rec_dy" }, id: \.id) { channel in
                         Button {
                             selectedChannelId = channel.id
@@ -384,7 +384,7 @@ struct LiveHubRoomCard: View {
         VStack(alignment: .leading, spacing: 7) {
             ZStack(alignment: .topLeading) {
                 LiveAudioCover(url: card.cover, symbol: "antenna.radiowaves.left.and.right")
-                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                 HStack(spacing: 5) {
                     if let label = card.livePlatformLabel {
                         Text(label)

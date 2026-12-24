@@ -453,9 +453,9 @@ struct PosterHero: View {
         picks.count > 1 && Self.autoAdvance && scenePhase == .active && rootTabActive && (!header.active || header.pageVisible)
     }
 
-    /// `.hero`: 14 pt padding around a 112 pt 3:4 poster (landscape sites: 16:9 at 176 pt).
+    /// `.hero`: 14 pt padding around a DS.Poster.standard poster (landscape sites: DS.Poster.Wide.standard).
     private static let pad: CGFloat = 14
-    private static let posterHeight: CGFloat = 112 * 4 / 3
+    private static let posterHeight: CGFloat = DS.Poster.standard.height
     private static let landscapeHeight: CGFloat = pad + 99 + pad + 62
     private static let portraitHeight: CGFloat = pad + posterHeight + pad
     private var height: CGFloat {
@@ -572,13 +572,12 @@ struct PosterHero: View {
     private func tabletPage(_ s: HGSeries, rank: Int) -> some View {
         let fav = library.isFavorite(s)
         let expanded = layout.tier == .expanded
-        let posterW: CGFloat = landscape ? (expanded ? 320 : 230) : (expanded ? 168 : 132)
-        let posterH: CGFloat = landscape ? posterW * 9 / 16 : posterW * 4 / 3
+        let posterSize = landscape ? DS.Poster.Wide.large(layout.tier) : DS.Poster.large(layout.tier)
 
         return HStack(alignment: .center, spacing: expanded ? 28 : 20) {
             NavigationLink(value: Route.series(s)) {
                 CoverView(url: s.cover, corner: DS.Radius.lg, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
-                    .frame(width: posterW, height: posterH)
+                    .dsPosterFrame(posterSize)
                     .overlay(alignment: .bottomTrailing) {
                         if let e = DS.episodes(s) { HomeBadge(text: e).padding(6) }
                     }
@@ -640,7 +639,7 @@ struct PosterHero: View {
                 HStack(alignment: .top, spacing: 14) {
                     NavigationLink(value: Route.series(s)) {
                         CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide)
-                            .frame(width: 176, height: 99)
+                            .dsPosterFrame(DS.Poster.Wide.standard)
                             .overlay { wobblyCover(s) }
                             .continuityZoomSource(s.id, in: ns)
                             .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
@@ -671,7 +670,7 @@ struct PosterHero: View {
             HStack(alignment: .top, spacing: 14) {
                 NavigationLink(value: Route.series(s)) {
                     CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
-                        .frame(width: 112, height: 112 * 4 / 3)
+                        .dsPosterFrame(DS.Poster.standard)
                         .overlay {
                             LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black.opacity(0.62), location: 1)],
                                            startPoint: .top, endPoint: .bottom)
@@ -733,8 +732,8 @@ struct PosterHero: View {
     }
 }
 
-/// ui-redesign 10 `.cw`: horizontal 继续观看 cards on phones; equal-width 4-col (Expanded) / 2-col (Medium)
-/// frameless cinema grid on tablets so the right edge stays 0px flush with the poster matrix below.
+/// ui-redesign 10 `.cw`: horizontal 继续观看 cards on phones; 横版标准宽网格 on tablets
+/// (列数与横版网格一致) so the right edge stays 0px flush with the poster matrix below.
 struct HomeContinueRow: View {
     @Environment(\.zoomNS) private var ns
     @Environment(\.layoutMetrics) private var layout
@@ -779,7 +778,7 @@ struct HomeContinueRow: View {
             ZStack(alignment: .bottomTrailing) {
                 NavigationLink(value: Route.series(p.series)) {
                     Color.clear
-                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                         .overlay {
                             if p.series.cover.isEmpty {
                                 ZStack {
@@ -853,7 +852,7 @@ struct HomeContinueRow: View {
 
     private func card(_ p: WatchProgress) -> some View {
         HStack(spacing: 12) {
-            CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 52, height: 52 * 4 / 3).continuityZoomSource(p.series.id, in: ns)
+            CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb).continuityZoomSource(p.series.id, in: ns)
             VStack(alignment: .leading, spacing: 0) {
                 Text(p.series.title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                 Text(line(p)).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
@@ -913,7 +912,7 @@ struct HomeShelf: View {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(items) { s in
                                 PosterCellView(series: s, subtitle: HomeFmt.cardMeta(s))
-                                    .frame(width: landscape ? (layout.tier == .compact ? 200 : 240) : layout.shelfCardWidth)
+                                    .frame(width: landscape ? layout.wideShelfCardWidth : layout.shelfCardWidth)
                                     .accessibilityIdentifier("home.card")
                             }
                         }

@@ -656,7 +656,7 @@ private struct HomeBoardSection: View {
                     }
                 }
             } else if case .loaded(let items) = feed.state {
-                // 第一个榜单一律跳过 hero 里已展示的剧；平板端首榜展开为无框 4/5/6 列整行海报矩阵，避免第二行大面积空位。
+                // 第一个榜单一律跳过 hero 里已展示的剧；平板端首榜展开为无框整行海报矩阵（列数按标准海报宽反推），避免第二行大面积空位。
                 let isTabletMatrix = layout.tier != .compact && skip > 0 && !landscape
                 let rem = Array(items.dropFirst(skip))
                 let shown: [HGSeries] = {
@@ -707,14 +707,17 @@ private struct HomeBoardSection: View {
 
 private struct HomeCardsSkeleton: View {
     let landscape: Bool
+    @Environment(\.layoutMetrics) private var layout
     var body: some View {
         HStack(alignment: .top, spacing: landscape ? 12 : 10) {
             ForEach(0..<(landscape ? 2 : 3), id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 8) {
-                    ShimmerBlock().aspectRatio(landscape ? 16/9 : 3/4, contentMode: .fit)
+                    ShimmerBlock().aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                     ShimmerBlock(corner: DS.Radius.xs).frame(height: 12).frame(maxWidth: 90)
                 }
+                .frame(width: landscape ? layout.wideShelfCardWidth : layout.shelfCardWidth)
             }
+            Spacer(minLength: 0)
         }
     }
 }

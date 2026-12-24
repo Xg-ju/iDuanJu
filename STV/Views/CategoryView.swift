@@ -470,7 +470,7 @@ struct CategoryView: View {
     private func skeletonCells(_ n: Int) -> some View {
         ForEach(0..<n, id: \.self) { _ in
             VStack(alignment: .leading, spacing: 7) {
-                ShimmerBlock().aspectRatio(3 / 4, contentMode: .fit)
+                ShimmerBlock().aspectRatio(DS.Poster.aspect, contentMode: .fit)
                 ShimmerBlock().frame(height: 12).frame(maxWidth: 80)
             }
         }

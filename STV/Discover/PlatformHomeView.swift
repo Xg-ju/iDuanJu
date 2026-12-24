@@ -69,7 +69,7 @@ struct PlatformHomeView: View {
                                     .dsFont(14, .semibold, relativeTo: .subheadline)
                                     .foregroundStyle(STVTheme.accent)
                                     .padding(.horizontal, 14)
-                                    .frame(height: 42)
+                                    .frame(height: DS.Metric.menuHeight)
                                     .background(STVTheme.accentSoft, in: Capsule())
                             }
                             .buttonStyle(.plain)
@@ -130,7 +130,7 @@ struct PlatformHomeView: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 42)
+        .frame(height: DS.Metric.menuHeight)
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         .padding(.leading, 16)
@@ -334,7 +334,7 @@ struct PlatformMeSheet: View {
                     Text(signedIn ? "重新登录" : "登录\(platform.name)")
                         .font(.stv(15, weight: .semibold))
                         .foregroundStyle(STVTheme.accentOnPrimary)
-                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .frame(maxWidth: .infinity).frame(height: DS.Metric.pillButtonHeight)
                         .background(STVTheme.accentPrimary, in: Capsule())
                 }
                 .buttonStyle(.plain)

@@ -122,7 +122,7 @@ struct DouyinCommentsView: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(comments) { comment in
+                    ForEach(Array(comments.enumerated()), id: \.element.id) { index, comment in
                         DouyinCommentRow(
                             mode: mode, videoId: card.id, comment: comment,
                             onReply: { target in
@@ -132,7 +132,10 @@ struct DouyinCommentsView: View {
                             onRisk: { store.riskPrompt = $0 },
                             onNotice: { flashNotice($0) }
                         )
-                        Divider().opacity(0.35).padding(.leading, 52)
+                        // 分割线对齐正文左缘（头像 34 + 间距 10），末条后不画。
+                        if index < comments.count - 1 {
+                            Divider().opacity(0.35).padding(.leading, 44)
+                        }
                     }
                     if let loadMoreFailure {
                         VStack(spacing: 8) {

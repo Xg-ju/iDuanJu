@@ -104,7 +104,7 @@ struct LibraryListView: View {
                                 )
                             }
                         }
-                        .padding(.horizontal, DS.Space.page)
+                        .padding(.horizontal, layout.pagePadding)
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: favorites.map(\.id))
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: managingFavorites)
                     }
@@ -233,7 +233,7 @@ struct FavoriteManageCell: View {
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
-                .aspectRatio(landscape ? 16 / 10 : 3 / 4, contentMode: .fit)
+                .aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                 .overlay { CoverView(url: series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster) }
                 .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .overlay {
@@ -268,7 +268,7 @@ private struct HistoryRow: View {
         let p = progress
         HStack(spacing: 12) {
             HStack(spacing: 12) {
-                CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 64, height: 86).continuityZoomSource(p.series.id, in: ns)
+                CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb).continuityZoomSource(p.series.id, in: ns)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(p.series.title).dsFont(16, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
                     Text(p.series.source.isLongVideo ? Fmt.resume(p) : "看到第\(p.episodeNumber)集 · \(Fmt.duration(Int(p.seconds)))")

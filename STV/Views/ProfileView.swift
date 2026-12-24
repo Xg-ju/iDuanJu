@@ -162,7 +162,7 @@ struct ProfileView: View {
 
     private var versionFooter: some View {
         Text("所有数据由本机直连上游，观看记录和收藏只保存在本机。\n\(Self.versionText)")
-            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, layout.pagePadding)
+            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.page)
             .contentShape(Rectangle())
             .onTapGesture { AchievementCenter.shared.bump("version.tap", threshold: 7) }
     }
@@ -431,7 +431,6 @@ private struct ProfileLibrary: View {
                     }
                     .frame(width: 168, height: 123)
                     .dsCard(DS.Radius.md)
-                    .padding(.horizontal, DS.Space.page)
                 } else {
                     ForEach(favorites.prefix(10)) { s in
                         FavoritePosterCard(series: s)
@@ -463,7 +462,7 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
     }
 }
 
-/// 继续观看 / 观看历史用的小卡：76×102 竖版封面（原 112×150 的约 2/3）+ 进度 + 集数 + 标题。
+/// 继续观看 / 观看历史用的小卡：DS.Poster.small 竖版封面 + 进度 + 集数 + 标题。
 private struct WatchProgressCard: View {
     let progress: WatchProgress
     var showProgressBar = true
@@ -473,7 +472,7 @@ private struct WatchProgressCard: View {
         NavigationLink(value: Route.series(progress.series)) {
             VStack(alignment: .leading, spacing: 5) {
                 CoverView(url: progress.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                    .frame(width: 76, height: 102)
+                    .dsPosterFrame(DS.Poster.small)
                     .overlay {
                         LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
                             .allowsHitTesting(false)
@@ -493,7 +492,7 @@ private struct WatchProgressCard: View {
                     .font(.stv(11, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
-                    .frame(width: 76, alignment: .leading)
+                    .frame(width: DS.Poster.small.width, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -506,7 +505,7 @@ private struct WatchProgressCard: View {
     }
 }
 
-/// 我的收藏用的小卡：同样 76×102 竖版海报 + 标题，圆角与间距和上面两组一致。
+/// 我的收藏用的小卡：同样 DS.Poster.small 竖版海报 + 标题，圆角与间距和上面两组一致。
 private struct FavoritePosterCard: View {
     let series: HGSeries
     @Environment(\.zoomNS) private var ns
@@ -515,14 +514,14 @@ private struct FavoritePosterCard: View {
         NavigationLink(value: Route.series(series)) {
             VStack(alignment: .leading, spacing: 5) {
                 CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                    .frame(width: 76, height: 102)
+                    .dsPosterFrame(DS.Poster.small)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(series.id, ns)
                 Text(series.title)
                     .font(.stv(11, weight: .medium))
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
-                    .frame(width: 76, alignment: .leading)
+                    .frame(width: DS.Poster.small.width, alignment: .leading)
             }
             .contentShape(Rectangle())
         }

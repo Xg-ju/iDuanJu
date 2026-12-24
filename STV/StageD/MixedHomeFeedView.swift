@@ -410,19 +410,12 @@ struct MixedHomeFeedView: View {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { filter = platform }
         } label: {
-            HStack(spacing: 4) {
-                if let platform {
-                    Image(systemName: platform.symbol).font(.stv(11, weight: .bold))
-                }
+            // 与全站筛选 chip 同规格（AdaptiveChip：accentSoft 选中态，不再 accent 实心+白字）。
+            AdaptiveChip(active: active, leadingSymbol: platform?.symbol, symbolSize: 12) {
                 Text(count > 0 ? "\(title) \(count)" : title)
-                    .font(.stv(13, weight: active ? .bold : .medium))
+                    .font(.stv(14, weight: active ? .semibold : .regular))
+                    .foregroundStyle(active ? STVTheme.accent : STVTheme.text)
             }
-            .foregroundStyle(active ? STVTheme.onAccent : STVTheme.secondary)
-            .padding(.horizontal, 14)
-            .frame(height: 32)
-            .background(active ? STVTheme.accent : STVTheme.glass, in: Capsule())
-            .overlay(Capsule().strokeBorder(active ? Color.clear : STVTheme.cardBorder, lineWidth: 0.8))
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("mixed.filter.\(title)")
@@ -435,7 +428,7 @@ struct MixedHomeFeedView: View {
             LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 16) {
                 ForEach(0..<9, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 6) {
-                        ShimmerBlock().aspectRatio(3.0 / 4.0, contentMode: .fit)
+                        ShimmerBlock().aspectRatio(DS.Poster.aspect, contentMode: .fit)
                         ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     }
                 }

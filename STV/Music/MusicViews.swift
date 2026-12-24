@@ -227,18 +227,15 @@ struct MusicHomeView: View {
         .sheet(item: $editingCookieSource) { src in
             DSSheet("配置 \(src.kind.fullName) Cookie", subtitle: "可选：仅存于本机，用于解锁无损/会员直链，无任何服务端中转") {
                 VStack(alignment: .leading, spacing: 14) {
-                    TextEditor(text: $cookieDraft)
-                        .font(.stv(13, design: .monospaced))
+                    DSTextEditor(placeholder: "粘贴 Cookie…", text: $cookieDraft, mono: true)
                         .frame(height: 120)
-                        .padding(8)
-                        .dsCard(DS.Radius.md)
                     HStack(spacing: 12) {
                         Button("清除") {
                             store.setSourceCookie(src.id, cookie: nil)
                             editingCookieSource = nil
                             showToast("已清除本机 Cookie")
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: DS.Metric.pillButtonHeight)
                         .background(CodaTheme.fill(scheme), in: Capsule())
                         Button("保存") {
                             store.setSourceCookie(src.id, cookie: cookieDraft)
@@ -247,13 +244,13 @@ struct MusicHomeView: View {
                         }
                         .font(.stv(15, weight: .semibold))
                         .foregroundStyle(CodaTheme.onPrimaryCTA(scheme))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: DS.Metric.pillButtonHeight)
                         .background(Capsule().fill(CodaTheme.primaryCTA(scheme)))
                     }
-                    Spacer()
                 }
-                .padding(20)
+                .padding(DS.Space.page)
             }
+            .dsSheetChrome([.medium, .large])
         }
         .alert("新建本地歌单", isPresented: $showNewPlaylistAlert) {
             TextField("歌单名称", text: $newPlaylistName)
@@ -321,7 +318,7 @@ struct MusicHomeView: View {
 
     private var iPadUnifiedShell: some View {
         VStack(spacing: 0) {
-            // Single sleek Coda × iDuanJu top bar — eliminates double sidebar next to host GlassNavigationRail
+            // Single sleek Coda × iDuanJu top bar — eliminates double sidebar next to host SideNavigationBar
             HStack(spacing: 12) {
                 if !isRootTab {
                     Button { dismiss() } label: {

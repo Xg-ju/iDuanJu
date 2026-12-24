@@ -207,7 +207,7 @@ struct PlatformSwitcherSheet: View {
             }
             .foregroundStyle(STVTheme.accent)
             .padding(.horizontal, 12)
-            .frame(height: 34)
+            .frame(height: DS.Metric.chipHeight)
             .background(STVTheme.accentSoft, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.accentLine, lineWidth: 0.7))
             .contentShape(Capsule())
@@ -220,14 +220,17 @@ struct PlatformSwitcherSheet: View {
     // MARK: Top bar（搜索 + 片库 + 设置，固定不随列表滚动）
 
     private var topBar: some View {
-        HStack(spacing: 8) {
+        // 搜索独占一行：与三个入口挤一行时搜索框只剩约 90pt，输入即截断。
+        VStack(spacing: 8) {
             searchField
-            entryButton(icon: "magnifyingglass", title: "全搜",
-                        id: "switcher.globalSearch") { showGlobalSearch = true }
-            entryButton(icon: "play.square.stack.fill", title: "片库",
-                        id: "switcher.library") { showLibrary = true }
-            entryButton(icon: "gearshape.fill", title: "设置",
-                        id: "switcher.platformSettings") { showPlatformSettings = true }
+            HStack(spacing: 8) {
+                entryButton(icon: "magnifyingglass", title: "全搜",
+                            id: "switcher.globalSearch") { showGlobalSearch = true }
+                entryButton(icon: "play.square.stack.fill", title: "片库",
+                            id: "switcher.library") { showLibrary = true }
+                entryButton(icon: "gearshape.fill", title: "设置",
+                            id: "switcher.platformSettings") { showPlatformSettings = true }
+            }
         }
         .padding(.horizontal, DS.Space.page)
         .padding(.bottom, 10)
@@ -275,14 +278,13 @@ struct PlatformSwitcherSheet: View {
                 Text(title).font(.stv(14, weight: .semibold))
             }
             .foregroundStyle(STVTheme.text)
-            .padding(.horizontal, 14)
-            .frame(height: 40)
+            .frame(maxWidth: .infinity)
+            .frame(height: DS.Metric.menuHeight)
             .background(STVTheme.glass, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .fixedSize()
         .accessibilityIdentifier(id)
     }
 
@@ -322,18 +324,12 @@ struct PlatformSwitcherSheet: View {
                         DS.tick()
                         tap(platform)
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: platform.symbol).font(.stv(12, weight: .semibold))
-                            Text(platform.name).font(.stv(13, weight: .medium))
+                        AdaptiveChip(active: platform.id == currentID,
+                                     leadingSymbol: platform.symbol, symbolSize: 12) {
+                            Text(platform.name)
+                                .font(.stv(13, weight: platform.id == currentID ? .semibold : .medium))
+                                .foregroundStyle(platform.id == currentID ? STVTheme.accent : STVTheme.text)
                         }
-                        .foregroundStyle(platform.id == currentID ? STVTheme.accent : STVTheme.text)
-                        .padding(.horizontal, 12)
-                        .frame(height: DS.Metric.chipHeight)
-                        .background(platform.id == currentID ? STVTheme.accentSoft : STVTheme.glass,
-                                    in: Capsule())
-                        .overlay(Capsule().stroke(
-                            platform.id == currentID ? STVTheme.accentLine : STVTheme.glassBorder,
-                            lineWidth: 0.7))
                     }
                     .buttonStyle(.plain)
                 }
@@ -349,7 +345,7 @@ struct PlatformSwitcherSheet: View {
                 ForEach(rows) { platform in
                     if platform.id != rows.first?.id {
                         Rectangle().fill(STVTheme.divider).frame(height: 0.6)
-                            .padding(.leading, 52)
+                            .padding(.leading, 64)
                     }
                     row(platform)
                 }
@@ -515,12 +511,7 @@ private struct PlatformSwitcherRow: View, Equatable {
                 DS.tick()
                 onInstall()
             } label: {
-                Text("安装")
-                    .font(.stv(12, weight: .semibold))
-                    .foregroundStyle(STVTheme.onAccent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(STVTheme.accent, in: Capsule())
+                MiniButtonLabel(title: "安装", tint: STVTheme.onAccent, ground: STVTheme.accent)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("安装\(platform.name)插件")
@@ -549,6 +540,8 @@ private struct PlatformSwitcherRow: View, Equatable {
                 Text("去登录")
                     .font(.stv(11, weight: .semibold))
                     .foregroundStyle(STVTheme.accent)
+                    .frame(minWidth: 44, minHeight: 28, alignment: .trailing)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         } else if needsLogin {

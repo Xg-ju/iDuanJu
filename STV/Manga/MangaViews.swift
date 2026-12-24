@@ -46,11 +46,11 @@ struct MangaHomeView: View {
                         }
                         if loading && items.isEmpty {
                             ForEach(0..<9, id: \.self) { _ in
-                                VStack(alignment: .leading, spacing: 6) { ShimmerBlock(corner: DS.Radius.md).aspectRatio(3 / 4, contentMode: .fit); ShimmerBlock(corner: DS.Radius.xs).frame(height: 12) }
+                                VStack(alignment: .leading, spacing: 6) { ShimmerBlock(corner: DS.Radius.md).aspectRatio(DS.Poster.aspect, contentMode: .fit); ShimmerBlock(corner: DS.Radius.xs).frame(height: 12) }
                             }
                         }
                     }
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, layout.pagePadding)
                     if loading && !items.isEmpty { DSLoading() }
                     if !loading && items.isEmpty && error == nil { DSEmptyState("没有找到漫画", systemImage: "book.closed") }
                     Text("来源：\(src.note)").dsFont(11, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary).padding(.horizontal, DS.Space.page)
@@ -62,7 +62,7 @@ struct MangaHomeView: View {
                                 .accessibilityIdentifier("manga.cell.\(m.mangaId)")
                         }
                     }
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, layout.pagePadding)
                 } else {
                     MangaContinueRow()
                     VStack(spacing: 18) {
@@ -239,12 +239,12 @@ private struct MangaContinueRow: View {
                             ZStack(alignment: .topTrailing) {
                                 NavigationLink(value: Route.manga(p.item)) {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster).frame(width: 84, height: 112)
+                                        CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster).dsPosterFrame(DS.Poster.small)
                                             .zoomSource("manga:" + p.item.id, ns)
                                         Text(p.item.title).font(.stv(12, weight: .medium)).lineLimit(1).foregroundStyle(STVTheme.text)
                                         Text(p.chapterTitle).font(.stv(11)).lineLimit(1).foregroundStyle(STVTheme.secondary)
                                     }
-                                    .frame(width: 84, alignment: .leading).contentShape(Rectangle())
+                                    .frame(width: DS.Poster.small.width, alignment: .leading).contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressScale(scale: 0.97))
                                 .contextMenu {
@@ -294,7 +294,7 @@ struct MangaCell: View {
     let item: MangaItem
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Color.clear.aspectRatio(3 / 4, contentMode: .fit)
+            Color.clear.aspectRatio(DS.Poster.aspect, contentMode: .fit)
                 .overlay { CoverView(url: item.cover, headers: item.source.provider.imageHeaders, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster) }
                 .zoomSource("manga:" + item.id, ns)
             Text(item.title).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1).padding(.top, 3)
@@ -327,7 +327,7 @@ struct MangaLibraryView: View {
                         LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 16) {
                             ForEach(favorites) { m in NavigationLink(value: Route.manga(m)) { MangaCell(item: m) }.buttonStyle(PressScale(scale: 0.97)) }
                         }
-                        .padding(.horizontal, DS.Space.page)
+                        .padding(.horizontal, layout.pagePadding)
                     }
                 }
                 if !recent.isEmpty {
@@ -345,7 +345,7 @@ struct MangaLibraryView: View {
                                     NavigationLink(value: Route.manga(p.item)) {
                                         HStack(spacing: 12) {
                                             CoverView(url: p.item.cover, headers: p.item.source.provider.imageHeaders, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
-                                                .frame(width: 48, height: 64)
+                                                .dsPosterFrame(DS.Poster.thumb)
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Text(p.item.title).dsFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                                                 Text(p.pageCount > 0 ? "\(p.chapterTitle) · 第 \(p.page + 1)/\(p.pageCount) 页" : p.chapterTitle)
@@ -462,7 +462,7 @@ struct MangaDetailView: View {
 
     private var hero: some View {
         HStack(alignment: .bottom, spacing: 16) {
-            CoverView(url: detail?.item.cover ?? item.cover, headers: provider.imageHeaders, corner: DS.Radius.lg, maxPixelSize: CoverPixels.poster, fallback: item.cover).frame(width: 116, height: 155)
+            CoverView(url: detail?.item.cover ?? item.cover, headers: provider.imageHeaders, corner: DS.Radius.lg, maxPixelSize: CoverPixels.poster, fallback: item.cover).dsPosterFrame(DS.Poster.standard)
                 .background { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(Color.black.shadow(.drop(color: .black.opacity(0.28), radius: 12, y: 8))).padding(1) }
             VStack(alignment: .leading, spacing: 7) {
                 DSStatus(text: item.source.label, tone: .accent)

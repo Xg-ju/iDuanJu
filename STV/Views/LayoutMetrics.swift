@@ -14,7 +14,7 @@ struct LayoutMetrics: Equatable {
     /// 展开图标+文字、收起只图标。只影响 railWidth，不影响 tier/列数。
     var sideNavExpanded: Bool = true
 
-    /// 侧边导航两档宽度（含量外侧留白）：展开 / 收起。
+    /// 贴左全高侧边栏两档总宽（即内容区 leading inset，栏体恰好占满、不留空）：展开 / 收起。
     static let sideNavExpandedWidth: CGFloat = 212
     static let sideNavCollapsedWidth: CGFloat = 72
 
@@ -98,38 +98,36 @@ struct LayoutMetrics: Equatable {
         }
     }
 
-    /// Portrait poster grid columns (home, category, manga, TVBox, library, novel, search).
-    var posterCols: Int {
-        if width >= 1180 { return 6 }
-        if width >= 840 { return 5 }
-        if width >= 600 { return 4 }
-        return 3
+    /// 网格可用内容宽：窗口宽扣侧边导航（展开/收起都算）与左右页边距。
+    /// 旧列数只按窗口宽分档、不扣侧边栏，海报随侧边栏展开/窗口变化被拉大或
+    /// 缩小且各页不一致；现在列数按 DS.Poster 目标宽反推，海报恒为标准档宽。
+    var contentWidth: CGFloat {
+        max(0, width - (useRail ? railWidth : 0) - pagePadding * 2)
     }
+
+    /// 列数取最接近目标卡宽的整数（四舍五入而非向下取整，避免临界宽度
+    /// 卡宽跳变过大）；minCols 保底窄窗/分屏不挤成一列。
+    private func gridCols(target: CGFloat, spacing: CGFloat, minCols: Int) -> Int {
+        max(minCols, Int(((contentWidth + spacing) / (target + spacing)).rounded()))
+    }
+
+    /// Portrait poster grid columns (home, category, manga, TVBox, library, novel, search).
+    /// 目标卡宽 = DS.Poster.standard，网格海报与货架海报同宽。
+    var posterCols: Int { gridCols(target: DS.Poster.standard.width, spacing: 10, minCols: 3) }
 
     /// Continue watching grid columns on tablets (0 = horizontal phone shelf).
-    var continueGridCols: Int {
-        switch tier {
-        case .expanded: return 4
-        case .medium: return 2
-        case .compact: return 0
-        }
-    }
+    /// 平板继续观看是横版封面网格，列数与横版网格一致（旧 2/4 列把 16:9 卡拉到 220+ 宽）。
+    var continueGridCols: Int { tier == .compact ? 0 : wideCardCols }
 
-    /// Horizontal shelf poster card width.
-    var shelfCardWidth: CGFloat {
-        switch tier {
-        case .expanded: return 146
-        case .medium: return 132
-        case .compact: return 112
-        }
-    }
+    /// Horizontal shelf poster card width: 全端 DS.Poster.standard，
+    /// 与网格同宽（旧平板 132/146 比网格还大一圈）。
+    var shelfCardWidth: CGFloat { DS.Poster.standard.width }
 
-    /// Landscape / wide card grid columns.
-    var wideCardCols: Int {
-        if width >= 840 { return 4 }
-        if width >= 600 { return 3 }
-        return 2
-    }
+    /// Horizontal shelf wide (16:9) card width: 全端 DS.Poster.Wide.standard。
+    var wideShelfCardWidth: CGFloat { DS.Poster.Wide.standard.width }
+
+    /// Landscape / wide card grid columns. 目标卡宽 = DS.Poster.Wide.standard。
+    var wideCardCols: Int { gridCols(target: DS.Poster.Wide.standard.width, spacing: 10, minCols: 2) }
 
     /// Episode selector grid columns inside detail and player sheets.
     var episodeCols: Int {
@@ -156,11 +154,13 @@ struct LayoutMetrics: Equatable {
     var mangaMaxWidth: CGFloat? { tier == .compact ? nil : 760 }
 
     func posterGridItems(spacing: CGFloat = 10, alignment: Alignment = .top) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: alignment), count: posterCols)
+        let cols = gridCols(target: DS.Poster.standard.width, spacing: spacing, minCols: 3)
+        return Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: alignment), count: cols)
     }
 
     func wideGridItems(spacing: CGFloat = 12, alignment: Alignment = .top) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: alignment), count: wideCardCols)
+        let cols = gridCols(target: DS.Poster.Wide.standard.width, spacing: spacing, minCols: 2)
+        return Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: alignment), count: cols)
     }
 
     func episodeGridItems(spacing: CGFloat = 8) -> [GridItem] {
@@ -192,7 +192,7 @@ extension EnvironmentValues {
         get { self[LayoutMetricsKey.self] }
         set { self[LayoutMetricsKey.self] = newValue }
     }
-    /// Horizontal offset reserved for the floating Expanded navigation rail so `.dsAmbient()` bleeds seamlessly behind it.
+    /// Horizontal offset reserved for the full-height side navigation bar; pages use it to bleed grounds behind / size content beside it.
     var railLeadingInset: CGFloat {
         get { self[RailLeadingInsetKey.self] }
         set { self[RailLeadingInsetKey.self] = newValue }

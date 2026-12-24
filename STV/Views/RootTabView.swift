@@ -29,7 +29,7 @@ extension EnvironmentValues {
     }
 }
 
-/// 四个根页面 + 窄屏底部悬浮玻璃胶囊 / 平板宽屏左侧悬浮玻璃导航轨（系统 TabBar 隐藏）。
+/// 四个根页面 + 窄屏底部悬浮玻璃胶囊 / 平板宽屏贴左全高侧边栏（系统 TabBar 隐藏）。
 /// 导航栏只在根页面显示；进入详情 / 播放器等二级页面时隐藏。
 struct RootTabView: View {
     struct TabItem: Identifiable, Equatable {
@@ -169,8 +169,10 @@ struct RootTabView: View {
         ZStack {
             // 全局根层地面：自定义背景开启时是背景图；关闭时实底 + 一层 AmbientGlow，
             // 全页共用（含 liquidTopBar 页），页面底恒近透明透出这一层。
+            // 实底恒画在背景图之下兜底：背景层淡入/旋转重排瞬间边缘不再露窗口色；
+            // 背景图不透明铺满后实底不可见。光晕只在背景关闭时画（图下画了也看不见）。
+            STVTheme.bgBase.ignoresSafeArea()
             if !(background.enabled && background.hasImage) {
-                STVTheme.bgBase.ignoresSafeArea()
                 AmbientGlow()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .ignoresSafeArea()
@@ -215,7 +217,7 @@ struct RootTabView: View {
                 return false
             }()
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
-            // 原版导航：窄屏底部悬浮玻璃胶囊、宽屏左侧可收起侧边导航（展开图标+文字/收起只图标），两者互斥。
+            // 原版导航：窄屏底部悬浮玻璃胶囊、宽屏贴左全高可收起侧边栏（展开图标+文字/收起只图标），两者互斥。
             let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
             // 内容层恒近透明：实底/光晕/背景图都在根层（见 body 顶部），
@@ -233,7 +235,7 @@ struct RootTabView: View {
             let rootCorner: CGFloat = (!playerExpanded || reduceMotion) ? 0 : (18 * (1 - clampedDrag))
             let rootDim: Double = playerExpanded ? (0.30 * Double(1 - clampedDrag)) : 0
             ZStack {
-                ZStack(alignment: .leading) {
+                ZStack(alignment: .topLeading) {
                     Group {
                         #if compiler(>=6.2)
                         if #available(iOS 26.0, *), useNativeLiquidTabBar {
@@ -331,11 +333,11 @@ struct RootTabView: View {
                     }
                     .task { AchievementCenter.shared.appDidOpen() }
                     if !useNativeLiquidTabBar && metrics.useRail {
-                        GlassNavigationRail(selection: $tab, items: navItems, searchTag: Self.searchTabId, expanded: $sideNavExpanded) { i in
+                        SideNavigationBar(selection: $tab, items: navItems, searchTag: Self.searchTabId, expanded: $sideNavExpanded) { i in
                             handleTabReselect(i)
                         }
                         .opacity(showRail ? 1 : 0)
-                        .offset(x: showRail ? 0 : (reduceMotion ? 0 : -(metrics.railWidth + 16)))
+                        .offset(x: showRail ? 0 : (reduceMotion ? 0 : -metrics.railWidth))
                         .allowsHitTesting(showRail)
                         .accessibilityHidden(!showRail)
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: showRail)
@@ -1344,18 +1346,19 @@ private struct NavBarItem: View {
     var body: some View {
         Button(action: action) {
             Group {
-                if horizontal {
+                if horizontal && showsTitle {
                     HStack(spacing: 12) {
                         icon.frame(width: 26)
-                        if showsTitle {
-                            Text(title)
-                                .font(.stv(15, weight: on ? .bold : .medium))
-                                .lineLimit(1)
-                                .transition(.opacity)
-                        }
+                        Text(title)
+                            .font(.stv(15, weight: on ? .bold : .medium))
+                            .lineLimit(1)
+                            .transition(.opacity)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12)
+                } else if horizontal {
+                    // 侧边栏收起态只图标：图标在行内居中，不贴左留空。
+                    icon.frame(maxWidth: .infinity)
                 } else {
                     VStack(spacing: 3) {
                         icon
@@ -1374,12 +1377,17 @@ private struct NavBarItem: View {
                 if on {
                     let stretchX: CGFloat = (stretching && !reduceMotion) ? (vertical ? 0.85 : 1.15) : 1.0
                     let stretchY: CGFloat = (stretching && !reduceMotion) ? (vertical ? 1.15 : 0.85) : 1.0
-                    let pill = Capsule(style: .continuous)
-                        .fill(
-                            visualTheme == .liquidGlass
-                                ? (scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
-                                : (scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.07))
-                        )
+                    let fill: Color = visualTheme == .liquidGlass
+                        ? (scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                        : (scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.07))
+                    // 侧边栏选中行是贴合行宽的圆角矩形高亮；底部胶囊保持胶囊形。
+                    let pill = Group {
+                        if horizontal {
+                            RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).fill(fill)
+                        } else {
+                            Capsule(style: .continuous).fill(fill)
+                        }
+                    }
                     if reduceMotion {
                         pill.transaction { $0.animation = nil }
                     } else {
@@ -1389,7 +1397,9 @@ private struct NavBarItem: View {
                     }
                 }
             }
-            .contentShape(Capsule())
+            .contentShape(horizontal
+                ? AnyShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                : AnyShape(Capsule(style: .continuous)))
         }
         .buttonStyle(PressScale(scale: 0.94))
         .accessibilityLabel(title)
@@ -1416,9 +1426,13 @@ private struct NavSearchButton: View {
     }
 }
 
-/// iPad / 宽屏左侧可收起侧边导航：展开 212pt 图标+文字横排，收起 72pt 只图标，
-/// 展开态由根视图 @AppStorage 持久化。底部收起/展开按钮切换，内容区 leading inset 同步动画。
-struct GlassNavigationRail: View {
+/// iPad / 宽屏贴左全高侧边栏：单块表面从顶到底（背景越过上下安全区贴满屏幕左缘），
+/// 搜索、导航项与底部收起/展开按钮同列一体，不再是悬浮胶囊 + 分离按钮。
+/// 展开 212pt 图标+文字横排，收起 72pt 只图标；展开态由根视图 @AppStorage 持久化，
+/// 宽度与内容区 leading inset 共用 LayoutMetrics.railWidth 同步过渡，不遮挡不留空。
+/// 材质与全站卡片一致：STVTheme.card(opacity: cardOpacity) 地面 + cardBorder 右侧发丝线
+/// （即 dsCard 的地面 token，只是贴边全高不取圆角/虚线描边）。
+struct SideNavigationBar: View {
     @Binding var selection: Int
     let items: [RootTabView.TabItem]
     var searchTag: Int? = nil
@@ -1426,64 +1440,77 @@ struct GlassNavigationRail: View {
     var onReselect: (Int) -> Void = { _ in }
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.appVisualTheme) private var visualTheme
     @Environment(\.colorScheme) private var scheme
+    /// 读 environment 而非静态单例：卡片透明度滑杆拖动时侧边栏随全站卡片一起失效重绘。
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @State private var capsuleStretching = false
     @State private var stretchToken = 0
 
     private var railWidth: CGFloat {
         expanded ? LayoutMetrics.sideNavExpandedWidth : LayoutMetrics.sideNavCollapsedWidth
     }
-    /// 轨内可用宽（外侧 leading 12 + trailing 4 留白后）。
-    private var innerWidth: CGFloat { railWidth - 16 }
 
-    private var railContent: some View {
-        VStack(spacing: 12) {
-            if let searchTag {
-                if expanded {
-                    NavBarItem(
-                        id: searchTag, title: "搜索", symbol: "magnifyingglass", glyph: .search,
-                        on: selection == searchTag, height: 48, ns: ns,
-                        stretching: capsuleStretching, vertical: true, horizontal: true
-                    ) { pick(searchTag) }
-                        .frame(width: innerWidth)
-                        .ymDockSurface(Capsule(style: .continuous))
-                        .accessibilityIdentifier("home.search")
-                } else {
-                    NavSearchButton(on: selection == searchTag, size: 48, accessibilityID: "home.search") { pick(searchTag) }
+    var body: some View {
+        VStack(spacing: DS.Space.xs) {
+            // 导航列可滚动、切换按钮钉底：台前调度矮窗（宽 >= 600 但高不足）行不被裁掉。
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: DS.Space.xs) {
+                    if let searchTag {
+                        NavBarItem(
+                            id: searchTag, title: "搜索", symbol: "magnifyingglass", glyph: .search,
+                            on: selection == searchTag, height: 48, ns: ns,
+                            stretching: capsuleStretching, vertical: true, horizontal: true,
+                            showsTitle: expanded
+                        ) { pick(searchTag) }
+                            .accessibilityIdentifier("home.search")
+                    }
+                    ForEach(items) { item in
+                        NavBarItem(
+                            id: item.id,
+                            title: item.title,
+                            symbol: item.symbol,
+                            glyph: item.glyph,
+                            on: item.id == selection,
+                            height: 48,
+                            ns: ns,
+                            stretching: capsuleStretching,
+                            vertical: true,
+                            horizontal: true,
+                            showsTitle: expanded
+                        ) { pick(item.id) }
+                            .accessibilityIdentifier("tab.\(item.id)")
+                    }
                 }
+                .frame(maxWidth: .infinity)
             }
-            Spacer(minLength: 8)
-            VStack(spacing: 6) {
-                ForEach(items) { item in
-                    NavBarItem(
-                        id: item.id,
-                        title: item.title,
-                        symbol: item.symbol,
-                        glyph: item.glyph,
-                        on: item.id == selection,
-                        height: expanded ? 48 : 52,
-                        ns: ns,
-                        stretching: capsuleStretching,
-                        vertical: true,
-                        horizontal: expanded,
-                        showsTitle: expanded
-                    ) { pick(item.id) }
-                        .accessibilityIdentifier("tab.\(item.id)")
-                }
-            }
-            .frame(width: max(0, innerWidth - DS.Space.xs * 2))
-            .padding(.vertical, 6)
-            .padding(.horizontal, DS.Space.xs)
-            // 保留字面量：导航轨容器圆角（主导航规格，非页面卡片档位）。
-            .ymDockSurface(RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .animation(DS.geometryMotion(DS.continuityCapsule, reduce: reduceMotion), value: selection)
-            Spacer(minLength: 8)
+            Rectangle()
+                .fill(STVTheme.hairline)
+                .frame(height: 1)
             toggleButton
         }
+        // 行内边距：展开 12 / 收起 10，行宽随之 188 / 52，图标收起时正好居中。
+        .padding(.horizontal, expanded ? DS.Space.md : 10)
+        .padding(.vertical, DS.Space.md)
+        .frame(width: railWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        // 收起过渡中文字不溢出栏外压到内容区；背景在 clipped 之后加，不被裁掉全高延伸。
+        .clipped()
+        .background { sidebarGround }
+        .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: expanded)
+        .animation(DS.geometryMotion(DS.continuityCapsule, reduce: reduceMotion), value: selection)
     }
 
-    /// 收起/展开切换：展开时图标+「收起」横排，收起时只留展开箭头。
+    /// 全高地面：内容列只占安全区（搜索/切换按钮避开状态栏与主屏幕指示条），
+    /// 地面本身越过上下安全区贴满顶底，右侧 1pt 发丝线与内容区分隔。
+    private var sidebarGround: some View {
+        ZStack(alignment: .trailing) {
+            Rectangle().fill(STVTheme.card(opacity: cardOpacity))
+            Rectangle().fill(STVTheme.cardBorder).frame(width: 1)
+        }
+        .ignoresSafeArea(edges: [.top, .bottom])
+    }
+
+    /// 收起/展开切换：侧边栏内部底行，与导航行同高同列；展开时箭头+「收起」，收起时只箭头居中。
     private var toggleButton: some View {
         Button {
             DS.tick()
@@ -1491,42 +1518,33 @@ struct GlassNavigationRail: View {
                 expanded.toggle()
             }
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: expanded ? "chevron.left" : "chevron.right")
-                    .font(.stv(14, weight: .semibold))
-                    .frame(width: expanded ? 26 : nil)
+            Group {
                 if expanded {
-                    Text("收起")
-                        .font(.stv(15, weight: .medium))
-                        .lineLimit(1)
-                        .transition(.opacity)
-                    Spacer(minLength: 0)
+                    HStack(spacing: 12) {
+                        Image(systemName: "chevron.left")
+                            .font(.stv(14, weight: .semibold))
+                            .frame(width: 26)
+                        Text("收起")
+                            .font(.stv(15, weight: .medium))
+                            .lineLimit(1)
+                            .transition(.opacity)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.stv(14, weight: .semibold))
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.horizontal, expanded ? 12 : 0)
             .foregroundStyle(YMTheme.fg(scheme).opacity(0.72))
-            .frame(width: expanded ? innerWidth : 48, height: 48)
-            .contentShape(Capsule())
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         }
         .buttonStyle(PressScale(scale: 0.94))
-        .ymDockSurface(Capsule(style: .continuous))
         .accessibilityLabel(expanded ? "收起导航" : "展开导航")
         .accessibilityIdentifier("sidenav.toggle")
-    }
-
-    var body: some View {
-        Group {
-            if visualTheme == .liquidGlass {
-                LiquidGlassGroup(spacing: 12) { railContent }
-            } else {
-                railContent
-            }
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 4)
-        .frame(width: railWidth, alignment: .leading)
-        .padding(.vertical, 14)
-        .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: expanded)
     }
 
     private func pick(_ i: Int) {
