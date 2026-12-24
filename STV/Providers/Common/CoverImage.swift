@@ -640,8 +640,9 @@ struct ShimmerBlock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(STVTheme.elevated)
-            .opacity(dim ? 0.38 : 0.8)
+            // 骨架恒近实底：elevated 随卡片透明度派生，背景开启+低透明度时骨架会透成空框。
+            .fill(STVTheme.elevated(opacity: 1))
+            .opacity(dim ? 0.55 : 0.95)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
             .onAppear { dim = true }
             .accessibilityHidden(true)

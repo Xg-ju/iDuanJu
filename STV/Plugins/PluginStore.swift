@@ -61,6 +61,20 @@ struct PluginSubscription: Codable, Hashable, Identifiable {
     var fetchedAt: Date?
     var error: String?
     var id: String { url }
+
+    // Tolerant decoding: a stored entry missing newer keys must not fail the
+    // whole list decode (which would silently drop every subscription).
+    init(url: String, name: String = "", plugins: [Entry] = [], fetchedAt: Date? = nil, error: String? = nil) {
+        self.url = url; self.name = name; self.plugins = plugins; self.fetchedAt = fetchedAt; self.error = error
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(String.self, forKey: .url)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        plugins = try c.decodeIfPresent([Entry].self, forKey: .plugins) ?? []
+        fetchedAt = try c.decodeIfPresent(Date.self, forKey: .fetchedAt)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+    }
 }
 
 @MainActor
@@ -452,9 +466,19 @@ final class PluginStore: ObservableObject {
         saveSubs()
     }
 
-    func refreshSubscriptions() async {
+    private var refreshAllInFlight = false
+
+    /// Refreshes every subscription in place. A failed fetch only marks that
+    /// entry's `error`; the entry, its cached catalog and installed plugins
+    /// are always kept. Returns how many subscriptions failed this round.
+    @discardableResult
+    func refreshSubscriptions() async -> Int {
         let current = subscriptions
-        guard !current.isEmpty else { return }
+        guard !current.isEmpty, !refreshAllInFlight else {
+            return subscriptions.filter { $0.error != nil }.count
+        }
+        refreshAllInFlight = true
+        defer { refreshAllInFlight = false }
         var results: [String: PluginSubscription] = [:]
         await withTaskGroup(of: PluginSubscription.self) { tg in
             var iter = current.makeIterator()
@@ -477,11 +501,14 @@ final class PluginStore: ObservableObject {
                 _ = enqueueNext()
             }
         }
+        // Merge by URL into the live list: subscriptions added/removed while
+        // refreshing are untouched, and no entry is ever dropped here.
         for i in subscriptions.indices {
             if let u = results[subscriptions[i].url] { subscriptions[i] = u }
         }
         d.set(Date().timeIntervalSince1970, forKey: Self.lastAutoRefreshSubsKey)
         saveSubs()
+        return results.values.filter { $0.error != nil }.count
     }
 
     /// Silently refreshes all plugin subscriptions on app launch / foreground when auto-refresh is enabled
@@ -496,14 +523,18 @@ final class PluginStore: ObservableObject {
         await refreshSubscriptions()
     }
 
-    func refreshSubscription(_ url: String) async {
-        guard let idx = subscriptions.firstIndex(where: { $0.url == url }) else { return }
+    /// Refreshes one subscription; on failure the entry and its cached
+    /// catalog stay, only `error` is marked. Returns the error text, if any.
+    @discardableResult
+    func refreshSubscription(_ url: String) async -> String? {
+        guard let idx = subscriptions.firstIndex(where: { $0.url == url }) else { return nil }
         var s = subscriptions[idx]
         do { try await refresh(&s) } catch { s.error = error.localizedDescription }
         if let currentIdx = subscriptions.firstIndex(where: { $0.url == url }) {
             subscriptions[currentIdx] = s
             saveSubs()
         }
+        return s.error
     }
 
     func removeFailedSubscriptions() -> Int {
@@ -811,16 +842,27 @@ enum PluginInstaller {
         if o["sites"] != nil || o["spider"] != nil || o["lives"] != nil {
             throw PluginError.install("不支持 TVBox 配置格式，请使用 idj1 插件订阅")
         }
-        guard o["plugins"] is [Any] else {
+        guard let rawPlugins = o["plugins"] as? [Any] else {
             throw PluginError.install("不是 idj1 订阅（需要 plugins 数组）；阅读 RSS 规则不能直接导入")
         }
-        sub.name = o["name"] as? String ?? URL(string: sub.url)?.host ?? "订阅"
         let entries = (o["plugins"] as? [[String: Any]] ?? []).compactMap { e -> PluginSubscription.Entry? in
             guard let id = e["id"] as? String, let m = e["manifest"] as? String, let base = URL(string: sub.url),
                   let abs = URL(string: m, relativeTo: base)?.absoluteString else { return nil }
             return .init(id: id, name: e["name"] as? String ?? id, manifest: abs, type: e["type"] as? String, adult: e["adult"] as? Bool,
                          version: e["version"] as? String, description: e["description"] as? String)
         }
+        // A dead/emptied source often still answers 200 with an empty or
+        // unrecognisable catalog. Never let that wipe a cached catalog or
+        // clear the failure mark: treat it as a failed refresh so the entry
+        // stays, marked 失效, with its previous plugins intact. (A brand-new
+        // subscription with an explicitly empty list is still accepted.)
+        if entries.isEmpty, !rawPlugins.isEmpty {
+            throw PluginError.install("订阅目录无法识别（\(rawPlugins.count) 条均缺少 id/manifest），已保留上次目录")
+        }
+        if entries.isEmpty, !sub.plugins.isEmpty {
+            throw PluginError.install("订阅目录为空，疑似源站已失效，已保留上次目录")
+        }
+        sub.name = o["name"] as? String ?? URL(string: sub.url)?.host ?? "订阅"
         sub.plugins = entries
         sub.fetchedAt = Date()
         sub.error = nil

@@ -1094,7 +1094,12 @@ struct PosterArt: View {
             .aspectRatio(series.isLandscapeCover ? 16 / 9 : 3 / 4, contentMode: .fit)
             .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: series.isLandscapeCover ? CoverPixels.wide : CoverPixels.poster) }
             .overlay {
-                LinearGradient(stops: [.init(color: .clear, location: 0.44), .init(color: .black.opacity(0.74), location: 1)],
+                // 多停点缓入，避免单段渐变在停点处留横带硬边。
+                LinearGradient(stops: [.init(color: .clear, location: 0.36),
+                                       .init(color: .black.opacity(0.06), location: 0.56),
+                                       .init(color: .black.opacity(0.22), location: 0.74),
+                                       .init(color: .black.opacity(0.48), location: 0.90),
+                                       .init(color: .black.opacity(0.70), location: 1)],
                                startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             }
             .overlay(alignment: .topLeading) { if let rank { PosterRankNumeral(rank: rank) } }

@@ -83,6 +83,19 @@ extension View {
         #endif
     }
 
+    /// Hide the system scroll-edge blur band entirely. Needed on containers whose
+    /// invisible safe-area spacers / full-bleed paging would otherwise synthesise a
+    /// milky horizontal band at the spacer boundary — over a custom background it
+    /// reads as a translucent mask, and it slides up/down as the Dock minimises.
+    @ViewBuilder
+    func hideScrollEdgeEffect(_ hide: Bool = true) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), hide { self.scrollEdgeEffectHidden(true, for: .all) } else { self }
+        #else
+        self
+        #endif
+    }
+
     /// Artwork behind floating bars: iOS 26 mirrors and blurs it into the safe areas around it.
     @ViewBuilder
     func liquidBackgroundExtension() -> some View {

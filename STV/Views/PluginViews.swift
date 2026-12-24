@@ -88,6 +88,7 @@ struct PluginsView: View {
 
     @State private var subQuery = ""
     @State private var subFilter: SubFilter = .all
+    @State private var confirmClearFailedSubs = false
 
     @State private var pending: PendingInstall?
     @State private var batch: BatchInstall?
@@ -243,6 +244,16 @@ struct PluginsView: View {
         .overlay { if busy == "prepare" { DSBusyOverlay(label: "正在准备插件…") } }
         .animation(DS.panel, value: busy)
         .animation(DS.panel, value: batchMode)
+        .dsConfirm(
+            "清理全部失效订阅源？",
+            isPresented: $confirmClearFailedSubs,
+            message: "将移除 \(store.subscriptions.filter { $0.error != nil }.count) 个拉取失败的订阅地址，已安装的插件不受影响。此操作不可恢复。",
+            confirm: "清理"
+        ) {
+            let n = store.removeFailedSubscriptions()
+            if subFilter == .failed { subFilter = .all }
+            message = "已清理 \(n) 个失效订阅源"
+        }
         .dsConfirm(
             "卸载所选的 \(selectedIDs.count) 个插件？",
             isPresented: $confirmBatchUninstall,
@@ -943,19 +954,18 @@ struct PluginsView: View {
                     .compatScrollBounceBasedOnSize(axes: .horizontal)
 
                     if deadCount > 0 {
-                        Button("清失效") {
-                            let n = store.removeFailedSubscriptions()
-                            message = "已清理 \(n) 个失效订阅源"
-                        }
-                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(DSTone.danger)
+                        Button("清失效") { confirmClearFailedSubs = true }
+                            .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(DSTone.danger)
                     }
 
                     Button {
                         Task {
                             busy = "subs"
-                            await store.refreshSubscriptions()
+                            let failed = await store.refreshSubscriptions()
                             busy = nil
-                            message = "已刷新全部 \(store.subscriptions.count) 个订阅源"
+                            message = failed > 0
+                                ? "已刷新 \(store.subscriptions.count) 个订阅源，\(failed) 个拉取失败（已保留，可稍后重试）"
+                                : "已刷新全部 \(store.subscriptions.count) 个订阅源"
                         }
                     } label: {
                         Text(busy == "subs" ? "刷新中…" : "刷新全部")

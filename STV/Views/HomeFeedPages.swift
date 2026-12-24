@@ -589,6 +589,7 @@ private struct HomeHeroSection: View {
                 .padding(.top, layout.useRail ? 10 : 16)
             } else {
                 ShimmerBlock(corner: layout.tier == .compact ? 22 : 24).frame(height: skelH)
+                    .overlay { DSSpinner(size: 26) }
                     .padding(.horizontal, gutter).padding(.top, layout.useRail ? 10 : 16)
             }
         }

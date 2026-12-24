@@ -576,8 +576,14 @@ final class PluginTests: XCTestCase {
             XCTAssertEqual(sub.name, "good")
             XCTAssertEqual(sub.plugins.count, 1)
         }
-        try PluginInstaller.applySubscription(Data(#"{"plugins":[]}"#.utf8), to: &sub)
-        XCTAssertTrue(sub.plugins.isEmpty, "an explicitly empty idj1 subscription is still valid")
+        // An empty/invalid catalog from a dead source must not wipe the cache.
+        XCTAssertThrowsError(try PluginInstaller.applySubscription(Data(#"{"plugins":[]}"#.utf8), to: &sub))
+        XCTAssertThrowsError(try PluginInstaller.applySubscription(Data(#"{"plugins":[{"name":"x"}]}"#.utf8), to: &sub))
+        XCTAssertEqual(sub.name, "good")
+        XCTAssertEqual(sub.plugins.count, 1)
+        var fresh = PluginSubscription(url: "https://example.org/empty.json")
+        try PluginInstaller.applySubscription(Data(#"{"plugins":[]}"#.utf8), to: &fresh)
+        XCTAssertTrue(fresh.plugins.isEmpty, "an explicitly empty idj1 subscription is still valid when new")
     }
 
     // MARK: bundled comic plugins against saved pages (offline)

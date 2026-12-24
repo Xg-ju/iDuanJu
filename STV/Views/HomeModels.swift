@@ -233,17 +233,34 @@ final class BoardFeed: ObservableObject {
         if case .idle = state { state = .loaded(items) }
     }
 
+    private var loadGeneration = 0
+
     func load(force: Bool = false) {
         guard !isLoading else { return }
         if case .loaded = state, !force { return }
         isLoading = true
+        loadGeneration += 1
+        let gen = loadGeneration
         Task {
-            defer { isLoading = false }
-            do { state = .loaded(try await board.fetch(HGPage(items: [], hasMore: true, nextOffset: nil), []).items) }
-            catch {
+            do {
+                let page = try await board.fetch(HGPage(items: [], hasMore: true, nextOffset: nil), [])
+                guard gen == loadGeneration else { return }
+                state = .loaded(page.items)
+            } catch {
+                guard gen == loadGeneration else { return }
                 // A failed refresh keeps what is on screen.
                 if items.isEmpty { state = .failed(error) }
             }
+            if gen == loadGeneration { isLoading = false }
+        }
+        // 插件/站点请求可能挂死不返回：超时转错误态给重试入口，
+        // 否则 hero 与首榜骨架永久停留（自定义背景下就是一个半透明空框）。
+        Task {
+            try? await Task.sleep(for: .seconds(25))
+            guard gen == loadGeneration, isLoading else { return }
+            loadGeneration += 1
+            if items.isEmpty { state = .failed(URLError(.timedOut)) }
+            isLoading = false
         }
     }
 }

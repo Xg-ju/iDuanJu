@@ -177,9 +177,9 @@ struct PluginSubscriptionDetailView: View {
                 Button {
                     Task {
                         busy = "refresh"
-                        await store.refreshSubscription(subURL)
+                        let failure = await store.refreshSubscription(subURL)
                         busy = nil
-                        message = "已刷新订阅目录"
+                        message = failure.map { "刷新失败：\($0)（订阅与上次目录已保留）" } ?? "已刷新订阅目录"
                     }
                 } label: {
                     Group {

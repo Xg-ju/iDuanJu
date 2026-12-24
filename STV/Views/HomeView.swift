@@ -139,6 +139,9 @@ struct HomeView: View {
                     .scrollTargetBehavior(.paging)
                     .scrollPosition(id: $scrollSourceKey)
                     .scrollIndicators(.hidden)
+                    // 分页器整屏出血到安全区外，系统会在底部安全区边界合成一条雾化横带，
+                    // Dock 收缩/展开时横带上下滑动；自定义背景下像一层会动的遮罩。恒隐藏。
+                    .hideScrollEdgeEffect()
                     .clipped()
                     .task(id: Int(geo.size.width)) {
                         guard geo.size.width > 0 else { return }
@@ -173,6 +176,7 @@ struct HomeView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .hideScrollEdgeEffect()
         }
     }
 

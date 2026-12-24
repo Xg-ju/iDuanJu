@@ -784,10 +784,14 @@ struct HomeContinueRow: View {
                         }
                         .overlay {
                             LinearGradient(
+                                // 多停点缓入曲线：单段线性渐变在停点处斜率突变，
+                                // 会在卡片下半截留一条横带硬边（马赫带），滚动时像遮罩在动。
                                 stops: [
-                                    .init(color: .black.opacity(0.04), location: 0),
-                                    .init(color: .black.opacity(0.20), location: 0.54),
-                                    .init(color: .black.opacity(0.68), location: 1),
+                                    .init(color: .black.opacity(0), location: 0.30),
+                                    .init(color: .black.opacity(0.03), location: 0.50),
+                                    .init(color: .black.opacity(0.10), location: 0.68),
+                                    .init(color: .black.opacity(0.24), location: 0.84),
+                                    .init(color: .black.opacity(0.44), location: 1),
                                 ],
                                 startPoint: .top, endPoint: .bottom
                             )

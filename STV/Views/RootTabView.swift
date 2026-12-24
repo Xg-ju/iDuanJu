@@ -459,6 +459,9 @@ struct RootTabView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // 自定义背景开启时隐藏系统滚动边缘雾化带：它压在背景图上像一层半透明遮罩，
+        // 且随 Dock 收缩/展开上下滑动。背景关闭时保留原生液态玻璃的柔边。
+        .hideScrollEdgeEffect(background.enabled && background.hasImage)
         .tabBarMinimizeBehavior(forceExpandDock ? .never : .onScrollDown)
         .modifier(NativeLiquidTabAccessoryModifier(
             isEnabled: hasAccessory,
