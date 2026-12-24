@@ -230,6 +230,9 @@ struct ProfileShowcaseSheet: View {
             } label: {
                 rowShell(title: "头像", subtitle: "形状、头像框、裁剪与缩放") {
                     HStack(spacing: 8) {
+                        Text(store.avatarFrame.title)
+                            .font(.stv(12))
+                            .foregroundStyle(STVTheme.textSecondary)
                         AvatarView(size: 30)
                         chevron
                     }
