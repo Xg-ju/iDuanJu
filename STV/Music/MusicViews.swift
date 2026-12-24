@@ -258,7 +258,7 @@ struct MusicHomeView: View {
                 }
                 .padding(DS.Space.page)
             }
-            .dsSheetChrome([.medium, .large])
+            .dsSheetChrome([.fraction(0.46), .large])
         }
         .alert("新建本地歌单", isPresented: $showNewPlaylistAlert) {
             TextField("歌单名称", text: $newPlaylistName)

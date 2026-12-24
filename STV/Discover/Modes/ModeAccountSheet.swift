@@ -418,8 +418,7 @@ struct ModeFolderSheet: View {
                     .lineLimit(2)
                 if let folders {
                     if folders.isEmpty {
-                        Text("还没有收藏夹，新建一个吧。")
-                            .font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                        DSEmptyState("暂无收藏夹", systemImage: "folder", message: "新建一个吧。", compact: true)
                     }
                     ForEach(folders) { folder in
                         Button {
@@ -466,7 +465,7 @@ struct ModeFolderSheet: View {
             }
             .padding(16)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.fraction(0.44), .large])
         .presentationDragIndicator(.hidden)
         .task { await load() }
     }

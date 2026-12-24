@@ -18,7 +18,7 @@ struct LibraryListView: View {
             if kind == .favorites {
                 favoritesBody(favorites)
             } else if history.isEmpty {
-                ScrollView { DSEmptyState("还没有观看记录", systemImage: "clock").padding(.top, 60) }
+                ScrollView { DSEmptyState("还没有观看记录", systemImage: "clock") }
                     .refreshable { await PluginAccountManager.shared.syncAllLoggedIn(force: true) }
             } else {
                 // Deleting a record (issue #3): ✕ on every row, swipe left, or long-press anywhere on the row;
@@ -65,7 +65,7 @@ struct LibraryListView: View {
     private func favoritesBody(_ favorites: [HGSeries]) -> some View {
         if favorites.isEmpty {
             ScrollView {
-                DSEmptyState("还没有收藏", systemImage: "heart", message: "在详情页或播放页点 ♥，就会出现在这里；已登录云端账号可下拉同步。").padding(.top, 60)
+                DSEmptyState("还没有收藏", systemImage: "heart", message: "在详情页或播放页点 ♥，就会出现在这里；已登录云端账号可下拉同步。")
             }
             .refreshable { await PluginAccountManager.shared.syncAllLoggedIn(force: true) }
         } else {

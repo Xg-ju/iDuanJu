@@ -51,7 +51,7 @@ struct AccentPickerSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.72), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.hidden)
         .onAppear(perform: load)
     }

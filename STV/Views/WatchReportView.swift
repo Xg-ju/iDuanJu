@@ -532,7 +532,7 @@ struct WatchReportView: View {
             }
             .padding(16)
         }
-        .presentationDetents([.fraction(0.72), .large])
+        .presentationDetents([.fraction(0.64), .large])
     }
 
     private func sharePoster(_ image: UIImage) {

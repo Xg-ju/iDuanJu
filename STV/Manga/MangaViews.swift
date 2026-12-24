@@ -319,7 +319,7 @@ struct MangaLibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if favorites.isEmpty && recent.isEmpty && offline.isEmpty {
-                    DSEmptyState("书架是空的", systemImage: "books.vertical", message: "收藏漫画、浏览漫画或下载章节后会出现在这里。").padding(.top, 40)
+                    DSEmptyState("书架是空的", systemImage: "books.vertical", message: "收藏漫画、浏览漫画或下载章节后会出现在这里。")
                 }
                 if !favorites.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
@@ -876,7 +876,7 @@ struct MangaReaderView: View {
                 }
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 
     private func transport(_ icon: String, _ label: String, enabled: Bool, _ f: @escaping () -> Void) -> some View {

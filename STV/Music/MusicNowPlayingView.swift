@@ -508,17 +508,8 @@ struct MusicNowPlayingView: View {
                         codaPhonePortraitStage(track: track, size: geo.size)
                     }
                 } else {
-                    VStack(spacing: 14) {
-                        Text("暂无正在播放的歌曲")
-                            .font(.stv(16, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.72))
-                        Button("关闭") { closePlayer() }
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, DS.Space.xl)
-                            .frame(height: 42)
-                            .background(Capsule().fill(.white))
-                    }
+                    DSEmptyState("暂无正在播放的歌曲", systemImage: "music.note",
+                                 actionTitle: "关闭", onDark: true) { closePlayer() }
                 }
             }
             .clipShape(MusicOverlayClipShape(radius: dragCorner, insets: geo.safeAreaInsets))
@@ -1187,10 +1178,7 @@ struct MusicNowPlayingView: View {
 
             if player.queue.isEmpty {
                 Spacer()
-                Text("当前播放队列为空")
-                    .font(.stv(15))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .frame(maxWidth: .infinity)
+                DSEmptyState("暂无播放队列", systemImage: "list.bullet", compact: true, onDark: true)
                 Spacer()
             } else {
                 ScrollView(showsIndicators: false) {

@@ -43,7 +43,7 @@ struct DouyinCommentsView: View {
         }, footer: {
             inputBar
         })
-        .dsSheetChrome([.fraction(0.66), .large])
+        .dsSheetChrome([.fraction(0.60), .large])
         .overlay(alignment: .bottom) {
             if let notice {
                 Text(notice)

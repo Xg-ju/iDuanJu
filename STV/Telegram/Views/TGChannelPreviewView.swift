@@ -269,7 +269,7 @@ struct TGChannelPreviewView: View {
                         if loading {
                             DSLoading().padding(.top, 40)
                         } else if error == nil {
-                            DSEmptyState("暂无消息", systemImage: "paperplane", message: "下拉刷新或更换搜索词").padding(.top, 20)
+                            DSEmptyState("暂无消息", systemImage: "paperplane", message: "下拉刷新或更换搜索词")
                         }
                     }
 
@@ -605,7 +605,7 @@ struct TGInviteSheet: View {
             }
             .buttonStyle(PressScale(scale: 0.98))
         }
-        .dsSheetChrome([.medium])
+        .dsSheetChrome([.fraction(0.44), .large])
         .task { await check() }
     }
 

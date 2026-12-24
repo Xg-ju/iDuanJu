@@ -50,7 +50,7 @@ struct AccentPaletteSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.68), .large])
+        .presentationDetents([.fraction(0.60), .large])
         .presentationDragIndicator(.hidden)
         .onAppear {
             if snapshot == nil { snapshot = accent.snapshot() }

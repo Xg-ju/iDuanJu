@@ -399,7 +399,7 @@ struct PluginConsentSheet: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plugins.consent")
-        .dsSheetChrome([.fraction(0.72), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
     }
 
     private func line(_ t: String, _ icon: String, _ tint: Color) -> some View {
@@ -465,7 +465,7 @@ struct PluginBatchConsentSheet: View {
             .buttonStyle(PressScale(scale: 0.98))
         }
         .accessibilityElement(children: .contain)
-        .dsSheetChrome([.fraction(0.72), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
     }
 }
 
@@ -485,7 +485,7 @@ struct PasteSheet: View {
             }
             .buttonStyle(PressScale(scale: 0.98))
         }
-        .dsSheetChrome([.fraction(0.72), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
     }
 }
 
@@ -506,7 +506,7 @@ struct PluginDetailView: View {
     var body: some View {
         Group {
             if let p = store.plugin(id) { content(p) }
-            else { ScrollView { DSEmptyState("插件已卸载", systemImage: "puzzlepiece.extension").padding(.top, 60) } }
+            else { ScrollView { DSEmptyState("插件已卸载", systemImage: "puzzlepiece.extension") } }
         }
         .dsNavigation(store.plugin(id)?.manifest.name ?? "插件")
         .dsToast($message, icon: "checkmark.circle.fill")
@@ -803,7 +803,7 @@ struct PluginLoginSheet: View {
             }
             .padding(20)
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 
     private func submitFields() async {
@@ -859,7 +859,7 @@ struct PluginLoginSheet: View {
             }
             .padding(20)
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 
     private func submitManualCookie() async {
@@ -960,7 +960,7 @@ struct PluginLoginSheet: View {
                 .padding(.bottom, 24)
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
         .task(id: generation) {
             guard supportsQr, !useWebView else { return }
             await runQrFlow()

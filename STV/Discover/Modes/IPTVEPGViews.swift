@@ -73,7 +73,7 @@ struct IPTVEPGSettingsSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
         .onAppear {
             guard !loaded else { return }
             loaded = true

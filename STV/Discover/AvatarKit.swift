@@ -807,7 +807,7 @@ struct AvatarEditorSheet: View {
 
     private var screenHeight: CGFloat { layout.height > 320 ? layout.height : 844 }
     private var previewHeight: CGFloat { min(max(screenHeight * 0.32, 210), 330) }
-    private var sheetHeight: CGFloat { min(max(screenHeight * 0.8, 560), 700) }
+    private var sheetHeight: CGFloat { min(max(screenHeight * 0.72, 500), 620) }
 
     private var hasChanges: Bool {
         pickedNewImage

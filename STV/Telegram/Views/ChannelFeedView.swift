@@ -92,7 +92,7 @@ struct ChannelFeedView: View {
                     emptySubscriptions
                 } else if entries.isEmpty {
                     if !store.loading.isEmpty || !feed.ready || !store.cacheLoaded { DSLoading().padding(.top, 40) }
-                    else { DSEmptyState("还没有内容", systemImage: "paperplane", message: "下拉刷新，或点右上角 ↻").padding(.top, 20) }
+                    else { DSEmptyState("还没有内容", systemImage: "paperplane", message: "下拉刷新，或点右上角 ↻") }
                 }
                 ForEach(entries) { e in
                     TGPostCard(post: e.post, channel: store.channel(e.post.channel), verdict: e.verdict, actions: coordinator.actions)
@@ -204,7 +204,7 @@ struct ChannelFeedView: View {
 
     private var emptySubscriptions: some View {
         VStack(spacing: 14) {
-            DSEmptyState("还没有订阅频道", systemImage: "paperplane", message: "输入公开频道用户名或链接，例如 telegram、t.me/durov").padding(.bottom, -14)
+            DSEmptyState("还没有订阅频道", systemImage: "paperplane", message: "输入公开频道用户名或链接，例如 telegram、t.me/durov")
             HStack(spacing: 10) {
                 DSTextField("频道用户名 / 链接", text: $addText, icon: "at", id: "tg.empty.field").textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button {

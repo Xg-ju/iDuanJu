@@ -582,7 +582,7 @@ struct IPTVImportSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
         .accessibilityIdentifier("screen.iptvImport")
     }
 
@@ -707,7 +707,7 @@ struct IPTVSourcesSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
         .sheet(item: Binding(
             get: { epgSettingsSourceID.map { EPGTarget(id: $0) } },
             set: { epgSettingsSourceID = $0?.id }

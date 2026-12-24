@@ -385,7 +385,7 @@ struct HomeFolderEditorSheet: View {
                 .disabled(selectedKeys.isEmpty)
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 }
 

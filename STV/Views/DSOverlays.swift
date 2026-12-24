@@ -42,7 +42,7 @@ struct DSSheet<Trailing: View, Content: View, Footer: View>: View {
             RoundIconButton(systemName: "xmark", size: 36) { if let onClose { onClose() } else { dismiss() } }
                 .accessibilityLabel("关闭").accessibilityIdentifier(closeID ?? "sheet.close")
         }
-        .padding(.horizontal, DS.Space.xl).padding(.top, 22).padding(.bottom, DS.Space.md)
+        .padding(.horizontal, DS.Space.xl).padding(.top, 16).padding(.bottom, DS.Space.sm)
     }
 }
 
@@ -104,12 +104,12 @@ struct DSSheetFooter<Content: View>: View {
 /// 测量 + 钳制，只是标题栏 chrome 高度不同。
 enum ContentSizedSheet {
     /// 最小高度：免登录模式那种只有状态卡+一句说明的内容也不至于太扁。
-    static let minHeight: CGFloat = 260
+    static let minHeight: CGFloat = 220
     /// 首次呈现（还没量到内容）的估算高度，量到后立即收敛。
-    static let initialHeight: CGFloat = 380
+    static let initialHeight: CGFloat = 340
     /// 最大占屏比：账号再多也留一点背景，超出部分在 sheet 内滚动，
     /// 并保留 .large detent 可拖满。
-    static let maxScreenFraction: CGFloat = 0.92
+    static let maxScreenFraction: CGFloat = 0.86
 
     static func height(content: CGFloat, chrome: CGFloat) -> CGFloat {
         min(max(content + chrome, minHeight),
@@ -144,18 +144,18 @@ extension View {
 
 extension View {
     /// Sheet chrome shared by all sheets: detents, drag indicator, corner radius, glass background.
-    func dsSheetChrome(_ detents: Set<PresentationDetent> = [.medium, .large], indicator: Visibility = .hidden) -> some View {
+    func dsSheetChrome(_ detents: Set<PresentationDetent> = [.fraction(0.46), .large], indicator: Visibility = .hidden) -> some View {
         presentationDetents(detents)
             .presentationDragIndicator(indicator)
             .modifier(SheetCorner())
             .liquidSheetBackground()
     }
 
-    func dsSheet<C: View>(isPresented: Binding<Bool>, title: String, subtitle: String? = nil, detents: Set<PresentationDetent> = [.medium, .large], @ViewBuilder content: @escaping () -> C) -> some View {
+    func dsSheet<C: View>(isPresented: Binding<Bool>, title: String, subtitle: String? = nil, detents: Set<PresentationDetent> = [.fraction(0.46), .large], @ViewBuilder content: @escaping () -> C) -> some View {
         sheet(isPresented: isPresented) { DSSheet(title, subtitle: subtitle, content: content).dsSheetChrome(detents) }
     }
 
-    func dsSheet<I: Identifiable, C: View>(item: Binding<I?>, title: @escaping (I) -> String, detents: Set<PresentationDetent> = [.medium, .large], @ViewBuilder content: @escaping (I) -> C) -> some View {
+    func dsSheet<I: Identifiable, C: View>(item: Binding<I?>, title: @escaping (I) -> String, detents: Set<PresentationDetent> = [.fraction(0.46), .large], @ViewBuilder content: @escaping (I) -> C) -> some View {
         sheet(item: item) { i in DSSheet(title(i)) { content(i) }.dsSheetChrome(detents) }
     }
 
@@ -165,7 +165,7 @@ extension View {
             DSSheet(title) {
                 DSOptionList(options: options, selected: selection.wrappedValue, label: label, note: note) { selection.wrappedValue = $0; isPresented.wrappedValue = false }
             }
-            .dsSheetChrome(options.count > 6 ? [.medium, .large] : [.height(CGFloat(110 + options.count * 60)), .large])
+            .dsSheetChrome(options.count > 6 ? [.fraction(0.46), .large] : [.height(CGFloat(100 + options.count * 54)), .large])
         }
     }
 }
@@ -252,7 +252,7 @@ private struct DSDialogCard<Extra: View>: View {
                 .accessibilityHidden(true)
             if shown {
                 card
-                    .padding(.horizontal, 36)
+                    .padding(.horizontal, 28)
                     .transition(reduceMotion ? .opacity : .scale(scale: 1.08).combined(with: .opacity))
             }
         }
@@ -272,17 +272,17 @@ private struct DSDialogCard<Extra: View>: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .compatScrollBounceBasedOnSize()
-                    .frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: 220).fixedSize(horizontal: false, vertical: true)
                 }
                 extra
             }
-            .padding(.horizontal, DS.Space.xl).padding(.top, 22).padding(.bottom, 18)
+            .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, 14)
             buttons.padding(.horizontal, 14).padding(.bottom, 14)
         }
-        .frame(maxWidth: 340)
+        .frame(maxWidth: 320)
         .onGlassSurface()
         // Denser than a bar: whatever sits behind a dialog must not show through its text.
-        .liquidGlass(corner: 34, tone: .tinted(STVTheme.sheet.opacity(0.66)))
+        .liquidGlass(corner: 30, tone: .tinted(STVTheme.sheet.opacity(0.66)))
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
@@ -301,7 +301,7 @@ private struct DSDialogCard<Extra: View>: View {
         return Button { finish(a) } label: {
             Text(a.title).dsFont(16, a.role == .cancel ? .medium : .semibold).lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(a.role == .primary ? STVTheme.onAccent : a.role == .destructive ? DSTone.danger : STVTheme.text)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(a.role == .primary ? STVTheme.accent : a.role == .destructive ? DSTone.dangerSoft : STVTheme.glass, in: Capsule())
                 .contentShape(Capsule())
         }
@@ -533,13 +533,25 @@ struct DSEmptyState: View {
     var message: String? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
+    /// 区块内空状态（列表/卡片里）：小一号、无波浪线、留白收紧。
+    var secondaryActionTitle: String? = nil
+    var secondaryAction: (() -> Void)? = nil
+    var compact = false
+    /// 沉浸式暗底（抖音流/音乐播放器）：白字版，结构与普通版一致。
+    var onDark = false
 
-    init(_ title: String, systemImage: String, message: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    init(_ title: String, systemImage: String, message: String? = nil, actionTitle: String? = nil,
+         secondaryActionTitle: String? = nil, secondaryAction: (() -> Void)? = nil,
+         compact: Bool = false, onDark: Bool = false, action: (() -> Void)? = nil) {
         // 文案定式入口归一：「还没有X」→「暂无X」（搜索无果「没有找到X」保留）。
         self.title = DS.StateCopy.normalizedEmptyTitle(title)
         self.systemImage = systemImage
         self.message = message
         self.actionTitle = actionTitle
+        self.secondaryActionTitle = secondaryActionTitle
+        self.secondaryAction = secondaryAction
+        self.compact = compact
+        self.onDark = onDark
         self.action = action
     }
 
@@ -558,30 +570,57 @@ struct DSEmptyState: View {
                      action: retry)
     }
 
+    private var titleColor: Color { onDark ? .white : STVTheme.text }
+    private var messageColor: Color { onDark ? .white.opacity(0.72) : STVTheme.secondary }
+    private var iconColor: Color { onDark ? .white.opacity(0.85) : STVTheme.accent }
+    private var discColor: Color { onDark ? .white.opacity(0.12) : STVTheme.accentSoft }
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: compact ? 8 : 10) {
             ZStack {
-                Circle().fill(STVTheme.accentSoft)
+                Circle().fill(discColor)
                 YMScribbleCircle(seed: UInt64(abs(title.hashValue) % 97 + 13))
-                    .stroke(STVTheme.accent.opacity(0.80), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    .stroke(iconColor.opacity(0.80), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                     .padding(-3)
                 Image(systemName: systemImage)
-                    .font(.stv(26, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .font(.stv(compact ? 18 : 22, weight: .semibold)).foregroundStyle(iconColor)
             }
-            .frame(width: 66, height: 66)
-            .padding(.bottom, 4)
+            .frame(width: compact ? 44 : 56, height: compact ? 44 : 56)
+            .padding(.bottom, compact ? 0 : 2)
             .accessibilityHidden(true)
-            Text(title).dsFont(DS.FontSize.headline, .bold, relativeTo: .headline).foregroundStyle(STVTheme.text).multilineTextAlignment(.center)
-            YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.50), lineWidth: 1.8, speed: 1.8, active: false)
-                .frame(width: 54, height: 8)
-            if let message {
-                Text(message).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.center).lineSpacing(3)
+            Text(title).dsFont(compact ? 15 : DS.FontSize.headline, .bold, relativeTo: .headline)
+                .foregroundStyle(titleColor).multilineTextAlignment(.center)
+            if !compact {
+                YMAnimatedWave(waves: 3, color: iconColor.opacity(0.50), lineWidth: 1.8, speed: 1.8, active: false)
+                    .frame(width: 54, height: 8)
             }
-            if let actionTitle, let action {
-                Button(action: action) { PillButtonLabel(title: actionTitle, small: true) }.buttonStyle(PressScale()).padding(.top, 6)
+            if let message {
+                Text(message).dsFont(13, relativeTo: .footnote).foregroundStyle(messageColor)
+                    .multilineTextAlignment(.center).lineSpacing(3)
+            }
+            if actionTitle != nil || secondaryActionTitle != nil {
+                HStack(spacing: 10) {
+                    if let actionTitle, let action {
+                        Button(action: action) {
+                            PillButtonLabel(title: actionTitle, tone: onDark ? .white : .accent, small: true)
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                    if let secondaryActionTitle, let secondaryAction {
+                        Button(action: secondaryAction) {
+                            Text(secondaryActionTitle).font(.stv(13, weight: .semibold))
+                                .foregroundStyle(onDark ? .white : STVTheme.text)
+                                .padding(.horizontal, 16)
+                                .frame(height: DS.Metric.pillButtonSmallHeight)
+                                .background(onDark ? Color.white.opacity(0.14) : STVTheme.glass, in: Capsule())
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+                .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, DS.Space.xxxl).padding(.vertical, 36)
+        .padding(.horizontal, DS.Space.xl).padding(.vertical, compact ? 16 : 28)
     }
 }

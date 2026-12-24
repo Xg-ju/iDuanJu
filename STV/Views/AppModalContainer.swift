@@ -60,8 +60,8 @@ struct AppModalContainer<Content: View>: View {
             RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
                 .strokeBorder(STVTheme.cardBorder, lineWidth: 0.8)
         )
-        // 限宽：横屏 / 平板弹窗卡片居中、最多 620pt，不铺满整屏宽。
-        .frame(maxWidth: 620)
+        // 限宽：横屏 / 平板弹窗卡片居中、最多 560pt，不铺满整屏宽。
+        .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 10)
         .padding(.top, 8)

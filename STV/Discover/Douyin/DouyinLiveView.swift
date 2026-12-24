@@ -97,19 +97,9 @@ struct DouyinLiveGridView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 60)
         } else if items.isEmpty {
-            VStack(spacing: 10) {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.stv(30, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
-                Text(channelId == "follow_live" ? "关注的人暂时没有在直播" : "暂时没有直播")
-                    .font(.stv(14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                Text("下拉可以刷新。")
-                    .font(.stv(12))
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 60)
+            DSEmptyState(channelId == "follow_live" ? "关注的人暂时没有在直播" : "暂时没有直播",
+                         systemImage: "dot.radiowaves.left.and.right", message: "下拉可以刷新。", onDark: true)
+                .padding(.top, 32)
         } else {
             // 卡片是 3:4 竖海报，列数按竖版标准宽（旧横版列数把卡拉成 174×232）。
             LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 14) {
@@ -158,66 +148,19 @@ struct DouyinLiveGridView: View {
     }
 
     private func failureView(_ failure: Failure) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: failure.needLogin
-                  ? "person.crop.circle.badge.exclamationmark"
-                  : "wifi.exclamationmark")
-                .font(.stv(32, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
-            Text(failure.needVerify ? "抖音要求先完成验证"
-                 : failure.needLogin ? "登录后查看\(channelTitle)" : "加载失败")
-                .font(.stv(16, weight: .semibold))
-                .foregroundStyle(.white)
-            Text(failure.message)
-                .font(.stv(12.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.72))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 44)
-            HStack(spacing: 10) {
-                if failure.needLogin {
-                    Button {
-                        DS.tick()
-                        onLogin()
-                    } label: {
-                        Text("去登录")
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .background(.white, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        DS.tick()
-                        onAccounts()
-                    } label: {
-                        Text("切换账号")
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 0.6))
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Button {
-                        DS.tick()
-                        Task { await load(reset: true) }
-                    } label: {
-                        Text("重新加载")
-                            .font(.stv(14, weight: .semibold))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .background(.white, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+        DSEmptyState(failure.needVerify ? "抖音要求先完成验证"
+                     : failure.needLogin ? "登录后查看\(channelTitle)" : "加载失败",
+                     systemImage: failure.needLogin
+                         ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark",
+                     message: failure.message,
+                     actionTitle: failure.needLogin ? "去登录" : "重新加载",
+                     secondaryActionTitle: failure.needLogin ? "切换账号" : nil,
+                     secondaryAction: failure.needLogin ? { DS.tick(); onAccounts() } : nil,
+                     onDark: true) {
+            DS.tick()
+            if failure.needLogin { onLogin() } else { Task { await load(reset: true) } }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
+        .padding(.top, 32)
     }
 
     private func loadMore() {

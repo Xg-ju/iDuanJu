@@ -511,7 +511,7 @@ struct NovelReviewSheet: View {
                 }
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
         .task { await loadInitial() }
     }
 

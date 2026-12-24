@@ -465,7 +465,7 @@ struct DownloadsView: View {
         let items = dl.visible
         Group {
             if items.isEmpty {
-                ScrollView { DSEmptyState("还没有下载", systemImage: "arrow.down.circle", message: "在频道消息上点 ⬇︎ 或长按 → 下载。").padding(.top, 60) }
+                ScrollView { DSEmptyState("还没有下载", systemImage: "arrow.down.circle", message: "在频道消息上点 ⬇︎ 或长按 → 下载。") }
             } else {
                 List {
                     ForEach(items) { d in

@@ -60,7 +60,7 @@ struct NovelImportSheet: View {
             }
             .compatScrollBounceBasedOnSize()
         }
-        .dsSheetChrome(showBooks ? [.height(650), .large] : [.height(540), .large])
+        .dsSheetChrome(showBooks ? [.height(560), .large] : [.height(460), .large])
         .compatOnChange(of: busy) { onBusyChange?($0) }
         .onDisappear { onBusyChange?(false) }
     }

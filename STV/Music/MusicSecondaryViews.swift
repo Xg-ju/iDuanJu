@@ -917,7 +917,7 @@ private struct MusicImportLXSheet: View {
                 .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 
     private func submitURL() async {
@@ -1069,7 +1069,7 @@ struct MusicImportMFSheet: View {
                 .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 
     private func submitURL() async {

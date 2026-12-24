@@ -768,7 +768,7 @@ struct AchievementsView: View {
             }
             .padding(16)
         }
-        .presentationDetents([.fraction(0.8), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .sheet(item: $detail) { spec in
             BadgeDetailSheet(spec: spec)
         }
@@ -1045,7 +1045,7 @@ struct BadgeDetailSheet: View {
         }
         .padding(20)
         .background(STVTheme.sheet.ignoresSafeArea())
-        .presentationDetents([.medium])
+        .presentationDetents([.fraction(0.44), .large])
         .presentationDragIndicator(.hidden)
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }

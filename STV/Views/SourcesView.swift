@@ -327,7 +327,7 @@ struct SourcesView: View {
                 .scrollDisabled(draggingRow)
             }
             .compatOnChange(of: "\(gate.revision)-\(pluginStore.revision)") { _ in list = HomeSource.all }
-            .dsSheetChrome([.medium, .large])
+            .dsSheetChrome([.fraction(0.46), .large])
         }
     }
 
@@ -509,7 +509,7 @@ struct SourcesView: View {
             .onAppear { reloadItems() }
             .onDisappear { finishDrag() }
             .compatOnChange(of: gate.revision) { _ in reloadItems() }
-            .dsSheetChrome([.medium, .large])
+            .dsSheetChrome([.fraction(0.46), .large])
         }
 
         private func handleDragChanged(item: RootTabView.TabItem, locationY: CGFloat) {
@@ -636,7 +636,7 @@ struct SourcesView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
             }
-            .dsSheetChrome([.medium, .large])
+            .dsSheetChrome([.fraction(0.46), .large])
         }
     }
 

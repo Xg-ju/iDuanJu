@@ -318,7 +318,7 @@ struct LiveHubHomeView: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.fraction(0.44), .large])
     }
 
     private func submitFollowByLink() async {

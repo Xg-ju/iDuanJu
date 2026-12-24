@@ -92,7 +92,7 @@ struct PluginMarketplaceSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.8), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .task {
             await status.refresh()
             loadedOnce = true
@@ -277,14 +277,7 @@ struct PluginMarketplaceSheet: View {
     }
 
     private func emptyState(icon: String, title: String, message: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon).font(.stv(28)).foregroundStyle(STVTheme.tertiary)
-            Text(title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text)
-            Text(message).font(.stv(12)).foregroundStyle(STVTheme.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
+        DSEmptyState(title, systemImage: icon, message: message, compact: true)
     }
 
     // MARK: Actions

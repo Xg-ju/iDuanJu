@@ -428,31 +428,8 @@ struct DouyinFeedView: View {
 
     private func stateView(symbol: String, title: String, message: String,
                            actionTitle: String, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.stv(32, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
-            Text(title)
-                .font(.stv(16, weight: .semibold))
-                .foregroundStyle(.white)
-            Text(message)
-                .font(.stv(12.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.72))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 44)
-            Button {
-                DS.tick()
-                action()
-            } label: {
-                Text(actionTitle)
-                    .font(.stv(14, weight: .semibold))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(.white, in: Capsule())
-            }
-            .buttonStyle(.plain)
-        }
+        DSEmptyState(title, systemImage: symbol, message: message,
+                     actionTitle: actionTitle, onDark: true, action: action)
     }
 
     // MARK: 网格频道（精选/关注/历史）
@@ -1241,11 +1218,8 @@ private struct DouyinSearchSheet: View {
             }
             .scrollIndicators(.hidden)
         } else if sections.allSatisfy({ ($0.items ?? []).isEmpty }) {
-            Text("没有搜到相关结果")
-                .font(.stv(13))
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(maxWidth: .infinity)
-                .padding(.top, 40)
+            DSEmptyState("没有搜到相关结果", systemImage: "magnifyingglass", compact: true, onDark: true)
+                .padding(.top, 24)
             Spacer(minLength: 0)
         } else {
             ScrollView {

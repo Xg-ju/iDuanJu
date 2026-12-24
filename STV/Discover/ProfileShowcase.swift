@@ -59,7 +59,7 @@ struct ProfileBirthdaySheet: View {
                 }
                 .padding(16)
         }
-        .presentationDetents([.height(440), .large])
+        .presentationDetents([.height(360), .large])
         .presentationDragIndicator(.hidden)
         .onAppear {
             if let saved = store.birthdayDate { day = saved }
@@ -120,7 +120,7 @@ struct ProfileMBTISheet: View {
                 }
                 .padding(16)
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.46), .large])
         .presentationDragIndicator(.hidden)
     }
 }
@@ -179,7 +179,7 @@ struct ProfileShowcaseSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.82), .large])
+        .presentationDetents([.fraction(0.74), .large])
         .presentationDragIndicator(.hidden)
         // 有未保存草稿时禁止下拉关闭绕过「放弃确认」：必须走取消（弹确认）或保存。
         .interactiveDismissDisabled(hasChanges)

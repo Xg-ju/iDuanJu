@@ -101,7 +101,7 @@ struct DouyinShareSheet: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         })
-        .dsSheetChrome([.fraction(0.52), .large])
+        .dsSheetChrome([.fraction(0.48), .large])
         .task { await loadFriends() }
         .accessibilityIdentifier("douyin.shareSheet")
     }

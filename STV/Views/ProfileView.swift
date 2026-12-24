@@ -616,7 +616,7 @@ private struct ProfileAppearanceSection: View {
                         AppBackgroundSettingsView()
                             .padding(16)
                     }
-                    .presentationDetents([.fraction(0.62), .large])
+                    .presentationDetents([.fraction(0.56), .large])
                     .presentationDragIndicator(.hidden)
                 }
 
@@ -636,7 +636,7 @@ private struct ProfileAppearanceSection: View {
                     ) {
                         AppFontSettingsView()
                     }
-                    .presentationDetents([.fraction(0.62), .large])
+                    .presentationDetents([.fraction(0.56), .large])
                     .presentationDragIndicator(.hidden)
                 }
 
@@ -693,7 +693,7 @@ private struct ProfileAppearanceSection: View {
                         }
                         .padding(16)
                     }
-                    .presentationDetents([.height(400), .large])
+                    .presentationDetents([.height(360), .large])
                     .presentationDragIndicator(.hidden)
                 }
             }

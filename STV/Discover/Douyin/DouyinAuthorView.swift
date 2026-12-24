@@ -269,33 +269,15 @@ struct DouyinAuthorView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 36)
         } else if let failed, items.isEmpty {
-            VStack(spacing: 10) {
-                Text(failed)
-                    .font(.stv(13))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                Button {
-                    DS.tick()
-                    Task { await load(reset: true) }
-                } label: {
-                    Text("重新加载")
-                        .font(.stv(13, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 9)
-                        .background(.white, in: Capsule())
-                }
-                .buttonStyle(.plain)
+            DSEmptyState("作品加载失败", systemImage: "exclamationmark.triangle", message: failed,
+                         actionTitle: "重新加载", onDark: true) {
+                DS.tick()
+                Task { await load(reset: true) }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 36)
+            .padding(.top, 8)
         } else if items.isEmpty {
-            Text("这位作者暂时没有公开作品")
-                .font(.stv(13))
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(maxWidth: .infinity)
-                .padding(.top, 36)
+            DSEmptyState("这位作者暂时没有公开作品", systemImage: "film.stack", compact: true, onDark: true)
+                .padding(.top, 20)
         } else {
             LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(items, id: \.id) { card in

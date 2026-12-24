@@ -940,7 +940,7 @@ struct PlatformAccountsCard: View {
                 }
                 .padding(16)
         }
-        .presentationDetents([.fraction(0.66), .large])
+        .presentationDetents([.fraction(0.60), .large])
         .sheet(item: $loginPlatform) { platform in
             CoreLoginSheet(platform: platform)
                 .onDisappear { Task { await refreshAuth() } }

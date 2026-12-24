@@ -146,7 +146,7 @@ struct PlatformSwitcherSheet: View {
             },
             footer: { EmptyView() }
         )
-        .dsSheetChrome([.fraction(0.86), .large])
+        .dsSheetChrome([.fraction(0.78), .large])
         // 打开即呈现预计算快照；状态异步刷新（新鲜则跳过），不阻塞首帧。
         .task { await status.refreshIfStale() }
         .sheet(isPresented: $showMarket, onDismiss: {

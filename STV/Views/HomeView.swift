@@ -1026,24 +1026,13 @@ struct HomeView: View {
 
                         // Collapsible channel buckets
                         if activeBuckets.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "line.3.horizontal.decrease.circle")
-                                    .font(.stv(26))
-                                    .foregroundStyle(STVTheme.tertiary)
-                                Text("没有找到匹配的频道或片源")
-                                    .font(.stv(14.5, weight: .semibold))
-                                    .foregroundStyle(STVTheme.secondary)
-                                Button {
-                                    DS.tick()
-                                    channelQuery = ""
-                                    channelFilter = "全部"
-                                } label: {
-                                    MiniButtonLabel(title: "重置筛选")
-                                }
-                                .buttonStyle(PressScale())
+                            DSEmptyState("没有找到匹配的频道或片源",
+                                         systemImage: "line.3.horizontal.decrease.circle",
+                                         actionTitle: "重置筛选", compact: true) {
+                                DS.tick()
+                                channelQuery = ""
+                                channelFilter = "全部"
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 28)
                             .dsCard(DS.Radius.lg)
                         } else {
                             ForEach(activeBuckets, id: \.rawValue) { bucket in
@@ -1362,9 +1351,8 @@ struct HomeView: View {
                                 )
                             }
                         } else {
-                            Text("当前筛选下没有首页显示的频道")
-                                .dsFont(DS.FontSize.chip, relativeTo: .subheadline).foregroundStyle(STVTheme.tertiary)
-                                .frame(maxWidth: .infinity).padding(.vertical, 24).dsCard(DS.Radius.lg)
+                            DSEmptyState("当前筛选下暂无首页频道", systemImage: "rectangle.stack", compact: true)
+                                .dsCard(DS.Radius.lg)
                         }
 
                         if !hiddenItems.isEmpty {
@@ -1409,7 +1397,7 @@ struct HomeView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.channelPanel")
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 
     private var onboardingSheet: some View {

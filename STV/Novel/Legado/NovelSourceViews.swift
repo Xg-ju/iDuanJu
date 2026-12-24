@@ -827,7 +827,7 @@ struct NovelSearchView: View {
     }
 
     private func empty(_ title: String, _ text: String, action: (String, () -> Void)? = nil) -> some View {
-        DSEmptyState(title, systemImage: "magnifyingglass", message: text, actionTitle: action?.0, action: action?.1).padding(.top, 50)
+        DSEmptyState(title, systemImage: "magnifyingglass", message: text, actionTitle: action?.0, action: action?.1)
     }
 
     private func highlighted(_ name: String) -> AttributedString {

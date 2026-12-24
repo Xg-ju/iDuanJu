@@ -1156,7 +1156,7 @@ private struct SearchGroupSourcesSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.46), .large])
         .presentationDragIndicator(.hidden)
     }
 }
@@ -1324,6 +1324,6 @@ private struct SearchSourcePickerSheet: View {
                 .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 26)
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.fraction(0.46), .large])
     }
 }

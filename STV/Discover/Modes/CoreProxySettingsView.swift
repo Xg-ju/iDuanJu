@@ -146,7 +146,7 @@ struct CoreProxySettingsSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.62), .large])
+        .presentationDetents([.fraction(0.56), .large])
         .task { await load() }
         .onDisappear { testTask?.cancel() }
         .onChange(of: proxy) { _ in fieldEdited() }

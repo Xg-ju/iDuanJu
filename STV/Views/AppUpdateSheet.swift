@@ -117,7 +117,7 @@ struct AppUpdateSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.46), .large])
         .presentationDragIndicator(.hidden)
     }
 }
@@ -179,7 +179,7 @@ struct AppUpdateMirrorSheet: View {
             }
             .onAppear { draft = updater.mirrorPrefix }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.fraction(0.44), .large])
         .presentationDragIndicator(.hidden)
     }
 
@@ -254,7 +254,7 @@ struct AppReleaseListSheet: View {
             }
         }
         .task { await reload() }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.46), .large])
         .presentationDragIndicator(.hidden)
     }
 

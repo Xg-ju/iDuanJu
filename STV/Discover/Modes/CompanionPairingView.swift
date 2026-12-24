@@ -97,7 +97,7 @@ struct CompanionPairingSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.72), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .task { await load() }
         .dsConfirm("解除与「\(status?.displayName ?? "客厅伴侣")」的配对？",
                    isPresented: $confirmUnpair,

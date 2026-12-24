@@ -233,7 +233,7 @@ struct DramaDetailView: View {
                     switchToSourceSeries(target)
                 }
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.fraction(0.46), .large])
             .presentationDragIndicator(.hidden)
         }
         .task {
@@ -880,13 +880,9 @@ struct DramaDetailView: View {
 
         if list.isEmpty {
             // 无集数显形 + 可重试，不再只剩一个「选集」标题。
-            VStack(alignment: .leading, spacing: 10) {
-                Text("暂无集数").dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
-                Button { Task { await load() } } label: { PillButtonLabel(title: "重新加载", small: true) }
-                    .buttonStyle(PressScale())
-            }
-            .padding(.horizontal, DS.Space.page)
-            .padding(.top, 12)
+            DSEmptyState("暂无集数", systemImage: "list.number",
+                         actionTitle: "重新加载", compact: true) { Task { await load() } }
+                .padding(.horizontal, DS.Space.page)
         } else if ranges.indices.contains(g) {
             DetailEpisodeGrid(
                 series: series,

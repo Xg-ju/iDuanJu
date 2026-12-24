@@ -42,15 +42,13 @@ struct CoreDownloadsSection: View {
                 .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                 .dsCard(DS.Radius.lg)
             } else if store.items.isEmpty {
-                Text(store.loading
-                     ? "正在读取下载列表…"
-                     : "还没有离线下载。在抖音视频的「更多」里点「下载视频」，或长按其他平台的卡片选择下载，进度会出现在这里。")
-                    .dsFont(12, relativeTo: .caption)
-                    .foregroundStyle(STVTheme.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                if store.loading {
+                    DSLoading(label: "正在读取下载列表…")
+                } else {
+                    DSEmptyState("暂无离线下载", systemImage: "arrow.down.circle",
+                                 message: "在抖音视频的「更多」里点「下载视频」，或长按其他平台的卡片选择下载，进度会出现在这里。",
+                                 compact: true)
+                }
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(store.items.enumerated()), id: \.element.identity) { index, item in

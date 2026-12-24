@@ -133,7 +133,7 @@ struct TVBoxHomeView: View {
                 Image(systemName: "play.square.stack")
                     .font(.stv(44, weight: .light)).foregroundStyle(STVTheme.accent)
                     .padding(.top, 48)
-                Text("还没有 TVBox 片源")
+                Text("暂无 TVBox 片源")
                     .font(.stv(19, weight: .bold)).foregroundStyle(STVTheme.text)
                 Text("TVBox 不自带内容：添加一个订阅地址（TVBox 配置链接），内核会解析出站点、影视与直播；也可以添加 M3U/TXT 直播列表，或 OpenList / WebDAV 网盘。添加时内核会先真实加载校验，地址不对会直接报错。")
                     .font(.stv(13)).foregroundStyle(STVTheme.secondary)
@@ -187,7 +187,7 @@ struct TVBoxHomeView: View {
             Spacer()
             Image(systemName: "play.square.stack")
                 .font(.stv(40, weight: .light)).foregroundStyle(STVTheme.accent)
-            Text("还没有订阅源")
+            Text("暂无订阅源")
                 .font(.stv(18, weight: .bold)).foregroundStyle(STVTheme.text)
             Text("已添加\(sources.liveList.isEmpty ? "" : " \(sources.liveList.count) 个直播源")\(sources.diskList.isEmpty ? "" : " \(sources.diskList.count) 个网盘源")，但发现/片库需要一个 TVBox 订阅才能出内容。添加订阅后直播与网盘会一起聚合。")
                 .font(.stv(13)).foregroundStyle(STVTheme.secondary)
@@ -283,7 +283,7 @@ struct TVBoxSourcesSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.8), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .task {
             await load()
             applyIntentOnce()
@@ -881,7 +881,7 @@ struct TVBoxSourceEditorSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.46), .large])
         .accessibilityIdentifier("screen.tvboxEditor")
     }
 
@@ -1098,7 +1098,7 @@ struct TVBoxImportSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.72), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .accessibilityIdentifier("screen.tvboxImport")
     }
 
