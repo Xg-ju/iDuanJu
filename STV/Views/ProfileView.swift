@@ -27,7 +27,7 @@ struct ProfileView: View {
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
-                            // 预留：观影报告卡将插在账号卡与继续观看之间（本批不做功能、不放占位）。
+                            WatchReportSummaryCard()
                             ProfileLibrary()
                             // 账号管理：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下方、「外观与主题」上方。
                             AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
@@ -49,7 +49,7 @@ struct ProfileView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
                         ProfileAccountSection()
-                        // 预留：观影报告卡将插在账号卡与继续观看之间（本批不做功能、不放占位）。
+                        WatchReportSummaryCard()
                         ProfileLibrary()
                         AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                         ProfileAppearanceSection()

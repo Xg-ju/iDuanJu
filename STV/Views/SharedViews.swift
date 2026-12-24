@@ -88,6 +88,7 @@ enum Route: Hashable {
     case actorRank
     case favorites
     case history
+    case watchReport
     case sources
     case licenses
     case channels
@@ -149,6 +150,7 @@ extension View {
                 case .actorRank: ActorRankView()
                 case .favorites: LibraryListView(kind: .favorites)
                 case .history: LibraryListView(kind: .history)
+                case .watchReport: WatchReportView()
                 case .sources: SourcesView()
                 case .licenses: LicensesView()
                 case .channels: ChannelFeedView()

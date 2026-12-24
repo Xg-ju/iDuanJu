@@ -209,7 +209,7 @@ private struct SerendipityFeedContent: View {
     @State private var toast: String?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(mode: SerendipityMode) {
+    @MainActor init(mode: SerendipityMode) {
         _model = StateObject(wrappedValue: SerendipityFeedModel(mode: mode))
     }
 
@@ -480,7 +480,7 @@ private struct SerendipityPlayerPage: View {
     @State private var showPauseIcon = false
     @State private var pendingTap: DispatchWorkItem?
 
-    init(series: HGSeries, isActive: Bool, onFinale: @escaping () -> Void,
+    @MainActor init(series: HGSeries, isActive: Bool, onFinale: @escaping () -> Void,
          onDoubleTap: @escaping () -> Void) {
         self.series = series
         self.isActive = isActive

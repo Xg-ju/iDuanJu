@@ -249,7 +249,7 @@ struct AccentPaletteSheet: View {
     }
 
     private func dotButton(_ dot: DotItem) -> some View {
-        Button(action: dot.action) {
+        Button { dot.action() } label: {
             VStack(spacing: 7) {
                 dotMark(dot)
                 Text(dot.title)

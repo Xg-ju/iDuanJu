@@ -101,7 +101,7 @@ struct STVApp: App {
 enum DebugRoute {
     case root(Int), detail(String), search(String), searchEdit, actorRank, profile
     /// Multi-source hooks: `site:<source>:<id>`, `siteplay:<source>:<id>`, `board:<source>:<categoryId>`, `sources`, `licenses`.
-    case site(DramaSource, String, play: Bool), board(DramaSource, String), sources, licenses, siteLog, plugins, history
+    case site(DramaSource, String, play: Bool), board(DramaSource, String), sources, licenses, siteLog, plugins, history, watchReport
     /// `fxplay:/abs/file.mp4` — player on a local test stream (UI tests for orientation / progress bar).
     case fixturePlay(String)
     /// `tgplay:<channel>/<msgId>/<mediaIndex>` — a public channel video (t.me/s) straight in the player.
@@ -141,6 +141,7 @@ enum DebugRoute {
         case "sources": return .sources
         case "licenses": return .licenses
         case "history": return .history
+        case "watchreport": return .watchReport
         case "plugins": return .plugins
         case "sitelog": return .siteLog
         case "fxplay":
@@ -186,6 +187,7 @@ struct DebugRouteHost: View {
         case .sources: NavigationStack { SourcesView().routes() }
         case .licenses: NavigationStack { LicensesView().routes() }
         case .history: NavigationStack { LibraryListView(kind: .history).routes() }
+        case .watchReport: NavigationStack { WatchReportView().routes() }
         case .plugins: NavigationStack { PluginsView().routes() }
         case .siteLog: NavigationStack { SiteLogView().routes() }
         case .fixturePlay(let path):
