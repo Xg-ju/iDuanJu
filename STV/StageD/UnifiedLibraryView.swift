@@ -413,11 +413,11 @@ struct UnifiedLibraryView: View {
 
     // MARK: 本机音乐 / 小说 / 漫画
 
-    private func musicSection(tracks: [MusicTrack], title: String, emptyNote: String) -> some View {
+    private func musicSection(tracks: [MusicTrack], title: String, emptyNote note: String) -> some View {
         sectionShell(key: "music-\(title)", title: title, platform: .music,
                      count: tracks.count, preview: 6) {
             if tracks.isEmpty {
-                emptyNote(emptyNote)
+                emptyNote(note)
             } else {
                 VStack(spacing: 0) {
                     let list = shown(tracks, key: "music-\(title)", preview: 6)

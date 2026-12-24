@@ -112,6 +112,8 @@ struct CoreMediaCard: Decodable, Hashable, Identifiable {
     var pubTimeText: String? {
         guard let raw = extra?["pubTime"] else { return nil }
         switch raw {
+        case .int(let value):
+            return Self.relativeText(epoch: Double(value), hasTime: true)
         case .number(let value):
             return Self.relativeText(epoch: value, hasTime: true)
         case .string(let text):
