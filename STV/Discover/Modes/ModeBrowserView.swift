@@ -25,7 +25,7 @@ struct ModeBrowserView: View {
     @Environment(\.layoutMetrics) private var layout
 
     init(platform: DiscoverPlatform,
-         search: PlatformSearchModel = PlatformSearchModel(),
+         search: PlatformSearchModel,
          showsOwnSearch: Bool = true,
          reloadToken: Int = 0,
          discoverSwitcher: AnyView? = nil,

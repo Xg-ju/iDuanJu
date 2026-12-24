@@ -748,7 +748,7 @@ struct DSFormPage<Content: View, Trailing: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
-            DSNavBar(title, leading: {
+            DSNavBar(title: title, leading: {
                 if let onClose {
                     DSBarButton(systemName: "xmark") { onClose() }
                         .accessibilityLabel("关闭")
@@ -789,7 +789,7 @@ struct DSActionRow: View {
     let action: () -> Void
     var body: some View {
         Button {
-            DS.tap()
+            DS.tick()
             action()
         } label: {
             ZStack {

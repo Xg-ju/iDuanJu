@@ -354,7 +354,7 @@ final class GlobalSearchModel: ObservableObject {
         }
     }
 
-    private static func localSearch(query: String, favorites: [HGSeries],
+    nonisolated private static func localSearch(query: String, favorites: [HGSeries],
                                     history: [WatchProgress], books: [NovelBook]) -> ProviderResult {
         func matches(_ title: String, _ author: String?) -> Bool {
             title.localizedCaseInsensitiveContains(query)
@@ -388,7 +388,7 @@ final class GlobalSearchModel: ObservableObject {
         return ProviderResult(items: Array(items.prefix(30)))
     }
 
-    private static func failure(_ group: GlobalSearchGroup, key: String,
+    nonisolated private static func failure(_ group: GlobalSearchGroup, key: String,
                                 label: String, error: Error) -> GroupFailure {
         let described = StageDErrorText.describe(error)
         return GroupFailure(group: group, failure: StageDSourceFailure(
@@ -396,7 +396,7 @@ final class GlobalSearchModel: ObservableObject {
             message: described.message, needLogin: described.needLogin))
     }
 
-    private static func kernelFailure(_ group: GlobalSearchGroup, key: String,
+    nonisolated private static func kernelFailure(_ group: GlobalSearchGroup, key: String,
                                       label: String) -> GroupFailure {
         GroupFailure(group: group, failure: StageDSourceFailure(
             sourceKey: key, sourceLabel: label,

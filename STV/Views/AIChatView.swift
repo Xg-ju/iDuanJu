@@ -21,7 +21,7 @@ struct AIChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DSNavBar(store.displayName, leading: {
+            DSNavBar(title: store.displayName, leading: {
                 DSBarButton(systemName: "xmark") {
                     speaker.stop(); dictation.stop(); dismiss()
                 }

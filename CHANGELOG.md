@@ -1,3 +1,7 @@
+## 1.0.84 (build 95)
+
+- 修 1.0.83 编译错误（DSNavBar 标签/DS.tick/Space.s18/MainActor 隔离）
+
 ## 1.0.83 (build 94)
 
 - 全站视觉+逻辑收敛大包：六 tab、搜索合并、AI 独立成组、死入口清理

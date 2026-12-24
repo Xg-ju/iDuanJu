@@ -245,7 +245,7 @@ struct AISuiteView: View {
             DSSection("推荐", footer: "点一部直达全局搜索。") {
                 ForEach(recs) { rec in
                     Button {
-                        DS.tap()
+                        DS.tick()
                         searchKeyword = rec.keyword
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {

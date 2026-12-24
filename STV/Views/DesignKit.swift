@@ -58,6 +58,8 @@ enum DS {
         /// 行内/控件内间距正式档（非页边距；页边距只用 `page` 16）。
         static let s14: CGFloat = 14
         static let lg: CGFloat = 16
+        /// 表单分区 / 主按钮内边距正式档。
+        static let s18: CGFloat = 18
         static let xl: CGFloat = 20
         static let xxl: CGFloat = 24
         static let xxxl: CGFloat = 32
