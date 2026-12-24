@@ -2,6 +2,117 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
+/// 会员状态图标（资料卡昵称旁的自定标识，可在编辑页换）。
+enum MemberBadgeIcon: String, CaseIterable, Identifiable {
+    case crown, star, diamond, sparkles, heart, bolt, moon, flame
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .crown: return "crown.fill"
+        case .star: return "star.fill"
+        case .diamond: return "diamond.fill"
+        case .sparkles: return "sparkles"
+        case .heart: return "heart.fill"
+        case .bolt: return "bolt.fill"
+        case .moon: return "moon.fill"
+        case .flame: return "flame.fill"
+        }
+    }
+    var title: String {
+        switch self {
+        case .crown: return "皇冠"
+        case .star: return "星星"
+        case .diamond: return "钻石"
+        case .sparkles: return "闪光"
+        case .heart: return "爱心"
+        case .bolt: return "闪电"
+        case .moon: return "月亮"
+        case .flame: return "火焰"
+        }
+    }
+}
+
+/// 会员状态配色：渐变底 + 对应前景字色，深浅色下都成立（不跟随主题高亮，用户自选）。
+enum MemberBadgeColor: String, CaseIterable, Identifiable {
+    case gold, pink, purple, blue, mint, red, silver, ink
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .gold: return "鎏金"
+        case .pink: return "樱粉"
+        case .purple: return "丁香紫"
+        case .blue: return "晴空蓝"
+        case .mint: return "薄荷绿"
+        case .red: return "宝石红"
+        case .silver: return "铂银"
+        case .ink: return "曜石"
+        }
+    }
+    var gradient: [Color] {
+        switch self {
+        case .gold: return [Color(red: 1.00, green: 0.84, blue: 0.43), Color(red: 0.91, green: 0.64, blue: 0.13)]
+        case .pink: return [Color(red: 1.00, green: 0.65, blue: 0.75), Color(red: 0.91, green: 0.40, blue: 0.55)]
+        case .purple: return [Color(red: 0.74, green: 0.59, blue: 1.00), Color(red: 0.58, green: 0.36, blue: 0.93)]
+        case .blue: return [Color(red: 0.43, green: 0.69, blue: 1.00), Color(red: 0.15, green: 0.47, blue: 0.95)]
+        case .mint: return [Color(red: 0.33, green: 0.85, blue: 0.70), Color(red: 0.08, green: 0.64, blue: 0.52)]
+        case .red: return [Color(red: 0.94, green: 0.38, blue: 0.42), Color(red: 0.81, green: 0.11, blue: 0.15)]
+        case .silver: return [Color(red: 0.92, green: 0.94, blue: 0.97), Color(red: 0.71, green: 0.76, blue: 0.85)]
+        case .ink: return [Color(red: 0.24, green: 0.24, blue: 0.28), Color(red: 0.08, green: 0.08, blue: 0.10)]
+        }
+    }
+    /// 渐变底上的字色：浅底（金/银/粉）用深字，其余白字。
+    var onColor: Color {
+        switch self {
+        case .gold, .silver: return Color(red: 0.30, green: 0.20, blue: 0.02)
+        case .pink, .mint: return Color(red: 0.16, green: 0.10, blue: 0.12)
+        case .purple, .blue, .red, .ink: return .white
+        }
+    }
+}
+
+/// 会员状态 pill：渐变底 + 手绘虚线描边 + 右上小星星，与手绘金主题同语言。
+/// 纯展示组件，资料卡与编辑页预览共用同一份。
+struct MemberStatusPill: View {
+    let text: String
+    let icon: MemberBadgeIcon
+    let color: MemberBadgeColor
+    var fontSize: CGFloat = 11
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon.symbol)
+                .font(.stv(fontSize, weight: .bold))
+            Text(text.isEmpty ? "会员" : text)
+                .font(.stv(fontSize, weight: .heavy))
+                .lineLimit(1)
+        }
+        .foregroundStyle(color.onColor)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(
+            LinearGradient(colors: color.gradient, startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: Capsule()
+        )
+        .overlay {
+            Capsule()
+                .strokeBorder(color.onColor.opacity(0.45),
+                              style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [4, 3]))
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .topTrailing) {
+            YMDoodleSparkle()
+                .fill(color.gradient[0])
+                .frame(width: 9, height: 9)
+                .rotationEffect(.degrees(12))
+                .offset(x: 3, y: -4)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .fixedSize()
+        .accessibilityLabel("会员状态 \(text.isEmpty ? "会员" : text)")
+    }
+}
+
 /// 本机账号：昵称、头像源图、归一化裁剪参数与成品图只存在这台设备
 /// （Application Support/Avatars + UserDefaults）。头像源图与参数按需进 .idjbackup，不上云。
 /// 「账号状态」展示的是各接入平台在内核里的真实登录状态。
@@ -78,6 +189,12 @@ final class LocalProfileStore: ObservableObject {
     private static let showZodiacKey = "stv.profile.showZodiac"
     private static let showMBTIKey = "stv.profile.showMBTI"
     private static let showBadgeRowKey = "stv.profile.showBadgeRow"
+    private static let memberEnabledKey = "stv.profile.memberEnabled"
+    private static let memberTextKey = "stv.profile.memberText"
+    private static let memberIconKey = "stv.profile.memberIcon"
+    private static let memberColorKey = "stv.profile.memberColor"
+    /// 会员状态文案上限（昵称旁一小块，长了会挤昵称）。
+    static let memberTextLimit = 10
     /// 旧的合并开关，只在首次迁移时读，之后不再使用。
     private static let legacyShowTraitsKey = "stv.profile.showTraits"
     /// 旧的「观看历史分组」开关：1.0.48 起不再存在，只做迁移清理。
@@ -142,6 +259,19 @@ final class LocalProfileStore: ObservableObject {
     @Published var showBadgeRow: Bool {
         didSet { UserDefaults.standard.set(showBadgeRow, forKey: Self.showBadgeRowKey) }
     }
+    /// 会员状态（资料卡昵称旁的自定标识，文案/图标/颜色都可在编辑页改；不代表任何平台权益）。
+    @Published var memberEnabled: Bool {
+        didSet { UserDefaults.standard.set(memberEnabled, forKey: Self.memberEnabledKey) }
+    }
+    @Published var memberText: String {
+        didSet { UserDefaults.standard.set(memberText, forKey: Self.memberTextKey) }
+    }
+    @Published var memberIcon: MemberBadgeIcon {
+        didSet { UserDefaults.standard.set(memberIcon.rawValue, forKey: Self.memberIconKey) }
+    }
+    @Published var memberColor: MemberBadgeColor {
+        didSet { UserDefaults.standard.set(memberColor.rawValue, forKey: Self.memberColorKey) }
+    }
     /// 个性签名长度上限（30～50 字之间取 40）。
     static let signatureLimit = 40
     static let tagLimit = 12
@@ -192,6 +322,10 @@ final class LocalProfileStore: ObservableObject {
         showZodiac = d.object(forKey: Self.showZodiacKey) as? Bool ?? (legacyTraits ?? true)
         showMBTI = d.object(forKey: Self.showMBTIKey) as? Bool ?? (legacyTraits ?? true)
         showBadgeRow = d.object(forKey: Self.showBadgeRowKey) as? Bool ?? true
+        memberEnabled = d.object(forKey: Self.memberEnabledKey) as? Bool ?? true
+        memberText = d.string(forKey: Self.memberTextKey) ?? "SVIP"
+        memberIcon = d.string(forKey: Self.memberIconKey).flatMap(MemberBadgeIcon.init(rawValue:)) ?? .crown
+        memberColor = d.string(forKey: Self.memberColorKey).flatMap(MemberBadgeColor.init(rawValue:)) ?? .gold
         // 「观看历史分组」开关已移除，清掉残留 key，避免旧备份/旧配置继续影响判断。
         if d.object(forKey: Self.legacyShowHistoryKey) != nil {
             d.removeObject(forKey: Self.legacyShowHistoryKey)
@@ -532,10 +666,18 @@ struct ProfileAccountSection: View {
     /// 与全站卡片同一档透明度（STVTheme.card / 卡片透明度滑杆），不再单独写死 0.90/0.92。
     private var accountGround: Color { STVTheme.card(opacity: cardOpacity) }
 
-    /// 第一行：昵称放大加粗。编辑入口只留卡片右上角箭头（进展示设置改昵称等），不再叠铅笔。
+    /// 第一行：昵称放大加粗 + 会员状态 pill（头像旁，昵称右侧）。
+    /// 编辑入口只留卡片右上角箭头（进展示设置改昵称/会员状态等），不再叠铅笔。
     private var nameRow: some View {
-        nicknameText
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .center, spacing: 8) {
+            nicknameText
+            if store.memberEnabled {
+                MemberStatusPill(text: store.memberText, icon: store.memberIcon, color: store.memberColor)
+                    .accessibilityIdentifier("profile.memberStatus")
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var nicknameText: some View {

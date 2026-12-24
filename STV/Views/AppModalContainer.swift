@@ -54,6 +54,8 @@ struct AppModalContainer<Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.stvCardOpacity, background.cardOpacity)
+        // 主题在弹窗内切换（如自定义外观选手绘金）时，子视图读到的材质也要当场跟随。
+        .environment(\.appVisualTheme, theme.visualTheme)
         .background(surface)
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay(

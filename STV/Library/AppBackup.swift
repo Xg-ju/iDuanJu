@@ -293,6 +293,8 @@ enum AppBackup {
             var showProfileContinue: Bool? = nil
             var showHomeHistory: Bool? = nil
             var showHomeFavorites: Bool? = nil
+            /// 视觉主题 rawValue（默认档材质 / doodle_gold 手绘金）：nil = 旧备份无此字段，保持本机现值。
+            var visualTheme: String? = nil
         }
         struct ContentFilterData: Codable {
             var cjk: [String]
@@ -359,6 +361,11 @@ enum AppBackup {
             var showTraits: Bool? = nil
             /// 已移除的「观看历史分组」开关：只为能解出旧备份而保留，不还原。
             var showHistoryGroup: Bool? = nil
+            /// 会员状态（昵称旁自定标识）：nil = 旧备份无此字段，保持本机现值。
+            var memberEnabled: Bool? = nil
+            var memberText: String? = nil
+            var memberIcon: String? = nil
+            var memberColor: String? = nil
         }
         var profile: ProfileData? = nil
     }
@@ -1274,7 +1281,8 @@ enum AppBackup {
             showHomeContinue: AppThemeStore.shared.showHomeContinue,
             showProfileContinue: AppThemeStore.shared.showProfileContinue,
             showHomeHistory: AppThemeStore.shared.showHomeHistory,
-            showHomeFavorites: AppThemeStore.shared.showHomeFavorites
+            showHomeFavorites: AppThemeStore.shared.showHomeFavorites,
+            visualTheme: AppThemeStore.shared.visualTheme.rawValue
         )
 
         // Generic plugin login account profiles
@@ -1352,7 +1360,11 @@ enum AppBackup {
                 showBirthdayDate: LocalProfileStore.shared.showBirthdayDate,
                 showZodiac: LocalProfileStore.shared.showZodiac,
                 showMBTI: LocalProfileStore.shared.showMBTI,
-                showBadgeRow: LocalProfileStore.shared.showBadgeRow
+                showBadgeRow: LocalProfileStore.shared.showBadgeRow,
+                memberEnabled: LocalProfileStore.shared.memberEnabled,
+                memberText: LocalProfileStore.shared.memberText,
+                memberIcon: LocalProfileStore.shared.memberIcon.rawValue,
+                memberColor: LocalProfileStore.shared.memberColor.rawValue
             )
         )
     }
@@ -1397,6 +1409,16 @@ enum AppBackup {
                 if let value = profile.showMBTI { LocalProfileStore.shared.showMBTI = value }
             }
             if let value = profile.showBadgeRow { LocalProfileStore.shared.showBadgeRow = value }
+            if let value = profile.memberEnabled { LocalProfileStore.shared.memberEnabled = value }
+            if let value = profile.memberText {
+                LocalProfileStore.shared.memberText = String(value.prefix(LocalProfileStore.memberTextLimit))
+            }
+            if let value = profile.memberIcon, let icon = MemberBadgeIcon(rawValue: value) {
+                LocalProfileStore.shared.memberIcon = icon
+            }
+            if let value = profile.memberColor, let color = MemberBadgeColor(rawValue: value) {
+                LocalProfileStore.shared.memberColor = color
+            }
             // 源图 + 归一化参数重新渲染：还原后打开弹窗仍可改形状、调裁剪，而不是只剩一张裁好的小图。
             if let data = profile.avatarSourceJPEG, !data.isEmpty {
                 let crop = AvatarCropParams(
@@ -1774,6 +1796,12 @@ enum AppBackup {
             if let value = ap.showHomeFavorites,
                d.object(forKey: AppThemeStore.showFavoritesKey) as? Bool != value {
                 d.set(value, forKey: AppThemeStore.showFavoritesKey)
+            }
+            // 视觉主题：直接落盘后由 reloadFromDefaults 生效；高亮色由备份自己的 accent 字段还原，
+            // 不走 setDoodleGold 的主题包联动，避免覆盖备份里的高亮选择。
+            if let value = ap.visualTheme, AppVisualTheme(rawValue: value) != nil,
+               d.string(forKey: AppThemeStore.visualKey) != value {
+                d.set(value, forKey: AppThemeStore.visualKey)
             }
             AppThemeStore.shared.reloadFromDefaults()
             // 自定义字体颜色（浅/深两套）：空字符串表示跟随主题，清掉本机对应颜色。

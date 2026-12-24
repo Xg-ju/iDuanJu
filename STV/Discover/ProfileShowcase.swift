@@ -140,7 +140,7 @@ struct ProfileShowcaseSheet: View {
     /// 子弹窗只走一个 `sheet(item:)`：同一视图叠多个 `sheet(isPresented:)` 时
     /// 只有最后一个（查看全部徽章）能弹，个性标签 / 生日 / MBTI / 头像行点了没反应。
     private enum ShowcaseSheet: Identifiable {
-        case avatar, birthday, mbti, tags, allBadges
+        case avatar, birthday, mbti, tags, allBadges, member
         var id: Self { self }
     }
     @State private var activeSheet: ShowcaseSheet?
@@ -194,6 +194,7 @@ struct ProfileShowcaseSheet: View {
             case .mbti: ProfileMBTISheet()
             case .tags: TagsEditorSheet()
             case .allBadges: AchievementsView()
+            case .member: MemberStatusEditorSheet()
             }
         }
         .toolbar {
@@ -247,6 +248,25 @@ struct ProfileShowcaseSheet: View {
             editableRow(title: "生日", value: store.birthdayText.map { "\($0) \(store.zodiac ?? "")" } ?? "未设置") { activeSheet = .birthday }
             editableRow(title: "MBTI", value: store.mbti ?? "未设置") { activeSheet = .mbti }
             editableRow(title: "个性标签", value: store.tags.isEmpty ? "未设置" : store.tags.joined(separator: " · ")) { activeSheet = .tags }
+            Button {
+                DS.tick()
+                activeSheet = .member
+            } label: {
+                rowShell(title: "会员状态", subtitle: "昵称旁的标识，文案 / 图标 / 颜色自定") {
+                    HStack(spacing: 8) {
+                        if store.memberEnabled {
+                            MemberStatusPill(text: store.memberText, icon: store.memberIcon, color: store.memberColor)
+                        } else {
+                            Text("已隐藏")
+                                .font(.stv(12))
+                                .foregroundStyle(STVTheme.textSecondary)
+                        }
+                        chevron
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("showcase.member")
         }
     }
 
@@ -507,5 +527,157 @@ struct ProfileShowcaseSheet: View {
         store.setSignature(draftSignature)
         if !store.nickname.isEmpty { AchievementCenter.shared.note("identity.rename") }
         dismiss()
+    }
+}
+
+
+// MARK: - 会员状态编辑
+
+/// 会员状态编辑：显示开关 + 文案 + 图标 + 颜色，改动即时生效（顶部预览与资料卡同组件）。
+/// 这是用户自定的资料卡标识，不代表任何平台的会员权益。
+struct MemberStatusEditorSheet: View {
+    @ObservedObject private var store = LocalProfileStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+
+    var body: some View {
+        AppModalContainer(
+            title: "会员状态",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
+                // 实时预览：昵称 + pill，和资料卡第一行同排版。
+                HStack(spacing: 8) {
+                    AvatarView(size: 44)
+                    Text(store.nickname)
+                        .dsFont(19, .heavy, relativeTo: .title3)
+                        .foregroundStyle(STVTheme.textPrimary)
+                        .lineLimit(1)
+                    if store.memberEnabled {
+                        MemberStatusPill(text: store.memberText, icon: store.memberIcon,
+                                         color: store.memberColor, fontSize: 12)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .dsCard(DS.Radius.xl)
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("显示会员状态")
+                            .font(.stv(14))
+                            .foregroundStyle(STVTheme.textPrimary)
+                        Text("关掉后资料卡昵称旁不再显示")
+                            .font(.stv(10.5))
+                            .foregroundStyle(STVTheme.textTertiary)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: $store.memberEnabled)
+                        .labelsHidden()
+                        .tint(STVTheme.accentPrimary)
+                        .accessibilityLabel("显示会员状态")
+                }
+                .frame(minHeight: 44)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("文案（最多 \(LocalProfileStore.memberTextLimit) 字）")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                    TextField("SVIP", text: $store.memberText)
+                        .font(.stv(14))
+                        .padding(10)
+                        .frame(minHeight: 44)
+                        .background(STVTheme.glassBackground,
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                        .onChange(of: store.memberText) { value in
+                            if value.count > LocalProfileStore.memberTextLimit {
+                                store.memberText = String(value.prefix(LocalProfileStore.memberTextLimit))
+                            }
+                        }
+                        .accessibilityIdentifier("member.text")
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("图标")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(MemberBadgeIcon.allCases) { icon in
+                            let on = store.memberIcon == icon
+                            Button {
+                                DS.tick()
+                                store.memberIcon = icon
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: icon.symbol)
+                                        .font(.stv(17, weight: .semibold))
+                                    Text(icon.title)
+                                        .font(.stv(10))
+                                }
+                                .foregroundStyle(on ? STVTheme.accentOnPrimary : STVTheme.textPrimary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(on ? STVTheme.accentPrimary : STVTheme.glassBackground,
+                                            in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("图标 \(icon.title)")
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("颜色")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(MemberBadgeColor.allCases) { color in
+                            let on = store.memberColor == color
+                            Button {
+                                DS.tick()
+                                store.memberColor = color
+                            } label: {
+                                VStack(spacing: 5) {
+                                    Circle()
+                                        .fill(LinearGradient(colors: color.gradient,
+                                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 28, height: 28)
+                                        .overlay {
+                                            if on {
+                                                Image(systemName: "checkmark")
+                                                    .font(.stv(12, weight: .bold))
+                                                    .foregroundStyle(color.onColor)
+                                            }
+                                        }
+                                        .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                                    Text(color.title)
+                                        .font(.stv(10))
+                                        .foregroundStyle(STVTheme.textSecondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                                .background(on ? STVTheme.accentSoftBackground : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("颜色 \(color.title)")
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
+                }
+
+                Text("这是资料卡上的自定状态标识，不代表任何平台的会员权益。")
+                    .font(.stv(11))
+                    .foregroundStyle(STVTheme.textTertiary)
+            }
+            .padding(16)
+        }
+        .presentationDetents([.fraction(0.64), .large])
+        .presentationDragIndicator(.hidden)
     }
 }

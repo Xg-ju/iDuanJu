@@ -24,9 +24,13 @@ final class AppAccentStore: ObservableObject {
         let dark: UIColor?
     }
 
-    /// 预设色板（固定 8 个，顺序即展示顺序）：第一个是主题默认（nil 表示回落到 `STVTheme.accentBase`）。
+    /// 预设色板（固定 9 个，顺序即展示顺序）：第一个是主题默认（nil 表示回落到 `STVTheme.accentBase`）。
     static let presets: [Preset] = [
         Preset(id: "default", title: "荧光绿", light: nil, dark: nil),
+        // 鎏金：手绘金主题包的高亮，也可单独在「自定义高亮」里选。
+        Preset(id: "gold", title: "鎏金",
+               light: UIColor(red: 0.620, green: 0.420, blue: 0.000, alpha: 1),
+               dark: UIColor(red: 0.961, green: 0.761, blue: 0.282, alpha: 1)),
         Preset(id: "red", title: "宝石红",
                light: UIColor(red: 0.812, green: 0.106, blue: 0.145, alpha: 1),
                dark: UIColor(red: 0.937, green: 0.239, blue: 0.271, alpha: 1)),
@@ -52,8 +56,8 @@ final class AppAccentStore: ObservableObject {
 
     /// 自定义色块上限。
     static let maxCustomColors = 4
-    /// 色点合计上限（预设 8 + 智能 1 + 自定义 4）。
-    static let maxDots = 13
+    /// 色点合计上限（预设 9 + 智能 1 + 自定义 4）。
+    static let maxDots = 14
     /// 智能色点的 id：跟着自定义背景图取主色，没开背景时跟随系统蓝色。
     static let smartID = "smart"
 

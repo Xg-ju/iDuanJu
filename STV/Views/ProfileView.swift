@@ -579,126 +579,193 @@ private struct FavoritePosterCard: View {
     }
 }
 
+/// 「自定义外观」单一入口：主题（默认/手绘金）、自定义背景、自定义字体、自定义高亮、
+/// 跟随系统/浅色/深色、页面显示开关全部收进一个页面，不再在「我的」页平铺一整卡。
 private struct ProfileAppearanceSection: View {
+    @ObservedObject private var theme = AppThemeStore.shared
+    @ObservedObject private var accent = AppAccentStore.shared
+    @State private var showCustomAppearance = false
+
+    private var summary: String {
+        let themeTitle = theme.visualTheme == .doodleGold ? "手绘金" : "默认主题"
+        return "\(themeTitle) · \(theme.appearance.title) · \(accent.title)"
+    }
+
+    var body: some View {
+        DSSection("外观与主题", separatorInset: 58) {
+            DSRow("自定义外观", icon: "paintbrush.pointed",
+                  subtitle: "主题 / 背景 / 字体 / 高亮 / 深浅色 / 页面显示",
+                  value: summary, chevron: true,
+                  action: {
+                DS.tick()
+                showCustomAppearance = true
+            })
+            .accessibilityIdentifier("profile.customAppearance")
+            .sheet(isPresented: $showCustomAppearance) {
+                CustomAppearanceSheet()
+            }
+        }
+    }
+}
+
+/// 自定义外观页：所有外观设置一页收齐。主题与深浅色在本页直接切换；
+/// 背景 / 字体 / 高亮 / 页面显示开关点行进各自的子弹窗（单 sheet(item:) 避免叠弹窗失效）。
+private struct CustomAppearanceSheet: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
     @ObservedObject private var background = AppBackgroundStore.shared
-    @State private var showBackground = false
-    @State private var showFonts = false
-    @State private var showPalette = false
-    @State private var showHomeToggles = false
+    @Environment(\.dismiss) private var dismiss
+
+    private enum AppearanceSheet: Identifiable {
+        case background, fonts, palette, homeToggles
+        var id: Self { self }
+    }
+    @State private var activeSheet: AppearanceSheet?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("外观与主题")
-                .dsFont(13, .semibold, relativeTo: .footnote)
-                .foregroundStyle(STVTheme.secondary)
-                .padding(.horizontal, DS.Space.page)
-
-            // 顺序固定：自定义背景 → 自定义字体 → 自定义高亮 →
-            // 跟随系统/浅色/深色一行 → 页面显示开关。不再提供曜石手绘/液态玻璃选择。
-            DSSection(separatorInset: 58) {
-                DSRow("自定义背景", icon: "photo.on.rectangle.angled",
-                      value: background.enabled && background.hasImage ? "已开启" : "未开启", chevron: true,
-                      action: {
-                    DS.tick()
-                    showBackground = true
-                })
-                .accessibilityIdentifier("profile.background")
-                .sheet(isPresented: $showBackground) {
-                    AppModalContainer(
-                        title: "自定义背景",
-                        cancelTitle: nil,
-                        confirmTitle: "完成",
-                        onConfirm: { showBackground = false }
-                    ) {
-                        AppBackgroundSettingsView()
-                            .padding(16)
-                    }
-                    .presentationDetents([.fraction(0.56), .large])
-                    .presentationDragIndicator(.hidden)
+        AppModalContainer(
+            title: "自定义外观",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
+            VStack(alignment: .leading, spacing: 18) {
+                group("主题") {
+                    // 默认 ⇄ 手绘金（深色金 + 手绘描边）。切回默认恢复之前的材质与高亮。
+                    SegmentedTabs(
+                        items: [false, true],
+                        selection: Binding(
+                            get: { theme.visualTheme == .doodleGold },
+                            set: { theme.setDoodleGold($0) }
+                        ),
+                        label: { $0 ? "手绘金" : "默认" },
+                        idPrefix: "appearance.theme"
+                    )
+                    Text(theme.visualTheme == .doodleGold
+                         ? "深色金底 + 金色手绘描边，高亮已切鎏金；切回默认会恢复之前的高亮。"
+                         : "手绘金是深色金底 + 金色手绘虚线描边，星星与波浪线随之变金。")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                DSRow("自定义字体", icon: "textformat",
-                      value: fonts.selectedID ?? "系统字体", chevron: true,
-                      action: {
-                    DS.tick()
-                    showFonts = true
-                })
-                .accessibilityIdentifier("profile.fonts")
-                .sheet(isPresented: $showFonts) {
-                    AppModalContainer(
-                        title: "自定义字体",
-                        cancelTitle: nil,
-                        confirmTitle: "完成",
-                        onConfirm: { showFonts = false }
-                    ) {
-                        AppFontSettingsView()
-                    }
-                    .presentationDetents([.fraction(0.56), .large])
-                    .presentationDragIndicator(.hidden)
+                group("深浅色") {
+                    SegmentedTabs(
+                        items: AppAppearanceMode.allCases,
+                        selection: $theme.appearance,
+                        label: \.title,
+                        idPrefix: "appearance.mode"
+                    )
                 }
 
-                // 标准设置行：图标 + 标题 + 当前色小圆点 + 色名 + 箭头。
-                DSRow(title: "自定义高亮", icon: "paintpalette") {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(accent.displayColor)
-                            .frame(width: 14, height: 14)
-                            .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
-                        Text(accent.title)
-                            .dsFont(14, relativeTo: .subheadline, role: .body)
-                            .foregroundStyle(STVTheme.secondary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.stv(12, weight: .semibold))
-                            .foregroundStyle(STVTheme.tertiary)
-                    }
-                }
-                .onTapGesture {
-                    DS.tick()
-                    showPalette = true
-                }
-                .accessibilityIdentifier("profile.accent.row")
+                group("自定义", inset: false) {
+                    DSSection(separatorInset: 58) {
+                        DSRow("自定义背景", icon: "photo.on.rectangle.angled",
+                              value: background.enabled && background.hasImage ? "已开启" : "未开启",
+                              chevron: true,
+                              action: { DS.tick(); activeSheet = .background })
+                        .accessibilityIdentifier("appearance.background")
 
-                SegmentedTabs(
-                    items: AppAppearanceMode.allCases,
-                    selection: $theme.appearance,
-                    label: \.title,
-                    idPrefix: "profile.appearance"
-                )
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                        DSRow("自定义字体", icon: "textformat",
+                              value: fonts.selectedID ?? "系统字体", chevron: true,
+                              action: { DS.tick(); activeSheet = .fonts })
+                        .accessibilityIdentifier("appearance.fonts")
 
-                DSRow("页面显示开关", icon: "eye",
-                      subtitle: "继续观看 / 观看历史 / 我的收藏", chevron: true,
-                      action: {
-                    DS.tick()
-                    showHomeToggles = true
-                })
-                .accessibilityIdentifier("profile.homeToggles.row")
-                .sheet(isPresented: $showHomeToggles) {
-                    AppModalContainer(
-                        title: "页面显示开关",
-                        cancelTitle: nil,
-                        confirmTitle: "完成",
-                        onConfirm: { showHomeToggles = false }
-                    ) {
-                        VStack(spacing: 16) {
-                            homeToggle("首页继续观看", scope: "影响首页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
-                            homeToggle("我的页继续观看", scope: "影响「我的」页", isOn: $theme.showProfileContinue, id: "profile.profile.continue")
-                            homeToggle("观看历史", scope: "影响「我的」页", isOn: $theme.showHomeHistory, id: "profile.home.history")
-                            homeToggle("我的收藏", scope: "影响「我的」页", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                        // 标准设置行：图标 + 标题 + 当前色小圆点 + 色名 + 箭头。
+                        DSRow(title: "自定义高亮", icon: "paintpalette") {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(accent.displayColor)
+                                    .frame(width: 14, height: 14)
+                                    .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                                Text(accent.title)
+                                    .dsFont(14, relativeTo: .subheadline, role: .body)
+                                    .foregroundStyle(STVTheme.secondary)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.right")
+                                    .font(.stv(12, weight: .semibold))
+                                    .foregroundStyle(STVTheme.tertiary)
+                            }
                         }
-                        .padding(16)
+                        .onTapGesture {
+                            DS.tick()
+                            activeSheet = .palette
+                        }
+                        .accessibilityIdentifier("appearance.accent.row")
+
+                        DSRow("页面显示开关", icon: "eye",
+                              subtitle: "继续观看 / 观看历史 / 我的收藏", chevron: true,
+                              action: { DS.tick(); activeSheet = .homeToggles })
+                        .accessibilityIdentifier("appearance.homeToggles.row")
                     }
-                    .presentationDetents([.height(360), .large])
-                    .presentationDragIndicator(.hidden)
                 }
             }
+            .padding(.top, 14)
         }
-        .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
+        .presentationDetents([.fraction(0.64), .large])
+        .presentationDragIndicator(.hidden)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .background:
+                AppModalContainer(
+                    title: "自定义背景",
+                    cancelTitle: nil,
+                    confirmTitle: "完成",
+                    onConfirm: { activeSheet = nil }
+                ) {
+                    AppBackgroundSettingsView()
+                        .padding(16)
+                }
+                .presentationDetents([.fraction(0.56), .large])
+                .presentationDragIndicator(.hidden)
+            case .fonts:
+                AppModalContainer(
+                    title: "自定义字体",
+                    cancelTitle: nil,
+                    confirmTitle: "完成",
+                    onConfirm: { activeSheet = nil }
+                ) {
+                    AppFontSettingsView()
+                }
+                .presentationDetents([.fraction(0.56), .large])
+                .presentationDragIndicator(.hidden)
+            case .palette:
+                AccentPaletteSheet()
+            case .homeToggles:
+                AppModalContainer(
+                    title: "页面显示开关",
+                    cancelTitle: nil,
+                    confirmTitle: "完成",
+                    onConfirm: { activeSheet = nil }
+                ) {
+                    VStack(spacing: 16) {
+                        homeToggle("首页继续观看", scope: "影响首页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                        homeToggle("我的页继续观看", scope: "影响「我的」页", isOn: $theme.showProfileContinue, id: "profile.profile.continue")
+                        homeToggle("观看历史", scope: "影响「我的」页", isOn: $theme.showHomeHistory, id: "profile.home.history")
+                        homeToggle("我的收藏", scope: "影响「我的」页", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
+                    }
+                    .padding(16)
+                }
+                .presentationDetents([.height(360), .large])
+                .presentationDragIndicator(.hidden)
+            }
+        }
+    }
+
+    /// inset=true 时内容补页面边距；DSSection 自带边距的组传 false，避免双层内缩与上方分段条不对齐。
+    private func group<Content: View>(_ title: String, inset: Bool = true,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.stv(12, weight: .semibold))
+                .foregroundStyle(STVTheme.textSecondary)
+                .padding(.horizontal, DS.Space.xl)
+            VStack(alignment: .leading, spacing: 10) {
+                content()
+            }
+            .padding(.horizontal, inset ? DS.Space.page : 0)
+        }
     }
 
     private func homeToggle(_ title: String, scope: String, isOn: Binding<Bool>, id: String) -> some View {

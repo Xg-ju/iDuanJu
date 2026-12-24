@@ -6,9 +6,13 @@ import UIKit
 /// User-selectable control/bar surface material for iOS (preserves the full Obsidian/Paper + Doodle visual identity in both modes):
 /// - `doodle`: Signature Obsidian / Warm Paper frosted controls with hand-drawn sketch rims.
 /// - `liquidGlass`: Native iOS 26+ transparent Liquid Glass (`.glassEffect`) on floating docks, pills, nav buttons & sheets, keeping all Doodle icons, titles, sparkles & Acid Lime/Olive palette intact.
+/// - `doodleGold`: 手绘金——深色暖黑底 + 鎏金高亮 + 金色手绘虚线描边（浅色为暖奶油底），
+///   星星/波浪线等手绘图案随高亮变金。外观页「主题」在默认与手绘金之间二选一，
+///   不再单独暴露曜石手绘/液态玻璃（默认档内部仍按平台走那两套材质）。
 enum AppVisualTheme: String, CaseIterable, Identifiable, Hashable {
     case doodle = "doodle"
     case liquidGlass = "liquid_glass"
+    case doodleGold = "doodle_gold"
 
     var id: String { rawValue }
 
@@ -16,12 +20,14 @@ enum AppVisualTheme: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .doodle: return "曜石手绘"
         case .liquidGlass: return "液态玻璃"
+        case .doodleGold: return "手绘金"
         }
     }
 
     var subtitle: String {
         switch self {
         case .doodle: return "磨砂手账 · 虚线描边"
+        case .doodleGold: return "深色金 · 手绘描边"
         case .liquidGlass:
             if #available(iOS 26.0, *) {
                 return "原生大液态玻璃 · 自动收缩底栏"
@@ -65,6 +71,11 @@ final class AppThemeStore: ObservableObject {
     static let shared = AppThemeStore()
     static let visualKey = "stv.theme.visual"
     static let appearanceKey = "stv.theme.appearance"
+    /// 切到手绘金之前的默认档材质（曜石手绘/液态玻璃）与高亮色，切回「默认」时原样恢复，
+    /// 不让用户先前选的薄荷绿/樱花粉等被主题包吞掉。
+    private static let visualBeforeGoldKey = "stv.theme.visualBeforeGold"
+    private static let accentBeforeGoldKey = "stv.theme.accentBeforeGold"
+    private static let accentHexBeforeGoldKey = "stv.theme.accentHexBeforeGold"
 
     nonisolated(unsafe) static var currentVisualTheme: AppVisualTheme = AppVisualTheme.platformDefault
 
@@ -121,6 +132,41 @@ final class AppThemeStore: ObservableObject {
         Self.currentVisualTheme = savedVisual
     }
 
+    /// 外观页「主题」二选一：默认 ⇄ 手绘金。
+    /// 手绘金是主题包：材质切金色手绘描边、高亮切鎏金预设；切回默认时恢复
+    /// 进入手绘金之前的材质与高亮（用户在手绘金期间自己改过高亮则不覆盖他的新选择）。
+    func setDoodleGold(_ on: Bool) {
+        let d = UserDefaults.standard
+        let accent = AppAccentStore.shared
+        if on {
+            guard visualTheme != .doodleGold else { return }
+            d.set(visualTheme.rawValue, forKey: Self.visualBeforeGoldKey)
+            if accent.selectedID != "gold" {
+                d.set(accent.selectedID, forKey: Self.accentBeforeGoldKey)
+                if let hex = accent.customHex {
+                    d.set(hex, forKey: Self.accentHexBeforeGoldKey)
+                } else {
+                    d.removeObject(forKey: Self.accentHexBeforeGoldKey)
+                }
+            }
+            visualTheme = .doodleGold
+            accent.select("gold")
+        } else {
+            guard visualTheme == .doodleGold else { return }
+            let saved = d.string(forKey: Self.visualBeforeGoldKey)
+                .flatMap(AppVisualTheme.init(rawValue:))
+            visualTheme = (saved == .doodleGold ? nil : saved) ?? AppVisualTheme.platformDefault
+            if accent.selectedID == "gold",
+               let previous = d.string(forKey: Self.accentBeforeGoldKey) {
+                if previous == "custom", let hex = d.string(forKey: Self.accentHexBeforeGoldKey) {
+                    accent.selectCustom(hex)
+                } else {
+                    accent.select(previous)
+                }
+            }
+        }
+    }
+
     func reloadFromDefaults() {
         let d = UserDefaults.standard
         let v = d.string(forKey: Self.visualKey).flatMap(AppVisualTheme.init(rawValue:)) ?? AppVisualTheme.platformDefault
@@ -166,8 +212,15 @@ extension EnvironmentValues {
 /// own subtree + leaf hosting controller, so underlying NavigationStack pages stay in the user's light/dark theme.
 enum STVTheme {
     static var isLiquidGlass: Bool { AppThemeStore.currentVisualTheme == .liquidGlass }
+    /// 手绘金：暖黑/暖奶油底 + 金色描边与高亮。静态 token 按当前主题取值，
+    /// 根视图观察 AppThemeStore，切换时整棵树重绘（与强调色同一条刷新路径）。
+    static var isDoodleGold: Bool { AppThemeStore.currentVisualTheme == .doodleGold }
 
-    static let bgBase = adaptive(light: (0.965, 0.961, 0.945), dark: (0.039, 0.039, 0.047))
+    static var bgBase: Color {
+        isDoodleGold
+            ? adaptive(light: (0.973, 0.949, 0.906), dark: (0.043, 0.035, 0.024))
+            : adaptive(light: (0.965, 0.961, 0.945), dark: (0.039, 0.039, 0.047))
+    }
     /// 开了自定义背景时整页让出底色，背景图从最底层透上来。
     /// 有自定义背景图时页面底色必须透明，否则会把根视图最底层那张图盖死。
     /// 静态标记只做快速判断，再兜一层 Store 的真实状态，避免晚一拍导致整页还是黑的。
@@ -195,7 +248,9 @@ enum STVTheme {
     /// environment 变化才会失效重绘；无参版本只适合本身已观察背景店的视图。
     static func surface(opacity: Double) -> Color {
         guard backgroundActive else {
-            return adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
+            return isDoodleGold
+                ? adaptive(light: (1, 0.988, 0.961), dark: (0.090, 0.075, 0.051))
+                : adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
         }
         let a = max(opacity - 0.08, 0.15)
         return rgba(light: (255, 255, 255, a), dark: (14, 14, 16, a))
@@ -204,7 +259,9 @@ enum STVTheme {
     /// 次级面（卡片内的分区底）。同上：有背景时浅/深给出一致的透出比例。
     static func elevated(opacity: Double) -> Color {
         guard backgroundActive else {
-            return adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
+            return isDoodleGold
+                ? adaptive(light: (0.937, 0.906, 0.843), dark: (0.133, 0.110, 0.071))
+                : adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
         }
         let a = max(opacity - 0.16, 0.12)
         return rgba(light: (255, 255, 255, a), dark: (24, 24, 28, a))
@@ -239,8 +296,12 @@ enum STVTheme {
         customText(opacity: 0.72,
                    lightBase: (100, 102, 110, 1), darkBase: (154, 156, 166, 1)) ?? secondaryBase
     }
-    /// 主题自带高亮色（荧光绿 / 橄榄绿）。强调色未自定义时全站都回落到它。
-    static let accentBase = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    /// 主题自带高亮色（荧光绿 / 橄榄绿；手绘金为鎏金）。强调色未自定义时全站都回落到它。
+    static var accentBase: Color {
+        isDoodleGold
+            ? adaptive(light: (0.620, 0.420, 0.000), dark: (0.961, 0.761, 0.282))
+            : adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    }
     /// 全局强调色：用户在外观与主题里选过色就走选中的颜色，否则用 `accentBase`。
     static var accent: Color {
         guard let pair = AppAccentStore.activePair else { return accentBase }
@@ -257,10 +318,22 @@ enum STVTheme {
                    lightBase: (100, 102, 110, 0.68), darkBase: (154, 156, 166, 0.64)) ?? tertiaryBase
     }
     /// Unselected control ground (chips, segmented track, round buttons).
-    static let glass = rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))
-    static let glassBorder = rgba(light: (20, 20, 22, 0.11), dark: (255, 255, 255, 0.13))
+    static var glass: Color {
+        isDoodleGold
+            ? rgba(light: (120, 84, 10, 0.07), dark: (255, 214, 140, 0.08))
+            : rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))
+    }
+    static var glassBorder: Color {
+        isDoodleGold
+            ? rgba(light: (158, 107, 0, 0.38), dark: (245, 194, 72, 0.42))
+            : rgba(light: (20, 20, 22, 0.11), dark: (255, 255, 255, 0.13))
+    }
     /// 1 px separators between rows / around the segmented track.
-    static let hairline = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.10))
+    static var hairline: Color {
+        isDoodleGold
+            ? rgba(light: (120, 84, 10, 0.16), dark: (245, 194, 72, 0.18))
+            : rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.10))
+    }
     /// 强调色的低饱和底色（选中行、图标底座、标签底）。
     static var accentSoft: Color { accent.opacity(0.13) }
     /// 强调色的描边。
@@ -280,7 +353,9 @@ enum STVTheme {
     /// 启用背景后两套模式统一改成半透明，浅色不会再糊一层不透明白。
     static func card(opacity: Double) -> Color {
         guard backgroundActive else {
-            return rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
+            return isDoodleGold
+                ? rgba(light: (255, 252, 245, 1), dark: (255, 214, 140, 0.065))
+                : rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
         }
         return rgba(light: (255, 255, 255, opacity), dark: (12, 12, 14, opacity))
     }
@@ -292,18 +367,43 @@ enum STVTheme {
     static func cardPreview(opacity: Double) -> Color {
         rgba(light: (255, 255, 255, opacity), dark: (12, 12, 14, opacity))
     }
-    static let cardBorder = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
+    /// 卡片描边：手绘金下是金色（配合 DSCardGround 的虚线 = 手绘描边）。
+    static var cardBorder: Color {
+        isDoodleGold
+            ? rgba(light: (158, 107, 0, 0.42), dark: (245, 194, 72, 0.45))
+            : rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
+    }
     /// Selected thumb of the segmented control and neutral ("全部") chips.
-    static let thumb = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))
+    static var thumb: Color {
+        isDoodleGold
+            ? rgba(light: (255, 252, 245, 1), dark: (255, 214, 140, 0.20))
+            : rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))
+    }
     /// Floating bars (tab bar, sticky filter, play bar) under the blur.
-    static let bar = rgba(light: (246, 245, 241, 0.84), dark: (16, 16, 20, 0.78))
-    static let sheet = rgba(light: (246, 245, 241, 1), dark: (20, 20, 24, 1))
-    static let rail = rgba(light: (20, 20, 22, 0.035), dark: (255, 255, 255, 0.04))
+    static var bar: Color {
+        isDoodleGold
+            ? rgba(light: (250, 242, 231, 0.86), dark: (24, 19, 12, 0.82))
+            : rgba(light: (246, 245, 241, 0.84), dark: (16, 16, 20, 0.78))
+    }
+    static var sheet: Color {
+        isDoodleGold
+            ? rgba(light: (250, 242, 231, 1), dark: (26, 21, 13, 1))
+            : rgba(light: (246, 245, 241, 1), dark: (20, 20, 24, 1))
+    }
+    static var rail: Color {
+        isDoodleGold
+            ? rgba(light: (120, 84, 10, 0.05), dark: (255, 214, 140, 0.05))
+            : rgba(light: (20, 20, 22, 0.035), dark: (255, 255, 255, 0.04))
+    }
     static let gold = rgba(light: (219, 154, 0, 1), dark: (255, 199, 64, 1))
     static let silver = rgba(light: (135, 147, 173, 1), dark: (199, 209, 230, 1))
     static let bronze = rgba(light: (197, 115, 58, 1), dark: (219, 140, 82, 1))
     /// Pinned headers: page colour at 82 % under the blur.
-    static let pin = rgba(light: (246, 245, 241, 0.84), dark: (10, 10, 12, 0.82))
+    static var pin: Color {
+        isDoodleGold
+            ? rgba(light: (250, 242, 231, 0.86), dark: (14, 11, 7, 0.85))
+            : rgba(light: (246, 245, 241, 0.84), dark: (10, 10, 12, 0.82))
+    }
     static let dim = rgba(light: (20, 20, 22, 0.34), dark: (0, 0, 0, 0.56))
     /// Card / thumb shadows only exist in light mode (dark relies on borders).
     static let shadowSoft = rgba(light: (20, 20, 22, 0.06), dark: (0, 0, 0, 0))
