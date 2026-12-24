@@ -575,7 +575,7 @@ private struct PlatformSettingsSheet: View {
     @State private var showCompanion = false
 
     var body: some View {
-        DSSheet(title: "平台设置") {
+        DSSheet("平台设置") {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     row(icon: "network", title: "代理设置", subtitle: proxySubtitle) {

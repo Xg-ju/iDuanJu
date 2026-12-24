@@ -687,7 +687,7 @@ struct NovelSearchView: View {
             .dsAmbient(cool: true)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Group.self) { g in
-                Group {
+                SwiftUI.Group {
                     switch g.kind {
                     case .legado(let items): NovelWebDetailView(items: items)
                     case .plugin(let pid, _, let item): PluginNovelDetailView(pluginID: pid, item: item)

@@ -30,7 +30,7 @@ enum DouyinPrefs {
 
     /// 弹幕开关的持久化读写收口到 `DouyinDanmakuPrefs`（Observable）；
     /// 这里保留同名入口只是转发，UI 必须观察那个对象才会即时刷新。
-    static var danmakuEnabled: Bool {
+    @MainActor static var danmakuEnabled: Bool {
         get { DouyinDanmakuPrefs.shared.enabled }
         set { DouyinDanmakuPrefs.shared.enabled = newValue }
     }

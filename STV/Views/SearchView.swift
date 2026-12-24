@@ -1109,6 +1109,7 @@ private struct SearchSourcePickerSheet: View {
     let onSelectScope: (SearchScopeMode) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var pluginStore = PluginStore.shared
     @State private var filterText = ""
