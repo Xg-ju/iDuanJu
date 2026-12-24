@@ -511,7 +511,7 @@ struct MangaDetailView: View {
         let off = store.offlineState(d.item, c)
         let reading = store.progress[item.id]?.chapterId == c.chapterId
         return HStack(spacing: 8) {
-            Button { reader = ReaderTarget(chapters: d.chapters, index: c.index, page: reading ? store.progress[item.id]!.page : 0) } label: {
+            Button { reader = ReaderTarget(chapters: d.chapters, index: c.index, page: reading ? (store.progress[item.id]?.page ?? 0) : 0) } label: {
                 HStack(spacing: 8) {
                     if reading { Circle().fill(STVTheme.accent).frame(width: 6, height: 6) }
                     Text(c.title).dsFont(15, reading ? .semibold : .regular, relativeTo: .subheadline).foregroundStyle(reading ? STVTheme.accent : STVTheme.text).lineLimit(1)

@@ -8,6 +8,9 @@ enum SyncDefaultsKeys {
         "stv.tdlib.loggedIn",
         "stv.danmaku.did", "stv.danmaku.iid",
         "stv.music.client.deviceid",
+        "stv.music.qishui.qr.deviceId", "stv.music.qishui.qr.installId",
+        // AI 接口地址恢复后会把本机 key 发过去、安全开关不静默恢复：恒本机。
+        "stv.aiFactory.baseURL", "stv.plugins.allowInsecureURLs",
         "stv.music.qq.qimei36", "stv.music.qq.qimei36.ts",
         "stv.hg.purePlayerDevice",
         "stv.player.engine",

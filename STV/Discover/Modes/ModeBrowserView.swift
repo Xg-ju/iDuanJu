@@ -484,7 +484,9 @@ struct ModeBrowserView: View {
     /// 货架卡宽照上游 shelf layout：横版 min(268,宽×0.70)/304、方 138/156、
     /// 竖版 128/148，间距 12，左右 16。
     private func shelfSection(_ shelf: CoreShelf) -> some View {
-        let cards = shelf.items ?? []
+        // 顶部重复卡片去掉：货架里与 hero/Top10 已展示的同一条不再重复出现。
+        let shown = Set(heroItems.map(\.id) + top10Items.map(\.id))
+        let cards = (shelf.items ?? []).filter { !shown.contains($0.id) }
         let landscape = shelf.aspect == "16:9"
             || (shelf.aspect == nil && cards.first?.aspect == "16:9")
         let square = shelf.aspect == "1:1"
@@ -492,7 +494,9 @@ struct ModeBrowserView: View {
             ? DS.Poster.Shelf.wideWidth(wide: contentWidth >= 600, container: contentWidth)
             : square ? DS.Poster.Shelf.squareWidth(wide: contentWidth >= 600)
                      : DS.Poster.Shelf.posterWidth(wide: contentWidth >= 600)
-        return VStack(alignment: .leading, spacing: 0) {
+        return Group {
+            if cards.isEmpty { EmptyView() } else {
+        VStack(alignment: .leading, spacing: 0) {
             ModeSectionHeader(title: shelf.title ?? "")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
@@ -508,6 +512,8 @@ struct ModeBrowserView: View {
                 .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
+        }
+            }
         }
     }
 

@@ -558,9 +558,10 @@ struct RootTabView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        // 自定义背景开启时隐藏系统滚动边缘雾化带：它压在背景图上像一层半透明遮罩，
-        // 且随 Dock 收缩/展开上下滑动。背景关闭时保留原生液态玻璃的柔边。
-        .hideScrollEdgeEffect(background.enabled && background.hasImage)
+        // 系统滚动边缘雾化带压在背景图上像一层半透明遮罩，随 Dock 收缩/展开
+        // 与开屏安全区定型上下滑动（底部那条会从屏幕底部飘上来一动一动）。
+        // 自定义背景开启时全藏；关闭时底部恒藏、只保留顶部原生液态玻璃柔边。
+        .hideScrollEdgeEffect(true, edges: (background.enabled && background.hasImage) ? .all : .bottom)
         .tabBarMinimizeBehavior(forceExpandDock ? .never : .onScrollDown)
         .modifier(NativeLiquidTabAccessoryModifier(
             isEnabled: hasAccessory,
@@ -743,8 +744,9 @@ private struct Stack<V: View>: View {
                 .clearBackdropsWhenBackgroundActive()
                 // 底部雾化遮罩偶发残留：TabView 层的 hideScrollEdgeEffect 传不到
                 // NavigationStack push 页与部分 tab 内层滚动视图，在每个 tab 的
-                // Stack 根再压一层，背景开启时全页一致隐藏。
-                .hideScrollEdgeEffect(background.enabled && background.hasImage)
+                // Stack 根再压一层。底部恒藏（开屏/Dock 定型时它会从屏幕底部
+                // 飘上来一动一动）；背景开启时连顶部一起藏，关闭时保留顶部柔边。
+                .hideScrollEdgeEffect(true, edges: (background.enabled && background.hasImage) ? .all : .bottom)
                 .environment(\.railLeadingInset, leadingRail)
                 .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)

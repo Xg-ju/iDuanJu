@@ -106,6 +106,8 @@ enum DS {
         /// 含 B站横版卡与聚合直播卡；上游 MyDouyin tile 是 16:10，这里按全站
         /// 场景统一收敛，直播/横版同为 16:9）。
         static let wideAspect: CGFloat = 16 / 9
+        /// B站横版卡/聚合直播 tile 原样 16:10（上游 MyDouyin 规格，海报统一时被改 16:9 后恢复）。
+        static let tileAspect: CGFloat = 16 / 10
         /// 方形封面（音乐/音频/图文九宫格）。
         static let squareAspect: CGFloat = 1
         /// 列表行缩略图（榜单行/历史行/搜索行等）。

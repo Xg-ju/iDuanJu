@@ -380,7 +380,7 @@ struct MusicSettingsView: View {
                                     Spacer()
                                     if idx > 0 {
                                         Button {
-                                            withAnimation(.snappy) { mfStore.promote(cfg.id) }
+                                            withAnimation(.compatSnappy) { mfStore.promote(cfg.id) }
                                             showToast("已置顶 \(cfg.name)")
                                         } label: {
                                             Image(systemName: "arrow.up.to.line")
@@ -526,7 +526,7 @@ struct MusicSettingsView: View {
                                     Spacer()
                                     if idx > 0 {
                                         Button {
-                                            withAnimation(.snappy) { lxStore.promote(cfg.id) }
+                                            withAnimation(.compatSnappy) { lxStore.promote(cfg.id) }
                                         } label: {
                                             Image(systemName: "arrow.up.to.line")
                                                 .font(.stv(12, weight: .bold))

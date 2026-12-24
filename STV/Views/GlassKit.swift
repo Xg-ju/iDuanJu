@@ -74,10 +74,14 @@ extension View {
     }
 
     /// Soft system edge effect where scrolling content passes under floating glass.
+    /// 只给顶部：底部雾化带会随 Dock/安全区定型从屏幕底部飘上来抖动，恒藏。
     @ViewBuilder
     func liquidScrollEdge() -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { self.scrollEdgeEffectStyle(.soft, for: .all) } else { self }
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectHidden(true, for: .bottom)
+        } else { self }
         #else
         self
         #endif
@@ -88,9 +92,9 @@ extension View {
     /// milky horizontal band at the spacer boundary — over a custom background it
     /// reads as a translucent mask, and it slides up/down as the Dock minimises.
     @ViewBuilder
-    func hideScrollEdgeEffect(_ hide: Bool = true) -> some View {
+    func hideScrollEdgeEffect(_ hide: Bool = true, edges: Edge.Set = .all) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *), hide { self.scrollEdgeEffectHidden(true, for: .all) } else { self }
+        if #available(iOS 26.0, *), hide { self.scrollEdgeEffectHidden(true, for: edges) } else { self }
         #else
         self
         #endif
@@ -123,8 +127,8 @@ extension View {
     /// Top header bar for scrolling pages: transparent over the page-root ambient glow, with a
     /// `LiquidEdgeFade` backdrop dissolving below it once content scrolls underneath; slides
     /// upward on scroll-down and back on scroll-up when `collapsible` is true.
-    func liquidTopBar<Bar: View>(collapsible: Bool = true, @ViewBuilder _ bar: () -> Bar) -> some View {
-        modifier(CollapsibleTopBarModifier(collapsible: collapsible, bar: bar()))
+    func liquidTopBar<Bar: View>(collapsible: Bool = true, estimatedHeight: CGFloat = 56, @ViewBuilder _ bar: () -> Bar) -> some View {
+        modifier(CollapsibleTopBarModifier(collapsible: collapsible, estimatedHeight: estimatedHeight, bar: bar()))
     }
 
     /// Floating footer (action bar) of a scrolling page.
@@ -237,6 +241,9 @@ struct LiquidEdgeFade: View {
                 .frame(width: g.size.width, height: g.size.height,
                        alignment: edge == .top ? .top : .bottom)
         }
+        // 几何尺寸（安全区/栏高）变化不许被祖先动画带着滑动——开屏时安全区
+        // 逐帧定型，遮罩会一动一动地飘；只有下方 visible 的淡入淡出可动画。
+        .transaction { $0.disablesAnimations = true }
         .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
         .opacity(visible ? 1 : 0)
         .animation(.easeOut(duration: 0.18), value: visible)
@@ -720,10 +727,15 @@ private struct CollapsibleTopBarOverlay<Bar: View>: View {
             .allowsHitTesting(clamped < 0.85)
             .onPreferenceChange(TopBarMetricsKey.self) { m in
                 // Only update resting metrics while uncollapsed so `.offset` never feeds back into `travel`.
-                if clamped < 0.01 && (abs(m.height - metrics.height) > 0.5 || abs(m.globalBottom - metrics.globalBottom) > 1) {
-                    metrics = m
-                } else if metrics.height == 0 && m.height > 0 {
-                    metrics = m
+                // 量化 + 禁动画：亚像素噪声/首帧校正不许让占位与遮罩微动飘移。
+                let quantized = TopBarMetrics(height: m.height.rounded(),
+                                              globalBottom: m.globalBottom.rounded())
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                if clamped < 0.01 && (abs(quantized.height - metrics.height) > 1 || abs(quantized.globalBottom - metrics.globalBottom) > 1) {
+                    withTransaction(transaction) { metrics = quantized }
+                } else if metrics.height == 0 && quantized.height > 0 {
+                    withTransaction(transaction) { metrics = quantized }
                 }
             }
     }
@@ -731,6 +743,7 @@ private struct CollapsibleTopBarOverlay<Bar: View>: View {
 
 private struct CollapsibleTopBarModifier<Bar: View>: ViewModifier {
     let collapsible: Bool
+    var estimatedHeight: CGFloat = 56
     let bar: Bar
     @State private var metrics = TopBarMetrics()
     @StateObject private var collapseState = TopBarCollapseState()
@@ -742,12 +755,15 @@ private struct CollapsibleTopBarModifier<Bar: View>: ViewModifier {
         let base = content
             .safeAreaInset(edge: .top, spacing: 0) {
                 // Keep a stable layout reservation so the ScrollView never jumps while the header visually collapses.
-                Color.clear.frame(height: metrics.height > 0 ? metrics.height : nil)
+                // 首帧用估算高播种占位（旧版高 0，实测回写后整页下跳）。
+                Color.clear.frame(height: metrics.height > 0 ? metrics.height : estimatedHeight)
             }
         Group {
             #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
-                base.scrollEdgeEffectHidden(true, for: .top)
+                // 顶部有自绘渐变遮罩；底部系统雾化带会随 Dock/安全区定型
+                // 从屏幕底部飘上来一动一动，两边都藏。
+                base.scrollEdgeEffectHidden(true, for: .all)
             } else {
                 base
             }
@@ -755,6 +771,8 @@ private struct CollapsibleTopBarModifier<Bar: View>: ViewModifier {
             base
             #endif
         }
+        // 顶栏实测高首帧校正（0→实测）瞬时落定，不被切页动画带着滑。
+        .animation(nil, value: metrics.height)
             .background {
                 TopBarScrollCollapseObserver(enabled: true, collapseEnabled: collapsible, travel: travel, collapseState: collapseState)
                     .allowsHitTesting(false)

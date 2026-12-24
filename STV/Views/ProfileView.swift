@@ -72,7 +72,7 @@ struct ProfileView: View {
         .scrollTopButton()
         // 悬浮顶栏：大标题浮在内容之上（侧边栏同名时标题隐藏、占位塌缩，
         // 只留状态栏渐变带，替代原 dsStatusFade）。
-        .floatingTopBar(estimatedHeight: 64) {
+        .floatingTopBar(estimatedHeight: sideNavigationTitles.contains("我的") ? 0 : 64) {
             if !sideNavigationTitles.contains("我的") {
                 DSPageTitle(title: "我的")
                     .padding(.horizontal, layout.pagePadding)
@@ -182,6 +182,14 @@ struct ProfileView: View {
                 UIPasteboard.general.string = diagnosticsText
                 message = "诊断信息已复制，可粘贴给开发者"
             }
+            maintenance("复制崩溃日志", "exclamationmark.triangle") {
+                UIPasteboard.general.string = CrashDiagnostics.summaryText
+                message = "崩溃日志已复制"
+            }
+            maintenance("清空崩溃日志", "trash") {
+                CrashDiagnostics.clear()
+                message = "崩溃日志已清空"
+            }
         }
     }
 
@@ -217,6 +225,8 @@ struct ProfileView: View {
         代理：\(proxy)
         插件：\(plugins.count) 个（已启用 \(plugins.filter(\.enabled).count) 个）
         外观：\(theme.appearance.title)
+        性能：\(CrashDiagnostics.performanceText)
+        崩溃：\(CrashDiagnostics.summaryText.prefix(200))
         """
     }
 

@@ -954,6 +954,8 @@ struct CoverImage<Placeholder: View>: View {
     var contentMode: ContentMode = .fill
     let placeholder: (CoverPhase) -> Placeholder
     @State private var image: UIImage?
+    /// image 属于哪个 url|fallback：cell 复用/hero 切页 url 变了旧图不上屏（串图）。
+    @State private var imageKey = ""
     @State private var failed = false
     @State private var measured: Int?
     @Environment(\.displayScale) private var scale
@@ -972,15 +974,18 @@ struct CoverImage<Placeholder: View>: View {
         self.placeholder = placeholder
         let store = CoverStore.shared
         _image = State(initialValue: store.cachedImage(url: url, fallback: fallback, maxPixelSize: maxPixelSize) ?? store.cachedVariant(url: url, fallback: fallback))
+        _imageKey = State(initialValue: url + "|" + (fallback ?? ""))
     }
 
     private var want: Int? { maxPixelSize ?? measured }
+    private var currentKey: String { url + "|" + (fallback ?? "") }
+    private var displayImage: UIImage? { imageKey == currentKey ? image : nil }
 
     var body: some View {
         // No GeometryReader here: this is the most frequent view in scrolling cells.
         Color.clear
             .overlay {
-                if let image {
+                if let image = displayImage {
                     Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode).transition(.opacity)
                 } else {
                     // 占位恒有实底：调用方给 Color.clear 时也不空白透底。
@@ -999,8 +1004,8 @@ struct CoverImage<Placeholder: View>: View {
                 // Only ever upgrade: a transition shrinking the cell must not trigger another decode.
                 if b > (measured ?? 0) { measured = b }
             })
-            .animation(.easeOut(duration: 0.2), value: image == nil)
-            .modifier(CoverA11y(id: a11yID, state: image != nil ? "loaded" : failed ? "failed" : "loading"))
+            .animation(.easeOut(duration: 0.2), value: displayImage == nil)
+            .modifier(CoverA11y(id: a11yID, state: displayImage != nil ? "loaded" : failed ? "failed" : "loading"))
             .task(id: "\(url)|\(fallback ?? "")|\(want ?? 0)") { await load() }
     }
 
@@ -1009,11 +1014,13 @@ struct CoverImage<Placeholder: View>: View {
         if failed { failed = false }
         if let hit = CoverStore.shared.cachedImage(url: url, fallback: fallback, maxPixelSize: want) {
             if image !== hit { image = hit }
+            imageKey = currentKey
             return
         }
         // The cell may have been reused for another series: never keep the previous artwork.
         let variant = CoverStore.shared.cachedVariant(url: url, fallback: fallback)
         if image !== variant { image = variant }
+        imageKey = currentKey
         // 有限次退避重试（共 3 轮，间隔 0.6s/1.8s）：瞬时网络/CDN 抖动自愈，
         // 不再一次失败就永久占位。下载层内部已有变体/退避，这里兜插件图与
         // 解码失败等整链路重试；参数/未授权类错误不重试（见 CoverURL.isRetryable）。
@@ -1033,6 +1040,7 @@ struct CoverImage<Placeholder: View>: View {
                     let loaded = try await CoverStore.shared.image(url: u, headers: headers, maxPixelSize: want, direct: direct)
                     try Task.checkCancellation()
                     image = loaded
+                    imageKey = currentKey
                     failed = false
                     #if DEBUG
                     if u != url { print("[STV] cover fallback used: \(url.prefix(80)) → \(u.prefix(80))") }
@@ -1160,18 +1168,21 @@ struct CoverBackdrop: View {
     var fallback: String? = nil
     var headers: [String: String] = [:]
     @State private var image: UIImage?
+    @State private var imageKey = ""
 
     init(url: String, fallback: String? = nil, headers: [String: String] = [:]) {
         self.url = url
         self.fallback = fallback
         self.headers = headers
         _image = State(initialValue: CoverStore.shared.cachedBackdrop(url: url, fallback: fallback))
+        _imageKey = State(initialValue: url + "|" + (fallback ?? ""))
     }
 
     var body: some View {
         Color.clear
             .overlay {
-                if let image {
+                // url 变了旧 backdrop 不残留（新图失败时宁可空底也不串图）。
+                if let image, imageKey == url + "|" + (fallback ?? "") {
                     Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
                         .id(ObjectIdentifier(image))
                         .transition(.opacity)
@@ -1184,7 +1195,7 @@ struct CoverBackdrop: View {
             .task(id: url + "|" + (fallback ?? "")) {
                 for u in [url, fallback ?? ""] where !u.isEmpty {
                     if let b = try? await CoverStore.shared.backdrop(url: u, headers: headers) {
-                        if !Task.isCancelled, image !== b { image = b }
+                        if !Task.isCancelled { image = b; imageKey = url + "|" + (fallback ?? "") }
                         return
                     }
                     if Task.isCancelled { return }

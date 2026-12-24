@@ -95,19 +95,6 @@ extension MusicHomeView {
                                     }
                                 }
                             }
-                        } else if !shownCharts.isEmpty {
-                            VStack(alignment: .leading, spacing: 14) {
-                                CodaSectionHeader("全部榜单速览")
-                                let cols = mainContentWidth >= 1120 ? 3 : (isMediumOrWide ? 2 : 1)
-                                LazyVGrid(
-                                    columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: cols),
-                                    spacing: 14
-                                ) {
-                                    ForEach(shownCharts) { chart in
-                                        chartCard(chart)
-                                    }
-                                }
-                            }
                         } else {
                             VStack(spacing: 12) {
                                 Text("暂时未能拉取榜单")

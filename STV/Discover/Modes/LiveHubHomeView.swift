@@ -188,7 +188,9 @@ struct LiveHubHomeView: View {
 
     /// orderedLiveCards：状态序稳定排序，不打乱同状态的内核顺序。
     private var orderedItems: [CoreMediaCard] {
-        items.enumerated()
+        // 顶部重复卡片去掉：网格扣掉上方货架已展示的直播间。
+        let shelfIds = Set(shelves.flatMap { ($0.items ?? []).map(\.id) })
+        return items.filter { !shelfIds.contains($0.id) }.enumerated()
             .sorted {
                 let l = $0.element.modeLiveState.sortRank
                 let r = $1.element.modeLiveState.sortRank
@@ -435,7 +437,9 @@ struct LiveHubHomeView: View {
             hasMore = pageHasMore && !pageItems.isEmpty
             loadError = nil
         } catch {
-            guard gen == generation, !error.isStaleAccount else { return }
+            // stale-account 失败不写错误态，但本地 loading 必须清，否则永久转圈堵分页。
+            if gen == generation, error.isStaleAccount { loading = false; return }
+            guard gen == generation else { return }
             if replacing {
                 items = []
                 shelves = []

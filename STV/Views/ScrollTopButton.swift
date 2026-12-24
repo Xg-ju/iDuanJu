@@ -37,7 +37,7 @@ struct ScrollTopButtonModifier: ViewModifier {
                     .buttonStyle(PressScale(scale: 0.94))
                     .padding(.trailing, 18)
                     // 避让底部主导航胶囊。
-                    .padding(.bottom, layout.tier == .compact ? 96 : 88)
+                    .padding(.bottom, layout.tier == .compact ? 24 : 88)
                     .transition(.opacity.combined(with: .scale(scale: 0.86)))
                     .accessibilityLabel("返回顶部")
                     .accessibilityIdentifier("scrollToTop")

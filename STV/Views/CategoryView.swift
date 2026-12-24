@@ -130,7 +130,7 @@ struct CategoryView: View {
             .scrollIndicators(.hidden)
             // 悬浮顶栏：标题 + 榜单/筛选 tab + 搜索胶囊浮在内容之上，
             // 内容从渐变遮罩下穿过（原 topFade 由遮罩替代）。
-            .floatingTopBar(estimatedHeight: 112, onHeightChange: { floatingHeaderHeight = $0 }) {
+            .floatingTopBar(estimatedHeight: sideNavigationTitles.contains("找剧") ? 52 : 112, onHeightChange: { floatingHeaderHeight = $0 }) {
                 floatingHeader
             }
             .overlay(alignment: .top) {
@@ -475,6 +475,10 @@ struct CategoryView: View {
     }
 
     @ViewBuilder private var footer: some View {
+        // 条数 ≤ topCount 时 rest 为空、末行 onAppear 永不触发，分页停滞；
+        // footer 本身作续拉触发点（短页自动续拉到满屏或无更多）。
+        Color.clear.frame(height: 1)
+            .onAppear { if pager.hasMore, !pager.isLoading, !pager.items.isEmpty { pager.loadMore() } }
         if let e = pager.error, !pager.items.isEmpty {
             PagerErrorFooter(error: e) { pager.retry() }
         } else if !pager.hasMore && !pager.isLoading && !pager.items.isEmpty {
@@ -580,6 +584,8 @@ struct CategoryView: View {
             let fresh = try await JSVideoProvider(source: .plugin(p.id)).filterPanel(genre: selectedGenre)
             guard generation == panelGeneration, selectedGenre == (selected["genre"] ?? "") else { return }
             withAnimation(DS.panel) { panel = fresh }
+            // panel 迟到时补 reload：并发 ensure 先 reload 因 panel==nil 返回后无人再触发会空白卡死。
+            if mode == .filter, pager.items.isEmpty, !pager.isLoading { reload() }
         } catch { if generation == panelGeneration { panelError = error } }
     }
 
@@ -595,9 +601,9 @@ struct CategoryView: View {
         }
         if signature == lastReloadSignature, pager.error == nil,
            !pager.items.isEmpty || pager.isLoading { return }
-        lastReloadSignature = signature
         if mode == .rank {
             guard let p = activeRankPlugin else { return }
+            lastReloadSignature = signature
             let prov = JSVideoProvider(source: .plugin(p.id))
             if let cat = activeRankCategory {
                 let sc = SiteCategory(id: cat.id, title: cat.name, path: cat.id, isRank: cat.isRank, group: cat.group)
@@ -608,6 +614,7 @@ struct CategoryView: View {
             }
         } else {
             guard let p = activeFilterPlugin, panel != nil else { return }
+            lastReloadSignature = signature
             let ids = selected.values.filter { !$0.isEmpty }.sorted()
             let prov = JSVideoProvider(source: .plugin(p.id))
             pager.reset { prev, seen in

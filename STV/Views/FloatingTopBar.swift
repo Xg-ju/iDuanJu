@@ -23,8 +23,16 @@ import SwiftUI
 /// 「降低透明度」开启时接近实底。作 `background` 用时自动向上出血到
 /// 状态栏（ignoresSafeArea .top），向下出血 `fade` pt。
 struct FloatingTopBarScrim: View {
+    /// 顶栏占位高（调用方实测值），遮罩尺寸只认它、不量几何。
+    var height: CGFloat
     var fade: CGFloat = DS.Metric.headerFade
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// 向上出血盖状态栏的固定量。旧写法 GeometryReader + ignoresSafeArea(.top)
+    /// 量高：开屏/切页时安全区还没定型（状态栏、侧栏、Dock 收缩逐帧变），
+    /// 遮罩高与渐变停点跟着反复重算、被祖先动画带着一动一动地飘。
+    /// 改固定出血 + 显式高度后，安全区怎么变遮罩都不动。
+    private static let topBleed: CGFloat = 120
 
     private var topOpacity: Double {
         if reduceTransparency { return 0.97 }
@@ -32,25 +40,28 @@ struct FloatingTopBarScrim: View {
     }
 
     var body: some View {
-        GeometryReader { g in
-            let total = g.size.height + fade
-            let solid = total > 0 ? g.size.height / total : 1
-            let top = topOpacity
-            LinearGradient(
-                stops: [
-                    .init(color: STVTheme.bgSolid.opacity(top), location: 0),
-                    .init(color: STVTheme.bgSolid.opacity(top * 0.72), location: solid * 0.55),
-                    .init(color: STVTheme.bgSolid.opacity(top * 0.38), location: solid),
-                    .init(color: STVTheme.bgSolid.opacity(0), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(width: g.size.width, height: total)
-            // 本体只占顶栏高，溢出的下半截是溶解带（与 LiquidEdgeFade 同手法）。
-            .frame(width: g.size.width, height: g.size.height, alignment: .top)
-        }
-        .ignoresSafeArea(edges: .top)
+        let bleed = Self.topBleed
+        let total = bleed + height + fade
+        let top = topOpacity
+        LinearGradient(
+            stops: [
+                .init(color: STVTheme.bgSolid.opacity(top), location: 0),
+                .init(color: STVTheme.bgSolid.opacity(top * 0.72),
+                      location: (bleed + height * 0.55) / total),
+                .init(color: STVTheme.bgSolid.opacity(top * 0.38),
+                      location: (bleed + height) / total),
+                .init(color: STVTheme.bgSolid.opacity(0), location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(maxWidth: .infinity)
+        .frame(height: total)
+        // 本体只占顶栏高：上溢出血盖状态栏，下溢 fade 是溶解带。
+        .offset(y: -bleed)
+        .frame(height: height, alignment: .top)
+        // 占位高首帧校正（估算→实测）不许被切页/开屏的祖先动画带着滑动。
+        .transaction { $0.disablesAnimations = true }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -91,6 +102,9 @@ private struct FloatingTopBarModifier<Bar: View>: ViewModifier {
                     .frame(height: reserved)
                     .accessibilityHidden(true)
             }
+            // 占位高只做首帧校正，恒瞬时落定：被祖先动画（切 tab/侧栏收展）
+            // 带着变高会让整页内容连同遮罩一起上下飘、抖。
+            .animation(nil, value: reserved)
             // iOS 26 系统 scroll-edge 模糊带会与渐变遮罩叠成奶白条，关掉。
             .hideScrollEdgeEffect()
             .overlay(alignment: .top) {
@@ -100,7 +114,7 @@ private struct FloatingTopBarModifier<Bar: View>: ViewModifier {
                     Color.clear
                         .frame(maxWidth: .infinity)
                         .frame(height: reserved)
-                        .background { FloatingTopBarScrim() }
+                        .background { FloatingTopBarScrim(height: reserved) }
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     bar
@@ -115,9 +129,17 @@ private struct FloatingTopBarModifier<Bar: View>: ViewModifier {
                 }
             }
             .onPreferenceChange(FloatingTopBarHeightKey.self) { measured in
-                guard let measured, abs(measured - (height ?? -1)) > 0.5 else { return }
-                height = measured
-                onHeightChange?(measured)
+                // 量化到整 pt + 1pt 死区：亚像素量测噪声反复回写会让占位/遮罩
+                // 一帧帧微动（开屏时最明显）；校正本身禁用动画瞬时落定。
+                guard let measured else { return }
+                let quantized = measured.rounded()
+                guard abs(quantized - (height ?? -1)) > 1 else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    height = quantized
+                    onHeightChange?(quantized)
+                }
             }
     }
 }

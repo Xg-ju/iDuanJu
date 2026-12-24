@@ -262,8 +262,15 @@ final class LibraryStore: ObservableObject {
             favoritesMeta.added.removeValue(forKey: psid)
             favoritesMeta.deleted[psid] = max(nowMs, prevAdded + 1, (favoritesMeta.deleted[psid] ?? 0) + 1)
         }
+        let removed = allFavorites.filter { ids.contains($0.id) }
         allFavorites.removeAll { ids.contains($0.id) }
         saveFavoritesState()
+        // 批量删除也要同步插件云端，否则下次云同步收藏复活（单条路径一直有同步）。
+        for s in removed {
+            if let pid = s.source.pluginID {
+                PluginAccountManager.shared.syncFavoriteAsync(pluginID: pid, seriesId: s.seriesId, favorite: false)
+            }
+        }
     }
 
     func clearFavorites() {
@@ -283,6 +290,11 @@ final class LibraryStore: ObservableObject {
             favoritesMeta.clearedAt = clearTs
         }
         saveFavoritesState()
+        for s in visible {
+            if let pid = s.source.pluginID {
+                PluginAccountManager.shared.syncFavoriteAsync(pluginID: pid, seriesId: s.seriesId, favorite: false)
+            }
+        }
     }
 
     private func trimProgressMeta() {

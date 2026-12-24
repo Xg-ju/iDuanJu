@@ -207,7 +207,7 @@ final class CoreChannelCache: @unchecked Sendable {
 
     func store(_ mode: String, channels: [CoreChannelTab]) {
         byMode[mode] = channels.map(\.id)
-        titles[mode] = Dictionary(uniqueKeysWithValues: channels.map { ($0.id, $0.title) })
+        titles[mode] = Dictionary(channels.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
     }
 }
 

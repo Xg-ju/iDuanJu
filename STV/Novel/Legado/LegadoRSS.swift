@@ -67,10 +67,10 @@ enum LegadoRSS {
     }
     static func list(_ s:LegadoSource,url:String?,key:String,page:Int)throws->[LegadoSearchItem] {
         if !key.isEmpty && (s.searchUrl ?? "").isEmpty {throw LegadoError.rule("此订阅源没有搜索规则")}
-        let raw=try url ?? categories(s).first!.url
+        guard let raw=try url ?? categories(s).first?.url else{throw LegadoError.rule("此订阅源没有分类")}
         var c=cache(s)
         guard page==1 || !(c.next[raw] ?? "").isEmpty else{return []}
-        let address=page==1 ? raw : c.next[raw]!
+        let address=page==1 ? raw : (c.next[raw] ?? raw)
         let ctx=LegadoContext(source:s);ctx.key=key;ctx.page=page
         let response=try LegadoClient.loginChecked(s,try LegadoURL.request(address,ctx:ctx,base:s.id).fetch(),ctx:ctx)
         let (rows,next)=try parse(s,body:response.text,sortURL:raw,redirectURL:response.url.absoluteString)

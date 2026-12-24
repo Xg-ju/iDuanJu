@@ -51,6 +51,8 @@ struct AppModalContainer<Content: View>: View {
                     // 底部留足：最后一项（「更多局部字体设置」「保存 / 删除」）要能完整滑出来点得到。
                     .padding(.bottom, 28)
             }
+            // 与 DSSheet 同口径：底部系统雾化带恒藏，弹窗升起时不跟着飘。
+            .hideScrollEdgeEffect(true, edges: .bottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.stvCardOpacity, background.cardOpacity)
@@ -167,9 +169,8 @@ private struct ModalEntranceModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             // 只做位移 + 轻微缩放：不拿透明度当入场手段，避免极少数情况下 onAppear 未触发导致弹窗看不见。
+            // 只淡入：位移/缩放与系统 sheet 升起动画叠加会让卡片相对容器漂移抖动。
             .opacity(entered ? 1 : 0.86)
-            .scaleEffect(entered ? 1 : 0.97, anchor: .bottom)
-            .offset(y: entered ? 0 : 10)
             .onAppear {
                 guard !entered else { return }
                 // 兜底：入场状态一定会在极短时间内落定，避免任何情况下停在半透明。

@@ -643,7 +643,7 @@ private struct RankedNumeralLabel: UIViewRepresentable {
     }
 }
 
-// MARK: - 横版卡（LandscapeVideoCardCell：白 tile 圆角 10、封面 16:9（全站统一，见 DS.Poster.wideAspect）、
+// MARK: - 横版卡（LandscapeVideoCardCell：白 tile 圆角 10、封面 16:10（恢复上游 tile 原样，见 DS.Poster.tileAspect）、
 /// 左下播放/弹幕统计、右下时长、标题 13.5 两行预留、页脚 badge+头像+作者）
 
 struct ModeLandscapeCard: View {
@@ -654,7 +654,7 @@ struct ModeLandscapeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
+                .aspectRatio(DS.Poster.tileAspect, contentMode: .fit)
                 .overlay {
                     CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
                               corner: 0, maxPixelSize: CoverPixels.wide)
@@ -744,7 +744,7 @@ struct ModeLiveCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
+                .aspectRatio(DS.Poster.tileAspect, contentMode: .fit)
                 .overlay {
                     CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
                               corner: 0, maxPixelSize: CoverPixels.wide)

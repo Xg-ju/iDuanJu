@@ -184,7 +184,9 @@ struct XimalayaHomeView: View {
                 .padding(.bottom, 12)
             }
             ForEach(shelves, id: \.shelfKey) { shelf in
-                if let shelfItems = shelf.items, !shelfItems.isEmpty {
+                // 顶部重复卡片去掉：货架扣掉 hero 已展示的。
+                let shelfItems = (shelf.items ?? []).filter { !Set(heroItems.map(\.id)).contains($0.id) }
+                if !shelfItems.isEmpty {
                     shelfSection(shelf, items: shelfItems)
                 }
             }
@@ -483,7 +485,9 @@ struct XimalayaHomeView: View {
             }
             loadError = nil
         } catch {
-            guard gen == generation, !error.isStaleAccount else { return }
+            // stale-account 失败不写错误态，但本地 loading 必须清，否则永久转圈堵分页。
+            if gen == generation, error.isStaleAccount { loading = false; return }
+            guard gen == generation else { return }
             if replacing {
                 shelves = []
                 hero = nil

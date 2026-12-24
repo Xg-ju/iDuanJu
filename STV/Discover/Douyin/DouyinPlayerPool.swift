@@ -33,6 +33,9 @@ final class DouyinPlayerPool: ObservableObject {
     /// 把它偷偷恢复播放——旧版暂停态只在 Slide 的 @State 里，feed 一 sync
     /// 就 activate 续播，表现为「显示暂停按钮但没暂停」。
     @Published private(set) var userPausedId: String?
+    /// 父级可见性门控：切平台/开遮挡页/进后台 pauseAll 后置 false，
+    /// 在途会话回来 attach 时不许自动出声（串声）；activate 置 true。
+    private var playbackAllowed = true
     @Published var rate: Float = DouyinPrefs.playbackRate {
         didSet {
             DouyinPrefs.playbackRate = rate
@@ -69,7 +72,9 @@ final class DouyinPlayerPool: ObservableObject {
 
     /// 当前播放秒数（弹幕/进度层每帧直读，不经发布）。
     func currentTime(of id: String) -> Double {
-        entries[id]?.player?.currentTime().seconds ?? 0
+        // 未 ready 时 seconds 是 NaN(indefinite)，下游 Int(秒/360) 会 trap。
+        let seconds = entries[id]?.player?.currentTime().seconds ?? 0
+        return seconds.isFinite ? seconds : 0
     }
 
     func duration(of id: String) -> Double {
@@ -149,6 +154,7 @@ final class DouyinPlayerPool: ObservableObject {
 
     /// 让某条成为当前播放条（其余全部暂停）。用户暂停过的条不自动续播。
     func activate(id: String) {
+        playbackAllowed = true
         if activeId != id { userPausedId = nil }
         activeId = id
         for (entryId, entry) in entries {
@@ -169,7 +175,7 @@ final class DouyinPlayerPool: ObservableObject {
 
     /// 系统恢复（弹窗关闭/回前台/滑回当前条）：尊重用户暂停，不偷偷续播。
     func resume(id: String) {
-        guard activeId == id, userPausedId != id else { return }
+        guard playbackAllowed, activeId == id, userPausedId != id else { return }
         entries[id]?.player?.play()
         applyRate()
     }
@@ -205,6 +211,7 @@ final class DouyinPlayerPool: ObservableObject {
     }
 
     func pauseAll() {
+        playbackAllowed = false
         for entry in entries.values { entry.player?.pause() }
     }
 
@@ -268,7 +275,11 @@ final class DouyinPlayerPool: ObservableObject {
     private func attachPlayer(card: CoreMediaCard, session: CorePlaySession,
                               quality: String, resumeAt: Double) {
         let id = card.id
-        guard let text = Self.playableSource(session), let url = Self.streamURL(text) else { return }
+        guard let text = Self.playableSource(session), let url = Self.streamURL(text) else {
+            // 地址不可播也要显形失败，不无声卡在封面。
+            failed[id] = "播放地址不可用，请重试或切换画质"
+            return
+        }
         var options: [String: Any] = [:]
         if let headers = session.headers, !headers.isEmpty {
             options["AVURLAssetHTTPHeaderFieldsKey"] = headers
@@ -301,7 +312,7 @@ final class DouyinPlayerPool: ObservableObject {
                 guard let self else { return }
                 self.onFinished?(card)
                 created.seek(to: .zero)
-                if self.activeId == id, self.userPausedId != id {
+                if self.playbackAllowed, self.activeId == id, self.userPausedId != id {
                     created.play()
                     self.applyRate()
                 }
@@ -309,7 +320,7 @@ final class DouyinPlayerPool: ObservableObject {
         }
 
         entries[id] = Entry(card: card, session: session, player: created, quality: quality)
-        if activeId == id, userPausedId != id {
+        if playbackAllowed, activeId == id, userPausedId != id {
             created.play()
             applyRate()
         }

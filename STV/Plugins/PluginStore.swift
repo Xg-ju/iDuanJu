@@ -165,7 +165,7 @@ final class PluginStore: ObservableObject {
 
     private func publish() {
         Self.snapLock.lock()
-        Self.snap = Dictionary(uniqueKeysWithValues: plugins.map { ($0.id, $0) })
+        Self.snap = Dictionary(plugins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         Self.snapLock.unlock()
         revision += 1
     }

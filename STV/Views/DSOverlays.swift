@@ -56,15 +56,23 @@ private struct SheetBars<Header: View, Footer: View>: ViewModifier {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             // 自定义背景开启时系统 .soft 边缘雾化压在背景图上就是一层会滑动的遮罩，
-            // 与根层口径一致直接隐藏；关闭时保留原生柔边。
+            // 与根层口径一致直接隐藏；关闭时只保留顶部原生柔边，底部恒藏
+            // （弹窗升起/安全区定型时底部雾化带会跟着飘、一动一动）。
             let hideEdge = background.enabled && background.hasImage
             let top = content.safeAreaBar(edge: .top, spacing: 0) { header }
             if Footer.self == EmptyView.self {
-                if hideEdge { top.scrollEdgeEffectHidden(true, for: .all) } else { top.scrollEdgeEffectStyle(.soft, for: .all) }
+                if hideEdge {
+                    top.scrollEdgeEffectHidden(true, for: .all)
+                } else {
+                    top.scrollEdgeEffectStyle(.soft, for: .top)
+                        .scrollEdgeEffectHidden(true, for: .bottom)
+                }
             } else if hideEdge {
                 top.safeAreaBar(edge: .bottom, spacing: 0) { footer }.scrollEdgeEffectHidden(true, for: .all)
             } else {
-                top.safeAreaBar(edge: .bottom, spacing: 0) { footer }.scrollEdgeEffectStyle(.soft, for: .all)
+                top.safeAreaBar(edge: .bottom, spacing: 0) { footer }
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .scrollEdgeEffectHidden(true, for: .bottom)
             }
         } else {
             VStack(spacing: 0) { header; content; footer }
@@ -134,9 +142,13 @@ extension View {
         })
         .onPreferenceChange(SheetContentHeightKey.self) { content in
             guard content > 0 else { return }
-            let target = ContentSizedSheet.height(content: content, chrome: chrome)
+            // 量化 + 禁动画瞬时落定：弹窗升起时内容量高逐帧变（异步加载长高），
+            // detent 跟着动画跳高就是「从底部飘上来一动一动」。
+            let target = ContentSizedSheet.height(content: content, chrome: chrome).rounded()
             if abs(target - height.wrappedValue) > 12 {
-                height.wrappedValue = target
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { height.wrappedValue = target }
             }
         }
     }
@@ -389,6 +401,8 @@ private struct DSToastModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottom) {
+                // 动画只罩 overlay 本体，不罩整页（同帧列表变化不被 panel 曲线带着动）。
+                ZStack(alignment: .bottom) {
                 if let message {
                     HStack(spacing: DS.Space.sm) {
                         if let icon { Image(systemName: icon).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent) }
@@ -401,8 +415,9 @@ private struct DSToastModifier: ViewModifier {
                     .onTapGesture { self.message = nil }
                     .accessibilityIdentifier("toast")
                 }
+                }
+                .animation(DS.motion(DS.panel, reduce: reduceMotion), value: message)
             }
-            .animation(DS.motion(DS.panel, reduce: reduceMotion), value: message)
             .task(id: message) {
                 guard let message else { return }
                 UIAccessibility.post(notification: .announcement, argument: message)

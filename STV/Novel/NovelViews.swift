@@ -94,25 +94,27 @@ struct NovelHomeView: View {
     var body: some View {
         // Sorted once per render; the shelf used to be re-sorted by every sub-view that mentioned it.
         let shelf = store.shelf, books = filtered(shelf)
+        // 顶部继续阅读 hero 与网格去重（编辑模式保留全部以便勾选 hero 书）。
+        let heroBook = (filter == .all && shelfGroup == nil)
+            ? shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first : nil
+        let gridBooks = editingShelf ? books : books.filter { $0.id != heroBook?.id }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let b = shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first {
+                if let b = heroBook {
                     continueHero(b).padding(.top, 8).transition(.opacity)
                 }
-                quickStrip.padding(.top, 18)
-                NovelPlatformEntryRow()
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 14)
+                // 四入口已上移悬浮顶栏与标题同行；embedded（首页内）无顶栏时留内容区。
+                if embedded { quickStrip.padding(.horizontal, DS.Space.page).padding(.top, 18) }
                 shelfHeader.padding(.top, 18)
                 if store.shelfGroups.count > 1 && !editingShelf { shelfGroupBar.padding(.top, 10) }
                 if shelf.isEmpty {
                     DSEmptyState("书架是空的", systemImage: "books.vertical", message: "「导入」本地 TXT / EPUB，或通过插件/书源在「搜书」「排行榜」找书。", actionTitle: "导入") { importSheet = true }
-                } else if books.isEmpty {
+                } else if gridBooks.isEmpty && heroBook == nil {
                     DSEmptyState(filter == .local ? "暂无本地书籍" : "暂无阅读记录", systemImage: "books.vertical",
                                  message: filter == .local ? "点击上方「导入」选择本地 TXT / EPUB 文件。" : "打开书架里的任意书籍开始阅读，进度会自动同步到这里。")
                 } else {
                     LazyVGrid(columns: cols, spacing: 18) {
-                        ForEach(books) { b in
+                        ForEach(gridBooks) { b in
                             Button {
                                 if editingShelf {
                                     DS.tick()
@@ -137,14 +139,20 @@ struct NovelHomeView: View {
         .scrollIndicators(.hidden)
         // 悬浮顶栏：大标题浮在书架之上；embedded（首页内）已有首页顶栏，
         // 不叠第二层。侧边栏同名时标题隐藏、占位塌缩。
-        .floatingTopBar(estimatedHeight: 64, enabled: !embedded) {
-            if !embedded && !sideNavigationTitles.contains("小说") {
-                DSPageTitle(title: "小说")
-                    .padding(.horizontal, DS.Space.page)
-                    .padding(.top, DS.Space.pageTop)
-                    .padding(.bottom, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        .floatingTopBar(estimatedHeight: 56, enabled: !embedded) {
+            // 照音乐页顶栏一行：最左边标题 + 四入口胶囊同行（侧栏同名时标题隐藏、胶囊独占）。
+            HStack(spacing: 12) {
+                if !sideNavigationTitles.contains("小说") {
+                    DSPageTitle(title: "小说", fontSize: 28)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                quickStrip
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, DS.Space.pageTop)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay(alignment: .bottom) { editBar(books) }
         .homePageInset()
@@ -326,30 +334,39 @@ struct NovelHomeView: View {
         .padding(.horizontal, DS.Space.page)
     }
 
+    /// 四入口做成音乐页顶栏胶囊一行样式：一条胶囊轨道（总高 40 = item 34
+    /// + padding 3×2，与音乐 Coda 分段胶囊同规格），四项图标+文字同行均分，
+    /// 各保留一色图标点缀，不再是四块独立大图标。
     private var quickStrip: some View {
-        HStack(spacing: 0) {
-            quickOpen("搜书", "magnifyingglass", id: "novel.search") { searching = true }
-            quickOpen("排行榜", "chart.bar.fill", id: "novel.rank") { exploring = true }
-            quickOpen("书源", "books.vertical", id: "novel.sources") { managing = true }
-            quickOpen("导入", "square.and.arrow.down", id: "novel.import") { importSheet = true }
+        HStack(spacing: 4) {
+            quickOpen("搜书", "text.magnifyingglass", tint: Color(red: 0.98, green: 0.45, blue: 0.62), id: "novel.search") { searching = true }
+            quickOpen("排行榜", "trophy.fill", tint: Color(red: 0.98, green: 0.72, blue: 0.25), id: "novel.rank") { exploring = true }
+            quickOpen("书源", "books.vertical.fill", tint: Color(red: 0.45, green: 0.65, blue: 0.98), id: "novel.sources") { managing = true }
+            quickOpen("导入", "tray.and.arrow.down.fill", tint: Color(red: 0.35, green: 0.82, blue: 0.62), id: "novel.import") { importSheet = true }
         }
-        // 宽屏上限宽，避免四个入口被拉到整行、图标之间大片空白。
+        .padding(3)
+        .background(
+            Capsule()
+                .fill(STVTheme.glass)
+                .overlay(Capsule().strokeBorder(STVTheme.hairline, lineWidth: 0.5))
+        )
         .frame(maxWidth: 640)
-        .padding(.horizontal, DS.Space.page)
     }
 
-    private func quickOpen(_ title: String, _ icon: String, id: String, action: @escaping () -> Void) -> some View {
+    private func quickOpen(_ title: String, _ icon: String, tint: Color, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.stv(18, weight: .medium))
-                    .foregroundStyle(STVTheme.accent)
-                    .frame(width: 52, height: 52)
-                    .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(STVTheme.accentSoft))
-                Text(title).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.stv(DS.FontSize.chip, weight: .semibold))
+                    .foregroundStyle(STVTheme.text)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            .frame(height: 34)
+            .contentShape(Capsule())
         }
         .buttonStyle(PressScale(scale: 0.95))
         .accessibilityIdentifier(id)

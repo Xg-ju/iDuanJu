@@ -222,7 +222,7 @@ struct MusicTrack: Identifiable, Codable, Hashable {
     }
 
     var formattedDuration: String {
-        let s = max(0, Int(durationSec.rounded()))
+        let s = durationSec.isFinite ? max(0, Int(min(durationSec, 86_400).rounded())) : 0
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 

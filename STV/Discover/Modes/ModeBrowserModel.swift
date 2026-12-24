@@ -246,6 +246,9 @@ final class ModeBrowserModel: ObservableObject {
         guard coreState == .ready else { return }
         generation += 1
         let gen = generation
+        // 分页中刷新：旧 fetchMore 的 defer 因 generation 变不清 loadingMore，
+        // 不在这里清会永久堵死 loadMore。
+        loadingMore = false
         items = []
         shelves = []
         hero = nil

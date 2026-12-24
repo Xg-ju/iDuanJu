@@ -9,6 +9,7 @@ struct STVApp: App {
     /// （静态 token 本身不会让 SwiftUI 重算未变输入的子视图 body）。
     @ObservedObject private var background = AppBackgroundStore.shared
     init() {
+        CrashDiagnostics.install()
         CFSolver.install()
         // Load plugin indexes & theme before anything reads `Sites.all`, `SourceGate`, or `STVTheme`.
         MainActor.assumeIsolated { _ = AppThemeStore.shared; _ = PluginStore.shared }

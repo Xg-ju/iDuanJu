@@ -295,8 +295,12 @@ final class BoardCache: ObservableObject {
     }
 
     func invalidate(pluginID: String) {
-        let prefix = "site-plugin:\(pluginID)-"
-        let stale = feeds.keys.filter { $0.hasPrefix(prefix) }
+        // BoardSpec.site id 是 "site-<source.rawValue>-<cat>"，插件源 rawValue="p.<id>"；
+        // 旧前缀 "site-plugin:" 永不命中，插件更新后榜单缓存不清。红果插件另清 hg- 榜。
+        let prefix = "site-p.\(pluginID)-"
+        let stale = feeds.keys.filter {
+            $0.hasPrefix(prefix) || (pluginID == "com.iduanju.hongguo" && $0.hasPrefix("hg-"))
+        }
         guard !stale.isEmpty else { return }
         stale.forEach { feeds.removeValue(forKey: $0) }
         bump()
@@ -344,8 +348,13 @@ struct SpanReader: View {
     }
     private func set(_ now: VSpan?) {
         guard let now else { return }
-        if let s = span, abs(s.top - now.top) < 0.5, abs(s.bottom - now.bottom) < 0.5, abs(s.inset - now.inset) < 0.5 { return }
-        span = now
+        // 量化到整 pt + 1pt 死区 + 禁动画：安全区定型/Dock 收缩时 span 逐帧变，
+        // 不量化会让每页 inset 连同遮罩一起微动。
+        let q = VSpan(top: now.top.rounded(), bottom: now.bottom.rounded(), inset: now.inset.rounded())
+        if let s = span, abs(s.top - q.top) <= 1, abs(s.bottom - q.bottom) <= 1, abs(s.inset - q.inset) <= 1 { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { span = q }
     }
 }
 
@@ -436,18 +445,11 @@ private struct HomePageInset: ViewModifier {
                 }
                 .compatOnScrolled(threshold: 6) { header.onScrolled($0) }
                 .background { SpanReader(span: $own) }
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *), usesNativeLiquidTabBar {
-                // Hide synthetic UIScrollEdgeEffect blur bands triggered by the invisible Color.clear safe-area spacers
-                // so no milky horizontal cutoff band appears between the Music accessory and TabBar, and no foggy ghost
-                // smudges scrolled headers behind the status bar.
-                insetContent.scrollEdgeEffectHidden(true, for: .all)
-            } else {
-                insetContent
-            }
-            #else
-            insetContent
-            #endif
+            // Hide synthetic UIScrollEdgeEffect blur bands triggered by the invisible Color.clear safe-area spacers
+            // so no milky horizontal cutoff band appears above the Dock, and no foggy ghost
+            // smudges scrolled headers behind the status bar. 恒隐藏、不分导航形态：
+            // 自定义 Dock/侧栏下底部占位同样合成雾化带，开屏安全区定型时从底部飘上来抖。
+            insetContent.hideScrollEdgeEffect()
         } else {
             content
         }

@@ -539,7 +539,13 @@ enum PluginLog {
     private static let fmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"; return f }()
 
     static func add(_ id: String, _ line: String) {
-        let l = fmt.string(from: Date()) + " " + line
+        // 落盘/复制前脱敏：插件 console.log 可能带 cookie/token/签名 URL。
+        let redacted = line
+            .replacingOccurrences(of: #"(?i)(cookie|token|authorization|password|secret|session)[=: ]+[^\s;]+"#,
+                                  with: "$1=***", options: .regularExpression)
+            .replacingOccurrences(of: #"(https?://[^\s?]+)\?[^\s]+"#,
+                                  with: "$1?***", options: .regularExpression)
+        let l = fmt.string(from: Date()) + " " + String(redacted.prefix(1000))
         lock.lock()
         var r = rings[id] ?? load(id)
         r.append(l)
@@ -547,9 +553,12 @@ enum PluginLog {
         rings[id] = r
         lock.unlock()
         #if DEBUG
-        print("[plugin \(id)] \(line)")
+        print("[plugin \(id)] \(redacted)")
         #endif
         persist(id)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Self.changed, object: id)
+        }
     }
 
     static func lines(_ id: String) -> [String] {

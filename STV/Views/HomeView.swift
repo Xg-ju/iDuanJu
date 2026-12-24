@@ -406,7 +406,7 @@ struct HomeView: View {
             // 抖音式渐变遮罩常驻（透明→渐变，无实底条）；内容滚入栏下
             // 再叠霜面保频道文字可读。折叠滑走行为不变。
             ZStack {
-                FloatingTopBarScrim()
+                FloatingTopBarScrim(height: DS.Space.pageTop + DS.Metric.menuHeight + DS.Space.sm + (activeFolderEntry == nil ? 0 : 44))
                 LiquidEdgeFade(visible: pinned)
             }
         }

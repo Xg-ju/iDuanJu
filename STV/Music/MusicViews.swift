@@ -834,7 +834,7 @@ struct MusicHomeView: View {
                     }
 
                     // 2) 为你推荐 — Coda 3-Row Horizontal Track Matrix
-                    let recSongs = dailyTracks.isEmpty ? visibleCharts.flatMap(\.tracks) : dailyTracks
+                    let recSongs = dailyTracks.isEmpty ? visibleCharts.flatMap(\.tracks) : Array(dailyTracks.dropFirst(3))
                     if !recSongs.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             CodaSectionHeader(
@@ -1008,8 +1008,8 @@ struct MusicHomeView: View {
                         }
                     }
 
-                    // 5) 排行榜速览
-                    if !visibleCharts.isEmpty {
+                    // 5) 排行榜速览（顶部精选已展示前 3 个榜单，这里只补其余，避免重复卡）
+                    if visibleCharts.count > 3 {
                         VStack(alignment: .leading, spacing: 14) {
                             CodaSectionHeader("排行榜", showChevron: true, onTapTitle: { subTab = .charts })
                                 .padding(.horizontal, pad)
@@ -1019,7 +1019,7 @@ struct MusicHomeView: View {
                                 columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: gridCols),
                                 spacing: 14
                             ) {
-                                ForEach(visibleCharts.prefix(isMediumOrWide ? 6 : 2)) { c in
+                                ForEach(visibleCharts.dropFirst(3).prefix(isMediumOrWide ? 6 : 2)) { c in
                                     chartCard(c)
                                 }
                             }

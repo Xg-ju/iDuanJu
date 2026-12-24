@@ -466,7 +466,7 @@ final class DiscoverStatusStore: ObservableObject {
         do {
             _ = try await MyDouyinCoreRuntime.shared.info()
             let modes = try await CoreModeClient.shared.modes()
-            modeInfos = Dictionary(uniqueKeysWithValues: modes.map { ($0.id, $0) })
+            modeInfos = Dictionary(modes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             failure = nil
             DiscoverPlatform.adoptDynamicModes(modes)
             CoreModeLabels.remember(Dictionary(uniqueKeysWithValues: modes.compactMap { info in
@@ -483,7 +483,7 @@ final class DiscoverStatusStore: ObservableObject {
         // 市场与代理是附加信息：拉不到不拖垮状态灯。
         if let plugins = try? await CoreModeClient.shared.marketPlugins() {
             market = plugins
-            CoreModeLabels.remember(Dictionary(uniqueKeysWithValues: plugins.map { ($0.id, $0.displayName) }))
+            CoreModeLabels.remember(Dictionary(plugins.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first }))
         }
         if let settings = try? await CoreModeClient.shared.coreSettings() {
             proxyUrl = settings.proxyUrl ?? ""

@@ -333,12 +333,14 @@ struct DramaDetailView: View {
             GeometryReader { geo in
                 let maxW = min(geo.size.width, layout.detailMaxWidth ?? 1240)
                 // 左栏宽随 DS.Poster.large 定档（旧 330-420 栏把海报拉到 320+ 宽）。
-                let leftW = min(max(maxW * 0.32, series.isLandscapeCover ? DS.Poster.Wide.large(layout.tier).width : 280), 340)
+                // 顶部大海报恢复原样：左栏 330–420、海报约 322×430（海报统一时被压到 168×224）。
+                let leftW = min(max(maxW * 0.36, 330), 420)
                 HStack(alignment: .top, spacing: 34) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
                             CoverView(url: cover, corner: DS.Radius.xl, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
-                                .dsPosterFrame(series.isLandscapeCover ? DS.Poster.Wide.large(layout.tier) : DS.Poster.large(layout.tier))
+                                .frame(width: series.isLandscapeCover ? leftW : min(leftW, 322),
+                                       height: series.isLandscapeCover ? leftW * 9 / 16 : min(leftW, 322) * 4 / 3)
                                 .modifier(PosterLift(corner: DS.Radius.xl))
                             DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
                             Text(title).dsFont(26, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text)
@@ -578,8 +580,10 @@ struct DramaDetailView: View {
 
     @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail?) -> some View {
         HStack(alignment: .center, spacing: 22) {
-            CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide, fallback: series.cover, a11yID: "detail.poster")
-                .dsPosterFrame(DS.Poster.large(layout.tier))
+            CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
+                // 顶部大海报恢复原样 172×230；横版封面按 16:9 分框不裁进竖框。
+                .frame(width: series.isLandscapeCover ? 230 : 172,
+                       height: series.isLandscapeCover ? 230 * 9 / 16 : 230)
                 .modifier(PosterLift(corner: DS.Radius.lg))
 
             VStack(alignment: .leading, spacing: 10) {
@@ -789,7 +793,7 @@ struct DramaDetailView: View {
 
     // MARK: - 线路 + 选集分段原地展开
 
-    private func lineSection(_ d: HGSeriesDetail, inset: CGFloat = 20) -> some View {
+    private func lineSection(_ d: HGSeriesDetail, inset: CGFloat = DS.Space.page) -> some View {
         let current = d.lines.contains { $0.id == lineID } ? lineID : d.lines.first?.id
         return VStack(alignment: .leading, spacing: 10) {
             DSSectionHeader(title: "播放线路", note: "\(d.lines.count) 条可选", inset: inset)

@@ -25,7 +25,7 @@ struct MusicArtistDetailView: View {
                     if isWide {
                         HStack(alignment: .bottom, spacing: 24) {
                             YMCoverImage(url: cover, isCircle: true)
-                                .dsPosterFrame(DS.Poster.Square.artistHero)
+                                .frame(width: 196, height: 196)
                                 .overlay(Circle().strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.8))
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 18, y: 8)
 
@@ -54,7 +54,7 @@ struct MusicArtistDetailView: View {
                     } else {
                         VStack(spacing: 16) {
                             YMCoverImage(url: cover, isCircle: true)
-                                .dsPosterFrame(DS.Poster.Square.artistHero)
+                                .frame(width: 188, height: 188)
                                 .overlay(Circle().strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.8))
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 18, y: 8)
                             VStack(spacing: 6) {
@@ -79,7 +79,7 @@ struct MusicArtistDetailView: View {
                 // Collapsible Artist Bio
                 if let bio = detail?.bio, !bio.isEmpty {
                     Button {
-                        withAnimation(.snappy) { bioExpanded.toggle() }
+                        withAnimation(.compatSnappy) { bioExpanded.toggle() }
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(bio)
@@ -308,7 +308,7 @@ struct MusicAlbumDetailView: View {
                     } else {
                         VStack(spacing: 16) {
                             YMCoverImage(url: cover, corner: DS.Radius.lg)
-                                .dsPosterFrame(DS.Poster.Square.hero)
+                                .frame(width: 224, height: 224)
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 22, y: 10)
                             VStack(spacing: 6) {
                                 Text(detail?.name ?? ref.name)
