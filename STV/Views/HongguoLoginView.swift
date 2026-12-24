@@ -25,18 +25,18 @@ struct HongguoLoginView: View {
     @State private var verifyingNow = false
 
     var body: some View {
-        DSSheet("红果短剧扫码登录", subtitle: "使用红果短剧 App 扫描下方二维码，同步本机观看进度") {
+        AppModalContainer("红果短剧扫码登录", subtitle: "使用红果短剧 App 扫描下方二维码，同步本机观看进度") {
             ScrollView {
                 VStack(spacing: 20) {
                     // QR card
-                    VStack(spacing: 14) {
+                    VStack(spacing: DS.Space.s14) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
+                            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                 .fill(Color.white)
                                 .frame(width: 224, height: 224)
 
                             if let loggedInName {
-                                VStack(spacing: 10) {
+                                VStack(spacing: DS.Space.s10) {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.stv(48))
                                         .foregroundStyle(STVTheme.ok)
@@ -69,7 +69,7 @@ struct HongguoLoginView: View {
                                     }
                                 }
                             } else {
-                                VStack(spacing: 10) {
+                                VStack(spacing: DS.Space.s10) {
                                     DSSpinner(size: 24, tint: .gray)
                                     Text("正在获取二维码…")
                                         .font(.stv(12))
@@ -84,7 +84,7 @@ struct HongguoLoginView: View {
                     }
                     .padding(22)
                     .frame(maxWidth: 320)
-                    .dsCard(DS.Radius.xxl)
+                    .dsCard(DS.Radius.lg)
 
                     HStack(spacing: 12) {
                         Button {

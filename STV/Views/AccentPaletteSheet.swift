@@ -1,22 +1,24 @@
 import SwiftUI
 
-/// 「自定义高亮」调色板弹窗：顶部实时预览 + 5 列色点网格 + 底部「自定义取色」一行入口。
+/// 「高亮」调色板弹窗：顶部实时预览 + 5 列色点网格 + 底部「自定义取色」一行入口。
 ///
 /// - 进入时记一份颜色快照，点「取消」原样回滚，点「完成」才保留（选色是实时预览的，
 ///   预览区的主按钮 / 描边 chip / 开关 / tab 下划线随选中色即时变）；
 /// - 网格顺序：推荐预设 9 个 → 智能（跟随背景主色）→ 我的自定义（最多 4 个），
 ///   选中色点双圈描边；预设不可删，自定义色长按可编辑颜色 / 重命名 / 删除，
-///   删除正在用的自定义色自动回退荧光绿；
+///   删除正在用的自定义色自动回退默认晴空青；
 /// - 底部一行是唯一的自定义添加入口，进现有取色页（色轮 / 系统取色器 / Hex），
 ///   取色逻辑与即时生效 / 取消语义不变（没有「无色 / 系统色」）。
 struct AccentPaletteSheet: View {
     @ObservedObject private var accent = AppAccentStore.shared
+    @ObservedObject private var theme = AppThemeStore.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var snapshot: AppAccentStore.Snapshot?
     /// 只有点「完成」才保留选色；下拉关闭与点「取消」等同，一律回滚快照。
     @State private var confirmed = false
     @State private var showPicker = false
+    @State private var showAITheme = false
     @State private var editingHex: String?
     @State private var renamingHex: String?
     @State private var renameText = ""
@@ -26,7 +28,7 @@ struct AccentPaletteSheet: View {
 
     var body: some View {
         AppModalContainer(
-            title: "自定义高亮",
+            title: "高亮",
             cancelTitle: "取消",
             confirmTitle: "完成",
             onCancel: {
@@ -36,12 +38,30 @@ struct AccentPaletteSheet: View {
             onConfirm: { confirmed = true; dismiss() }
         ) {
             VStack(alignment: .leading, spacing: 18) {
+                if theme.visualTheme == .doodleGold {
+                    // 手绘金接管明示：主题把高亮切成鎏金，在这里改选会覆盖；
+                    // 没改选就切回默认主题时，恢复进手绘金之前的高亮。
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "paintbrush.pointed")
+                            .font(.stv(13, weight: .semibold))
+                            .foregroundStyle(STVTheme.accentPrimary)
+                        Text("当前是手绘金主题，高亮由主题接管为鎏金。在这里改选会覆盖接管；不改选、切回默认主题时恢复之前的高亮。")
+                            .font(.stv(12))
+                            .foregroundStyle(STVTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .dsCard(DS.Radius.lg)
+                    .accessibilityIdentifier("accent.palette.doodleGoldNote")
+                }
                 previewCard
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: DS.Space.s10) {
                     dotGrid
                     gridCaption
                 }
                 pickerRow
+                aiThemeRow
                 Text("选中的颜色会立即应用到全站高亮；点「取消」会恢复进入前的那一个。配置随 .idjbackup 一起备份。")
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
@@ -50,7 +70,7 @@ struct AccentPaletteSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.fraction(0.60), .large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.hidden)
         .onAppear {
             if snapshot == nil { snapshot = accent.snapshot() }
@@ -61,6 +81,13 @@ struct AccentPaletteSheet: View {
         }
         .sheet(isPresented: $showPicker, onDismiss: { editingHex = nil }) {
             AccentPickerSheet(editingHex: editingHex)
+        }
+        .sheet(isPresented: $showAITheme, onDismiss: {
+            // AI 配色已直接应用：刷新回滚快照，点「取消」只回滚之后的手动改选，不撤销 AI 结果。
+            snapshot = accent.snapshot()
+        }) {
+            AISuiteView(initialTool: .theme)
+                .presentationDetents([.fraction(0.8), .large])
         }
         .alert("重命名颜色", isPresented: Binding(get: { renamingHex != nil },
                                             set: { if !$0 { renamingHex = nil } })) {
@@ -84,21 +111,21 @@ struct AccentPaletteSheet: View {
     private var currentDetail: String? {
         if accent.isSmartSelected { return "跟随背景主色" }
         if accent.selectedID == "custom" { return accent.customHex?.uppercased() }
-        if accent.selectedID == "default" { return "默认" }
+        if accent.selectedID == AppAccentStore.defaultPresetID { return "默认" }
         return nil
     }
 
     /// 主按钮 / 描边 chip / 开关 / tab 下划线四件套，全部用当前选中色渲染：
     /// 选色走 store 即时生效，这里只读 `STVTheme` 的 accent 语义色，不另存一份颜色。
     private var previewCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("当前高亮")
                         .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                     Text(accent.title)
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(STVTheme.textPrimary)
                         .lineLimit(1)
                 }
@@ -111,7 +138,7 @@ struct AccentPaletteSheet: View {
                         .lineLimit(1)
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 // 主按钮（实底 + onAccent 前景）。
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill")
@@ -144,7 +171,7 @@ struct AccentPaletteSheet: View {
             previewTabs
         }
         .padding(16)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
         .animation(DS.select, value: previewKey)
     }
 
@@ -194,7 +221,7 @@ struct AccentPaletteSheet: View {
             DotItem(id: preset.id,
                     fill: AppAccentStore.fill(for: preset),
                     title: preset.title,
-                    a11yLabel: preset.id == "default" ? "\(preset.title)，默认" : preset.title,
+                    a11yLabel: preset.id == AppAccentStore.defaultPresetID ? "\(preset.title)，默认" : preset.title,
                     selected: accent.selectedID == preset.id,
                     action: {
                         DS.tick()
@@ -230,14 +257,14 @@ struct AccentPaletteSheet: View {
 
     private var dotGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
-                  spacing: 14) {
+                  spacing: DS.Space.s14) {
             ForEach(dots) { dot in
                 dotCell(dot)
             }
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 10)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     @ViewBuilder
@@ -407,12 +434,45 @@ struct AccentPaletteSheet: View {
             }
             .padding(.horizontal, DS.Space.page)
             .frame(height: 58)
-            .dsCard(DS.Radius.xl)
-            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .dsCard(DS.Radius.lg)
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("accent.palette.picker")
         .accessibilityHint("打开取色页添加自定义颜色")
+    }
+
+    /// AI 配色次级入口：按氛围配高亮 + 深浅色 + 手绘金，应用后回本页预览即时跟随。
+    private var aiThemeRow: some View {
+        Button {
+            DS.tick()
+            showAITheme = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.stv(15, weight: .medium))
+                    .foregroundStyle(STVTheme.textSecondary)
+                    .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI 帮我配色")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(STVTheme.textPrimary)
+                    Text("按氛围生成高亮 + 深浅色 + 手绘金")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(STVTheme.textTertiary)
+            }
+            .padding(.horizontal, DS.Space.page)
+            .frame(height: 58)
+            .dsCard(DS.Radius.lg)
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("accent.palette.aiTheme")
     }
 
     /// 色点上的图标 / 对勾颜色：按底色亮度选黑或白。

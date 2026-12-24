@@ -123,7 +123,7 @@ final class TGDownloads: NSObject, ObservableObject {
                     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.copyItem(at: src, to: tmp)
                     finished(d.id, file: tmp, response: nil, error: nil)
-                } catch { set(d.id) { $0.state = .failed; $0.error = error.localizedDescription }; pump() }
+                } catch { set(d.id) { $0.state = .failed; $0.error = userMessage(error) }; pump() }
             }
             return
         }
@@ -160,9 +160,9 @@ final class TGDownloads: NSObject, ObservableObject {
                 try FileManager.default.moveItem(at: file, to: dest)
                 let size = (try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? d.received
                 set(id) { $0.state = .done; $0.fileName = name; $0.received = size; $0.expected = size }
-            } catch { set(id) { $0.state = .failed; $0.error = error.localizedDescription } }
+            } catch { set(id) { $0.state = .failed; $0.error = userMessage(error) } }
         } else {
-            let msg = error?.localizedDescription ?? "HTTP \(code)（链接可能已过期，刷新频道后重试）"
+            let msg = error.map(userMessage) ?? "HTTP \(code)（链接可能已过期，刷新频道后重试）"
             if let data = (error as NSError?)?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data { resumeData[id] = data }
             set(id) { $0.state = .failed; $0.error = msg }
         }

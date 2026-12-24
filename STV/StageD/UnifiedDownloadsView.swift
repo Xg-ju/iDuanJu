@@ -18,7 +18,6 @@ struct UnifiedDownloadsView: View {
     @State private var photoViewer: PhotoViewerBox?
     @State private var downloadBook: NovelBook?
     @State private var deletingManga: MangaOffline?
-    @State private var confirmClearMusic = false
     @State private var novelCachedCounts: [String: Int] = [:]
     @State private var expanded: Set<String> = []
     @Environment(\.layoutMetrics) private var layout
@@ -68,12 +67,6 @@ struct UnifiedDownloadsView: View {
             }
             deletingManga = nil
         }
-        .dsConfirm("清空离线音乐缓存？", isPresented: $confirmClearMusic,
-                   message: "已缓存的歌曲会删除，下次播放重新拉取；收藏与歌单不受影响。",
-                   confirm: "清空") {
-            musicStore.clearAudioCache()
-            message = "已清空离线音乐缓存"
-        }
         .accessibilityIdentifier("screen.unifiedDownloads")
     }
 
@@ -114,7 +107,7 @@ struct UnifiedDownloadsView: View {
                             onMessage: { message = $0 },
                             onOpenPhoto: { photoViewer = PhotoViewerBox(url: $0) }
                         )
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.vertical, 8)
                         .contextMenu {
                             Button("删除", systemImage: "trash", role: .destructive) {
@@ -128,7 +121,7 @@ struct UnifiedDownloadsView: View {
                         Text("已下载 \(ByteCountFormatter.string(fromByteCount: tgDownloads.totalBytes, countStyle: .file))，保存在本机「文稿/Downloads」")
                             .dsFont(12, relativeTo: .caption)
                             .foregroundStyle(STVTheme.tertiary)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -207,7 +200,7 @@ struct UnifiedDownloadsView: View {
                 .accessibilityIdentifier("downloads.novel.\(book.id)")
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 10)
     }
 
@@ -309,7 +302,7 @@ struct UnifiedDownloadsView: View {
                 deletingManga = entry
             } label: {
                 Image(systemName: "trash")
-                    .font(.stv(16))
+                    .font(.stv(15))
                     .foregroundStyle(DSTone.danger)
                     .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
@@ -317,7 +310,7 @@ struct UnifiedDownloadsView: View {
             .buttonStyle(PressScale())
             .accessibilityLabel("删除 \(entry.chapter.title)")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 10)
     }
 
@@ -333,12 +326,11 @@ struct UnifiedDownloadsView: View {
 
     private var musicSection: some View {
         sectionShell(key: "music", title: "音乐离线缓存", platform: .music,
-                     count: musicStore.cachedCount, manageRoute: .musicSettings,
-                     manageTitle: "管理") {
-            VStack(alignment: .leading, spacing: 10) {
+                     count: musicStore.cachedCount) {
+            VStack(alignment: .leading, spacing: DS.Space.s10) {
                 HStack(spacing: 12) {
                     Image(systemName: "music.note")
-                        .font(.stv(16, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 42, height: 42)
                         .background(StageDPlatform.music.tint,
@@ -353,12 +345,10 @@ struct UnifiedDownloadsView: View {
                             .lineLimit(2)
                     }
                     Spacer(minLength: 0)
-                    if musicStore.cachedCount > 0 {
-                        Button { confirmClearMusic = true } label: {
-                            MiniButtonLabel(title: "清空", tint: DSTone.danger, ground: DSTone.dangerSoft)
-                        }
-                        .buttonStyle(PressScale())
-                    }
+                    // 清空只在「我的 → 维护 → 缓存管理」一处（收敛批7）。
+                    Text("在缓存管理里清空")
+                        .dsFont(12, relativeTo: .caption)
+                        .foregroundStyle(STVTheme.tertiary)
                 }
             }
             .padding(14)
@@ -375,12 +365,6 @@ struct UnifiedDownloadsView: View {
                 NavigationLink(value: Route.plugins) {
                     entryRow(icon: "puzzlepiece.extension", title: "插件下载与更新",
                              subtitle: "片源 / 小说 / 音乐插件的安装与更新")
-                }
-                .buttonStyle(DSRowPress())
-                Hairline().padding(.leading, 72)
-                NavigationLink(value: Route.musicSettings) {
-                    entryRow(icon: "music.note.list", title: "音乐与音源管理",
-                             subtitle: "音源插件、NAS 与离线缓存设置")
                 }
                 .buttonStyle(DSRowPress())
                 Hairline().padding(.leading, 72)
@@ -417,7 +401,7 @@ struct UnifiedDownloadsView: View {
                 .font(.stv(11, weight: .bold))
                 .foregroundStyle(STVTheme.tertiary)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 10)
         .contentShape(Rectangle())
     }

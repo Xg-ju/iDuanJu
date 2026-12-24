@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// i短剧 redesign building blocks (ui-redesign/styles.css + video.css). Colours come from STVTheme; every size here
+// AidenK redesign building blocks (ui-redesign/styles.css + video.css). Colours come from STVTheme; every size here
 // is the spec's pt value. Screens compose these instead of styling controls ad hoc.
 // Floating controls (bars, round buttons, capsules) are Liquid Glass through GlassKit; cards, rows and chips inside
 // scrolling content stay plain. Form controls and overlays live in DSControls.swift / DSOverlays.swift.
@@ -52,7 +52,11 @@ enum DS {
         static let xxs: CGFloat = 2
         static let xs: CGFloat = 4
         static let sm: CGFloat = 8
+        /// 行内小间距正式档（图标-文字、卡内元素），不再散写字面量 10。
+        static let s10: CGFloat = 10
         static let md: CGFloat = 12
+        /// 行内/控件内间距正式档（非页边距；页边距只用 `page` 16）。
+        static let s14: CGFloat = 14
         static let lg: CGFloat = 16
         static let xl: CGFloat = 20
         static let xxl: CGFloat = 24
@@ -65,27 +69,34 @@ enum DS {
         static let pageTrailing: CGFloat = page
     }
 
-    /// Corner-radius ladder (audit: 8/12/16/20, plus tag/sheet ends).
+    /// Corner-radius ladder（收敛批3定版）：海报 md 12、内容/设置卡 lg 16、
+    /// sheet xxl 24。xl 20 只作浮动面过渡档保留，不再给卡片用。
     enum Radius {
         static let xs: CGFloat = 6
         static let sm: CGFloat = 8
+        /// 海报/封面。
         static let md: CGFloat = 12
+        /// 内容卡 / 设置卡。
         static let lg: CGFloat = 16
         static let xl: CGFloat = 20
+        /// Sheet / 弹窗。
         static let xxl: CGFloat = 24
     }
 
-    /// Type ladder for generic components. Legacy 12/13/14/16/19 literals in
-    /// page code converge here in later batches (snapping them needs device checks).
+    /// 字号九档（收敛批3定版）：11/12/13/14/15/17/20/24/28。
+    /// 半档与档外整数已就近归并（16→15、18→17、19→20、22→20、26→24、32→28）；
+    /// ≤10 的徽章/字形微字与 ≥34 的展示数字不在此列。
     enum FontSize {
         static let caption: CGFloat = 11
         static let footnote: CGFloat = 12
-        static let chipSmall: CGFloat = 12.5
-        static let chip: CGFloat = 13.5
+        static let chipSmall: CGFloat = 12
+        static let chip: CGFloat = 13
         static let body: CGFloat = 15
         static let headline: CGFloat = 17
         static let title: CGFloat = 20
         static let display: CGFloat = 24
+        /// 根页大标题。
+        static let pageTitle: CGFloat = 28
     }
 
     /// 全站海报尺寸 token（竖版 3:4 / 横版 16:9 各自统一，不再各页写死宽高）。
@@ -141,8 +152,10 @@ enum DS {
             static let small = CGSize(width: 80, height: 80 / Poster.wideAspect)
             /// 列表行横缩略图（详情嵌套列表等）。
             static let thumb = CGSize(width: 128, height: 72)
-            /// 标准横封面：横版网格、横版货架（手机）、hero（手机）。
+            /// 标准横封面：横版货架（手机）、hero（手机）。
             static let standard = CGSize(width: 176, height: 99)
+            /// 横版网格目标卡宽（收敛批4）：列数按 240 反推，货架宽不变。
+            static let gridTargetWidth: CGFloat = 240
             /// 大横封面：平板 hero / 平板详情。
             static func large(_ tier: SizeTier) -> CGSize {
                 let w: CGFloat = switch tier {
@@ -231,12 +244,12 @@ enum DS {
     enum StateCopy {
         static let loading = "加载中…"
         static let retry = "重试"
-        static func empty(_ subject: String) -> String { "暂无\(subject)" }
+        static func empty(_ subject: String) -> String { "还没有\(subject)" }
         static func noResults(_ subject: String) -> String { "没有找到\(subject)" }
         static func loadFailed(_ subject: String) -> String { "\(subject)加载失败" }
         static func normalizedEmptyTitle(_ title: String) -> String {
             for prefix in ["还没有", "还没", "没有任何"] where title.hasPrefix(prefix) {
-                return "暂无" + title.dropFirst(prefix.count)
+                return "还没有" + title.dropFirst(prefix.count)
             }
             return title
         }
@@ -318,26 +331,19 @@ private struct DSFont: ViewModifier {
         self.weight = weight
         self.role = role
     }
-    @ViewBuilder func body(content: Content) -> some View {
-        let scaledSize = AppTextStore.scaled(size, role: role)
-        let resolvedWeight = AppTextStore.weight(weight, role: role)
-        let resolvedFamily: String? = {
-            switch AppTextStore.familyResolution(role: role) {
-            case .custom(let family): return family
-            case .system: return nil
-            case .inherit: return AppFontStore.activeFamily
-            }
-        }()
-        if let family = resolvedFamily {
-            content.font(.custom(family, size: scaledSize).weight(resolvedWeight))
-        } else {
-            content.font(.system(size: scaledSize, weight: resolvedWeight))
-        }
+    func body(content: Content) -> some View {
+        // 转发 .stv 的解析核心（字体族/字重单轨）；字号先经 ScaledMetric
+        // 跟随 Dynamic Type，再乘全局倍率——直接转发 .stv 会丢 Dynamic Type。
+        content.font(.stvResolved(size: AppTextStore.scaled(size, role: role),
+                                  weight: AppTextStore.weight(weight, role: role),
+                                  role: role))
     }
 }
 
 extension View {
-    /// System font at the spec's pt size, scaled with Dynamic Type（再乘全局字号倍率 / 角色覆盖）。
+    /// `.stv` 的 Dynamic Type 变体：spec pt 字号随系统字号缩放
+    /// （再乘全局字号倍率 / 角色覆盖）。新代码优先 `.font(.stv(...))`，
+    /// 需要跟随 Dynamic Type 的正文/设置行才用它。
     func dsFont(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body, role: FontRole? = nil) -> some View {
         modifier(DSFont(size, weight, style, role: role))
     }
@@ -370,18 +376,15 @@ private struct DSCardGround: ViewModifier {
             } else {
                 shape.fill(ground)
             }
+            // 手绘描边（收敛批4.5）：默认主题实线 hairline 干净克制；
+            // 手绘金主题全站卡片金色虚线描边（批3清零后手绘金只剩金色实线，
+            // 半成品）。高对比度恒实线，保证可辨。
             if !onGlass || contrast == .increased {
-                if visualTheme == .liquidGlass {
-                    shape.strokeBorder(
-                        contrast == .increased ? STVTheme.secondary.opacity(0.5) : STVTheme.cardBorder,
-                        lineWidth: 0.8
-                    )
-                } else {
-                    shape.strokeBorder(
-                        contrast == .increased ? STVTheme.secondary.opacity(0.5) : STVTheme.cardBorder,
-                        style: StrokeStyle(lineWidth: 1.05, lineCap: .round, dash: [6, 4])
-                    )
-                }
+                shape.strokeBorder(
+                    contrast == .increased ? STVTheme.secondary.opacity(0.5) : STVTheme.cardBorder,
+                    style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && contrast != .increased,
+                                                lineWidth: 0.8)
+                )
             }
         }
     }
@@ -390,8 +393,18 @@ private struct DSCardGround: ViewModifier {
 /// Floating glass bar. Only the pre-iOS 26 fallback needs a drop shadow: the system material lifts itself.
 private struct DSBarGround: ViewModifier {
     let radius: CGFloat
+    @Environment(\.appVisualTheme) private var visualTheme
+    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if visualTheme == .doodleGold {
+            // 手绘金浮动栏走 dock 面（暖金底 + 虚线描边），不走液态玻璃，
+            // 与底栏 dock 同一材质（批4.5 前筛选/播放浮栏在手绘金下是素面玻璃）。
+            content
+                .background(
+                    YMDockSurface(shape: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                )
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else if #available(iOS 26.0, *) {
             content.liquidGlass(corner: radius)
         } else {
             content.liquidGlass(corner: radius).shadow(color: STVTheme.barShadow, radius: 15, y: 10)
@@ -416,7 +429,7 @@ private struct StatusFade: ViewModifier {
 extension View {
     /// On a root page's ScrollView (its content carries `compatScrollContent()`).
     func dsStatusFade() -> some View { modifier(StatusFade()) }
-    func dsCard(_ radius: CGFloat = DS.Radius.xl) -> some View { modifier(DSCardGround(radius: radius)) }
+    func dsCard(_ radius: CGFloat = DS.Radius.lg) -> some View { modifier(DSCardGround(radius: radius)) }
     /// Floating glass bar (tab bar, sticky filter strip, play bar).
     func dsBar(_ radius: CGFloat) -> some View { modifier(DSBarGround(radius: radius)) }
     /// Pinned header: frosted backdrop dissolving below the bar (no hairline, no slab).
@@ -474,8 +487,10 @@ struct UnderlineTabs<T: Hashable>: View {
 }
 
 /// Level-1 频道 tab 标签唯一实现（首页频道 / 找剧模式 / 小说分组共用）：
-/// 选中 20pt 粗体 + 手绘波浪下划线（28×5 蜡笔波），未选中 16.5pt 次要色；
-/// `small` 为同实现的小一档（18/15，下划线 24×3），给小说分组等次级频道条。
+/// 选中 20pt 粗体 + 蜡笔波浪下划线 28×5（强调色，手绘预算的选中态点睛位，
+/// 两主题一致：默认青波浪 / 手绘金金波浪），未选中 17pt 次要色；
+/// `small` 为同实现的小一档（17/15，下划线 22×5），给小说分组等次级频道条。
+/// 一屏预算：与大标题点睛同屏时共两处（分类页），其余页只有这一处。
 struct UnderlineTabLabel: View {
     let title: String
     let on: Bool
@@ -484,8 +499,8 @@ struct UnderlineTabLabel: View {
     var inkOff: Color = STVTheme.secondary
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        let activeSize: CGFloat = small ? 18 : DS.FontSize.title
-        let idleSize: CGFloat = small ? 15 : 16.5
+        let activeSize: CGFloat = small ? DS.FontSize.headline : DS.FontSize.title
+        let idleSize: CGFloat = small ? DS.FontSize.body : DS.FontSize.headline
         // Hidden sizer + scaled overlays: morph without CoreText clipping CJK mid-spring.
         Text(title)
             .font(.stv(on ? activeSize : idleSize, weight: on ? .bold : .regular))
@@ -514,9 +529,9 @@ struct UnderlineTabLabel: View {
             .padding(.bottom, 7)
             .overlay(alignment: .bottomLeading) {
                 if on {
-                    YMCrayonWave(waves: 2)
-                        .stroke(STVTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                        .frame(width: small ? 24 : 28, height: 5)
+                    DSHandDrawnUnderline()
+                        .stroke(STVTheme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: small ? 22 : 28, height: 5)
                         .accessibilityHidden(true)
                 }
             }
@@ -537,6 +552,8 @@ struct SegmentedTabs<T: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.appVisualTheme) private var visualTheme
+    /// 轨道底跟随卡片不透明度滑杆派生，读 environment 才能随拖动失效重绘。
+    @Environment(\.stvCardOpacity) private var cardOpacity
     @State private var capsuleStretching = false
     @State private var stretchToken = 0
 
@@ -568,14 +585,13 @@ struct SegmentedTabs<T: Hashable>: View {
         .background { thumb }
         .padding(3.5)
         .frame(height: DS.Metric.segmentedHeight)
-        .background(STVTheme.glass, in: Capsule())
+        .background(STVTheme.glass(opacity: cardOpacity), in: Capsule())
         .overlay {
-            let rim = contrast == .increased ? STVTheme.secondary.opacity(0.5) : STVTheme.glassBorder
-            if visualTheme == .liquidGlass {
-                Capsule().strokeBorder(rim, lineWidth: 0.8)
-            } else {
-                Capsule().strokeBorder(rim, style: StrokeStyle(lineWidth: 0.95, lineCap: .round, dash: [5, 3.5]))
-            }
+            Capsule().strokeBorder(
+                contrast == .increased ? STVTheme.secondary.opacity(0.5) : STVTheme.glassBorder,
+                style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && contrast != .increased,
+                                            lineWidth: 0.8, dash: [5, 3.5])
+            )
         }
     }
 
@@ -594,11 +610,12 @@ struct SegmentedTabs<T: Hashable>: View {
         GeometryReader { g in
             let w = g.size.width / CGFloat(max(items.count, 1))
             Capsule()
-                .fill(STVTheme.thumb)
+                .fill(STVTheme.thumb(opacity: cardOpacity))
                 .overlay(
                     Capsule().strokeBorder(
                         visualTheme == .liquidGlass ? Color.white.opacity(0.28) : STVTheme.hairline,
-                        lineWidth: 0.7
+                        style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold,
+                                                    lineWidth: 0.7, dash: [4.5, 3.5])
                     )
                 )
                 .shadow(color: STVTheme.shadowThumb, radius: 4, y: 1.5)
@@ -640,10 +657,12 @@ private struct ToneChipBody<L: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appVisualTheme) private var visualTheme
+    /// chip 底跟随卡片不透明度滑杆派生（surface 档），读 environment 随拖动重绘。
+    @Environment(\.stvCardOpacity) private var cardOpacity
 
     private var fill: Color {
-        if on { return neutral ? STVTheme.thumb : STVTheme.accentSoft }
-        return pressed ? STVTheme.glassBorder : STVTheme.glass
+        if on { return neutral ? STVTheme.thumb(opacity: cardOpacity) : STVTheme.accentSoft }
+        return pressed ? STVTheme.glassBorder : STVTheme.glass(opacity: cardOpacity)
     }
     private var fg: Color {
         if on { return neutral ? STVTheme.text : STVTheme.accent }
@@ -659,9 +678,9 @@ private struct ToneChipBody<L: View>: View {
             .dsFont(small ? DS.FontSize.chipSmall : DS.FontSize.chip, on ? .bold : .medium, relativeTo: .subheadline)
             .foregroundStyle(fg)
             .lineLimit(1)
-            .padding(.horizontal, small ? DS.Space.md : 14)
+            .padding(.horizontal, small ? DS.Space.md : DS.Space.s14)
             .frame(minHeight: small ? DS.Metric.chipSmallHeight : DS.Metric.chipHeight)
-            .modifier(Ground(glass: floating && !onGlass && (!on || visualTheme == .liquidGlass), on: on, neutral: neutral, doodle: visualTheme == .doodle, fill: fill, rim: rim))
+            .modifier(Ground(glass: floating && !onGlass && (!on || visualTheme == .liquidGlass), on: on, neutral: neutral, gold: visualTheme == .doodleGold, fill: fill, rim: rim))
             .contentShape(Capsule())
             .scaleEffect((pressed && !reduceMotion) ? DS.Press.regular : 1)
             .opacity(enabled ? 1 : 0.38)
@@ -669,7 +688,7 @@ private struct ToneChipBody<L: View>: View {
     }
 
     private struct Ground: ViewModifier {
-        let glass: Bool, on: Bool, neutral: Bool, doodle: Bool
+        let glass: Bool, on: Bool, neutral: Bool, gold: Bool
         let fill: Color, rim: Color
         func body(content: Content) -> some View {
             if glass {
@@ -677,11 +696,10 @@ private struct ToneChipBody<L: View>: View {
             } else {
                 content.background {
                     Capsule().fill(on && neutral ? AnyShapeStyle(fill.shadow(.drop(color: STVTheme.shadowThumb, radius: 3, y: 1.5))) : AnyShapeStyle(fill))
-                    if on || !doodle {
-                        Capsule().strokeBorder(rim, lineWidth: on ? 1.0 : 0.8)
-                    } else {
-                        Capsule().strokeBorder(rim, style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [4.5, 3.5]))
-                    }
+                    // 手绘金：未选中 chip 虚线描边，选中保持实线强调描边拉开层级。
+                    Capsule().strokeBorder(rim, style: DSHandDrawn.rimStyle(gold: gold && !on,
+                                                                            lineWidth: on ? 1.0 : 0.8,
+                                                                            dash: [4.5, 3.5]))
                 }
             }
         }
@@ -784,12 +802,14 @@ struct CapsuleLabel: View {
             Text(title).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
             if let trailingIcon { Image(systemName: trailingIcon).font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
         }
-        .padding(.horizontal, 14).frame(minHeight: DS.Metric.menuHeight)
+        .padding(.horizontal, DS.Space.page).frame(minHeight: DS.Metric.menuHeight)
         .contentShape(Capsule())
         if onGlass {
             label
                 .background(Capsule().fill(STVTheme.glass))
-                .overlay(Capsule().strokeBorder(STVTheme.hairline, style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [5, 3.5])))
+                .overlay(Capsule().strokeBorder(STVTheme.hairline,
+                                                style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold,
+                                                                            lineWidth: 0.8, dash: [5, 3.5])))
         } else {
             label.ymControlSurface(Capsule(style: .continuous), floating: true)
         }
@@ -812,11 +832,11 @@ struct PillButtonLabel: View {
     var body: some View {
         let h = height ?? (small ? DS.Metric.pillButtonSmallHeight : DS.Metric.pillButtonHeight)
         let label = HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.stv(small ? 10.5 : DS.FontSize.chipSmall, weight: .bold)) }
-            Text(title).font(.stv(small ? 13 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+            if let icon { Image(systemName: icon).font(.stv(small ? DS.FontSize.caption : DS.FontSize.chipSmall, weight: .bold)) }
+            Text(title).font(.stv(small ? 13 : DS.FontSize.body, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(tone == .accent ? STVTheme.onAccent : tone == .ink ? STVTheme.bgSolid : Color(red: 0.039, green: 0.039, blue: 0.047))
-        .padding(.horizontal, small ? 14 : 22)
+        .padding(.horizontal, small ? DS.Space.s14 : 22)
         .frame(maxWidth: expand ? .infinity : nil)
         .frame(height: h)
         .contentShape(Capsule())
@@ -833,7 +853,7 @@ struct PillButtonPlain: View {
     var body: some View {
         HStack(spacing: 6) {
             if let icon { Image(systemName: icon).font(.stv(14, weight: .semibold)) }
-            Text(title).font(.stv(16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.stv(15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(STVTheme.text)
         .padding(.horizontal, DS.Space.page)
@@ -884,12 +904,20 @@ struct DSNavBar<Leading: View, Trailing: View>: View {
     var title: String
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
+    @Environment(\.appVisualTheme) private var visualTheme
     var body: some View {
         DSNavBarLayout {
-            Text(title).dsFont(DS.FontSize.headline, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text).lineLimit(1)
-                .truncationMode(.tail)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("nav.title")
+            // 手绘金二级页标题点睛：题后一颗金星星（一屏一处，预算内）；
+            // 默认主题纯文字。AI/设置/详情等素面页在手绘金下由此统一带手绘。
+            HStack(spacing: 5) {
+                Text(title).dsFont(DS.FontSize.headline, .semibold, relativeTo: .headline).foregroundStyle(STVTheme.text).lineLimit(1)
+                    .truncationMode(.tail)
+                if visualTheme == .doodleGold {
+                    DSHandDrawnSparkle(size: 11)
+                }
+            }
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("nav.title")
             HStack(spacing: DS.Space.sm) { leading }
             LiquidGlassGroup(spacing: DS.Space.sm) { HStack(spacing: DS.Space.sm) { trailing } }
         }
@@ -954,7 +982,7 @@ struct DSBackButton: View {
     }
 }
 
-/// Trailing bar action: one obsidian/paper dashed capsule (text) or circle (icon).
+/// Trailing bar action: one capsule (text) or circle (icon).
 struct DSBarButton: View {
     var title: String? = nil
     var systemName: String? = nil
@@ -976,23 +1004,19 @@ struct DSBarLabel: View {
     @Environment(\.appVisualTheme) private var visualTheme
     var body: some View {
         let label = Group {
-            if let systemName { Image(systemName: systemName).font(.stv(16, weight: .semibold)) }
+            if let systemName { Image(systemName: systemName).font(.stv(15, weight: .semibold)) }
             else if let title { Text(title).font(.stv(14, weight: .semibold)).lineLimit(1).fixedSize() }
         }
         .foregroundStyle(tint ?? STVTheme.text)
-        .padding(.horizontal, systemName == nil ? 14 : 0)
+        .padding(.horizontal, systemName == nil ? DS.Space.s14 : 0)
         .frame(minWidth: DS.Metric.iconButtonSize, minHeight: DS.Metric.iconButtonSize)
         .contentShape(Capsule())
         if onGlass {
             label
                 .background(Capsule().fill(STVTheme.glass))
-                .overlay {
-                    if systemName != nil {
-                        Capsule().strokeBorder(STVTheme.hairline, lineWidth: 0.8)
-                    } else {
-                        Capsule().strokeBorder(STVTheme.hairline, style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [5, 3.5]))
-                    }
-                }
+                .overlay(Capsule().strokeBorder(STVTheme.hairline,
+                                                style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold,
+                                                                            lineWidth: 0.8, dash: [5, 3.5])))
         } else {
             label.ymControlSurface(Capsule(style: .continuous), floating: true)
         }
@@ -1035,7 +1059,7 @@ struct DSSearchBarLabel: View {
     var body: some View {
         HStack(spacing: DS.Space.sm) {
             Image(systemName: "magnifyingglass").font(.stv(DS.FontSize.body, weight: .semibold))
-            Text(placeholder).font(.stv(14.5, weight: .regular)).lineLimit(1)
+            Text(placeholder).font(.stv(15, weight: .regular)).lineLimit(1)
             Spacer(minLength: 0)
         }
         .foregroundStyle(ink ?? STVTheme.secondary)
@@ -1050,20 +1074,10 @@ struct DSSectionHeader<Trailing: View>: View {
     var inset: CGFloat = DS.Space.page
     @ViewBuilder var trailing: Trailing
     var body: some View {
+        // 分区标题纯文字（手绘预算）：星星/涂鸦下划线不进分区标题，
+        // 一屏手绘只留给大标题/选中态/空状态，强调色不进标题。
         HStack(alignment: .center, spacing: DS.Space.sm) {
-            HStack(spacing: 5) {
-                YMDoodleSparkle()
-                    .fill(STVTheme.accent)
-                    .frame(width: 11, height: 11)
-                    .rotationEffect(.degrees(-10))
-                Text(title).dsFont(19, .heavy, relativeTo: .title3, role: .title).foregroundStyle(STVTheme.text).accessibilityAddTraits(.isHeader)
-                    .overlay(alignment: .bottomLeading) {
-                        YMScribbleUnderline()
-                            .stroke(STVTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                            .frame(width: 24, height: 4)
-                            .offset(y: 4)
-                    }
-            }
+            Text(title).dsFont(DS.FontSize.title, .bold, relativeTo: .title3, role: .title).foregroundStyle(STVTheme.text).accessibilityAddTraits(.isHeader)
             if let note { Text(note).dsFont(13, relativeTo: .footnote, role: .body).foregroundStyle(STVTheme.secondary) }
             Spacer(minLength: 0)
             trailing
@@ -1076,36 +1090,38 @@ extension DSSectionHeader where Trailing == EmptyView {
     init(title: String, note: String? = nil, inset: CGFloat = DS.Space.page) { self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView() }
 }
 
-/// 各 tab 页大标题唯一实现（「我的」旧样式）：32pt heavy + 右上四角星 + 粉色波浪线。
+/// 各 tab 页大标题唯一实现：28pt bold + 题后星星 + 题下双描波浪
+/// （手绘预算的大标题点睛位，两主题一致，颜色随强调色：默认青 / 手绘金金）。
 /// 沉浸式顶栏（首页频道条 / 发现抖音流）无大标题，不套此组件。
-/// 侧边栏模式下标题与左侧导航同名（找剧/我的/小说等）时自隐藏，避免重复；
-/// 底部导航模式 sideNavigationTitles 为空集，照常显示。调用处仍需条件渲染
+/// 侧边栏模式下按 tab id 自隐藏（分类/我的/小说等），不看标题文案，改名不失效；
+/// 底部导航模式 sideNavigationTabIDs 为空集，照常显示。调用处仍需条件渲染
 /// 本组件，才能连同外层 padding / VStack spacing 一起塌缩，不留空白。
 struct DSPageTitle: View {
     let title: String
+    /// 所属根 tab id（RootTabView 的 tab id）；nil = 页内分区标题，永不自隐藏。
+    var tabID: Int? = nil
     var ink: Color = STVTheme.text
-    /// 默认 32 = tab 页大标题；页内一级分区（如「我的」的「资料卡」）传 25：
-    /// 高于 DSSectionHeader 的 19pt 分区标题、低于页大标题，星星与波浪线随字号等比缩放。
-    var fontSize: CGFloat = 32
-    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
+    /// 默认 28 = tab 页大标题（带手绘点睛）；页内一级分区（如「我的」的
+    /// 「资料卡」）传 24，不带点睛——同屏已有大标题点睛，预算不重复花。
+    var fontSize: CGFloat = DS.FontSize.pageTitle
+    @Environment(\.sideNavigationTabIDs) private var sideNavigationTabIDs
     @ViewBuilder var body: some View {
-        if sideNavigationTitles.contains(title) {
+        if let tabID, sideNavigationTabIDs.contains(tabID) {
             EmptyView()
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 7) {
-                    Text(title).dsFont(fontSize, .heavy, relativeTo: fontSize >= 32 ? .largeTitle : .title2).foregroundStyle(ink)
+        } else if fontSize >= DS.FontSize.pageTitle {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(title).dsFont(fontSize, .bold, relativeTo: .largeTitle).foregroundStyle(ink)
                         .accessibilityAddTraits(.isHeader)
-                    YMDoodleSparkle()
-                        .fill(STVTheme.accent)
-                        .frame(width: fontSize * 0.47, height: fontSize * 0.47)
-                        .rotationEffect(.degrees(12))
-                        .accessibilityHidden(true)
+                    DSHandDrawnSparkle(size: 13)
+                        .offset(y: -6)
                 }
-                YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
-                    .frame(width: fontSize * 1.94, height: 8)
-                    .accessibilityHidden(true)
+                DSHandDrawnWave(waves: 3, color: STVTheme.accent.opacity(0.75))
+                    .frame(width: 54, height: 6)
             }
+        } else {
+            Text(title).dsFont(fontSize, .bold, relativeTo: .title2).foregroundStyle(ink)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 }
@@ -1164,10 +1180,10 @@ struct DSHeroTag: View {
             Text(text).font(.stv(DS.FontSize.footnote, weight: .semibold)).lineLimit(1)
             if let trailingIcon { Image(systemName: trailingIcon).font(.stv(9, weight: .bold)) }
         }
-        .foregroundStyle(STVTheme.accent)
+        .foregroundStyle(STVTheme.text)
         .padding(.horizontal, DS.Space.sm).frame(height: 24)
         .background(STVTheme.bgSolid.opacity(0.84), in: Capsule())
-        .overlay(Capsule().strokeBorder(STVTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [3.5, 2.5])))
+        .overlay(Capsule().strokeBorder(STVTheme.hairline, lineWidth: 0.8))
     }
 }
 
@@ -1204,24 +1220,18 @@ struct MiniButtonLabel: View {
     }
 }
 
-/// `.dot` / `.lico`: tinted icon wells.
+/// `.dot` / `.lico`: icon wells. 默认中性灰底（强调色预算，收敛批3）；
+/// 涂鸦圈在手绘预算外不恢复。需要语义色时调用方显式传 tint/ground。
 struct IconWell: View {
     let systemName: String
     var size: CGFloat = 34
     var corner: CGFloat? = nil
-    var tint: Color = STVTheme.accent
-    var ground: Color = STVTheme.accentSoft
+    var tint: Color = STVTheme.secondary
+    var ground: Color = STVTheme.glass
     var body: some View {
         Image(systemName: systemName).font(.stv(size * 0.46, weight: .semibold)).foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(ground, in: RoundedRectangle(cornerRadius: corner ?? size / 2, style: .continuous))
-            .overlay {
-                if corner == nil {
-                    YMScribbleCircle(seed: UInt64(abs(systemName.hashValue) % 83 + 5))
-                        .stroke(tint.opacity(0.55), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
-                        .padding(-1.5)
-                }
-            }
             .accessibilityHidden(true)
     }
 }
@@ -1235,7 +1245,8 @@ extension View {
     }
 }
 
-/// Yimeng hand-drawn rank badge on posters: tilted gold crown for #1, scribble-circled medal for #2/#3, clean pill for #4+.
+/// Rank badge on posters: metal-ringed medal for #1–#3, clean pill for #4+
+/// （皇冠/涂鸦圈在手绘预算外不恢复；金银铜只作名次语义色）。
 struct PosterRankNumeral: View {
     let rank: Int
     var body: some View {
@@ -1245,30 +1256,21 @@ struct PosterRankNumeral: View {
         case 3: YMTheme.bronze
         default: Color.white.opacity(0.85)
         }
-        VStack(spacing: -2) {
-            if rank == 1 {
-                YMCrownScribble()
-                    .fill(YMTheme.gold)
-                    .frame(width: 17, height: 10)
-                    .rotationEffect(.degrees(-8))
-                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-            }
-            ZStack {
+        ZStack {
+            Circle()
+                .fill(Color.black.opacity(rank <= 3 ? 0.68 : 0.52))
+            if rank <= 3 {
                 Circle()
-                    .fill(Color.black.opacity(rank <= 3 ? 0.68 : 0.52))
-                if rank <= 3 {
-                    YMScribbleCircle(seed: UInt64(rank * 31 + 7))
-                        .stroke(accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                        .padding(1)
-                }
-                Text("\(rank)")
-                    .font(.stv(rank <= 3 ? 14 : DS.FontSize.chipSmall, weight: .black, design: .rounded))
-                    .foregroundStyle(rank <= 3 ? accent : .white)
+                    .strokeBorder(accent, lineWidth: 1.5)
+                    .padding(1)
             }
-            .frame(width: rank <= 3 ? 28 : 24, height: rank <= 3 ? 28 : 24)
+            Text("\(rank)")
+                .font(.stv(rank <= 3 ? 14 : DS.FontSize.chipSmall, weight: .black, design: .rounded))
+                .foregroundStyle(rank <= 3 ? accent : .white)
         }
+        .frame(width: rank <= 3 ? 28 : 24, height: rank <= 3 ? 28 : 24)
         .padding(.leading, 7)
-        .padding(.top, rank == 1 ? 5 : 7)
+        .padding(.top, 7)
     }
 }
 
@@ -1294,7 +1296,7 @@ struct PosterArt: View {
             .overlay(alignment: .topLeading) { if let rank { PosterRankNumeral(rank: rank) } }
             .overlay(alignment: .topTrailing) {
                 if series.isNew {
-                    Text("新剧").font(.stv(10.5, weight: .semibold)).foregroundStyle(.white)
+                    Text("新剧").font(.stv(11, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).frame(height: 18)
                         .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: DS.Radius.xs)).padding(6)
                 }
@@ -1311,7 +1313,8 @@ struct PosterArt: View {
     }
 }
 
-/// Grid / shelf cell: poster + 14 pt title + 12 pt subtitle (`.cell`).
+/// Grid / shelf cell: poster + 14 pt title + 12 pt subtitle (`.cell`)。
+/// 薄适配 DSPosterCard（收敛批4），副标题行恒占位保网格等高。
 struct PosterCellView: View {
     let series: HGSeries
     var rank: Int? = nil
@@ -1319,17 +1322,20 @@ struct PosterCellView: View {
     @Environment(\.zoomNS) private var ns
     var body: some View {
         NavigationLink(value: Route.series(series)) {
-            VStack(alignment: .leading, spacing: 0) {
+            DSPosterCard(
+                variant: series.isLandscapeCover ? .landscape : .portrait,
+                aspect: series.isLandscapeCover ? DS.Poster.wideAspect : DS.Poster.aspect,
+                title: series.title,
+                subtitle: subtitle ?? DS.heat(series),
+                reserveSubtitle: true
+            ) {
                 PosterArt(series: series, rank: rank).continuityZoomSource(series.id, in: ns)
-                Text(series.title).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
-                    .padding(.top, 7)
-                let sub = subtitle ?? DS.heat(series)
-                if !sub.isEmpty {
-                    Text(sub).font(.stv(DS.FontSize.footnote)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
-                }
+            } coverOverlay: {
+                EmptyView()
+            } footer: {
+                EmptyView()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: DS.Press.regular))
     }
@@ -1348,7 +1354,7 @@ struct RankListRow: View {
                     .minimumScaleFactor(0.6).lineLimit(1)
                 CoverView(url: series.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb).continuityZoomSource(series.id, in: ns)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(series.title).font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(series.title).font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     let tags = Array((series.tags + (series.isNew ? ["新剧"] : [])).prefix(3))
                     if !tags.isEmpty {
                         HStack(spacing: 5) { ForEach(tags, id: \.self) { DSTag(text: $0) } }.padding(.top, 6)
@@ -1420,5 +1426,397 @@ extension View {
     /// Binds a detail destination to its zoom source on iOS 18+, gracefully falling back on iOS 16–17 and under Reduce Motion.
     func continuityZoomDestination(_ id: String, in namespace: Namespace.ID?) -> some View {
         modifier(ContinuityZoomDestinationModifier(id: id, namespace: namespace))
+    }
+}
+
+// MARK: - 根页顶栏（收敛批4：一种形态）
+
+/// 根页顶栏唯一形态：左对齐 28 bold 大标题 + 右侧图标钮。
+/// 频道型根页（首页/分类/发现）标题行之下再接一行频道直下划线，
+/// 二级页走 DSNavBar，不再各页拼标题行。侧边栏同名时标题自隐藏
+/// （DSPageTitle 按 tabID），右侧钮保留、行不塌。
+struct DSRootHeader<Trailing: View>: View {
+    let title: String
+    var tabID: Int? = nil
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        // 顶对齐：大标题含题下波浪共约 44pt，右侧图标钮与标题文字行对齐，
+        // 不随波浪下沉（居中会让图标落在文字与波浪之间）。
+        HStack(alignment: .top, spacing: DS.Space.md) {
+            DSPageTitle(title: title, tabID: tabID)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 0)
+            trailing
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension DSRootHeader where Trailing == EmptyView {
+    init(title: String, tabID: Int? = nil) {
+        self.title = title
+        self.tabID = tabID
+        self.trailing = EmptyView()
+    }
+}
+
+// MARK: - 胶囊分段（小说四入口 / 音乐子 tab 合并，收敛批4）
+
+/// 图标+文字胶囊轨道唯一实现：轨道高 40（item 34 + padding 3×2，
+/// 与 SegmentedTabs 同高），图标单色（选中正文色 / 未选中次要色，
+/// 不再各入口一色写死），选中滑块 thumb 底。
+/// `selection` 为 nil 恒定值时是动作条（小说四入口），点按走 onSelect；
+/// 有选中值时是分段切换（音乐子 tab），点按先写 selection 再回调。
+struct DSCapsuleTabs<T: Hashable>: View {
+    let items: [T]
+    @Binding var selection: T?
+    let label: (T) -> String
+    var icon: (T) -> String? = { _ in nil }
+    var idSuffix: (T) -> String = { _ in "" }
+    /// true = 各项均分占满轨道宽（手机）；false = 按内容宽（iPad 同行多件）。
+    var expands: Bool = true
+    var idPrefix: String = "capsule"
+    var onSelect: ((T) -> Void)? = nil
+    @Environment(\.stvCardOpacity) private var cardOpacity
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appVisualTheme) private var visualTheme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(items, id: \.self) { item in
+                let on = selection == item
+                Button {
+                    DS.tick()
+                    withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
+                        if selection != nil { selection = item }
+                    }
+                    onSelect?(item)
+                } label: {
+                    HStack(spacing: 5) {
+                        if let symbol = icon(item) {
+                            Image(systemName: symbol)
+                                .font(.stv(12, weight: .semibold))
+                                .foregroundStyle(on ? STVTheme.text : STVTheme.secondary)
+                        }
+                        Text(label(item))
+                            .font(.stv(DS.FontSize.chip, weight: on ? .semibold : .medium))
+                            .foregroundStyle(on ? STVTheme.text : STVTheme.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: !expands, vertical: false)
+                    }
+                    .padding(.horizontal, expands ? 0 : 13)
+                    .frame(maxWidth: expands ? .infinity : nil)
+                    .frame(height: 34)
+                    .background(
+                        Capsule().fill(on ? STVTheme.thumb(opacity: cardOpacity) : Color.clear)
+                            .shadow(color: on ? STVTheme.shadowThumb : .clear, radius: 4, y: 1.5)
+                    )
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("\(idPrefix).\(idSuffix(item).isEmpty ? label(item) : idSuffix(item))")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .frame(height: DS.Metric.menuHeight)
+        .background(STVTheme.glass(opacity: cardOpacity), in: Capsule())
+        .overlay(Capsule().strokeBorder(STVTheme.glassBorder,
+                                        style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold,
+                                                                    lineWidth: 0.5, dash: [5, 3.5])))
+    }
+}
+
+// MARK: - 海报卡（收敛批4：一个组件竖/横/排名/tile 变体）
+
+/// 全站海报卡唯一骨架：封面（aspect 框 + 圆角 12）+ 标题 14 semibold
+/// 单行（横版两行）+ meta 12 单行。各数据源（HGSeries/CoreMediaCard/
+/// 漫画/抖音/片库）只做薄适配传封面与角标 overlay，不再各写一份
+/// VStack+封面+标题。变体：portrait 竖版、landscape 横版、
+/// ranked 排名（大描边数字压海报左下）、tile 白底横卡（直播/B站，
+/// 文字内缩 8 + 页脚行）。
+struct DSPosterCard<Cover: View, CoverOverlay: View, Footer: View>: View {
+    enum Variant {
+        case portrait
+        case landscape
+        case tile
+        case ranked(Int)
+    }
+
+    var variant: Variant = .portrait
+    var aspect: CGFloat = DS.Poster.aspect
+    var title: String
+    var subtitle: String = ""
+    /// subtitle 为空也占一行（网格等高，Mode 卡口径）。
+    var reserveSubtitle: Bool = false
+    var titleLines: Int = 1
+    var reserveTitleLines: Bool = false
+    var titleSize: CGFloat = 14
+    var titleWeight: Font.Weight = .semibold
+    var subtitleSize: CGFloat = 12
+    var ink: Color = STVTheme.text
+    var subInk: Color = STVTheme.secondary
+    var coverCorner: CGFloat = DS.Radius.md
+    var fixedWidth: CGFloat? = nil
+    var accessibilityLabel: String? = nil
+    @ViewBuilder var cover: Cover
+    @ViewBuilder var coverOverlay: CoverOverlay
+    @ViewBuilder var footer: Footer
+    @Environment(\.stvCardOpacity) private var cardOpacity
+
+    private var isTile: Bool {
+        if case .tile = variant { return true }
+        return false
+    }
+    private var rank: Int? {
+        if case .ranked(let r) = variant { return r }
+        return nil
+    }
+    private var textLeading: CGFloat {
+        if let _ = rank { return DS.Poster.Ranked.posterLeading + 2 }
+        return isTile ? 8 : 2
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                Color.clear
+                    .aspectRatio(aspect, contentMode: .fit)
+                    .overlay { cover }
+                    .overlay { coverOverlay }
+                    .clipShape(RoundedRectangle(cornerRadius: isTile ? 0 : coverCorner,
+                                                style: .continuous))
+                    .padding(.leading, rank == nil ? 0 : DS.Poster.Ranked.posterLeading)
+                if let rank {
+                    DSPosterRankedNumeral(rank: rank)
+                        .frame(width: DS.Poster.Ranked.numeralWidth,
+                               height: DS.Poster.Ranked.numeralFontSize * 1.2)
+                        .offset(y: DS.Poster.Ranked.numeralBottomDrop)
+                        .accessibilityHidden(true)
+                }
+            }
+            Text(title.isEmpty ? "未命名" : title)
+                .font(.stv(titleSize, weight: titleWeight))
+                .foregroundStyle(ink)
+                .lineLimit(titleLines, reservesSpace: reserveTitleLines)
+                .multilineTextAlignment(.leading)
+                .padding(.leading, textLeading)
+                .padding(.trailing, isTile ? 8 : 0)
+                .padding(.top, 7)
+            if !subtitle.isEmpty || reserveSubtitle {
+                Text(subtitle.isEmpty ? " " : subtitle)
+                    .font(.stv(subtitleSize))
+                    .foregroundStyle(subInk)
+                    .lineLimit(1)
+                    .padding(.leading, textLeading)
+                    .padding(.trailing, isTile ? 8 : 0)
+                    .padding(.top, 2)
+            }
+            footer
+                .padding(.leading, isTile ? 8 : textLeading)
+                .padding(.trailing, isTile ? 8 : 0)
+        }
+        .padding(.bottom, isTile ? 9 : 0)
+        .frame(width: fixedWidth, alignment: .leading)
+        .background(isTile ? STVTheme.surface(opacity: cardOpacity) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: isTile ? 10 : 0, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: accessibilityLabel == nil ? .contain : .combine)
+        .accessibilityLabel(accessibilityLabel ?? title)
+    }
+}
+
+/// 描边镂空排名数字（原 ModeBrowseKit RankedNumeralLabel，收进卡组件）：
+/// SwiftUI Text 无描边，用 UILabel NSAttributedString stroke，
+/// monospacedDigit heavy 58、右对齐、10 自动缩进 39 宽框。
+struct DSPosterRankedNumeral: UIViewRepresentable {
+    let rank: Int
+    @Environment(\.colorScheme) private var scheme
+
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.textAlignment = .right
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.62
+        label.lineBreakMode = .byClipping
+        label.backgroundColor = .clear
+        label.isAccessibilityElement = false
+        return label
+    }
+
+    func updateUIView(_ label: UILabel, context: Context) {
+        let isDark = scheme == .dark
+        let ink = UIColor(STVTheme.text)
+        let fill = isDark ? UIColor(white: 1, alpha: 0.10) : ink.withAlphaComponent(0.08)
+        let stroke = isDark ? UIColor(white: 1, alpha: 0.44) : ink.withAlphaComponent(0.34)
+        label.attributedText = NSAttributedString(
+            string: "\(rank)",
+            attributes: [
+                .font: UIFont.monospacedDigitSystemFont(
+                    ofSize: DS.Poster.Ranked.numeralFontSize, weight: .heavy),
+                .foregroundColor: fill,
+                .strokeColor: stroke,
+                .strokeWidth: -2.0,
+            ])
+    }
+}
+
+// MARK: - 骨架（收敛批4：镜像真实布局）
+
+/// 海报卡骨架：封面 + 标题行 + 副标题行，与 DSPosterCard 同几何
+/// （标题距封面 7、副行距标题 2），加载完成不跳版。
+struct DSSkeletonCard: View {
+    var aspect: CGFloat = DS.Poster.aspect
+    var corner: CGFloat = DS.Radius.md
+    /// 横版 tile 卡骨架带页脚行（头像+作者），与 ModeLandscapeCard 等高。
+    var tileFooter: Bool = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ShimmerBlock(corner: corner).aspectRatio(aspect, contentMode: .fit)
+            ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
+                .frame(maxWidth: 90).padding(.top, 7)
+            ShimmerBlock(corner: DS.Radius.xs).frame(width: 60, height: 10)
+                .padding(.top, 4)
+            if tileFooter {
+                HStack(spacing: 5) {
+                    ShimmerBlock(corner: 8).frame(width: 16, height: 16)
+                    ShimmerBlock(corner: DS.Radius.xs).frame(width: 64, height: 10)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 6)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 筛选面板骨架：按真实行画（题材分段行 + 每行标签+chip 串 + 摘要行），
+/// 不再整宽一块。rows = 筛选维度数（未知时默认 4 行）。
+struct DSFilterSkeleton: View {
+    var rows: Int = 4
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ShimmerBlock(corner: 20).frame(height: 40)
+                .padding(.trailing, 14).padding(.bottom, 8)
+            ForEach(0..<max(1, rows), id: \.self) { _ in
+                HStack(spacing: 6) {
+                    ShimmerBlock(corner: DS.Radius.xs).frame(width: 36, height: 12)
+                    ForEach(0..<4, id: \.self) { i in
+                        ShimmerBlock(corner: 14)
+                            .frame(width: i == 0 ? 52 : 64, height: 28)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 44)
+            }
+            HStack(spacing: 7) {
+                ShimmerBlock(corner: DS.Radius.xs).frame(width: 28, height: 12)
+                ShimmerBlock(corner: 12).frame(width: 72, height: 24)
+                Spacer(minLength: 0)
+                ShimmerBlock(corner: DS.Radius.xs).frame(width: 44, height: 12)
+            }
+            .padding(.trailing, 14)
+            .frame(height: 48)
+        }
+        .padding(.top, 14).padding(.leading, 14)
+        .dsCard(DS.Radius.lg)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Hero 骨架：与 PosterHero 同高同结构（左海报 + 右眉行/标题/meta/
+/// 按钮行），高度由调用方按真实 hero 公式传，不再 177 vs 204 跳版。
+struct DSHeroSkeleton: View {
+    var height: CGFloat
+    var landscape: Bool = false
+    var corner: CGFloat = 22
+    var body: some View {
+        HStack(alignment: .top, spacing: DS.Space.s14) {
+            ShimmerBlock(corner: DS.Radius.md)
+                .frame(width: landscape ? DS.Poster.Wide.standard.width : DS.Poster.standard.width,
+                       height: landscape ? DS.Poster.Wide.standard.height : DS.Poster.standard.height)
+            VStack(alignment: .leading, spacing: 0) {
+                ShimmerBlock(corner: DS.Radius.xs).frame(width: 72, height: 11)
+                ShimmerBlock(corner: DS.Radius.xs).frame(height: 20)
+                    .frame(maxWidth: 180).padding(.top, 8)
+                ShimmerBlock(corner: DS.Radius.xs).frame(width: 120, height: 12)
+                    .padding(.top, 8)
+                ShimmerBlock(corner: DS.Radius.xs).frame(width: 96, height: 12)
+                    .padding(.top, 5)
+                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    ShimmerBlock(corner: 19).frame(width: 108, height: 38)
+                    ShimmerBlock(corner: 19).frame(width: 84, height: 38)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(14)
+        .frame(height: height)
+        .background(STVTheme.elevated(opacity: 1),
+                    in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 手绘预算（收敛批4.5 定版）
+//
+// 用户 2026-12-24 修正：手绘图案保留但有预算。规则：
+// · 默认主题：一屏最多两处点睛——页面大标题（DSPageTitle 星星+波浪，
+//   算一处）、选中态 tab 波浪下划线、空状态（DSEmptyState 非 compact
+//   涂鸦圈+星星）。三者同屏至多出现其二（空状态出现时内容区无选中 tab
+//   或无大标题）。分区标题/设置行/侧栏未选中/卡片/海报上不出现手绘。
+// · 手绘金主题：点睛位同上（颜色随鎏金强调色），另加全站虚线描边
+//   （卡片/胶囊/轨道/弹窗/dock/浮栏，统一走 DSHandDrawn.rimStyle），
+//   二级页标题（DSNavBar）与发现/音乐顶栏各加一颗金星星；两种风格
+//   内部各自统一，不一半手绘一半素面。媒体面（onMedia）不切金。
+enum DSHandDrawn {
+    /// 描边样式：手绘金 = 虚线（线宽至少 1.05，保证虚线可辨），
+    /// 默认 = 实线原线宽。高对比度等需实线的场合调用方传 gold: false。
+    static func rimStyle(gold: Bool, lineWidth: CGFloat, dash: [CGFloat] = [6, 4]) -> StrokeStyle {
+        if gold {
+            return StrokeStyle(lineWidth: max(lineWidth, 1.05), lineCap: .round, dash: dash)
+        }
+        return StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+    }
+}
+
+/// 点睛星星（四角星，微倾）。颜色默认强调色，随主题/高亮切换。
+struct DSHandDrawnSparkle: View {
+    var size: CGFloat = 12
+    var color: Color = STVTheme.accent
+    var body: some View {
+        YMDoodleSparkle()
+            .fill(color)
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(12))
+            .accessibilityHidden(true)
+    }
+}
+
+/// 大标题下双描波浪（主描 + 偏移淡描，蜡笔双笔触），静态不动画。
+struct DSHandDrawnWave: View {
+    var waves: Int = 3
+    var color: Color = STVTheme.accent
+    var lineWidth: CGFloat = 2.2
+    var body: some View {
+        ZStack {
+            YMCrayonWave(waves: waves)
+                .stroke(color.opacity(0.32),
+                        style: StrokeStyle(lineWidth: lineWidth * 0.85, lineCap: .round, lineJoin: .round))
+                .offset(x: 0.7, y: 0.8)
+            YMCrayonWave(waves: waves)
+                .stroke(color,
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 手绘波浪下划线（选中态 tab 点睛件）：两段蜡笔波，描边由调用方给。
+/// 只许出现在选中态 tab 下划线，不进分区标题、设置行、卡片。
+struct DSHandDrawnUnderline: Shape {
+    func path(in rect: CGRect) -> Path {
+        YMCrayonWave(waves: 2).path(in: rect)
     }
 }

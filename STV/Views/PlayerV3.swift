@@ -69,7 +69,7 @@ struct PlayerCenterControls: View {
             HStack(spacing: spacing) {
                 if !co.isLive { skip(-10, "gobackward.10", "快退10秒", "player.back10") }
                 Button { co.togglePause(); onInteract() } label: {
-                    Image(systemName: co.paused ? "play.fill" : "pause.fill").font(.stv(27, weight: .regular))
+                    Image(systemName: co.paused ? "play.fill" : "pause.fill").font(.stv(28, weight: .regular))
                         .offset(x: co.paused ? 2 : 0)
                         .compatSymbolReplace()
                         .frame(width: 72, height: 72)
@@ -120,7 +120,7 @@ struct PlayerLoading: View {
     var text = "正在载入"
     @State private var spin = false
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: DS.Space.s10) {
             Circle().trim(from: 0, to: 0.28).stroke(.white, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                 .frame(width: 34, height: 34)
                 .rotationEffect(.degrees(spin ? 360 : 0))
@@ -142,10 +142,10 @@ struct PlayerErrorCard: View {
     var onLines: () -> Void = {}
     let onRetry: () -> Void
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle").font(.stv(26, weight: .light)).foregroundStyle(.white.opacity(0.85))
+        VStack(spacing: DS.Space.s14) {
+            Image(systemName: "exclamationmark.triangle").font(.stv(24, weight: .light)).foregroundStyle(.white.opacity(0.85))
             Text(message).font(.stv(14)).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 if canVerify { button("去验证", prominent: true, onVerify) }
                 if hasLines { button("换线路", prominent: false, onLines) }
                 button("重试", prominent: !canVerify, onRetry)
@@ -394,7 +394,7 @@ struct PlayerPopoverRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.stv(15, weight: selected ? .semibold : .regular)).lineLimit(1)
                     if let subtitle { Text(subtitle).font(.stv(12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
@@ -454,7 +454,7 @@ struct PlayerPanelChip: View {
                 Text(title).font(.stv(DS.FontSize.chip, weight: selected ? .bold : .medium)).lineLimit(1)
             }
             .foregroundStyle(selected ? PlayerPalette.signal : .white.opacity(0.88))
-            .padding(.horizontal, 14).frame(height: height)
+            .padding(.horizontal, DS.Space.page).frame(height: height)
             .background(selected ? PlayerPalette.signalSoft : Color.white.opacity(0.08), in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? PlayerPalette.signal.opacity(0.45) : .clear, lineWidth: 0.5))
             .contentShape(Capsule())
@@ -503,13 +503,13 @@ struct SpeedPopover: View {
 
     var body: some View {
         let isNormal = abs(current - 1.0) < 0.01
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
+            HStack(alignment: .center, spacing: DS.Space.s10) {
                 Text("倍速播放")
-                    .font(.stv(16, weight: .bold))
+                    .font(.stv(15, weight: .bold))
                     .foregroundStyle(PlayerPalette.ivory)
                 Text(Self.shortLabel(current))
-                    .font(.stv(18, weight: .bold, design: .monospaced).monospacedDigit())
+                    .font(.stv(17, weight: .bold, design: .monospaced).monospacedDigit())
                     .foregroundStyle(isNormal ? PlayerPalette.ivory : PlayerPalette.signal)
                 Spacer(minLength: 4)
                 if !isNormal {
@@ -539,7 +539,7 @@ struct SpeedPopover: View {
             }
 
             // Precision − / calibrated tick track / + stepper
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 stepButton("minus", enabled: currentIndex > 0) {
                     let next = allSteps[max(0, currentIndex - 1)]
                     UISelectionFeedbackGenerator().selectionChanged()
@@ -889,7 +889,7 @@ struct MoreSettingsPopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("更多设置").font(.stv(17, weight: .bold)).foregroundStyle(.white)
@@ -945,9 +945,9 @@ struct MoreSettingsPopover: View {
 
             if showDanmaku {
                 Button(action: onOpenDanmaku) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Image(systemName: "slider.horizontal.3").font(.stv(15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
-                        Text("弹幕设置").font(.stv(14, weight: .medium)).foregroundStyle(.white)
+                        Text("弹幕").font(.stv(14, weight: .medium)).foregroundStyle(.white)
                         Spacer()
                         Text(danmakuSummary).font(.stv(12)).foregroundStyle(.white.opacity(0.6))
                         Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(.white.opacity(0.5))

@@ -147,3 +147,26 @@ enum SystemFilePicker {
         }
     }
 }
+
+/// 「从备份还原」直达文件恢复：选 .idjbackup 文件并无损合并恢复，
+/// 返回给用户看的结果文案；用户取消选择返回 nil。
+/// 首页空状态 / 快速上手共用，不再错链到 WebDAV 同步页。
+@MainActor
+enum BackupFileRestore {
+    static func restoreFromFile() async -> String? {
+        let urls = await SystemFilePicker.pick(types: [.data, .json, .item])
+        guard let url = urls.first else { return nil }
+        do {
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try SystemFilePicker.readAndClean(url, maxBytes: 128 << 20)
+            }.value
+            let summary = try await AppBackup.restore(from: loaded.data)
+            AchievementCenter.shared.note("backup.used")
+            return summary.toastText
+        } catch CocoaError.fileReadTooLarge {
+            return "备份文件过大（超过 128 MB）"
+        } catch {
+            return userMessage(error)
+        }
+    }
+}

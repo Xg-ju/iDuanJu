@@ -185,7 +185,7 @@ struct GuidePopover: View {
     private static let date: DateFormatter = { let f = DateFormatter(); f.dateFormat = "M月d日"; return f }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             PlayerSectionTitle(text: "节目单", heading: true, trailing: channel.title)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -242,7 +242,7 @@ struct GuidePopover: View {
             if past, replayable, let v = LiveHooks.replay(series, channel, p) { onReplay(p, v) }
             else if onAir, replaying != nil { onLive() }
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Self.clock.string(from: p.start)).font(.stv(12).monospacedDigit())
                         .foregroundStyle(current ? STVTheme.accent : .white.opacity(past && !replayable ? 0.35 : 0.6))
@@ -295,7 +295,7 @@ struct ChannelsPopover: View {
     @State private var favorites: Set<String> = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("频道").font(.stv(17, weight: .bold))
                 Spacer()
@@ -359,9 +359,9 @@ struct ChannelsPopover: View {
     private func row(_ i: Int) -> some View {
         let e = channels[i], on = i == current
         let logo = LiveHooks.logo(e)
-        return HStack(spacing: 10) {
+        return HStack(spacing: DS.Space.s10) {
             Button { onPick(i) } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     // 主流直播频道表：频道号 + 台标 + 频道名/正在播（EPG）。
                     Text(String(format: "%03d", i + 1)).font(.stv(12, weight: .semibold).monospacedDigit())
                         .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.45))

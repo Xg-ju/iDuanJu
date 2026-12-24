@@ -211,7 +211,7 @@ final class TGStore: ObservableObject {
                 update(cur)
             }
         } catch {
-            var webError = error.localizedDescription
+            var webError = userMessage(error)
             if case .previewDisabled(_, let why)? = error as? TGError, var cur = channel(c.id) {
                 cur.previewUnavailable = why
                 if let l = try? await TGClient.shared.landing(c.username), !l.title.isEmpty {
@@ -253,20 +253,20 @@ final class TGStore: ObservableObject {
         } catch let e as TDError {
             switch e {
             case .restricted:
-                errors[c.id] = e.localizedDescription
+                errors[c.id] = userMessage(e)
                 tdRestricted.insert(c.id)
                 return .terminalError
             case .privateChannel:
-                errors[c.id] = e.localizedDescription
+                errors[c.id] = userMessage(e)
                 return .terminalError
             case .notLoggedIn:
                 needsTDLogin.insert(c.id)
-                return .transientError(e.localizedDescription)
+                return .transientError(userMessage(e))
             case .notFound:
-                return .transientError(e.localizedDescription)
+                return .transientError(userMessage(e))
             }
         } catch {
-            return .transientError("TDLib：" + error.localizedDescription)
+            return .transientError("TDLib：" + userMessage(error))
         }
     }
 
@@ -369,7 +369,7 @@ final class TGStore: ObservableObject {
             for await (id, r) in g {
                 switch r {
                 case .success(let p): out += p.posts; if let b = p.before { next[id] = b }
-                case .failure(let e): errs.append("@\(id): \(e.localizedDescription)")
+                case .failure(let e): errs.append("@\(id): \(userMessage(e))")
                 }
             }
         }
@@ -417,6 +417,15 @@ final class TGStore: ObservableObject {
     }
     private func saveRules() { if Self.isolated { return }; if let data = try? JSONEncoder().encode(rules) { d.set(data, forKey: "stv.tg.rules") } }
     private func saveSettings() { if Self.isolated { return }; d.set(mode.rawValue, forKey: "stv.tg.mode"); d.set(heuristics, forKey: "stv.tg.heuristics") }
+
+    /// 频道消息缓存大小（缓存管理页分项列大小用）。
+    func cacheBytes() -> Int64 {
+        let fm = FileManager.default
+        return channels.reduce(Int64(0)) { sum, c in
+            let attrs = try? fm.attributesOfItem(atPath: file(c.id).path)
+            return sum + ((attrs?[.size] as? Int64) ?? 0)
+        }
+    }
 
     func clearCache() {
         for c in channels { try? FileManager.default.removeItem(at: file(c.id)) }

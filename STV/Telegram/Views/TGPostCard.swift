@@ -131,7 +131,7 @@ struct TGPostCard: View {
                 Text("展开").font(.stv(12))
             }
             .foregroundStyle(STVTheme.secondary)
-            .padding(.horizontal, 14).frame(minHeight: 44)
+            .padding(.horizontal, DS.Space.page).frame(minHeight: 44)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -140,7 +140,7 @@ struct TGPostCard: View {
     }
 
     private var card: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: DS.Space.s10) {
             avatar
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -229,7 +229,7 @@ struct TGPostCard: View {
 
     private var footer: some View {
         let tdReady = TDLibService.shared.state.isReady
-        return HStack(spacing: 14) {
+        return HStack(spacing: DS.Space.s14) {
             Text(TGFmt.date(post.date)).font(.stv(12)).foregroundStyle(STVTheme.secondary)
             if !post.views.isEmpty { Label(post.views, systemImage: "eye").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
             Spacer()

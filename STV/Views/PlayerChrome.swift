@@ -255,7 +255,7 @@ struct PlayerProgressBar: View {
                     .accessibilityIdentifier("player.progress.thumb")
             }
             (Text(Fmt.clock(Int(t))).foregroundColor(PlayerPalette.ivory) + Text(" / " + Fmt.clock(Int(d))).foregroundColor(.white.opacity(0.62)))
-                .font(.stv(16, weight: .bold, design: .monospaced).monospacedDigit())
+                .font(.stv(15, weight: .bold, design: .monospaced).monospacedDigit())
             Text(abs(delta) >= 1 ? (delta > 0 ? "+" : "−") + Fmt.clock(Int(abs(delta))) : " ")
                 .font(.stv(12, weight: .semibold, design: .monospaced).monospacedDigit()).foregroundStyle(PlayerPalette.signal)
         }
@@ -284,7 +284,7 @@ struct PlayerTimelineV3: View {
 
     var body: some View {
         let t = clock.scrubPreview ?? clock.sample.time
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             Text(Fmt.clock(Int(t)))
                 .foregroundStyle(PlayerPalette.ivory)
                 .accessibilityIdentifier("player.time")
@@ -402,7 +402,7 @@ struct PlayerSpeedHUD: View {
                 .font(.stv(12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.76))
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .frame(height: 34)
         .liquidGlassCapsule(tone: .clear, onMedia: true)
         .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
@@ -433,7 +433,7 @@ struct PlayerChromeShotHost: View {
                     }
                 }
                 Spacer()
-                Text("霸总的秘密助理").font(.stv(22, weight: .bold)).foregroundStyle(.white)
+                Text("霸总的秘密助理").font(.stv(20, weight: .bold)).foregroundStyle(.white)
                 Capsule().fill(.white.opacity(0.2)).frame(height: 3)
                     .overlay(alignment: .leading) { Capsule().fill(STVTheme.accent).frame(width: 140, height: 3) }.padding(.vertical)
             }.padding(.horizontal, DS.Space.xl)

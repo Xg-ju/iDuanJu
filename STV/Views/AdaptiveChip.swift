@@ -64,6 +64,7 @@ struct AdaptiveChip<Label: View>: View {
     var horizontalPadding: CGFloat = 14
     var height: CGFloat = DS.Metric.chipHeight
     @ViewBuilder var label: () -> Label
+    @Environment(\.appVisualTheme) private var visualTheme
 
     var body: some View {
         HStack(spacing: 6) {
@@ -83,8 +84,12 @@ struct AdaptiveChip<Label: View>: View {
             active ? AnyShapeStyle(STVTheme.accentSoft) : AnyShapeStyle(STVTheme.glass),
             in: Capsule()
         )
-        .overlay(Capsule().stroke(active ? STVTheme.accentLine : STVTheme.glassBorder,
-                                  lineWidth: active ? 1 : 0.7))
+        // 手绘金未选中虚线描边、选中实线强调描边（与 ToneChip 同口径）；
+        // 发现页平台胶囊由此在手绘金下带手绘描边。
+        .overlay(Capsule().strokeBorder(active ? STVTheme.accentLine : STVTheme.glassBorder,
+                                        style: DSHandDrawn.rimStyle(
+                                            gold: visualTheme == .doodleGold && !active,
+                                            lineWidth: active ? 1 : 0.7, dash: [4.5, 3.5])))
         .contentShape(Capsule())
     }
 }

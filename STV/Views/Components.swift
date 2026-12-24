@@ -64,9 +64,15 @@ struct NumberedPosterCell: View {
     @Environment(\.zoomNS) private var ns
     var body: some View {
         NavigationLink(value: Route.series(series)) {
-            VStack(alignment: .leading, spacing: 6) {
+            DSPosterCard(
+                variant: series.isLandscapeCover ? .landscape : .portrait,
+                aspect: series.isLandscapeCover ? DS.Poster.wideAspect : DS.Poster.aspect,
+                title: series.title,
+                titleLines: series.isLandscapeCover ? 2 : 1,
+                titleSize: 15,
+                titleWeight: .medium
+            ) {
                 Color.clear
-                    .aspectRatio(series.isLandscapeCover ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
                     .overlay { CoverView(url: series.cover, corner: 0, maxPixelSize: series.isLandscapeCover ? CoverPixels.wide : CoverPixels.poster) }
                     .overlay(alignment: .bottom) {
                         LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
@@ -74,7 +80,7 @@ struct NumberedPosterCell: View {
                     .overlay(alignment: .topLeading) {
                         if let rank {
                             Text(String(format: "%02d", rank))
-                                .font(.stv(26, weight: .black, design: .rounded)).italic()
+                                .font(.stv(24, weight: .black, design: .rounded)).italic()
                                 .foregroundStyle(.white)
                                 .shadow(color: rank <= 3 ? RankStyle.color(rank) : .black, radius: 0, x: 2, y: 2)
                                 .padding(.leading, 5)
@@ -93,12 +99,12 @@ struct NumberedPosterCell: View {
                                 .padding(.horizontal, 6).padding(.vertical, 4)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                     .zoomSource(series.id, ns)
-                Text(series.title).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
-                    .multilineTextAlignment(.leading)
+            } coverOverlay: {
+                EmptyView()
+            } footer: {
+                EmptyView()
             }
-            .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: DS.Press.regular))
     }
@@ -112,7 +118,7 @@ struct NumberedGrid: View {
     var loadMore: () -> Void = {}
     @Environment(\.layoutMetrics) private var layout
     private var landscape: Bool { items.first?.isLandscapeCover ?? false }
-    private var cols: [GridItem] { landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10) }
+    private var cols: [GridItem] { landscape ? layout.wideGridItems(spacing: DS.Space.s10) : layout.posterGridItems(spacing: DS.Space.s10) }
     var body: some View {
         // Three rows early, so the next page is usually there before the end of the list is.
         let trigger = items.dropLast(max(0, min(items.count - 1, cols.count * 3))).last?.id
@@ -122,11 +128,9 @@ struct NumberedGrid: View {
                     .onAppear { if hasMore, !loading, s.id == trigger || i == items.count - 1 { loadMore() } }
             }
             if loading {
-                ForEach(0..<(items.isEmpty ? 9 : cols.count), id: \.self) { _ in
-                    VStack(alignment: .leading, spacing: 6) {
-                        ShimmerBlock().aspectRatio(landscape ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
-                        ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
-                    }
+                // 骨架卡数按列数满两行（首屏）/ 一行（续拉），含副标题行。
+                ForEach(0..<(items.isEmpty ? cols.count * 2 : cols.count), id: \.self) { _ in
+                    DSSkeletonCard(aspect: landscape ? DS.Poster.wideAspect : DS.Poster.aspect)
                 }
             }
         }
@@ -147,50 +151,4 @@ struct SectionHeader<Trailing: View>: View {
 
 extension SectionHeader where Trailing == EmptyView {
     init(title: String) { self.title = title; self.trailing = EmptyView() }
-}
-
-// MARK: Continue watching
-
-/// Poster strip of 继续观看 (我的).
-struct ContinueRow: View {
-    @Environment(\.zoomNS) private var ns
-    @Environment(\.layoutMetrics) private var layout
-    let items: [WatchProgress]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "继续观看") {
-                NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: DS.Space.md) {
-                    ForEach(items.prefix(10)) { p in
-                        NavigationLink(value: Route.series(p.series)) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                CoverView(url: p.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
-                                    .dsPosterFrame(DS.Poster.standard)
-                                    .overlay {
-                                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
-                                    }
-                                    .overlay(alignment: .bottom) {
-                                        VStack(spacing: 5) {
-                                            Text(p.resumeLabel).font(.stv(DS.FontSize.caption, weight: .semibold)).foregroundStyle(.white)
-                                            DSProgressBar(value: p.fraction, track: .white.opacity(0.25))
-                                        }
-                                        .padding(.horizontal, DS.Space.sm).padding(.bottom, DS.Space.sm)
-                                    }
-                                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-                                    .zoomSource(p.series.id, ns)
-                                Text(p.series.title).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1).frame(width: DS.Poster.standard.width, alignment: .leading)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressScale(scale: DS.Press.regular))
-                        .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
-                    }
-                }.padding(.horizontal, layout.pagePadding)
-            }
-            // Content narrower than the screen → don't grab horizontal drags (首页横滑翻来源页).
-            .compatScrollBounceBasedOnSize(axes: .horizontal)
-        }
-    }
 }

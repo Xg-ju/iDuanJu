@@ -192,7 +192,7 @@ struct PlayerAdjustHUD: View {
 
     var body: some View {
         let clamped = min(max(value.isFinite ? value : 0, 0), 1)
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             Image(systemName: icon)
                 .font(.stv(14, weight: .semibold))
                 .foregroundStyle(.white)
@@ -215,7 +215,7 @@ struct PlayerAdjustHUD: View {
                 .frame(width: 34, alignment: .trailing)
                 .modifier(ContinuityDrawerItem(index: 2, visible: appeared))
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
+        .padding(.horizontal, DS.Space.page).padding(.vertical, 9)
         .liquidGlassCapsule(tone: .clear, onMedia: true)
         .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
         .scaleEffect((appeared || reduceMotion) ? 1 : 0.88, anchor: originAnchor)

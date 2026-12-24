@@ -3,7 +3,7 @@ import PhotosUI
 import UIKit
 
 /// AI 聊天页：可命名人格、多会话、记忆、图片理解、工具找剧、语音说话/输入。
-/// 入口在「我的 → 自定义外观」与 AI 全套并列（共用自备 key）。
+/// 入口在「我的 → AI」分区（与 AI 工具共用自备 key）。
 struct AIChatView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = AIChatStore.shared
@@ -17,78 +17,72 @@ struct AIChatView: View {
     @State private var showSettings = false
     @State private var searchSheetKeyword: String?
     @FocusState private var inputFocused: Bool
+    @State private var toast: String?
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                messageList
-                if let status = store.statusText {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(status).font(.stv(12)).foregroundStyle(STVTheme.secondary)
-                        Spacer()
-                        Button("停止") { store.stopSending() }.font(.stv(12))
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 6)
+        VStack(spacing: 0) {
+            DSNavBar(store.displayName, leading: {
+                DSBarButton(systemName: "xmark") {
+                    speaker.stop(); dictation.stop(); dismiss()
                 }
-                if let err = dictation.errorText {
-                    Text(err).font(.stv(12)).foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16).padding(.vertical, 4)
-                }
-                composer
-            }
-            .navigationTitle(store.displayName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { speaker.stop(); dictation.stop(); dismiss() }
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button { showSessions = true } label: {
-                        Image(systemName: "bubble.left.and.bubble.right")
-                    }
+                .accessibilityLabel("关闭")
+            }, trailing: {
+                DSBarButton(systemName: "bubble.left.and.bubble.right") { showSessions = true }
                     .accessibilityLabel("会话列表")
-                    Button { store.newSession() } label: {
-                        Image(systemName: "square.and.pencil")
-                    }
+                DSBarButton(systemName: "square.and.pencil") { store.newSession() }
                     .accessibilityLabel("新对话")
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gearshape")
-                    }
+                DSBarButton(systemName: "gearshape") { showSettings = true }
                     .accessibilityLabel("AI 设置")
+            })
+            messageList
+            if let status = store.statusText {
+                HStack(spacing: 8) {
+                    DSSpinner(size: 14)
+                    Text(status).font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                    Spacer()
+                    Button("停止") { store.stopSending() }
+                        .font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.accent)
                 }
+                .padding(.horizontal, DS.Space.page).padding(.vertical, 6)
             }
-            .sheet(isPresented: $showSessions) { AIChatSessionsView() }
-            .sheet(isPresented: $showSettings) { AIChatSettingsView() }
-            .sheet(item: Binding(
-                get: { searchSheetKeyword.map { KeywordBox(keyword: $0) } },
-                set: { searchSheetKeyword = $0?.keyword }
-            )) { box in
-                NavigationStack {
-                    GlobalSearchView(initialQuery: box.keyword)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("关闭") { searchSheetKeyword = nil }
-                            }
-                        }
-                }
-            }
-            .onChange(of: pickerItem) { item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        pendingImage = image
-                    }
-                    pickerItem = nil
-                }
-            }
-            .onChange(of: dictation.transcript) { text in
-                if dictation.listening { input = text }
-            }
-            .onDisappear { dictation.stop() }
+            composer
         }
+        .background(STVTheme.bgSolid)
+        .sheet(isPresented: $showSessions) { AIChatSessionsView() }
+        .sheet(isPresented: $showSettings) { AIChatSettingsView() }
+        .sheet(item: Binding(
+            get: { searchSheetKeyword.map { KeywordBox(keyword: $0) } },
+            set: { searchSheetKeyword = $0?.keyword }
+        )) { box in
+            NavigationStack {
+                GlobalSearchView(initialQuery: box.keyword)
+                    .routes()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { searchSheetKeyword = nil }
+                        }
+                    }
+            }
+        }
+        .onChange(of: pickerItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    pendingImage = image
+                }
+                pickerItem = nil
+            }
+        }
+        .onChange(of: dictation.transcript) { text in
+            if dictation.listening { input = text }
+        }
+        .onDisappear { dictation.stop() }
+        // 错误走 Toast，不再内联红字（收敛批3）。
+        .compatOnChange(of: dictation.errorText) { err in
+            if let err { toast = err }
+        }
+        .dsToast($toast, icon: "exclamationmark.triangle.fill")
     }
 
     private struct KeywordBox: Identifiable {
@@ -101,7 +95,7 @@ struct AIChatView: View {
     private var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 14) {
+                LazyVStack(spacing: DS.Space.s14) {
                     if let cur = store.current, cur.messages.isEmpty {
                         emptyState
                     }
@@ -110,7 +104,7 @@ struct AIChatView: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(.horizontal, 16).padding(.vertical, 14)
+                .padding(.horizontal, DS.Space.page).padding(.vertical, 14)
             }
             .onChange(of: store.current?.messages.count) { _ in
                 withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
@@ -132,7 +126,7 @@ struct AIChatView: View {
                          "我最近在看什么？", "讲个追剧的冷笑话"], id: \.self) { tip in
                     Button(tip) { input = tip; send() }
                         .font(.stv(13))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, 8)
                         .background(STVTheme.elevated, in: Capsule())
                         .foregroundStyle(STVTheme.text)
                 }
@@ -286,7 +280,7 @@ struct AIChatView: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: DS.Space.s10) {
                 PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                     Image(systemName: "photo.on.rectangle")
                         .font(.system(size: 21)).foregroundStyle(STVTheme.secondary)
@@ -323,7 +317,7 @@ struct AIChatView: View {
                 .accessibilityLabel("发送")
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
     }
 
     private var canSend: Bool {
@@ -351,61 +345,68 @@ private struct AIChatSessionsView: View {
     @State private var renameText = ""
 
     var body: some View {
-        NavigationStack {
-            List {
+        DSFormPage(title: "会话", onClose: { dismiss() }, trailing: {
+            DSBarButton(systemName: "square.and.pencil") {
+                store.newSession()
+                dismiss()
+            }
+            .accessibilityLabel("新对话")
+        }) {
+            DSSection {
                 ForEach(store.sessions) { session in
-                    Button {
-                        store.select(session.id)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: session.id == store.currentID
-                                  ? "checkmark.circle.fill" : "bubble.left")
-                                .foregroundStyle(session.id == store.currentID
-                                                 ? STVTheme.accent : STVTheme.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(session.title).font(.stv(15, weight: .medium))
-                                    .foregroundStyle(STVTheme.text).lineLimit(1)
-                                Text(session.messages.last?.text ?? "空对话")
-                                    .font(.stv(12)).foregroundStyle(STVTheme.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Text(session.updatedAt, style: .date)
-                                .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-                        }
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            store.deleteSession(session.id)
-                        } label: { Label("删除", systemImage: "trash") }
+                    HStack(spacing: DS.Space.s10) {
                         Button {
-                            renaming = session
-                            renameText = session.title
-                        } label: { Label("改名", systemImage: "pencil") }
+                            store.select(session.id)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: DS.Space.s10) {
+                                Image(systemName: session.id == store.currentID
+                                      ? "checkmark.circle.fill" : "bubble.left")
+                                    .foregroundStyle(session.id == store.currentID
+                                                     ? STVTheme.accent : STVTheme.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(session.title).font(.stv(15, weight: .medium))
+                                        .foregroundStyle(STVTheme.text).lineLimit(1)
+                                    Text(session.messages.last?.text ?? "空对话")
+                                        .font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                                Text(session.updatedAt, style: .date)
+                                    .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(DSRowPress())
+                        Menu {
+                            Button {
+                                renaming = session
+                                renameText = session.title
+                            } label: { Label("改名", systemImage: "pencil") }
+                            Button(role: .destructive) {
+                                store.deleteSession(session.id)
+                            } label: { Label("删除", systemImage: "trash") }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.stv(15, weight: .semibold))
+                                .foregroundStyle(STVTheme.secondary)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("会话操作")
                     }
+                    .dsRow(vertical: DS.Space.s10)
                 }
             }
-            .navigationTitle("会话")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        store.newSession()
-                        dismiss()
-                    } label: { Image(systemName: "square.and.pencil") }
-                }
-            }
-            .alert("会话改名", isPresented: Binding(
-                get: { renaming != nil }, set: { if !$0 { renaming = nil } }
-            )) {
-                TextField("标题", text: $renameText)
-                Button("取消", role: .cancel) { renaming = nil }
-                Button("保存") {
-                    if let renaming { store.renameSession(renaming.id, title: renameText) }
-                    renaming = nil
-                }
+        }
+        .alert("会话改名", isPresented: Binding(
+            get: { renaming != nil }, set: { if !$0 { renaming = nil } }
+        )) {
+            TextField("标题", text: $renameText)
+            Button("取消", role: .cancel) { renaming = nil }
+            Button("保存") {
+                if let renaming { store.renameSession(renaming.id, title: renameText) }
+                renaming = nil
             }
         }
         .presentationDetents([.fraction(0.64), .large])
@@ -418,171 +419,172 @@ private struct AIChatSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = AIChatStore.shared
     @ObservedObject private var speaker = AIChatSpeaker.shared
-    @State private var baseURL = ""
-    @State private var model = ""
-    @State private var apiKey = ""
     @State private var newMemory = ""
     @State private var confirmClearMemory = false
     @State private var confirmClearChat = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("人格") {
-                    HStack {
-                        Text("名字")
-                        Spacer()
-                        TextField("给它起个名字", text: $store.name)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 180)
-                    }
-                    Picker("性格", selection: $store.persona) {
-                        ForEach(AIChatPersona.allCases) { p in
-                            Text(p.rawValue).tag(p)
-                        }
-                    }
-                    TextField(store.persona == .custom
-                              ? "自定义人格设定，如：你是…说话风格…"
-                              : "补充设定（可空），如：多用四川话",
-                              text: $store.customPrompt, axis: .vertical)
-                        .lineLimit(1...4)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("头像").font(.stv(13)).foregroundStyle(STVTheme.secondary)
-                        HStack(spacing: 10) {
-                            ForEach(AIChatStore.avatarChoices, id: \.self) { symbol in
-                                Button { store.avatarSymbol = symbol } label: {
-                                    ZStack {
-                                        Circle()
-                                            .fill(store.avatarSymbol == symbol
-                                                  ? STVTheme.accentSoft : STVTheme.elevated)
-                                        Image(systemName: symbol)
-                                            .foregroundStyle(store.avatarSymbol == symbol
-                                                             ? STVTheme.accent : STVTheme.secondary)
-                                    }
-                                    .frame(width: 36, height: 36)
+        DSFormPage(title: "\(store.displayName) 设置", onClose: { dismiss() }) {
+            DSSection("人格") {
+                HStack(spacing: DS.Space.s10) {
+                    Text("名字").font(.stv(15)).foregroundStyle(STVTheme.text)
+                    Spacer(minLength: 0)
+                    TextField("给它起个名字", text: $store.name)
+                        .font(.stv(15)).foregroundStyle(STVTheme.text)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 180)
+                }
+                .dsRow()
+                DSPicker("性格", options: AIChatPersona.allCases, selection: $store.persona,
+                         style: .row) { $0.rawValue }
+                DSTextEditor(placeholder: store.persona == .custom
+                             ? "自定义人格设定，如：你是…说话风格…"
+                             : "补充设定（可空），如：多用四川话",
+                             text: $store.customPrompt)
+                    .frame(minHeight: 56)
+                    .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("头像").font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                    HStack(spacing: DS.Space.s10) {
+                        ForEach(AIChatStore.avatarChoices, id: \.self) { symbol in
+                            Button { DS.tick(); store.avatarSymbol = symbol } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(store.avatarSymbol == symbol
+                                              ? STVTheme.accentSoft : STVTheme.elevated)
+                                    Image(systemName: symbol)
+                                        .foregroundStyle(store.avatarSymbol == symbol
+                                                         ? STVTheme.accent : STVTheme.secondary)
                                 }
-                                .buttonStyle(.plain)
+                                .frame(width: 36, height: 36)
                             }
+                            .buttonStyle(PressScale())
                         }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("活泼程度")
-                            Spacer()
-                            Text(String(format: "%.1f", store.temperature))
-                                .foregroundStyle(STVTheme.secondary).monospacedDigit()
-                        }
-                        Slider(value: $store.temperature, in: 0...1.5, step: 0.1)
                     }
                 }
-
-                Section {
-                    Toggle("启用长期记忆", isOn: $store.memoryEnabled)
-                    Toggle("自动提炼记忆（每轮多调一次模型）", isOn: $store.autoMemory)
-                        .disabled(!store.memoryEnabled)
-                    Button("从当前对话提炼记忆") {
-                        store.extractMemories()
-                        dismiss()
-                    }
-                    .disabled(!store.memoryEnabled || store.sending)
-                    ForEach(Array(store.memories.enumerated()), id: \.offset) { _, fact in
-                        Text(fact).font(.stv(13))
-                    }
-                    .onDelete { store.deleteMemory(at: $0) }
+                .dsRow(vertical: DS.Space.s14)
+                VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        TextField("手动记一条，如：喜欢悬疑剧", text: $newMemory)
-                        Button("记下") {
-                            store.addMemory(newMemory)
-                            newMemory = ""
+                        Text("活泼程度").font(.stv(15)).foregroundStyle(STVTheme.text)
+                        Spacer()
+                        Text(String(format: "%.1f", store.temperature))
+                            .font(.stv(13)).foregroundStyle(STVTheme.secondary).monospacedDigit()
+                    }
+                    Slider(value: $store.temperature, in: 0...1.5, step: 0.1)
+                        .tint(STVTheme.accent)
+                }
+                .dsRow(vertical: DS.Space.s14)
+            }
+
+            DSSection("记忆（\(store.memories.count) 条，只存本机）",
+                      footer: "聊天里说「记住…」也会记。记忆会随对话发给你自己的模型接口。") {
+                DSToggleRow("启用长期记忆", isOn: $store.memoryEnabled)
+                DSToggleRow("自动提炼记忆（每轮多调一次模型）", isOn: $store.autoMemory)
+                    .disabled(!store.memoryEnabled)
+                    .opacity(store.memoryEnabled ? 1 : 0.45)
+                DSRow("从当前对话提炼记忆") {
+                    store.extractMemories()
+                    dismiss()
+                }
+                .disabled(!store.memoryEnabled || store.sending)
+                .opacity(store.memoryEnabled && !store.sending ? 1 : 0.45)
+                ForEach(Array(store.memories.enumerated()), id: \.offset) { index, fact in
+                    HStack(spacing: DS.Space.s10) {
+                        Text(fact).font(.stv(13)).foregroundStyle(STVTheme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button {
+                            store.deleteMemory(at: IndexSet(integer: index))
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.stv(14)).foregroundStyle(STVTheme.secondary)
+                                .frame(width: 36, height: 36).contentShape(Rectangle())
                         }
-                        .disabled(newMemory.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .buttonStyle(PressScale())
+                        .accessibilityLabel("删除这条记忆")
                     }
-                    if !store.memories.isEmpty {
-                        Button("清空全部记忆", role: .destructive) { confirmClearMemory = true }
-                    }
-                } header: {
-                    Text("记忆（\(store.memories.count) 条，只存本机）")
-                } footer: {
-                    Text("聊天里说「记住…」也会记。记忆会随对话发给你自己的模型接口。")
+                    .dsRow(vertical: DS.Space.sm)
                 }
+                HStack(spacing: DS.Space.s10) {
+                    DSTextField("手动记一条，如：喜欢悬疑剧", text: $newMemory)
+                    Button("记下") {
+                        store.addMemory(newMemory)
+                        newMemory = ""
+                    }
+                    .font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
+                    .disabled(newMemory.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .opacity(newMemory.trimmingCharacters(in: .whitespaces).isEmpty ? 0.45 : 1)
+                }
+                .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
+                if !store.memories.isEmpty {
+                    DSRow("清空全部记忆", role: .destructive) { confirmClearMemory = true }
+                }
+            }
 
-                Section("能力") {
-                    Toggle("工具调用（找剧 / 观影记录 / 记事）", isOn: $store.toolsEnabled)
-                    Text("找剧走 App 内全局搜索，只推荐真实搜到的；模型不支持工具时自动降级纯聊天。图片理解需要模型支持视觉（如 gpt-4o）。")
-                        .font(.stv(11)).foregroundStyle(STVTheme.secondary)
-                }
+            DSSection("能力",
+                      footer: "找剧走 App 内全局搜索，只推荐真实搜到的；模型不支持工具时自动降级纯聊天。图片理解需要模型支持视觉（如 gpt-4o）。") {
+                DSToggleRow("工具调用（找剧 / 观影记录 / 记事）", isOn: $store.toolsEnabled)
+            }
 
-                Section("语音") {
-                    Toggle("回复自动朗读", isOn: $store.autoSpeak)
-                    Picker("音色", selection: $store.voiceIdentifier) {
-                        Text("系统默认中文").tag("")
-                        ForEach(AIChatSpeaker.chineseVoices, id: \.identifier) { voice in
-                            Text("\(voice.name)（\(voice.language)）").tag(voice.identifier)
-                        }
+            DSSection("语音") {
+                DSToggleRow("回复自动朗读", isOn: $store.autoSpeak)
+                DSPicker("音色",
+                         options: [""] + AIChatSpeaker.chineseVoices.map(\.identifier),
+                         selection: $store.voiceIdentifier,
+                         style: .row) { id in
+                    if id.isEmpty { return "系统默认中文" }
+                    if let voice = AIChatSpeaker.chineseVoices.first(where: { $0.identifier == id }) {
+                        return "\(voice.name)（\(voice.language)）"
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("语速")
-                        Slider(value: $store.voiceRate, in: 0.35...0.6)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("音调")
-                        Slider(value: $store.voicePitch, in: 0.6...1.6)
-                    }
-                    Button(speaker.isSpeaking ? "停止试听" : "试听一句") {
-                        if speaker.isSpeaking {
-                            speaker.stop()
-                        } else {
-                            speaker.speak("你好，我是\(store.displayName)，以后陪你一起追剧。", store: store)
-                        }
+                    return id
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("语速").font(.stv(15)).foregroundStyle(STVTheme.text)
+                    Slider(value: $store.voiceRate, in: 0.35...0.6)
+                        .tint(STVTheme.accent)
+                }
+                .dsRow(vertical: DS.Space.s14)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("音调").font(.stv(15)).foregroundStyle(STVTheme.text)
+                    Slider(value: $store.voicePitch, in: 0.6...1.6)
+                        .tint(STVTheme.accent)
+                }
+                .dsRow(vertical: DS.Space.s14)
+                DSRow(speaker.isSpeaking ? "停止试听" : "试听一句") {
+                    if speaker.isSpeaking {
+                        speaker.stop()
+                    } else {
+                        speaker.speak("你好，我是\(store.displayName)，以后陪你一起追剧。", store: store)
                     }
                 }
+            }
 
-                Section {
-                    TextField("接口地址（OpenAI 兼容）", text: $baseURL)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    TextField("文本/视觉模型名", text: $model)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("你的 API key（全套共用）", text: $apiKey)
-                } header: {
-                    Text("模型接口（自备 key）")
-                } footer: {
-                    Text("key 只存本机钥匙串；对话与记忆只存本机。")
-                }
+            DSSection("模型接口", footer: "key 只存本机钥匙串；对话与记忆只存本机。接口在「AI 接口设置」一处填，全套共用。") {
+                AIInterfaceEntryRow()
+            }
 
-                Section {
-                    Button("导出当前对话（复制）") {
-                        let text = (store.current?.messages ?? [])
-                            .map { ($0.role == .user ? "我：" : "\(store.displayName)：") + $0.text }
-                            .joined(separator: "\n\n")
-                        UIPasteboard.general.string = text
-                    }
-                    Button("清空当前对话", role: .destructive) { confirmClearChat = true }
+            DSSection {
+                DSRow("导出当前对话（复制）") {
+                    let text = (store.current?.messages ?? [])
+                        .map { ($0.role == .user ? "我：" : "\(store.displayName)：") + $0.text }
+                        .joined(separator: "\n\n")
+                    UIPasteboard.general.string = text
                 }
+                DSRow("清空当前对话", role: .destructive) { confirmClearChat = true }
             }
-            .navigationTitle("\(store.displayName) 设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-            }
-            .onAppear {
-                let c = AIPluginFactory.Config.load()
-                baseURL = c.baseURL; model = c.model; apiKey = c.apiKey
-            }
-            .onDisappear {
-                AIPluginFactory.Config(baseURL: baseURL, model: model, apiKey: apiKey).save()
-                speaker.stop()
-            }
-            .confirmationDialog("清空全部记忆？", isPresented: $confirmClearMemory,
-                                titleVisibility: .visible) {
-                Button("清空", role: .destructive) { store.clearMemories() }
-                Button("取消", role: .cancel) {}
-            }
-            .confirmationDialog("清空当前对话？", isPresented: $confirmClearChat,
-                                titleVisibility: .visible) {
-                Button("清空", role: .destructive) { store.clearCurrent() }
-                Button("取消", role: .cancel) {}
-            }
+        }
+        .onDisappear {
+            speaker.stop()
+        }
+        .confirmationDialog("清空全部记忆？", isPresented: $confirmClearMemory,
+                            titleVisibility: .visible) {
+            Button("清空", role: .destructive) { store.clearMemories() }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("清空当前对话？", isPresented: $confirmClearChat,
+                            titleVisibility: .visible) {
+            Button("清空", role: .destructive) { store.clearCurrent() }
+            Button("取消", role: .cancel) {}
         }
         .presentationDetents([.fraction(0.8), .large])
     }

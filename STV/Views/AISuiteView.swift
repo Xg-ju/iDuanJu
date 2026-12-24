@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// AI 全套：背景 / 徽章 / 主题配色 / 弹幕陪看 / 找剧推荐 / 剧情总结 / 字幕翻译 / 封面修复。
+/// AI 工具：背景 / 徽章 / 主题配色 / 弹幕陪看 / 找剧推荐 / 剧情总结 / 字幕翻译 / 封面修复。
 /// 与插件工厂、头像框共用自备 key；产出先预览，点应用才落到对应设置。
 struct AISuiteView: View {
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,7 @@ struct AISuiteView: View {
         case badge = "AI 徽章"
         case theme = "主题配色"
         case danmaku = "弹幕陪看"
-        case recommend = "找剧推荐"
+        case recommend = "荐剧推荐"
         case summary = "剧情总结"
         case subtitle = "字幕翻译"
         case cover = "封面修复"
@@ -31,10 +31,12 @@ struct AISuiteView: View {
         }
     }
 
-    @State private var tool: Tool = .background
-    @State private var baseURL = ""
-    @State private var model = ""
-    @State private var apiKey = ""
+    @State private var tool: Tool
+
+    /// 次级入口直达某个工具（如背景页「AI 生成」、高亮页「AI 配色」、徽章区「AI 设计」）。
+    init(initialTool: Tool = .background) {
+        _tool = State(initialValue: initialTool)
+    }
     @State private var input = ""
     @State private var extra = ""
     @State private var busy = false
@@ -46,94 +48,88 @@ struct AISuiteView: View {
     @State private var themeDesign: AISuite.ThemeDesign?
     @State private var danmaku: [AISuite.DanmakuLine] = []
     @State private var recs: [AISuite.Recommendation] = []
+    @State private var searchKeyword: String?
+    @State private var toast: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Tool.allCases) { t in
-                                Button {
-                                    tool = t; reset()
-                                } label: {
-                                    Label(t.rawValue, systemImage: t.icon).font(.stv(12))
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(tool == t ? .accentColor : .secondary)
+        DSFormPage(title: "AI 工具", onClose: { dismiss() }) {
+            DSSection {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: DS.Space.sm) {
+                        ForEach(Tool.allCases) { t in
+                            Button {
+                                DS.tick()
+                                tool = t; reset()
+                            } label: {
+                                Label(t.rawValue, systemImage: t.icon)
                             }
+                            .buttonStyle(ToneChipStyle(on: tool == t, small: true))
                         }
                     }
-                    Text(hint).font(.stv(11)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, DS.Space.page)
                 }
+                .padding(.top, DS.Space.s14)
+                Text(hint).font(.stv(11)).foregroundStyle(STVTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .dsRow(vertical: DS.Space.sm)
+            }
 
-                Section(inputTitle) {
-                    TextField(inputPlaceholder, text: $input, axis: .vertical)
-                        .lineLimit(1...6)
-                    if tool == .summary || tool == .danmaku {
-                        TextField(tool == .summary ? "简介/剧情文本（可空）" : "集数，如 第3集（可空）",
-                                  text: $extra, axis: .vertical)
-                            .lineLimit(1...6)
-                    }
-                    if tool == .subtitle {
-                        TextField("目标语言，如 简体中文", text: $extra)
-                    }
-                    if tool == .cover {
-                        TextField("封面风格（可空）", text: $extra)
-                    }
+            DSSection(inputTitle) {
+                DSTextEditor(placeholder: inputPlaceholder, text: $input)
+                    .frame(minHeight: tool == .subtitle ? 140 : 56)
+                    .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
+                if tool == .summary || tool == .danmaku {
+                    DSTextEditor(placeholder: tool == .summary ? "简介/剧情文本（可空）" : "集数，如 第3集（可空）",
+                                 text: $extra)
+                        .frame(minHeight: 56)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
                 }
+                if tool == .subtitle {
+                    DSTextField("目标语言，如 简体中文", text: $extra)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
+                }
+                if tool == .cover {
+                    DSTextField("封面风格（可空）", text: $extra)
+                        .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
+                }
+            }
 
-                Section {
-                    Button {
-                        run()
-                    } label: {
-                        HStack {
-                            if busy { ProgressView() }
-                            Text(busy ? "生成中…" : "AI 生成")
+            DSActionRow(title: busy ? "生成中…" : "AI 生成", busy: busy) { run() }
+
+            resultSection
+
+            DSSection("模型接口", footer: "key 只存本机钥匙串；背景/封面用生图模型，都在「AI 接口设置」一处填。") {
+                AIInterfaceEntryRow()
+            }
+        }
+        // 错误/成功走 Toast，不再内联红绿字（收敛批3）。
+        .compatOnChange(of: error) { err in
+            if let err { toast = err; error = nil }
+        }
+        .dsToast($toast)
+        .sheet(item: Binding(
+            get: { searchKeyword.map { AISearchKeyword(keyword: $0) } },
+            set: { searchKeyword = $0?.keyword }
+        )) { box in
+            NavigationStack {
+                GlobalSearchView(initialQuery: box.keyword)
+                    .routes()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { searchKeyword = nil }
                         }
                     }
-                    .disabled(busy)
-                }
-
-                resultSection
-
-                Section {
-                    TextField("接口地址（OpenAI 兼容）", text: $baseURL)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    TextField("文本模型名", text: $model)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("你的 API key（全套共用）", text: $apiKey)
-                } header: {
-                    Text("模型接口（自备 key）")
-                } footer: {
-                    Text("key 只存本机钥匙串；背景/封面用生图模型（在 AI 头像框页设置）。")
-                }
-
-                if let error {
-                    Section { Text(error).font(.stv(13)).foregroundStyle(.red) }
-                }
-            }
-            .navigationTitle("AI 全套")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-            }
-            .onAppear {
-                let c = AIPluginFactory.Config.load()
-                baseURL = c.baseURL; model = c.model; apiKey = c.apiKey
             }
         }
     }
 
     private var hint: String {
         switch tool {
-        case .background: return "生成竖版壁纸并设为自定义背景（深浅共用、自动开启）。"
+        case .background: return "生成竖版壁纸并设为背景（深浅共用、自动开启）。"
         case .badge: return "设计会员徽章文案/图标/颜色，应用到资料卡头像旁。"
         case .theme: return "按氛围配高亮色+深浅色+手绘金，一键应用。"
         case .danmaku: return "按剧名生成陪看弹幕（时间轴预览，可复制）。"
-        case .recommend: return "按口味推荐，点剧名复制搜索词去找剧搜。"
+        case .recommend: return "按口味推荐，点一部直达全局搜索。"
         case .summary: return "剧名+简介（可空）生成剧情总结。"
         case .subtitle: return "粘贴 SRT 字幕，时间轴本地保留只译文本（≤200 条）。"
         case .cover: return "按剧名 AI 重绘竖版封面，可保存到相册。"
@@ -163,106 +159,117 @@ struct AISuiteView: View {
     @ViewBuilder
     private var resultSection: some View {
         if let image {
-            Section("预览") {
+            DSSection("预览") {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxHeight: 320).frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                if applied {
-                    Label("已应用", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else if tool == .background {
-                    Button("设为自定义背景") {
-                        AppBackgroundStore.shared.setImage(image, scheme: .dark, shared: true)
-                        AppBackgroundStore.shared.enabled = true
-                        applied = true
-                    }
-                } else if tool == .cover {
-                    Button("保存到相册") {
-                        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                        applied = true
-                    }
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .padding(DS.Space.page)
+            }
+            if !applied && tool == .background {
+                DSActionRow(title: "设为背景") {
+                    AppBackgroundStore.shared.setImage(image, scheme: .dark, shared: true)
+                    AppBackgroundStore.shared.enabled = true
+                    applied = true
+                    toast = "已设为背景"
+                }
+            } else if !applied && tool == .cover {
+                DSActionRow(title: "保存到相册") {
+                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+                    applied = true
+                    toast = "已保存到相册"
                 }
             }
         }
         if let badge {
-            Section("徽章设计") {
-                HStack(spacing: 10) {
+            DSSection("徽章设计") {
+                HStack(spacing: DS.Space.s10) {
                     MemberStatusPill(text: badge.text, icon: badge.icon, color: badge.color)
-                    Text(badge.reason).font(.stv(12)).foregroundStyle(.secondary)
+                    Text(badge.reason).font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                if applied {
-                    Label("已应用到资料卡", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else {
-                    Button("应用徽章") {
-                        profile.memberText = badge.text
-                        profile.memberIcon = badge.icon
-                        profile.memberColor = badge.color
-                        profile.memberEnabled = true
-                        applied = true
-                    }
+                .dsRow(vertical: DS.Space.s14)
+            }
+            if !applied {
+                DSActionRow(title: "应用徽章") {
+                    profile.memberText = badge.text
+                    profile.memberIcon = badge.icon
+                    profile.memberColor = badge.color
+                    profile.memberEnabled = true
+                    applied = true
+                    toast = "已应用到资料卡"
                 }
             }
         }
         if let themeDesign {
-            Section("主题设计") {
-                LabeledContent("名称", value: themeDesign.name)
-                LabeledContent("高亮色", value: themeDesign.accentHex)
-                LabeledContent("深浅色", value: themeDesign.appearance.title)
-                LabeledContent("手绘金", value: themeDesign.doodleGold ? "开" : "关")
+            DSSection("主题设计") {
+                DSRow("名称", value: themeDesign.name)
+                DSRow("高亮色", value: themeDesign.accentHex)
+                DSRow("深浅色", value: themeDesign.appearance.title)
+                DSRow("手绘金", value: themeDesign.doodleGold ? "开" : "关")
                 if !themeDesign.reason.isEmpty {
-                    Text(themeDesign.reason).font(.stv(12)).foregroundStyle(.secondary)
+                    Text(themeDesign.reason).font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .dsRow(vertical: DS.Space.sm)
                 }
-                if applied {
-                    Label("已应用主题", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else {
-                    Button("应用主题") {
-                        AppThemeStore.shared.setDoodleGold(themeDesign.doodleGold)
-                        AppThemeStore.shared.appearance = themeDesign.appearance
-                        AppAccentStore.shared.selectCustom(themeDesign.accentHex)
-                        applied = true
-                    }
+            }
+            if !applied {
+                DSActionRow(title: "应用主题") {
+                    AppThemeStore.shared.setDoodleGold(themeDesign.doodleGold)
+                    AppThemeStore.shared.appearance = themeDesign.appearance
+                    AppAccentStore.shared.selectCustom(themeDesign.accentHex)
+                    applied = true
+                    toast = "已应用主题"
                 }
             }
         }
         if !danmaku.isEmpty {
-            Section("陪看弹幕（\(danmaku.count) 条）") {
+            DSSection("陪看弹幕（\(danmaku.count) 条）") {
                 ForEach(danmaku.prefix(30)) { line in
-                    HStack {
+                    HStack(spacing: DS.Space.s10) {
                         Text(String(format: "%02d:%02d", line.time / 60, line.time % 60))
-                            .font(.stv(11)).foregroundStyle(.secondary).monospacedDigit()
-                        Text(line.text).font(.stv(13))
+                            .font(.stv(11)).foregroundStyle(STVTheme.secondary).monospacedDigit()
+                        Text(line.text).font(.stv(13)).foregroundStyle(STVTheme.text)
                     }
+                    .dsRow(vertical: DS.Space.sm)
                 }
-                Button("复制全部弹幕") {
-                    UIPasteboard.general.string = danmaku
-                        .map { "[\(String(format: "%02d:%02d", $0.time / 60, $0.time % 60))] \($0.text)" }
-                        .joined(separator: "\n")
-                    applied = true
-                }
+            }
+            DSActionRow(title: "复制全部弹幕") {
+                UIPasteboard.general.string = danmaku
+                    .map { "[\(String(format: "%02d:%02d", $0.time / 60, $0.time % 60))] \($0.text)" }
+                    .joined(separator: "\n")
+                applied = true
+                toast = "已复制"
             }
         }
         if !recs.isEmpty {
-            Section("推荐") {
+            DSSection("推荐", footer: "点一部直达全局搜索。") {
                 ForEach(recs) { rec in
                     Button {
-                        UIPasteboard.general.string = rec.keyword
-                        applied = true
+                        DS.tap()
+                        searchKeyword = rec.keyword
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(rec.title).font(.stv(14, weight: .semibold)).foregroundStyle(.primary)
-                            Text(rec.reason).font(.stv(12)).foregroundStyle(.secondary)
+                            Text(rec.title).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text)
+                            Text(rec.reason).font(.stv(12)).foregroundStyle(STVTheme.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .dsRow(vertical: DS.Space.s10)
                     }
+                    .buttonStyle(DSRowPress())
                 }
-                Text("点一部复制搜索词，去找剧粘贴搜索。").font(.stv(11)).foregroundStyle(.secondary)
             }
         }
         if !output.isEmpty {
-            Section(tool == .subtitle ? "译文" : "结果") {
-                Text(output).font(.stv(13)).textSelection(.enabled)
-                Button("复制") {
-                    UIPasteboard.general.string = output
-                    applied = true
-                }
+            DSSection(tool == .subtitle ? "译文" : "结果") {
+                Text(output).font(.stv(13)).foregroundStyle(STVTheme.text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .dsRow(vertical: DS.Space.s14)
+            }
+            DSActionRow(title: "复制") {
+                UIPasteboard.general.string = output
+                applied = true
+                toast = "已复制"
             }
         }
     }
@@ -273,8 +280,7 @@ struct AISuiteView: View {
     }
 
     private func run() {
-        let config = AIPluginFactory.Config(baseURL: baseURL, model: model, apiKey: apiKey)
-        config.save()
+        let config = AIPluginFactory.Config.load()
         busy = true; reset()
         let tool = tool, input = input, extra = extra
         Task {
@@ -301,9 +307,11 @@ struct AISuiteView: View {
                     image = try await AISuite.repairCover(config: config, title: input, style: extra)
                 }
             } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.error = userMessage(error)
             }
             busy = false
         }
     }
 }
+
+private struct AISearchKeyword: Identifiable { let keyword: String; var id: String { keyword } }

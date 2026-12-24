@@ -14,7 +14,7 @@ struct EpisodePickerSheet: View {
         // Columns follow the drawer's own width, not the window's (see
         // LayoutMetrics.episodeGridItems(containerWidth:)).
         GeometryReader { geo in
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
             Text("选集 · 共\(episodes.count)集").font(.stv(17, weight: .semibold)).padding(.top, 18).padding(.horizontal, DS.Space.xl)
             if ranges.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -24,7 +24,7 @@ struct EpisodePickerSheet: View {
                             Button { withAnimation(.compatSnappy) { group = i } } label: {
                                 Text(EpisodeGroups.label(ranges[i], episodes: episodes))
                                     .font(.stv(15, weight: on ? .semibold : .regular))
-                                    .padding(.horizontal, 14).padding(.vertical, 7)
+                                    .padding(.horizontal, DS.Space.page).padding(.vertical, 7)
                                     .background(on ? Color.white.opacity(0.18) : Color.white.opacity(0.06), in: Capsule())
                                     .foregroundStyle(.white)
                             }.buttonStyle(.plain)

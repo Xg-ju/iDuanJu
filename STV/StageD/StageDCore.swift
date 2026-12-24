@@ -84,7 +84,7 @@ struct StageDPlatformBadge: View {
             Image(systemName: platform.symbol)
                 .font(.stv(9, weight: .bold))
             Text(text)
-                .font(.stv(10.5, weight: .bold))
+                .font(.stv(11, weight: .bold))
                 .lineLimit(1)
         }
         .foregroundStyle(.white)
@@ -114,16 +114,16 @@ enum StageDErrorText {
             return (api.message.isEmpty ? "加载失败" : api.message, false)
         }
         if error is CoreRuntimeError {
-            return ("内核不可用（这个安装包未内置或启动失败）", false)
+            return ("平台服务暂时不可用", false)
         }
         if let urlError = error as? URLError, urlError.code == .timedOut {
             return ("请求超时", false)
         }
-        let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        let text = userMessage(error)
         return (text.isEmpty ? "加载失败" : text, false)
     }
 
-    static var kernelUnavailable: String { "内核未内置，这一路暂时打不开" }
+    static var kernelUnavailable: String { "此版本暂不支持这一路，暂时打不开" }
 }
 
 /// 单路请求超时：到点先把 UI 放行（迟到结果丢弃），不让一路挂死拖住整页。
@@ -233,43 +233,40 @@ struct StageDPosterCard: View {
     var subtitle: String = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        DSPosterCard(
+            variant: .portrait,
+            aspect: DS.Poster.aspect,
+            title: title,
+            subtitle: subtitle,
+            titleLines: 2,
+            titleSize: 13,
+            subtitleSize: 11
+        ) {
             Color.clear
-                .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                 .overlay { CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.poster) }
                 .overlay(alignment: .bottom) {
                     LinearGradient(colors: [.clear, .black.opacity(0.55)],
                                    startPoint: .center, endPoint: .bottom)
                         .allowsHitTesting(false)
                 }
-                .overlay(alignment: .topLeading) {
-                    StageDPlatformBadge(platform: platform, detail: detail)
-                        .padding(6)
+        } coverOverlay: {
+            ZStack {
+                StageDPlatformBadge(platform: platform, detail: detail)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.stv(11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if !meta.isEmpty {
-                        Text(meta)
-                            .font(.stv(11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-            Text(title.isEmpty ? "未命名" : title)
-                .dsFont(13, .semibold, relativeTo: .footnote)
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if !subtitle.isEmpty {
-                Text(subtitle)
-                    .dsFont(11, relativeTo: .caption2)
-                    .foregroundStyle(STVTheme.secondary)
-                    .lineLimit(1)
             }
+        } footer: {
+            EmptyView()
         }
-        .contentShape(Rectangle())
     }
 }
 
@@ -284,52 +281,48 @@ struct StageDWideCard: View {
     var liveNow: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Color.clear
-                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
-                .overlay { CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.wide) }
-                .overlay(alignment: .topLeading) {
-                    HStack(spacing: 5) {
-                        StageDPlatformBadge(platform: platform, detail: detail)
-                        if liveNow {
-                            HStack(spacing: 4) {
-                                Circle().fill(Color.red).frame(width: 6, height: 6)
-                                Text("直播中").font(.stv(10.5, weight: .bold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color.black.opacity(0.55), in: Capsule())
+        DSPosterCard(
+            variant: .landscape,
+            aspect: DS.Poster.wideAspect,
+            title: title,
+            subtitle: subtitle,
+            titleLines: 2,
+            titleSize: 13,
+            subtitleSize: 11
+        ) {
+            CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.wide)
+        } coverOverlay: {
+            ZStack {
+                HStack(spacing: 5) {
+                    StageDPlatformBadge(platform: platform, detail: detail)
+                    if liveNow {
+                        HStack(spacing: 4) {
+                            Circle().fill(Color.red).frame(width: 6, height: 6)
+                            Text("直播中").font(.stv(11, weight: .bold))
                         }
-                    }
-                    .padding(6)
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if !meta.isEmpty {
-                        Text(meta)
-                            .font(.stv(11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
-                            .background(Color.black.opacity(0.45), in: Capsule())
-                            .padding(6)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.black.opacity(0.55), in: Capsule())
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-            Text(title.isEmpty ? "未命名" : title)
-                .dsFont(13, .semibold, relativeTo: .footnote)
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if !subtitle.isEmpty {
-                Text(subtitle)
-                    .dsFont(11, relativeTo: .caption2)
-                    .foregroundStyle(STVTheme.secondary)
-                    .lineLimit(1)
+                .padding(6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.stv(11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.45), in: Capsule())
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
             }
+        } footer: {
+            EmptyView()
         }
-        .contentShape(Rectangle())
     }
 }
 

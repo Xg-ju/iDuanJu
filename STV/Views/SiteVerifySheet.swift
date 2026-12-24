@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// N9 站点验证 — hosts the site in a WKWebView so the user can pass the Cloudflare check once.
+/// N9 片源验证 — hosts the site in a WKWebView so the user can pass the Cloudflare check once.
 /// On pass: cookies (incl. `cf_clearance`) are copied into the URLSession jar, the WebView's real UA is
 /// stored for that source, the app re-checks with its own HTTP stack, and only then retries.
 struct VerifyTarget: Identifiable, Hashable {
@@ -44,9 +44,9 @@ struct SiteVerifySheet: View {
     }
 
     private var siteSheetBody: some View {
-        DSSheet("\(target.source.label) 站点验证") {
-            VStack(spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
+        AppModalContainer("\(target.source.label) 网页验证") {
+            VStack(spacing: DS.Space.s10) {
+                HStack(alignment: .top, spacing: DS.Space.s10) {
                     Group {
                         if busy { DSSpinner(size: 16, tint: STVTheme.accent) }
                         else {
@@ -61,12 +61,12 @@ struct SiteVerifySheet: View {
                 .padding(.horizontal, DS.Space.xl)
                 .accessibilityElement(children: .combine)
                 VerifyWebView(url: URL(string: target.url)) { snap in handle(snap) }
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 1) }
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 1) }
                     .padding(.horizontal, DS.Space.md)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button { dismiss() } label: { PillButtonPlain(title: "取消") }
                 Button { Task { await finish(last, force: true) } } label: { PillButtonLabel(title: "完成", expand: true) }
                     .disabled(busy).opacity(busy ? 0.4 : 1)
@@ -103,7 +103,7 @@ struct SiteVerifySheet: View {
         let synced = CFCookies.sync(cookies, host: host)
         if let ua = snap?.ua, !ua.isEmpty { SiteUA.set(ua, for: src) }
         let hasClearance = cookies.contains { $0.name == "cf_clearance" && CFCookies.domain($0.domain, matches: host) }
-        SiteLog.add("[\(src.label)] 验证页结束（\(force ? "手动完成" : "自动判定")）title=\(snap?.title ?? "-") · 同步 \(synced.count) 个 cookie · cf_clearance=\(hasClearance ? "有" : "无") · UA \(SiteLog.shortUA(src.userAgent))")
+        SiteLog.add("[\(src.label)] 验证页结束（\(force ? "手动完成" : "自动判定")）title=\(snap?.title ?? "-") · 同步 \(synced.count) 个 Cookie · cf_clearance=\(hasClearance ? "有" : "无") · UA \(SiteLog.shortUA(src.userAgent))")
         CFSolver.shared.resetCooldown()
         await SiteHTTP.shared.clearPreferred()
         if src == .missav { await MissAVSite.shared.reset() }
@@ -127,7 +127,7 @@ struct SiteVerifySheet: View {
             let (text, status, hdrs) = try await SiteHTTP.shared.raw(target.url, referer: base + "/",
                                                                       headers: ["User-Agent": target.source.userAgent])
             let blocked = CFDetect.isChallenge(status: status, headers: hdrs, body: text)
-            SiteLog.add("[\(target.source.label)] App 复核 \(status) \(blocked ? "仍是 Cloudflare" : "OK") · cookies \(CFCookies.names(for: target.url).joined(separator: ","))")
+            SiteLog.add("[\(target.source.label)] App 复核 \(status) \(blocked ? "仍是 Cloudflare" : "OK") · Cookie \(CFCookies.names(for: target.url).joined(separator: ","))")
             return !blocked && status < 400
         } catch {
             SiteLog.add("[\(target.source.label)] App 复核失败 \(error.localizedDescription)")
@@ -149,10 +149,10 @@ extension CFCookies {
     @MainActor static func restoreFromWebKit() async {
         let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         let n = sync(all).count
-        if n > 0 { SiteLog.add("启动时从 WebKit 恢复 \(n) 个站点 cookie") }
+        if n > 0 { SiteLog.add("启动时从 WebKit 恢复 \(n) 个片源 Cookie") }
     }
 
-    /// 清除站点验证 Cookie: both jars + learned UAs.
+    /// 清除验证 Cookie: both jars + learned UAs.
     @MainActor static func clearAll() async {
         for c in HTTPCookieStorage.shared.cookies ?? [] where isSiteCookie(c) { HTTPCookieStorage.shared.deleteCookie(c) }
         let store = WKWebsiteDataStore.default().httpCookieStore
@@ -160,7 +160,7 @@ extension CFCookies {
         for s in Sites.all + DramaSource.builtins { SiteUA.clear(s) }
         await SiteHTTP.shared.clearPreferred()
         await MissAVSite.shared.reset()
-        SiteLog.add("已清除站点 cookie 与 UA")
+        SiteLog.add("已清除片源 Cookie 与 UA")
     }
 }
 

@@ -18,7 +18,7 @@ struct LibraryListView: View {
             if kind == .favorites {
                 favoritesBody(favorites)
             } else if history.isEmpty {
-                ScrollView { DSEmptyState("还没有观看记录", systemImage: "clock") }
+                ScrollView { DSEmptyState("还没有观看历史", systemImage: "clock") }
                     .refreshable { await PluginAccountManager.shared.syncAllLoggedIn(force: true) }
             } else {
                 // Deleting a record (issue #3): ✕ on every row, swipe left, or long-press anywhere on the row;
@@ -49,10 +49,10 @@ struct LibraryListView: View {
                 DSBarButton(title: "清空") { confirmClear = true }.accessibilityIdentifier("history.clear")
             }
         }
-        .dsConfirm("清空全部观看记录？", isPresented: $confirmClear, message: "只删除本机的观看进度，收藏不受影响。", confirm: "清空 \(history.count) 条记录") {
+        .dsConfirm("清空全部观看历史？", isPresented: $confirmClear, message: "只删除本机的观看进度，收藏不受影响。", confirm: "清空 \(history.count) 条记录") {
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { library.clearHistory() }
         }
-        .dsConfirm("清空全部收藏？", isPresented: $confirmClearFavorites, message: "将移除当前可见的 \(favorites.count) 部收藏，观看记录不受影响。", confirm: "清空 \(favorites.count) 部收藏") {
+        .dsConfirm("清空全部收藏？", isPresented: $confirmClearFavorites, message: "将移除当前可见的 \(favorites.count) 部收藏，观看历史不受影响。", confirm: "清空 \(favorites.count) 部收藏") {
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
                 library.clearFavorites()
                 selectedFavIDs.removeAll()
@@ -71,10 +71,10 @@ struct LibraryListView: View {
         } else {
             // 网格方向按多数决，不由第一项决定整格横竖。
             let landscape = favorites.filter(\.isLandscapeCover).count * 2 > favorites.count
-            let cols = landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10)
+            let cols = landscape ? layout.wideGridItems(spacing: DS.Space.s10) : layout.posterGridItems(spacing: DS.Space.s10)
             ZStack(alignment: .bottom) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
                         if !managingFavorites {
                             Text("长按任意封面可快速删除，或点右上角「管理」批量移除")
                                 .dsFont(12, relativeTo: .caption)
@@ -123,7 +123,7 @@ struct LibraryListView: View {
 
     private func favoritesManageBar(_ favorites: [HGSeries]) -> some View {
         let allSelected = !favorites.isEmpty && selectedFavIDs.count == favorites.count
-        return HStack(spacing: 10) {
+        return HStack(spacing: DS.Space.s10) {
             Button {
                 DS.tick()
                 if allSelected { selectedFavIDs.removeAll() }
@@ -132,7 +132,7 @@ struct LibraryListView: View {
                 Text(allSelected ? "取消全选" : "全选")
                     .dsFont(14, .semibold)
                     .foregroundStyle(STVTheme.text)
-                    .padding(.horizontal, 14).frame(height: 40)
+                    .padding(.horizontal, DS.Space.page).frame(height: 40)
                     .background(STVTheme.glass, in: Capsule())
                     .contentShape(Capsule())
             }
@@ -160,13 +160,13 @@ struct LibraryListView: View {
                 Text("清空")
                     .dsFont(14, .semibold)
                     .foregroundStyle(DSTone.danger)
-                    .padding(.horizontal, 14).frame(height: 40)
+                    .padding(.horizontal, DS.Space.page).frame(height: 40)
                     .background(DSTone.danger.opacity(0.12), in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(PressScale())
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
         .liquidGlass(corner: DS.Radius.xxl, tone: .panel)
         .padding(.horizontal, DS.Space.page).padding(.bottom, 12)
     }
@@ -192,7 +192,7 @@ struct FavoriteManageCell: View {
                 NavigationLink(value: Route.series(series)) { cardContent }
                     .buttonStyle(PressScale(scale: 0.97))
                     .contextMenu {
-                        NavigationLink(value: Route.play(series, LibraryStore.shared.progress(for: series)?.episodeIndex)) {
+                        NavigationLink(value: Route.play(series, nil)) {
                             Label("立即播放", systemImage: "play.fill")
                         }
                         NavigationLink(value: Route.series(series)) {
@@ -270,7 +270,7 @@ private struct HistoryRow: View {
             HStack(spacing: 12) {
                 CoverView(url: p.series.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb).continuityZoomSource(p.series.id, in: ns)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(p.series.title).dsFont(16, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(p.series.title).dsFont(15, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
                     Text(p.series.source.isLongVideo ? Fmt.resume(p) : "看到第\(p.episodeNumber)集 · \(Fmt.duration(Int(p.seconds)))")
                         .dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
                     DSProgressBar(value: p.fraction).padding(.top, 4)
@@ -286,11 +286,11 @@ private struct HistoryRow: View {
                     .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("删除观看记录")
+            .accessibilityLabel("删除观看历史")
             .accessibilityIdentifier("history.delete")
         }
         .contentShape(Rectangle())
-        .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
+        .contextMenu { Button("删除观看历史", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { LibraryStore.shared.removeProgress(p.series) } label: { Label("删除", systemImage: "trash") }
         }

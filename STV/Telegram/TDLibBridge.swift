@@ -306,7 +306,7 @@ final class TDLibService: ObservableObject {
         e.onState = { [weak self] s in Task { @MainActor in self?.apply(s) } }
         state = .starting
         do { try await e.start(c, dir: databaseDir, dbKey: TDCredentials.databaseKey) }
-        catch { state = .failed(error.localizedDescription); engine = nil }
+        catch { state = .failed(userMessage(error)); engine = nil }
     }
 
     private func apply(_ s: TDAuthState) {
@@ -459,7 +459,7 @@ final class TDLibService: ObservableObject {
 
     private func run(_ f: (TDEngine) async throws -> Void) async {
         guard let e = engine else { state = .failed("TDLib 未启动"); return }
-        do { try await f(e) } catch { state = .failed(error.localizedDescription) }
+        do { try await f(e) } catch { state = .failed(userMessage(error)) }
     }
 
     #if DEBUG

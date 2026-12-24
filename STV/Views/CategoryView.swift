@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 找剧 (ui-redesign 01–03): underline tabs 榜单 / 筛选找片.
+/// 分类 (ui-redesign 01–03): underline tabs 榜单 / 筛选找片.
 /// 榜单 = segmented 剧种 + tone chips + top-3 posters + ranked list rows.
 /// 筛选找片 = one card panel (segmented 剧种, named chip rows, 已选 summary + 重置) that collapses into a sticky glass
 /// strip once it scrolls away; 「展开」 springs back to the full panel.
@@ -33,9 +33,10 @@ struct CategoryView: View {
     @State private var collapsed = false
     /// 悬浮顶栏实测高：筛选 sticky 条定位到它下缘、面板塌缩阈值也按它算。
     @State private var floatingHeaderHeight: CGFloat = 0
+    @State private var toast: String?
     @State private var warmingHome = false
     @State private var warmingPluginID: String?
-    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
+    @Environment(\.sideNavigationTabIDs) private var sideNavigationTabIDs
 
     private var videoPlugins: [InstalledPlugin] {
         pluginStore.visiblePlugins.filter {
@@ -128,9 +129,10 @@ struct CategoryView: View {
                 .compatScrollContent()
             }
             .scrollIndicators(.hidden)
+            .refreshable { await forceRefresh() }
             // 悬浮顶栏：标题 + 榜单/筛选 tab + 搜索胶囊浮在内容之上，
             // 内容从渐变遮罩下穿过（原 topFade 由遮罩替代）。
-            .floatingTopBar(estimatedHeight: sideNavigationTitles.contains("找剧") ? 52 : 112, onHeightChange: { floatingHeaderHeight = $0 }) {
+            .floatingTopBar(estimatedHeight: sideNavigationTabIDs.contains(2) ? 52 : 112, onHeightChange: { floatingHeaderHeight = $0 }) {
                 floatingHeader
             }
             .overlay(alignment: .top) {
@@ -149,6 +151,7 @@ struct CategoryView: View {
         }
         .coordinateSpace(name: "category")
         .dsAmbient()
+        .dsToast($toast)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: pluginStore.revision) {
             await ensureInitialized()
@@ -176,17 +179,10 @@ struct CategoryView: View {
     /// 悬浮顶栏本体：大标题（侧边栏同名时隐藏）+ 模式分类/源切换/搜索
     /// 一行（DSTopBar，页面边距）；悬浮与一行两边意图都保留。
     private var floatingHeader: some View {
+        // 根页顶栏一种形态（收敛批4）：28 大标题 + 右侧图标钮一行，
+        // 频道直下划线第二行。侧边栏同名时标题隐藏、右侧钮保留。
         VStack(alignment: .leading, spacing: 0) {
-            // 侧边栏模式与左侧导航同名则不渲染（连 padding 一起塌缩）；底部导航保留。
-            if !sideNavigationTitles.contains("找剧") {
-                DSPageTitle(title: "找剧")
-                    .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, 6)
-            }
-            DSTopBar(verticalPadding: DS.Space.xs) {
-                UnderlineTabs(items: Mode.allCases, selection: $mode, label: \.rawValue, idPrefix: "category.mode")
-            } center: {
-                EmptyView()
-            } trailing: {
+            DSRootHeader(title: "分类", tabID: 2) {
                 HStack(spacing: DS.Space.sm) {
                     let switcherPlugins = mode == .rank ? rankPlugins : filterPlugins
                     let currentPlugin = mode == .rank ? activeRankPlugin : activeFilterPlugin
@@ -207,13 +203,16 @@ struct CategoryView: View {
                             CapsuleLabel(title: currentPlugin.manifest.name, trailingIcon: "chevron.down")
                         }
                     }
-                    NavigationLink(value: Route.search) { DSBarLabel(systemName: "magnifyingglass") }
+                    NavigationLink(value: Route.globalSearch(nil)) { DSBarLabel(systemName: "magnifyingglass") }
                         .buttonStyle(GlassPress())
                         .accessibilityLabel("搜索")
                 }
             }
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, DS.Space.pageTop)
+            UnderlineTabs(items: Mode.allCases, selection: $mode, label: \.rawValue, idPrefix: "category.mode")
+                .padding(.horizontal, DS.Space.page)
         }
-        // DSTopBar 自带下 xs，与此处 xs 合计悬浮栏下距 8。
         .padding(.bottom, DS.Space.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -224,8 +223,8 @@ struct CategoryView: View {
         let gutter = layout.pagePadding
         if rankPlugins.isEmpty {
             pluginInstallEmpty(
-                title: "暂未安装片源插件",
-                message: "App 不再内置第三方片源。请前往「我的 → 插件」安装视频、短剧或直播插件后查看榜单。"
+                title: "还没有安装片源插件",
+                message: "App 不再内置第三方片源。请前往「我的 → 插件管理」安装视频、短剧或直播插件后查看榜单。"
             )
         } else {
             let groups = rankGroups
@@ -254,7 +253,7 @@ struct CategoryView: View {
                 // 加载完是空数组（首拉返回空后 Pager 置 hasMore=false）：空状态 + 重试，
                 // 与加载骨架、错误态区分开，不再只剩顶部的 chip。
                 DSEmptyState(
-                    "该榜单暂无内容",
+                    "该榜单还没有内容",
                     systemImage: "rectangle.stack",
                     message: "这个榜单暂时没有可展示的剧集，稍后重试，或切换其他榜单看看。",
                     actionTitle: "重试"
@@ -272,10 +271,13 @@ struct CategoryView: View {
                 .padding(.horizontal, gutter).padding(.top, 18)
                 let rest = Array(items.dropFirst(topCount))
                 if layout.tier == .expanded {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: 2), spacing: 0) {
+                    // 榜单行列数按行目标宽 420 反推（删写死 2 列）。
+                    let rankCols = LayoutMetrics.columns(containerWidth: layout.contentWidth,
+                                                         target: 420, spacing: 24, minCols: 2, maxCols: 3)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: rankCols), spacing: 0) {
                         ForEach(Array(rest.enumerated()), id: \.element.id) { i, s in
                             VStack(spacing: 0) {
-                                if i >= 2 { Hairline() }
+                                if i >= rankCols { Hairline() }
                                 RankListRow(series: s, rank: i + topCount + 1)
                             }
                             .onAppear { if i + topCount == items.count - 1, pager.hasMore, !pager.isLoading { pager.loadMore() } }
@@ -305,14 +307,14 @@ struct CategoryView: View {
     @ViewBuilder private var filterContent: some View {
         if filterPlugins.isEmpty {
             pluginInstallEmpty(
-                title: "暂无支持多维筛选的插件",
-                message: "安装支持「筛选找片（filterPanel）」能力的插件后即可在此按题材、年份等维度找剧。"
+                title: "还没有支持多维筛选的插件",
+                message: "安装支持「筛选找片（filterPanel）」能力的插件后即可在此按题材、年份等维度筛选。"
             )
         } else {
             Group {
                 if let panel { filterPanel(panel) }
                 else if let panelError { ErrorStateView(error: panelError) { Task { await loadPanel(); reload() } } }
-                else { ShimmerBlock().frame(height: 230).padding(.horizontal, DS.Space.page) }
+                else { DSFilterSkeleton(rows: 4).padding(.horizontal, DS.Space.page) }
             }
             .padding(.top, 22)
             .compatOnFrameMaxYBelow((floatingHeaderHeight > 0 ? floatingHeaderHeight : 112) + 8, in: .named("category")) { v in
@@ -323,7 +325,7 @@ struct CategoryView: View {
             } else if panel != nil, pager.items.isEmpty, !pager.isLoading, !pager.hasMore {
                 // 筛选加载完无结果：空状态 + 重试（放宽条件在上方筛选面板里调）。
                 DSEmptyState(
-                    "暂无符合条件的影片",
+                    "还没有符合条件的影片",
                     systemImage: "line.3.horizontal.decrease.circle",
                     message: "试试放宽题材、年份等筛选条件，或点「重置」查看全部。",
                     actionTitle: "重试"
@@ -382,7 +384,7 @@ struct CategoryView: View {
             summary(p)
         }
         .padding(.top, 14).padding(.leading, 14)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
         .padding(.horizontal, DS.Space.page)
     }
 
@@ -488,15 +490,12 @@ struct CategoryView: View {
 
     private func skeletonCells(_ n: Int) -> some View {
         ForEach(0..<n, id: \.self) { _ in
-            VStack(alignment: .leading, spacing: 7) {
-                ShimmerBlock().aspectRatio(DS.Poster.aspect, contentMode: .fit)
-                ShimmerBlock().frame(height: 12).frame(maxWidth: 80)
-            }
+            DSSkeletonCard(aspect: DS.Poster.aspect)
         }
     }
 
     @Environment(\.layoutMetrics) private var layout
-    private var cols: [GridItem] { layout.posterGridItems(spacing: 10, alignment: .top) }
+    private var cols: [GridItem] { layout.posterGridItems(spacing: DS.Space.s10, alignment: .top) }
 
     // MARK: Data
 
@@ -507,8 +506,15 @@ struct CategoryView: View {
 
     private func select(_ option: HGFilterOption, dimension: String) {
         if dimension == "genre" {
-            selected = option.id.isEmpty ? [:] : ["genre": option.id]
-            selectedNames = option.id.isEmpty ? [:] : ["genre": option.name]
+            // 选剧种不再静默清其他维度（收敛批6）：只改 genre，其余维度
+            // 在新 panel 里仍有效的保留，失效的修剪并 toast 明说。
+            if option.id.isEmpty {
+                selected["genre"] = nil
+                selectedNames["genre"] = nil
+            } else {
+                selected["genre"] = option.id
+                selectedNames["genre"] = option.name
+            }
             Task { await loadPanel(); reload() }
         } else {
             selected[dimension] = option.id
@@ -569,12 +575,22 @@ struct CategoryView: View {
         reload()
     }
 
-    private func loadPanel() async {
+    /// 下拉刷新：绕过签名去重强制重拉当前榜单/筛选，并等首屏结束。
+    private func forceRefresh() async {
+        lastReloadSignature = ""
+        if mode == .filter {
+            await loadPanel(force: true)
+        }
+        reload()
+        await pager.waitUntilIdle()
+    }
+
+    private func loadPanel(force: Bool = false) async {
         guard let p = activeFilterPlugin else { panel = nil; return }
         let selectedGenre = selected["genre"] ?? ""
         // 同插件同剧种的重复调用（revision 重跑）直接合并；换剧种仍走 generation 竞态保护。
         let key = "\(p.id)|\(selectedGenre)"
-        guard panelLoadingKey != key else { return }
+        guard force || panelLoadingKey != key else { return }
         panelLoadingKey = key
         defer { if panelLoadingKey == key { panelLoadingKey = nil } }
         panelGeneration += 1
@@ -584,9 +600,28 @@ struct CategoryView: View {
             let fresh = try await JSVideoProvider(source: .plugin(p.id)).filterPanel(genre: selectedGenre)
             guard generation == panelGeneration, selectedGenre == (selected["genre"] ?? "") else { return }
             withAnimation(DS.panel) { panel = fresh }
+            pruneInvalidSelections(panel: fresh)
             // panel 迟到时补 reload：并发 ensure 先 reload 因 panel==nil 返回后无人再触发会空白卡死。
             if mode == .filter, pager.items.isEmpty, !pager.isLoading { reload() }
         } catch { if generation == panelGeneration { panelError = error } }
+    }
+
+    /// 新 panel 下修剪失效维度（剧种切换后年份/地区等选项可能不存在）：
+    /// 只删确实失效的，并 toast 明说删了什么，不静默。
+    private func pruneInvalidSelections(panel fresh: HGPanel) {
+        var removed: [String] = []
+        for (type, value) in selected where type != "genre" && !value.isEmpty {
+            let row = fresh.rows.first { $0.type == type }
+            let valid = row.map { $0.items.contains { $0.id == value } } ?? false
+            if !valid {
+                removed.append(row?.name ?? selectedNames[type] ?? type)
+                selected[type] = nil
+                selectedNames[type] = nil
+            }
+        }
+        if !removed.isEmpty {
+            toast = "新剧种下「\(removed.joined(separator: "、"))」选项不可用，已移除"
+        }
     }
 
     private func reload() {
@@ -663,7 +698,7 @@ struct FilterDropdownPicker: View {
                         .font(.stv(DS.FontSize.chip, weight: isAll ? .medium : .semibold))
                         .lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.stv(10.5, weight: .semibold))
+                        .font(.stv(11, weight: .semibold))
                         .opacity(0.75)
                 }
                 .foregroundStyle(isAll ? STVTheme.text : STVTheme.onAccent)

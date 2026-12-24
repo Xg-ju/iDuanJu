@@ -5,7 +5,7 @@ enum HomeTab: Hashable {
     case hongguo(HGRankGenre)
     case actorRank
     case huangguo(HuangguoSub)
-    /// Opt-in long-video site (片源管理), listed after the built-in tabs.
+    /// Opt-in long-video site (设置), listed after the built-in tabs.
     case site(DramaSource)
     var label: String {
         switch self {
@@ -28,19 +28,14 @@ enum HomeTab: Hashable {
 }
 
 /// Top-level home pages (横滑翻页 + 顶部分类条): one page per source; each source's own boards
-/// (红果榜单 / 真人剧 / …) are secondary chips inside its page. Adult sites only appear once enabled in
-/// 片源管理 (and unlocked with Face ID when the lock is on) — `SourceGate.visibleSites`.
+/// (红果榜单 / 真人剧 / …) are secondary chips inside its page. 首页频道只留片源：
+/// 小说走底部 tab，漫画/频道入口在「我的 → 资源管理」。Adult sites only appear once enabled in
+/// 设置 (and unlocked with Face ID when the lock is on) — `SourceGate.visibleSites`.
 enum HomeSource: Hashable, Identifiable {
     case hongguo, huangguo, ai
     case site(DramaSource)
     /// Shown when no video/shortdrama plugins or CMS sites are installed yet.
     case discoverEmpty
-    /// Telegram 频道 feed (not a drama source; its page is `ChannelFeedView`).
-    case channels
-    /// 漫画 (MangaHomeView).
-    case manga
-    /// 小说 (NovelHomeView: local TXT / EPUB bookshelf).
-    case novel
     /// Stable unique identity (never collides even when a plugin shares a display name with a built-in source).
     var key: String {
         switch self {
@@ -49,9 +44,6 @@ enum HomeSource: Hashable, Identifiable {
         case .ai: "builtin:ai"
         case .site(let s): "site:" + s.rawValue
         case .discoverEmpty: "builtin:discover-empty"
-        case .channels: "builtin:channels"
-        case .manga: "builtin:manga"
-        case .novel: "builtin:novel"
         }
     }
     var id: String { key }
@@ -62,9 +54,6 @@ enum HomeSource: Hashable, Identifiable {
         case .ai: "AI剧"
         case .site(let s): s.label
         case .discoverEmpty: "发现"
-        case .channels: "频道"
-        case .manga: "漫画"
-        case .novel: "小说"
         }
     }
     var label: String {
@@ -76,7 +65,7 @@ enum HomeSource: Hashable, Identifiable {
         case .huangguo: [.huangguo(.video), .huangguo(.legacy)]
         case .ai: SourceGate.shared.showHuangguo ? [.hongguo(.ai), .huangguo(.ai)] : [.hongguo(.ai)]
         case .site(let s): [.site(s)]
-        case .discoverEmpty, .channels, .manga, .novel: []
+        case .discoverEmpty: []
         }
     }
     var isImported: Bool {
@@ -86,7 +75,7 @@ enum HomeSource: Hashable, Identifiable {
     var categoryTag: String {
         switch self {
         case .hongguo, .huangguo, .ai: return "内置"
-        case .discoverEmpty, .channels, .manga, .novel: return "功能"
+        case .discoverEmpty: return "功能"
         case .site(let s):
             if s.isLivePlugin { return "直播" }
             if s.pluginID != nil { return "插件" }
@@ -103,10 +92,9 @@ enum HomeSource: Hashable, Identifiable {
         // 默认回原首页：第一个已启用片源即首页；没装片源插件时发现空页引导安装。
         // （旧存档 homeOrder/文件夹里的 builtin:mixed 已无对应源，orderedKeys 与
         //  文件夹成员解析都会自然忽略，不需要迁移。）
-        var list: [HomeSource] = sites.isEmpty ? [.discoverEmpty] : sites.map { .site($0) }
-        if g.showChannelsTab { list.append(.channels) }
-        if g.showMangaTab { list.append(.manga) }
-        return list
+        // 首页只留片源；存量 homeOrder/文件夹里的 builtin:channels/manga/novel
+        // 无对应源，orderedKeys 与文件夹成员解析自然忽略，不删存储。
+        return sites.isEmpty ? [.discoverEmpty] : sites.map { .site($0) }
     }
     /// Every enabled source/feature tab eligible for Home, including ones folded off the top strip.
     @MainActor static var allManageable: [HomeSource] {
@@ -231,9 +219,15 @@ final class BoardFeed: ObservableObject {
     var items: [HGSeries] { if case .loaded(let i) = state { return i }; return [] }
     var error: Error? { if case .failed(let e) = state { return e }; return nil }
 
+    /// 单榜内按 id 去重（跨榜不管），保留首个。
+    private static func deduped(_ items: [HGSeries]) -> [HGSeries] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0.id).inserted }
+    }
+
     func seed(_ items: [HGSeries]) {
         guard !items.isEmpty else { return }
-        if case .idle = state { state = .loaded(items) }
+        if case .idle = state { state = .loaded(Self.deduped(items)) }
     }
 
     private var loadGeneration = 0
@@ -249,7 +243,7 @@ final class BoardFeed: ObservableObject {
             do {
                 let page = try await board.fetch(HGPage(items: [], hasMore: true, nextOffset: nil), [])
                 guard gen == loadGeneration else { return }
-                state = .loaded(page.items)
+                state = .loaded(Self.deduped(page.items))
             } catch {
                 guard gen == loadGeneration else { return }
                 // A failed refresh keeps what is on screen.
@@ -257,7 +251,7 @@ final class BoardFeed: ObservableObject {
             }
             if gen == loadGeneration { isLoading = false }
         }
-        // 插件/站点请求可能挂死不返回：超时转错误态给重试入口，
+        // 插件/片源请求可能挂死不返回：超时转错误态给重试入口，
         // 否则 hero 与首榜骨架永久停留（自定义背景下就是一个半透明空框）。
         Task {
             try? await Task.sleep(for: .seconds(25))
@@ -272,7 +266,13 @@ final class BoardFeed: ObservableObject {
     /// 已在加载中则等现有请求，不吞掉刷新也不重复发请求。
     func loadAndWait(force: Bool = true) async {
         if !isLoading { load(force: force) }
-        await loadTask?.value
+        // 不直接 await loadTask：fetch 挂死时 25s 超时已让 UI 脱困，
+        // 但 loadTask 永不完成，await 它会让下拉菊花永久卡死。
+        // 轮询 isLoading，上限 26s 与超时收口对齐。
+        for _ in 0..<130 {
+            if !isLoading { return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
     }
 }
 

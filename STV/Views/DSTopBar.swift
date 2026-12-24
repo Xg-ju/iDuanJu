@@ -118,7 +118,7 @@ struct DSTopBarSearchField: View {
                     onClear?()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.stv(16))
+                        .font(.stv(15))
                         .foregroundStyle(STVTheme.tertiary)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
@@ -146,7 +146,7 @@ struct DSTopBarSearchField: View {
                              prompt: Text(placeholder).foregroundColor(STVTheme.tertiary))
             .submitLabel(.search)
             .onSubmit(onSubmit)
-            .font(.stv(16))
+            .font(.stv(15))
             .foregroundStyle(STVTheme.text)
             .tint(STVTheme.accent)
             .textInputAutocapitalization(.never)

@@ -56,13 +56,16 @@ private struct DSSwitchPress: ButtonStyle {
 
 private struct DSSwitchGlyph: View {
     let isOn: Bool
+    @Environment(\.appVisualTheme) private var visualTheme
     @Environment(\.switchPressed) private var pressed
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     var body: some View {
         Capsule()
             .fill(isOn ? STVTheme.accent : STVTheme.glassBorder)
-            .overlay { Capsule().strokeBorder(isOn ? .clear : STVTheme.hairline, lineWidth: 1) }
+            .overlay { Capsule().strokeBorder(isOn ? .clear : STVTheme.hairline,
+                                              style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !isOn,
+                                                                          lineWidth: 1, dash: [4.5, 3.5])) }
             .frame(width: 54, height: 30)
             .overlay(alignment: .leading) {
                 if differentiate && isOn { Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 10).padding(.leading, 11) }
@@ -323,6 +326,7 @@ struct DSTextField: View {
     var id: String? = nil
     @FocusState private var focused: Bool
     @State private var reveal = false
+    @Environment(\.appVisualTheme) private var visualTheme
 
     init(_ placeholder: String, text: Binding<String>, icon: String? = nil, secure: Bool = false, mono: Bool = false, clearable: Bool = true, id: String? = nil) {
         self.placeholder = placeholder
@@ -335,7 +339,7 @@ struct DSTextField: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             if let icon { Image(systemName: icon).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
             field
                 .font(mono ? .stv(DS.FontSize.body, design: .monospaced) : .stv(DS.FontSize.headline))
@@ -356,10 +360,10 @@ struct DSTextField: View {
                 .buttonStyle(.plain).accessibilityLabel("清除")
             }
         }
-        .padding(.leading, 14).padding(.trailing, DS.Space.sm)
+        .padding(.leading, DS.Space.s14).padding(.trailing, DS.Space.sm)
         .frame(minHeight: 46)
         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !focused, lineWidth: 1)) }
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .animation(.easeOut(duration: 0.15), value: focused)
@@ -406,17 +410,18 @@ struct DSSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             if let title {
+                // 分区标题纯文字、与卡片左缘对齐（页边距只 16）。
                 Text(title).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
-                    .padding(.horizontal, DS.Space.xl).accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, DS.Space.page).accessibilityAddTraits(.isHeader)
             }
             _VariadicView.Tree(DSRowStack(inset: separatorInset)) { content }
                 // Press highlights follow the card's corners.
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-                .dsCard(DS.Radius.xl)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                .dsCard(DS.Radius.lg)
                 .padding(.horizontal, DS.Space.page)
             if let footer {
                 Text(footer).dsFont(DS.FontSize.footnote, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3)
-                    .padding(.horizontal, DS.Space.xl)
+                    .padding(.horizontal, DS.Space.page)
             }
         }
     }
@@ -442,14 +447,15 @@ struct DSRowLabel: View {
     var subtitle: String? = nil
     var value: String? = nil
     var tint: Color = STVTheme.text
-    var iconTint: Color = STVTheme.accent
-    var iconGround: Color = STVTheme.accentSoft
+    /// 设置行图标中性灰底（强调色预算，收敛批3）；破坏性行显式传 danger。
+    var iconTint: Color = STVTheme.secondary
+    var iconGround: Color = STVTheme.glass
     var chevron = false
     var body: some View {
         HStack(spacing: DS.Space.md) {
             if let icon { IconWell(systemName: icon, size: 32, corner: DS.Radius.md, tint: iconTint, ground: iconGround) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).dsFont(16, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
+                Text(title).dsFont(15, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).dsFont(DS.FontSize.footnote, relativeTo: .caption, role: .body).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.leading).lineSpacing(2)
                 }
@@ -467,7 +473,7 @@ struct DSRowLabel: View {
 struct DSRowInset: ViewModifier {
     var vertical: CGFloat = 10
     func body(content: Content) -> some View {
-        content.padding(.horizontal, 14).padding(.vertical, vertical).frame(minHeight: 52).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        content.padding(.horizontal, DS.Space.page).padding(.vertical, vertical).frame(minHeight: 52).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
 
@@ -514,9 +520,9 @@ struct DSRow<Accessory: View>: View {
     }
 
     private var row: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             DSRowLabel(title: title, icon: icon, subtitle: subtitle, value: value, tint: destructive ? DSTone.danger : STVTheme.text,
-                       iconTint: destructive ? DSTone.danger : STVTheme.accent, iconGround: destructive ? DSTone.dangerSoft : STVTheme.accentSoft, chevron: chevron)
+                       iconTint: destructive ? DSTone.danger : STVTheme.secondary, iconGround: destructive ? DSTone.dangerSoft : STVTheme.glass, chevron: chevron)
             accessory
         }
         .dsRow()
@@ -641,23 +647,23 @@ struct SearchField: View {
     @FocusState private var focused: Bool
     @Environment(\.onGlass) private var onGlass
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             HStack(spacing: DS.Space.sm) {
                 Image(systemName: "magnifyingglass").font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.secondary).accessibilityHidden(true)
                 TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(STVTheme.tertiary))
                     .focused($focused).submitLabel(.search).onSubmit(onSubmit)
-                    .font(.stv(16)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
+                    .font(.stv(15)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
                     .accessibilityIdentifier(id ?? "search.input")
                 if !text.isEmpty {
                     Button { text = ""; focused = true } label: {
-                        Image(systemName: "xmark.circle.fill").font(.stv(16)).foregroundStyle(STVTheme.tertiary)
+                        Image(systemName: "xmark.circle.fill").font(.stv(15)).foregroundStyle(STVTheme.tertiary)
                             .frame(width: 32, height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityLabel("清除")
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
-            .padding(.leading, 14).padding(.trailing, 6).frame(height: 44)
+            .padding(.leading, DS.Space.s14).padding(.trailing, 6).frame(height: 44)
             .modifier(SearchGround(glass: floating && !onGlass))
             .animation(DS.press, value: text.isEmpty)
             if let onCancel {
@@ -673,6 +679,7 @@ struct SearchField: View {
 
     private struct SearchGround: ViewModifier {
         let glass: Bool
+        @Environment(\.appVisualTheme) private var visualTheme
         @ViewBuilder
         func body(content: Content) -> some View {
             if glass {
@@ -680,12 +687,9 @@ struct SearchField: View {
             } else {
                 content
                     .background(STVTheme.glass, in: Capsule())
-                    .overlay {
-                        Capsule().strokeBorder(
-                            STVTheme.glassBorder,
-                            style: StrokeStyle(lineWidth: 0.95, lineCap: .round, dash: [5.5, 3.8])
-                        )
-                    }
+                    .overlay(Capsule().strokeBorder(STVTheme.glassBorder,
+                                                    style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold,
+                                                                                lineWidth: 0.8, dash: [5, 3.5])))
             }
         }
     }
@@ -697,6 +701,7 @@ struct DSTextEditor: View {
     @Binding var text: String
     var mono = false
     @FocusState private var focused: Bool
+    @Environment(\.appVisualTheme) private var visualTheme
     var body: some View {
         TextEditor(text: $text)
             .scrollContentBackground(.hidden)
@@ -708,7 +713,7 @@ struct DSTextEditor: View {
                 if text.isEmpty { Text(placeholder).font(.stv(13)).foregroundStyle(STVTheme.tertiary).padding(.horizontal, 15).padding(.vertical, 16).allowsHitTesting(false) }
             }
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
+            .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !focused, lineWidth: 1)) }
     }
 }
 
@@ -728,5 +733,76 @@ struct DSOrderToggle: View {
         .buttonStyle(PressScale())
         .accessibilityLabel("排序").accessibilityValue(ascending ? "正序" : "倒序")
         .accessibilityIdentifier(id ?? "order.toggle")
+    }
+}
+
+// MARK: - DSFormPage（收敛批4：AI 四页删原生 Form 的统一容器）
+
+/// 二级表单页容器：DSNavBar 顶栏（关闭钮 + 可选右侧动作）+ 滚动内容，
+/// 内容用 DSSection / DSRow / DSToggleRow / DSPicker / DSTextField 拼。
+/// 全站不再出现原生 Form/List 皮肤。
+struct DSFormPage<Content: View, Trailing: View>: View {
+    let title: String
+    var onClose: (() -> Void)? = nil
+    @ViewBuilder var trailing: () -> Trailing
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        VStack(spacing: 0) {
+            DSNavBar(title, leading: {
+                if let onClose {
+                    DSBarButton(systemName: "xmark") { onClose() }
+                        .accessibilityLabel("关闭")
+                }
+            }, trailing: trailing)
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.s18) {
+                    content()
+                }
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, DS.Space.page)
+                .padding(.top, DS.Space.s14)
+                .padding(.bottom, DS.Space.pageBottom)
+            }
+            .scrollIndicators(.hidden)
+            .compatScrollContent()
+        }
+        .background(STVTheme.bgSolid)
+    }
+}
+
+extension DSFormPage where Trailing == EmptyView {
+    init(title: String, onClose: (() -> Void)? = nil,
+         @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.onClose = onClose
+        self.trailing = { EmptyView() }
+        self.content = content
+    }
+}
+
+/// 表单主动作行：整宽主按钮，busy 时带转圈并禁用。
+struct DSActionRow: View {
+    let title: String
+    var busy = false
+    var enabled = true
+    let action: () -> Void
+    var body: some View {
+        Button {
+            DS.tap()
+            action()
+        } label: {
+            ZStack {
+                PillButtonLabel(title: title, expand: true)
+                if busy {
+                    DSSpinner(size: 16, tint: STVTheme.onAccent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, DS.Space.s18)
+                }
+            }
+        }
+        .buttonStyle(PressScale())
+        .disabled(busy || !enabled)
+        .opacity(enabled || busy ? 1 : 0.45)
     }
 }

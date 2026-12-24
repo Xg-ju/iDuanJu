@@ -33,6 +33,16 @@ final class Pager: ObservableObject {
         loadMore()
     }
 
+    /// 下拉刷新等待首屏真正拉完（refreshable 据此收起菊花，不假装刷新完）。
+    /// 上限约 30 秒：插件请求挂死时不把下拉刷新永久堵住。
+    func waitUntilIdle() async {
+        var waited = 0
+        while isLoading, waited < 150 {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            waited += 1
+        }
+    }
+
     func loadMore() {
         guard let fetch, hasMore, !isLoading, error == nil else { return }
         isLoading = true
@@ -86,9 +96,9 @@ struct PagerErrorFooter: View {
     let error: Error
     let retry: () -> Void
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             Image(systemName: "wifi.exclamationmark").font(.stv(13, weight: .semibold))
-            Text(error.localizedDescription).font(.stv(13)).lineLimit(2)
+            Text("加载更多失败：\(userMessage(error))").font(.stv(13)).lineLimit(2)
             Spacer(minLength: 0)
             Button { retry() } label: { MiniButtonLabel(title: "重试") }
                 .buttonStyle(PressScale())

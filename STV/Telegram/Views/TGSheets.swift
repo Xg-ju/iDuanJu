@@ -13,7 +13,7 @@ struct TGBlockSheet: View {
     private var empty: Bool { picked.isEmpty && custom.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        DSSheet("加入屏蔽", subtitle: "命中的消息会被折叠或隐藏") {
+        AppModalContainer("加入屏蔽", subtitle: "命中的消息会被折叠或隐藏") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -28,7 +28,7 @@ struct TGBlockSheet: View {
                             let on = picked.contains(i)
                             Button { DS.tick(); if on { picked.remove(i) } else { picked.insert(i) } } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.stv(19)).foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
+                                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.stv(20)).foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                                     DSTag(text: r.kind.label)
                                     Text(r.pattern).dsFont(15, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)
                                     Spacer(minLength: 0)
@@ -45,7 +45,7 @@ struct TGBlockSheet: View {
                 .padding(.bottom, 12)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button(action: add) { PillButtonLabel(title: "添加", expand: true) }
                     .disabled(empty).opacity(empty ? 0.4 : 1)
                     .accessibilityIdentifier("block.add")
@@ -75,9 +75,9 @@ struct TGBotSheet: View {
     @State private var running = false
     @State private var error: String?
     var body: some View {
-        DSSheet("机器人链接", subtitle: "@\(link.bot)") {
+        AppModalContainer("机器人链接", subtitle: "@\(link.bot)") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DS.Space.s14) {
                     Text("参数：\(link.payload)").font(.caption.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                     Text(td.state.isReady
                          ? "将以你的 Telegram 账号向该机器人发送 /start \(link.payload)，并在这里显示它的回复。不会自动批量发送。"
@@ -89,7 +89,7 @@ struct TGBotSheet: View {
                 .padding(.horizontal, DS.Space.xl).padding(.bottom, 16)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button {
                     if let u = link.tgURL { openURL(u) { ok in if !ok, let w = link.webURL { openURL(w) } } }
                 } label: { PillButtonPlain(title: "在 Telegram 中打开") }
@@ -117,7 +117,7 @@ struct TGBotSheet: View {
     private func start() {
         running = true; error = nil
         Task {
-            do { replies = try await td.startBot(link) } catch { self.error = error.localizedDescription }
+            do { replies = try await td.startBot(link) } catch { self.error = userMessage(error) }
             running = false
         }
     }
@@ -144,7 +144,7 @@ struct TGManageView: View {
                 plain {
                     DSSection("添加公开频道", footer: "通过 t.me/s/<频道> 网页预览读取，无需登录。关闭了网页预览的频道只能用 TDLib 登录后读取。") {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 10) {
+                            HStack(spacing: DS.Space.s10) {
                                 DSTextField("频道用户名 / t.me 链接", text: $addText, icon: "at", id: "tg.add.field")
                                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 Button { add() } label: { PillButtonLabel(title: "订阅", height: 46) }
@@ -168,13 +168,13 @@ struct TGManageView: View {
                     if editMode.isEditing {
                         channelEditRow(c, isFirst: first)
                     } else if c.isAdult && !gate.showAdultChannels {
-                        HStack(spacing: 10) { Image(systemName: "lock"); Text("成人频道（已隐藏）") }.dsFont(15).foregroundStyle(STVTheme.secondary).frame(minHeight: 52)
+                        HStack(spacing: DS.Space.s10) { Image(systemName: "lock"); Text("成人频道（已隐藏）") }.dsFont(15).foregroundStyle(STVTheme.secondary).frame(minHeight: 52)
                     } else {
                         channelRow(c)
                     }
                 }
                 .overlay(alignment: .top) { if !first && !editMode.isEditing { Hairline() } }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, DS.Space.page)
                 .listRowInsets(EdgeInsets(top: editMode.isEditing ? 2 : 0, leading: 16, bottom: editMode.isEditing ? 2 : 0, trailing: 16))
                 .listRowSeparator(editMode.isEditing ? .visible : .hidden)
                 .listRowBackground(
@@ -194,10 +194,10 @@ struct TGManageView: View {
                         }
                         DSSection("账号（私有频道 / 机器人）", separatorInset: 58) {
                             DSRow("TDLib 登录", icon: "person.crop.circle", value: TDLibService.shared.state.label, chevron: true) { Router.push(.tdlib) }.accessibilityIdentifier("tg.tdlib")
-                            DSRow("下载管理", icon: "arrow.down.circle", chevron: true) { Router.push(.downloads) }
+                            DSRow("频道下载", icon: "arrow.down.circle", subtitle: "在统一「下载管理」里查看", chevron: true) { Router.push(.downloads) }
                         }
                         DSSection("t.me 访问地址", footer: "t.me 在部分网络不可达时，可填自建的 t.me 反向代理（路径与 t.me 相同）。留空 = https://t.me") {
-                            HStack(spacing: 10) {
+                            HStack(spacing: DS.Space.s10) {
                                 DSTextField("https://t.me", text: $base, icon: "link").textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                                     .onSubmit { saveBase() }
                                 Button { saveBase() } label: { PillButtonLabel(title: "保存", height: 46) }.buttonStyle(PressScale())
@@ -217,7 +217,7 @@ struct TGManageView: View {
             DSBarButton(title: editMode.isEditing ? "完成" : "编辑") { withAnimation(DS.panel) { editMode = editMode.isEditing ? .inactive : .active } }
         }
         .dsToast($toast, icon: "checkmark.circle.fill")
-        .dsConfirm("清空频道缓存？", isPresented: $confirmClear, message: "只删除本机缓存的消息，订阅和规则不受影响。", confirm: "清空") { store.clearCache(); toast = "已清空缓存" }
+        .dsConfirm("清空频道缓存？", isPresented: $confirmClear, message: "只删除本机缓存的消息，频道订阅和规则不受影响。", confirm: "清空") { store.clearCache(); toast = "已清空缓存" }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tg.manageView")
     }
@@ -236,7 +236,7 @@ struct TGManageView: View {
     }
 
     private func channelEditRow(_ c: TGChannel, isFirst: Bool) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             if c.isAdult && !gate.showAdultChannels {
                 Image(systemName: "lock").foregroundStyle(STVTheme.secondary)
                 Text("成人频道（已隐藏）").dsFont(15).foregroundStyle(STVTheme.secondary)
@@ -269,7 +269,7 @@ struct TGManageView: View {
     private func channelRow(_ c: TGChannel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text(c.displayName).dsFont(16, .medium).foregroundStyle(STVTheme.text).lineLimit(1)
+                Text(c.displayName).dsFont(15, .medium).foregroundStyle(STVTheme.text).lineLimit(1)
                 Text("@" + c.username).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 Spacer(minLength: 0)
                 if !c.subscribers.isEmpty { Text(c.subscribers).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineLimit(1) }
@@ -312,7 +312,7 @@ struct TGRulesView: View {
                 DSSection("添加规则") {
                     VStack(alignment: .leading, spacing: 12) {
                         SegmentedTabs(items: Array(TGRule.Kind.allCases), selection: $kind, label: \.label, idPrefix: "rules.kind")
-                        HStack(spacing: 10) {
+                        HStack(spacing: DS.Space.s10) {
                             DSTextField(kind == .domain ? "example.com" : kind == .regex ? "正则表达式" : "关键词", text: $pattern, mono: kind == .regex, id: "rules.pattern")
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                             let empty = pattern.trimmingCharacters(in: .whitespaces).isEmpty
@@ -331,7 +331,7 @@ struct TGRulesView: View {
                     }
                 }
                 DSSection("导入 / 导出", separatorInset: 58) {
-                    ShareLink(item: store.exportText, preview: SharePreview("i短剧 频道屏蔽规则")) {
+                    ShareLink(item: store.exportText, preview: SharePreview("AidenK 频道屏蔽规则")) {
                         DSRowLabel(title: "导出（JSON）", icon: "square.and.arrow.up", chevron: true).dsRow()
                     }
                     .buttonStyle(DSRowPress())
@@ -401,7 +401,7 @@ struct TGSearchView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 VStack(spacing: 12) {
                     SearchField(text: $q, placeholder: "搜索频道消息", id: "tgsearch.field", onSubmit: run)
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         SegmentedTabs(items: [true, false], selection: $online, label: { $0 ? "在线" : "本地缓存" }, idPrefix: "tgsearch.mode").frame(width: 190)
                         Spacer(minLength: 0)
                         DSPicker("频道", options: [""] + store.visibleChannels.map(\.id), selection: Binding(get: { channel ?? "" }, set: { channel = $0.isEmpty ? nil : $0 }), style: .menu) { id in
@@ -455,52 +455,7 @@ struct TGSearchView: View {
     }
 }
 
-/// 下载管理: queue, progress, pause/resume, delete, offline play, save to Photos.
-struct DownloadsView: View {
-    @ObservedObject private var dl = TGDownloads.shared
-    @State private var viewer: ChannelFeedView.ViewerPayload?
-    @State private var message: String?
-
-    var body: some View {
-        let items = dl.visible
-        Group {
-            if items.isEmpty {
-                ScrollView { DSEmptyState("还没有下载", systemImage: "arrow.down.circle", message: "在频道消息上点 ⬇︎ 或长按 → 下载。") }
-            } else {
-                List {
-                    ForEach(items) { d in
-                        row(d)
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 12)).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                            .swipeActions(edge: .trailing) { Button(role: .destructive) { dl.delete(d) } label: { Label("删除", systemImage: "trash") } }
-                            .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { dl.delete(d) } }
-                    }
-                    if dl.totalBytes > 0 {
-                        Text("已下载 \(ByteCountFormatter.string(fromByteCount: dl.totalBytes, countStyle: .file))，保存在本机「文稿/Downloads」。左滑可删除。")
-                            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary)
-                            .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 24, trailing: 20)).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-            }
-        }
-        .dsNavigation("下载管理")
-        .dsToast($message)
-        .fullScreenCover(item: $viewer) { v in ImageViewer(items: v.urls.map { .init(url: $0) }, index: v.index) }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("downloads.view")
-    }
-
-    private func row(_ d: TGDownload) -> some View {
-        TGDownloadRowView(
-            download: d,
-            onMessage: { message = $0 },
-            onOpenPhoto: { url in viewer = .init(urls: [url.absoluteString], index: 0) }
-        )
-    }
-}
-
-/// 频道下载行（下载管理页与阶段 D 统一下载页共用）：进度/暂停/继续/离线打开/存相册。
+/// 频道下载行（频道下载页与统一下载管理页共用）：进度/暂停/继续/离线打开/存相册。
 struct TGDownloadRowView: View {
     let download: TGDownload
     var showsDelete = false
@@ -551,7 +506,7 @@ struct TGDownloadRowView: View {
                     guard let u = d.localURL else { return }
                     Task {
                         do { try await TGDownloads.saveToPhotos(u, video: d.kind == .video); onMessage("已保存到相册") }
-                        catch { onMessage(error.localizedDescription) }
+                        catch { onMessage(userMessage(error)) }
                     }
                 }
                 .accessibilityIdentifier("downloads.save.\(d.id)")
@@ -590,9 +545,9 @@ struct TDLibSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 DSSection("状态", footer: "登录状态保存在本机（应用支持目录 + 钥匙串），杀掉 App 重进会自动恢复。") {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Circle().fill(td.state.isReady ? STVTheme.ok : STVTheme.tertiary).frame(width: 8, height: 8)
-                        Text(td.state.label).dsFont(16, .medium).foregroundStyle(STVTheme.text).accessibilityIdentifier("tdlib.state")
+                        Text(td.state.label).dsFont(15, .medium).foregroundStyle(STVTheme.text).accessibilityIdentifier("tdlib.state")
                         Spacer(minLength: 0)
                         if td.state.isStarting { DSSpinner(size: 18) }
                     }
@@ -607,7 +562,7 @@ struct TDLibSettingsView: View {
                     }
                 }
                 DSSection("API 凭据", footer: "在 my.telegram.org → API development tools 用你自己的账号申请。应用不内置任何人的 api_id / api_hash。") {
-                    VStack(spacing: 10) {
+                    VStack(spacing: DS.Space.s10) {
                         DSTextField("api_id（数字）", text: $apiId, icon: "number", id: "tdlib.apiId").keyboardType(.numberPad)
                         DSTextField("api_hash（32 位十六进制）", text: $apiHash, icon: "key", secure: true, id: "tdlib.apiHash").textInputAutocapitalization(.never)
                         Button(action: saveCredentials) { PillButtonLabel(title: "保存到钥匙串", height: 46, expand: true) }
@@ -625,7 +580,7 @@ struct TDLibSettingsView: View {
                                   ? "对应 Telegram 账号设置「显示敏感内容」（会同步到你的账号）。受限频道读不到时打开它。"
                                   : "Telegram 暂不允许此账号在第三方客户端更改。请在 web.telegram.org 或桌面版 设置 → 隐私与安全 → 敏感内容 打开「显示敏感内容」，然后回来刷新。") {
                             DSToggleRow("显示敏感内容", isOn: Binding(get: { td.sensitive.enabled }, set: { on in
-                                Task { do { try await td.setSensitive(on) } catch { message = "Telegram 不允许此账号更改：\(error.localizedDescription)" } }
+                                Task { do { try await td.setSensitive(on) } catch { message = "Telegram 不允许此账号更改：\(userMessage(error))" } }
                             }))
                             .disabled(!td.sensitive.canChange).accessibilityIdentifier("tdlib.sensitive")
                         }
@@ -650,7 +605,7 @@ struct TDLibSettingsView: View {
         case .idle, .needsCredentials, .failed, .closed:
             action("启动 TDLib", id: "tdlib.start") { await td.start() }
         case .starting:
-            HStack(spacing: 10) { DSSpinner(size: 18); Text("正在连接…").dsFont(15).foregroundStyle(STVTheme.secondary) }.dsRow()
+            HStack(spacing: DS.Space.s10) { DSSpinner(size: 18); Text("正在连接…").dsFont(15).foregroundStyle(STVTheme.secondary) }.dsRow()
         case .waitPhone:
             field { DSTextField("+86 手机号", text: $phone, icon: "phone", id: "tdlib.phone").keyboardType(.phonePad) }
             action("发送验证码", id: "tdlib.sendPhone", disabled: phone.isEmpty) { await td.submit(phone: phone) }
@@ -726,12 +681,12 @@ struct TDChatView: View {
         do {
             let r = try await td.history(chatId, channel: "td\(chatId)", before: posts.last?.msgId ?? 0)
             let seen = Set(posts.map(\.id)); posts += r.filter { !seen.contains($0.id) }
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = userMessage(error) }
     }
 
     private func search() async {
         if q.isEmpty { posts = []; await more(); return }
         loading = true; defer { loading = false }
-        do { posts = try await td.search(chatId, channel: "td\(chatId)", q) } catch { self.error = error.localizedDescription }
+        do { posts = try await td.search(chatId, channel: "td\(chatId)", q) } catch { self.error = userMessage(error) }
     }
 }

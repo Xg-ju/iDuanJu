@@ -198,7 +198,7 @@ extension EnvironmentValues {
 /// 这正是滑杆拖动后各页卡片纹丝不动的根因。把数值放进 environment 后，
 /// 读它的卡片修饰器（DSCardGround / YMCardModifier 等）会被精确失效重绘，
 /// 且只在透明度变化时失效，不跟模糊/压暗拖动陪跑。注入点：STVApp 根 + AppModalContainer。
-private struct STVCardOpacityKey: EnvironmentKey { static let defaultValue: Double = 0.72 }
+private struct STVCardOpacityKey: EnvironmentKey { static let defaultValue: Double = 0.88 }
 extension EnvironmentValues {
     var stvCardOpacity: Double {
         get { self[STVCardOpacityKey.self] }
@@ -296,11 +296,13 @@ enum STVTheme {
         customText(opacity: 0.72,
                    lightBase: (100, 102, 110, 1), darkBase: (154, 156, 166, 1)) ?? secondaryBase
     }
-    /// 主题自带高亮色（荧光绿 / 橄榄绿；手绘金为鎏金）。强调色未自定义时全站都回落到它。
+    /// 主题自带高亮色回落（手绘金为鎏金，其余为晴空青——收敛批3新默认；
+    /// 荧光绿已降为普通预设，见 AppAccentStore.presets）。
+    /// 正常路径强调色恒有选中预设/自定义值，这里只作兜底。
     static var accentBase: Color {
         isDoodleGold
             ? adaptive(light: (0.620, 0.420, 0.000), dark: (0.961, 0.761, 0.282))
-            : adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+            : adaptive(light: (0.024, 0.545, 0.643), dark: (0.353, 0.867, 0.949))
     }
     /// 全局强调色：用户在外观与主题里选过色就走选中的颜色，否则用 `accentBase`。
     static var accent: Color {
@@ -318,11 +320,19 @@ enum STVTheme {
                    lightBase: (100, 102, 110, 0.68), darkBase: (154, 156, 166, 0.64)) ?? tertiaryBase
     }
     /// Unselected control ground (chips, segmented track, round buttons).
-    static var glass: Color {
-        isDoodleGold
-            ? rgba(light: (120, 84, 10, 0.07), dark: (255, 214, 140, 0.08))
-            : rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))
+    /// 自定义背景开启时跟随卡片不透明度滑杆派生（收敛批3）：chip/胶囊底
+    /// 走 surface 派生档（比卡片低一档），不再直填恒定 ~0.06 alpha——
+    /// 此前滑杆调不动 chip 底、背景图上 chip 几乎透明看不清。
+    static func glass(opacity: Double) -> Color {
+        guard backgroundActive else {
+            return isDoodleGold
+                ? rgba(light: (120, 84, 10, 0.07), dark: (255, 214, 140, 0.08))
+                : rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))
+        }
+        let a = max(opacity - 0.25, 0.35)
+        return rgba(light: (255, 255, 255, a), dark: (14, 14, 16, a))
     }
+    static var glass: Color { glass(opacity: cardOpacity) }
     static var glassBorder: Color {
         isDoodleGold
             ? rgba(light: (158, 107, 0, 0.38), dark: (245, 194, 72, 0.42))
@@ -374,11 +384,14 @@ enum STVTheme {
             : rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
     }
     /// Selected thumb of the segmented control and neutral ("全部") chips.
-    static var thumb: Color {
-        isDoodleGold
+    /// 背景开启时同走 surface 派生档，跟随滑杆（与 glass 同口径）。
+    static func thumb(opacity: Double) -> Color {
+        if backgroundActive { return surface(opacity: opacity) }
+        return isDoodleGold
             ? rgba(light: (255, 252, 245, 1), dark: (255, 214, 140, 0.20))
             : rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))
     }
+    static var thumb: Color { thumb(opacity: cardOpacity) }
     /// Floating bars (tab bar, sticky filter, play bar) under the blur.
     static var bar: Color {
         isDoodleGold
@@ -467,14 +480,14 @@ enum STVTheme {
 }
 
 struct GlassBackground: ViewModifier {
-    var radius: CGFloat = DS.Radius.xl
+    var radius: CGFloat = DS.Radius.lg
     func body(content: Content) -> some View {
         content.liquidGlass(corner: radius)
     }
 }
 
 extension View {
-    func stvGlass(_ radius: CGFloat = 20) -> some View { modifier(GlassBackground(radius: radius)) }
+    func stvGlass(_ radius: CGFloat = DS.Radius.lg) -> some View { modifier(GlassBackground(radius: radius)) }
 
     /// Scopes `scheme` strictly to this screen's SwiftUI subtree and its own leaf `UIViewController` (never
     /// `UINavigationController`, `UITabBarController`, or `UIWindow`), preventing pushed dark pages from turning

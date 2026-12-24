@@ -107,10 +107,10 @@ struct ActorRankList: View {
     var body: some View {
         let plugins = store.availablePlugins
         let list = store.filtered(gender)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.s14) {
             if plugins.isEmpty {
                 VStack(spacing: 16) {
-                    DSEmptyState("暂无演员榜插件", systemImage: "star.circle", message: "安装支持演员榜（peopleRank）的插件后即可查看剧星榜。")
+                    DSEmptyState("还没有演员榜插件", systemImage: "star.circle", message: "安装支持演员榜（peopleRank）的插件后即可查看剧星榜。")
                     NavigationLink(value: Route.plugins) { PillButtonLabel(title: "前往插件管理") }.buttonStyle(PressScale())
                 }
                 .frame(maxWidth: .infinity)
@@ -120,7 +120,21 @@ struct ActorRankList: View {
                 if let e = store.error, store.actors.isEmpty {
                     ErrorStateView(error: e) { Task { await store.reload() } }
                 } else if list.isEmpty && store.loading {
-                    VStack(spacing: 12) { ForEach(0..<6, id: \.self) { _ in ShimmerBlock().frame(height: 64) } }.padding(.horizontal, DS.Space.page)
+                    // 骨架镜像榜单行：名次 + 头像 + 名字/副行。
+                    VStack(spacing: 12) {
+                        ForEach(0..<6, id: \.self) { _ in
+                            HStack(spacing: 12) {
+                                ShimmerBlock(corner: DS.Radius.xs).frame(width: 22, height: 16)
+                                ShimmerBlock(corner: 22).frame(width: 44, height: 44)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: 120)
+                                    ShimmerBlock(corner: DS.Radius.xs).frame(width: 80, height: 11)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(height: 64)
+                        }
+                    }.padding(.horizontal, DS.Space.page)
                 } else {
                     if list.count >= 3 { podium(Array(list.prefix(3))).padding(.horizontal, DS.Space.page) }
                     LazyVStack(spacing: 0) {
@@ -149,7 +163,7 @@ struct ActorRankList: View {
     }
 
     private func header(plugins: [InstalledPlugin]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
             HStack(alignment: .firstTextBaseline) {
                 if showsTitle { DSSectionHeader(title: "剧星榜", inset: 0) }
                 Spacer()
@@ -168,7 +182,7 @@ struct ActorRankList: View {
     }
 
     private func podium(_ top: [HGRankedActor]) -> some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: DS.Space.s10) {
             ForEach([1, 0, 2], id: \.self) { i in
                 NavigationLink(value: Route.actor(store.celebrity(for: top[i]))) { PodiumCell(actor: top[i], place: i + 1) }.buttonStyle(PressScale(scale: 0.97))
             }
@@ -209,9 +223,9 @@ private struct PodiumCell: View {
         .padding(.top, place == 1 ? 0 : 18)
         .background(
             LinearGradient(colors: [tint.opacity(0.22), STVTheme.glass], startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).strokeBorder(tint.opacity(0.28)) }
-        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl))
+            in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(tint.opacity(0.28)) }
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg))
     }
 }
 

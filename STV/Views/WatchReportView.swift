@@ -206,10 +206,10 @@ struct WatchReportSummaryCard: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
             }
-            .padding(.horizontal, 16).padding(.vertical, 7)
+            .padding(.horizontal, DS.Space.page).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .dsCard(DS.Radius.xl)
-            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .dsCard(DS.Radius.lg)
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         }
         .buttonStyle(PressScale(scale: 0.98))
         .padding(.horizontal, DS.Space.page)
@@ -257,7 +257,7 @@ struct WatchReportView: View {
                                  message: "看几集剧或收藏一部作品后，这里会生成你的\(period.title)报告。")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
-                        .dsCard(DS.Radius.xl)
+                        .dsCard(DS.Radius.lg)
                 } else {
                     heroCard(report)
                     genreCard(report)
@@ -318,7 +318,7 @@ struct WatchReportView: View {
                 Text(report.periodLabel).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.accent)
                 Text("\(period.title)观影报告").dsFont(24, .heavy, relativeTo: .title2, role: .title).foregroundStyle(STVTheme.text)
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: DS.Space.s14) {
                 stat(value: "\(report.seriesCount)", unit: "部", label: "\(period.title)在追")
                 if report.episodeTotal > 0 {
                     stat(value: "\(report.episodeTotal)", unit: "集", label: "累计看到")
@@ -332,13 +332,13 @@ struct WatchReportView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     private func stat(value: String, unit: String?, label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).dsFont(26, .heavy, relativeTo: .title, role: .title).foregroundStyle(STVTheme.text)
+                Text(value).dsFont(24, .heavy, relativeTo: .title, role: .title).foregroundStyle(STVTheme.text)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if let unit {
                     Text(unit).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
@@ -359,7 +359,7 @@ struct WatchReportView: View {
             } else {
                 let maxCount = report.topTags.map(\.count).max() ?? 1
                 ForEach(report.topTags) { item in
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Text(item.tag).dsFont(14, .medium, role: .body).foregroundStyle(STVTheme.text)
                             .frame(width: 72, alignment: .leading).lineLimit(1)
                         DSProgressBar(value: Double(item.count) / Double(maxCount), height: 6)
@@ -372,14 +372,14 @@ struct WatchReportView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     private func deepestCard(_ report: WatchReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             cardTitle("追得最深")
             ForEach(Array(report.deepest.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     Text("\(index + 1)")
                         .font(.stv(13, weight: .heavy))
                         .foregroundStyle(STVTheme.rankColor(index + 1))
@@ -394,7 +394,7 @@ struct WatchReportView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     private func favoritesAndStreakCard(_ report: WatchReport) -> some View {
@@ -411,7 +411,7 @@ struct WatchReportView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     private func achievementsCard(_ report: WatchReport, badges: [BadgeSpec]) -> some View {
@@ -424,7 +424,7 @@ struct WatchReportView: View {
                 Text("\(period.title)点亮 \(badges.count) 枚")
                     .dsFont(13, relativeTo: .footnote, role: .body).foregroundStyle(STVTheme.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: DS.Space.s14) {
                         ForEach(badges) { spec in
                             VStack(spacing: 6) {
                                 BadgeMedal(spec: spec, tier: .regular)
@@ -444,7 +444,7 @@ struct WatchReportView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     private func cardTitle(_ title: String, note: String? = nil) -> some View {
@@ -575,13 +575,13 @@ struct WatchReportPoster: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "chart.bar.fill").font(.stv(13, weight: .bold)).foregroundStyle(STVTheme.accent)
-                Text("i短剧 · \(report.periodLabel)").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
+                Text("AidenK · \(report.periodLabel)").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
             }
-            Text(headline).font(.stv(30, weight: .heavy)).foregroundStyle(STVTheme.text)
+            Text(headline).font(.stv(28, weight: .heavy)).foregroundStyle(STVTheme.text)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.top, 10)
             Text("\(report.period.title)追了 \(report.seriesCount) 部")
-                .font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.secondary)
+                .font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.secondary)
                 .padding(.top, 6)
 
             HStack(spacing: 12) {
@@ -633,7 +633,7 @@ struct WatchReportPoster: View {
                     .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                     .padding(.top, 12)
             }
-            Text("数据来自本机观看记录，时长为估算")
+            Text("数据来自本机观看历史，时长为估算")
                 .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 .padding(.top, 4)
         }
@@ -666,7 +666,7 @@ struct WatchReportPoster: View {
 
     private func posterFooter(value: String, label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.stv(16, weight: .heavy)).foregroundStyle(STVTheme.text).lineLimit(1)
+            Text(value).font(.stv(15, weight: .heavy)).foregroundStyle(STVTheme.text).lineLimit(1)
             Text(label).font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

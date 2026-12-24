@@ -147,7 +147,7 @@ final class UnifiedLibraryModel: ObservableObject {
 struct UnifiedLibraryView: View {
     var initialTab: UnifiedLibraryTab = .favorites
     /// 侧栏「片库」根入口形态：无返回栏（侧栏已标明），收藏/历史分段即顶行；
-    /// push 形态（Route.library）保留 dsNavigation 返回栏。
+    /// push 形态保留 dsNavigation 返回栏。
     var isRootTab = false
     @StateObject private var model = UnifiedLibraryModel()
     @ObservedObject private var library = LibraryStore.shared
@@ -193,12 +193,12 @@ struct UnifiedLibraryView: View {
                     }
                     if tab == .favorites {
                         musicSection(tracks: musicStore.favorites, title: "音乐收藏",
-                                     emptyNote: "在音乐里点红心收藏的歌会出现在这里")
+                                     emptyNote: "在音乐里收藏的歌会出现在这里")
                         novelShelfSection
                         mangaFavoritesSection
                     } else {
                         musicSection(tracks: musicStore.recents, title: "音乐最近播放",
-                                     emptyNote: "听过的歌会出现在这里")
+                                     emptyNote: "听过的歌会出现在这里", deletableRecent: true)
                         novelProgressSection
                         mangaHistorySection
                     }
@@ -225,7 +225,7 @@ struct UnifiedLibraryView: View {
         }
         .sheet(item: $albumCard) { card in
             XimalayaAlbumView(card: card)
-                .dsSheetChrome([.large])
+                .dsSheetChrome([.fraction(0.8), .large])
         }
         .fullScreenCover(item: $readingBook) { book in
             NovelReaderView(book: novelStore.book(book.id) ?? book)
@@ -327,7 +327,7 @@ struct UnifiedLibraryView: View {
             } else if section.cards.isEmpty {
                 emptyNote(emptyNoteText(section))
             } else if case .liveRoom = section.openKind {
-                LazyVGrid(columns: layout.wideGridItems(spacing: 10), spacing: 16) {
+                LazyVGrid(columns: layout.wideGridItems(spacing: DS.Space.s10), spacing: 16) {
                     ForEach(shown(section.cards, key: section.key), id: \.id) { card in
                         Button {
                             DS.tick()
@@ -355,7 +355,7 @@ struct UnifiedLibraryView: View {
     private func emptyNoteText(_ section: UnifiedCoreSection) -> String {
         switch section.key {
         case "douyinCollect", "douyinLikes", "douyinHistory":
-            return "登录抖音后，这里的\(section.title)会出现；没登录或暂无内容时为空"
+            return "登录抖音后，这里的\(section.title)会出现；没登录或还没有内容时为空"
         case "hongguoTrack":
             return "在红果里追的剧会出现在这里"
         case "biliFav", "biliHistory":
@@ -365,7 +365,7 @@ struct UnifiedLibraryView: View {
         case "ximalayaSub", "ximalayaHistory":
             return "登录喜马拉雅后，\(section.title)会出现在这里"
         default:
-            return "暂无内容"
+            return "还没有内容"
         }
     }
 
@@ -418,7 +418,7 @@ struct UnifiedLibraryView: View {
 
     // MARK: 本机音乐 / 小说 / 漫画
 
-    private func musicSection(tracks: [MusicTrack], title: String, emptyNote note: String) -> some View {
+    private func musicSection(tracks: [MusicTrack], title: String, emptyNote note: String, deletableRecent: Bool = false) -> some View {
         sectionShell(key: "music-\(title)", title: title, platform: .music,
                      count: tracks.count, preview: 6) {
             if tracks.isEmpty {
@@ -455,14 +455,21 @@ struct UnifiedLibraryView: View {
                                     .dsFont(12, relativeTo: .caption)
                                     .foregroundStyle(STVTheme.tertiary)
                                 Image(systemName: "play.circle.fill")
-                                    .font(.stv(22))
+                                    .font(.stv(20))
                                     .foregroundStyle(STVTheme.accent)
                             }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .padding(.vertical, 10)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(DSRowPress())
+                        .contextMenu {
+                            if deletableRecent {
+                                Button("从最近播放删除", systemImage: "trash", role: .destructive) {
+                                    musicStore.removeRecent(track)
+                                }
+                            }
+                        }
                         if index < list.count - 1 { Hairline().padding(.leading, 72) }
                     }
                 }
@@ -530,7 +537,7 @@ struct UnifiedLibraryView: View {
                             .font(.stv(11, weight: .bold))
                             .foregroundStyle(STVTheme.tertiary)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.vertical, 10)
                     .contentShape(Rectangle())
                 }
@@ -577,7 +584,7 @@ struct UnifiedLibraryView: View {
     private var mangaHistorySection: some View {
         let recent = mangaStore.recent
             .filter { !$0.item.source.isAdult || SourceGate.shared.showAdultManga }
-        return sectionShell(key: "mangaHistory", title: "漫画历史", platform: .manga,
+        return sectionShell(key: "mangaHistory", title: "漫画阅读历史", platform: .manga,
                             count: recent.count, manageRoute: .mangaLibrary,
                             manageTitle: "书架") {
             if recent.isEmpty {
@@ -653,7 +660,7 @@ struct UnifiedLibraryView: View {
         items: [T],
         @ViewBuilder cell: @escaping (T) -> Cell
     ) -> some View {
-        LazyVGrid(columns: layout.posterGridItems(spacing: 10), spacing: 16) {
+        LazyVGrid(columns: layout.posterGridItems(spacing: DS.Space.s10), spacing: 16) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 cell(item)
             }

@@ -49,7 +49,7 @@ func shortPluginOrigin(_ raw: String, subscriptions: [PluginSubscription]) -> St
         let u = String(raw.dropFirst(3))
         if let sub = subscriptions.first(where: { $0.url == u }), !sub.name.isEmpty { return sub.name }
         if let host = URL(string: u)?.host, !host.isEmpty { return host }
-        return "订阅源"
+        return "插件订阅"
     }
     if raw.hasPrefix("文件：") { return "本地文件" }
     if raw.hasPrefix("内置：") { return "内置" }
@@ -231,7 +231,7 @@ struct PluginsView: View {
             // Footer note
             Group {
                 if hiddenAdult > 0 && mode == .channels {
-                    note("另有 \(hiddenAdult) 个成人插件已隐藏：在「片源管理」解锁后显示。").padding(.top, 12)
+                    note("另有 \(hiddenAdult) 个成人插件已隐藏：在「设置」解锁后显示。").padding(.top, 12)
                 }
                 note("插件在独立沙箱里运行：无 eval、严控域名白名单与私网隔离，Cookie 与存储互不可见。")
                     .padding(.top, 10)
@@ -248,20 +248,20 @@ struct PluginsView: View {
         .navigationDestination(isPresented: Binding(get: { activeSubURL != nil }, set: { if !$0 { activeSubURL = nil } })) {
             if let url = activeSubURL { PluginSubscriptionDetailView(subURL: url).pushedPageGround().toolbar(.hidden, for: .tabBar) }
         }
-        .dsNavigation(batchMode ? "已选 \(selectedIDs.count) 项" : "插件") { navTrailing(allVisible: allVisible, updatableCount: updIDs.count) }
+        .dsNavigation(batchMode ? "已选 \(selectedIDs.count) 项" : "插件管理") { navTrailing(allVisible: allVisible, updatableCount: updIDs.count) }
         .dsToast($message)
         .overlay { if busy == "prepare" { DSBusyOverlay(label: "正在准备插件…") } }
         .animation(DS.panel, value: busy)
         .animation(DS.panel, value: batchMode)
         .dsConfirm(
-            "清理全部失效订阅源？",
+            "清理全部失效插件订阅？",
             isPresented: $confirmClearFailedSubs,
-            message: "将移除 \(store.subscriptions.filter { $0.error != nil }.count) 个拉取失败的订阅地址，已安装的插件不受影响。此操作不可恢复。",
+            message: "将移除 \(store.subscriptions.filter { $0.error != nil }.count) 个拉取失败的插件订阅地址，已安装的插件不受影响。此操作不可恢复。",
             confirm: "清理"
         ) {
             let n = store.removeFailedSubscriptions()
             if subFilter == .failed { subFilter = .all }
-            message = "已清理 \(n) 个失效订阅源"
+            message = "已清理 \(n) 个失效插件订阅"
         }
         .dsConfirm(
             "卸载所选的 \(batchVisibleIDs.count) 个插件？",
@@ -279,7 +279,7 @@ struct PluginsView: View {
         .dsConfirm(
             "卸载「\(pendingUninstall?.manifest.name ?? "")」？",
             isPresented: Binding(get: { pendingUninstall != nil }, set: { if !$0 { pendingUninstall = nil } }),
-            message: "将删除该插件的脚本、设置与密钥、Cookie 登录态和私有存储，此操作不可恢复。之后可在订阅源中重新安装，但这些数据不会回来。",
+            message: "将删除该插件的脚本、设置与密钥、Cookie 登录态和私有存储，此操作不可恢复。之后可在插件订阅中重新安装，但这些数据不会回来。",
             confirm: "卸载"
         ) {
             guard let p = pendingUninstall else { return }
@@ -293,19 +293,19 @@ struct PluginsView: View {
             message = "已卸载 \(p.manifest.name)"
         }
         .dsConfirm(
-            "删除订阅源「\(pendingDeleteSub.map { $0.name.isEmpty ? (URL(string: $0.url)?.host ?? $0.url) : $0.name } ?? "")」？",
+            "删除插件订阅「\(pendingDeleteSub.map { $0.name.isEmpty ? (URL(string: $0.url)?.host ?? $0.url) : $0.name } ?? "")」？",
             isPresented: Binding(get: { pendingDeleteSub != nil }, set: { if !$0 { pendingDeleteSub = nil } }),
-            message: "仅移除订阅地址，已安装的插件不受影响。此操作不可恢复，之后需重新添加订阅地址。",
+            message: "仅移除插件订阅地址，已安装的插件不受影响。此操作不可恢复，之后需重新添加插件订阅地址。",
             confirm: "删除"
         ) {
             guard let s = pendingDeleteSub else { return }
             pendingDeleteSub = nil
             guard store.subscriptions.contains(where: { $0.url == s.url }) else {
-                message = "该订阅源已不存在"
+                message = "该插件订阅已不存在"
                 return
             }
             store.removeSubscription(s.url)
-            message = "已移除订阅源"
+            message = "已移除插件订阅"
         }
         .sheet(item: $pending) { p in
             PluginConsentSheet(pending: p) { ok in
@@ -315,7 +315,7 @@ struct PluginsView: View {
                     try store.commit(p)
                     updates.removeAll { $0.manifest.id == p.manifest.id }
                     message = "已安装 \(p.manifest.name) \(p.manifest.version)"
-                } catch { message = error.localizedDescription }
+                } catch { message = userMessage(error) }
             }
         }
         .sheet(item: $batch) { b in
@@ -329,25 +329,25 @@ struct PluginsView: View {
                         try store.commit(p)
                         updates.removeAll { $0.manifest.id == p.manifest.id }
                         installed += 1
-                    } catch { failures.append("\(p.manifest.name)：\(error.localizedDescription)") }
+                    } catch { failures.append("\(p.manifest.name)：\(userMessage(error))") }
                 }
                 message = "已安装 \(installed) 个插件" + (failures.isEmpty ? "" : "；跳过 \(failures.count) 个：\(failures.joined(separator: "；"))")
             }
         }
-        .dsDialog("插件或订阅网址", isPresented: $showURL, message: "支持 .idjplugin、manifest.json、订阅链接与 M3U 频道列表") {
+        .dsDialog("插件或插件订阅网址", isPresented: $showURL, message: "支持 .idjplugin、manifest.json、插件订阅链接与 m3u 频道列表") {
             [.cancel(), .primary("下一步", disabled: { urlText.trimmingCharacters(in: .whitespaces).isEmpty }) { interpret(urlText) }]
         } extra: {
             DSTextField("https://…/subscription.json 或 .idjplugin", text: $urlText, icon: "link").textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
         }
-        .dsDialog("添加订阅地址", isPresented: $showSub) {
+        .dsDialog("添加插件订阅地址", isPresented: $showSub) {
             [.cancel(), .primary("添加", disabled: { subText.trimmingCharacters(in: .whitespaces).isEmpty }) {
-                Task { do { try await store.addSubscription(subText); message = "已添加订阅源" } catch { message = error.localizedDescription } }
+                Task { do { try await store.addSubscription(subText); message = "已添加插件订阅" } catch { message = userMessage(error) } }
             }]
         } extra: {
             DSTextField("https://…/subscription.json", text: $subText, icon: "link").textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
         }
         .sheet(isPresented: $showPaste) { PasteSheet { text in showPaste = false; if let text { interpret(text) } } }
-        .sheet(isPresented: $showAIFactory) { AIPluginFactoryView() }
+        .sheet(isPresented: $showAIFactory) { AIPluginFactoryView().presentationDetents([.fraction(0.8), .large]) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plugins.root")
         .task {
@@ -392,13 +392,13 @@ struct PluginsView: View {
     private func batchUninstallMessage(names: [String]) -> String {
         let listed = names.prefix(6).joined(separator: "、")
         let scope = names.count > 6 ? "\(listed) 等 \(names.count) 个插件" : listed
-        return "将卸载：\(scope)。同时删除它们的脚本、设置与密钥、Cookie 登录态和私有存储，此操作不可恢复。之后可在订阅源中重新安装，但这些数据不会回来。"
+        return "将卸载：\(scope)。同时删除它们的脚本、设置与密钥、Cookie 登录态和私有存储，此操作不可恢复。之后可在插件订阅中重新安装，但这些数据不会回来。"
     }
 
     private func modeTitle(_ m: Mode) -> String {
         switch m {
         case .channels: return "频道工作台"
-        case .subs: return "订阅 (\(store.subscriptions.count))"
+        case .subs: return "插件订阅 (\(store.subscriptions.count))"
         }
     }
 
@@ -432,7 +432,7 @@ struct PluginsView: View {
                                 DSSpinner(size: 15)
                             } else {
                                 Image(systemName: "arrow.triangle.2.circlepath")
-                                    .font(.stv(14.5, weight: .semibold))
+                                    .font(.stv(15, weight: .semibold))
                                     .foregroundStyle(STVTheme.text)
                             }
                         }
@@ -452,7 +452,7 @@ struct PluginsView: View {
 
                 Menu {
                     Button { urlText = ""; showURL = true } label: {
-                        Label("从网址 / 订阅添加", systemImage: "link")
+                        Label("从网址 / 插件订阅添加", systemImage: "link")
                     }
                     .accessibilityIdentifier("plugins.add.url")
                     Button { Task { await pickPluginFile() } } label: {
@@ -460,7 +460,7 @@ struct PluginsView: View {
                     }
                     .accessibilityIdentifier("plugins.add.file")
                     Button { showPaste = true } label: {
-                        Label("粘贴插件或订阅内容", systemImage: "doc.on.clipboard")
+                        Label("粘贴插件或插件订阅内容", systemImage: "doc.on.clipboard")
                     }
                     .accessibilityIdentifier("plugins.add.paste")
                     Button { showAIFactory = true } label: {
@@ -469,11 +469,11 @@ struct PluginsView: View {
                     .accessibilityIdentifier("plugins.add.aiFactory")
                     Divider()
                     Button { subText = ""; showSub = true } label: {
-                        Label("添加订阅地址", systemImage: "antenna.radiowaves.left.and.right")
+                        Label("添加插件订阅地址", systemImage: "antenna.radiowaves.left.and.right")
                     }
                     .accessibilityIdentifier("plugins.sub.add")
                     Divider()
-                    Toggle("允许不安全的订阅/插件地址", isOn: Binding(
+                    Toggle("允许不安全的插件订阅/插件地址", isOn: Binding(
                         get: { PluginInstaller.allowInsecureURLs },
                         set: { PluginInstaller.allowInsecureURLs = $0 }
                     ))
@@ -485,7 +485,7 @@ struct PluginsView: View {
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(STVTheme.accent))
                 }
-                .accessibilityLabel("导入插件或订阅")
+                .accessibilityLabel("导入插件或插件订阅")
                 .accessibilityIdentifier("plugins.add.menu")
             }
         }
@@ -499,7 +499,7 @@ struct PluginsView: View {
         let deadSubs = store.subscriptions.filter { $0.error != nil }.count
         let issueTotal = errPlugins + deadSubs
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: DS.Space.s10) {
             metricCard(
                 label: "已启用",
                 value: "\(enabledCount)",
@@ -526,7 +526,7 @@ struct PluginsView: View {
             }
 
             metricCard(
-                label: issueTotal > 0 ? "异常 / 失效" : "订阅源",
+                label: issueTotal > 0 ? "异常 / 失效" : "插件订阅",
                 value: issueTotal > 0 ? "\(issueTotal)" : "\(store.subscriptions.count)",
                 suffix: issueTotal > 0 ? "项" : "正常",
                 tint: issueTotal > 0 ? DSTone.danger : STVTheme.ok,
@@ -553,7 +553,7 @@ struct PluginsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(label).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(value).font(.stv(19, weight: .bold).monospacedDigit()).foregroundStyle(tint).lineLimit(1)
+                    Text(value).font(.stv(20, weight: .bold).monospacedDigit()).foregroundStyle(tint).lineLimit(1)
                     if !suffix.isEmpty {
                         Text(suffix).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.tertiary).lineLimit(1)
                     }
@@ -580,7 +580,7 @@ struct PluginsView: View {
         // Search + Filter Chips + Expand Controls
         Group {
             if !allVisible.isEmpty {
-                DSTextField("搜索插件名 / ID / 作者 / 订阅来源…", text: $query, icon: "magnifyingglass")
+                DSTextField("搜索插件名 / ID / 作者 / 插件订阅来源…", text: $query, icon: "magnifyingglass")
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(.horizontal, DS.Space.page).padding(.top, 12)
 
@@ -588,7 +588,7 @@ struct PluginsView: View {
                     .padding(.top, 10)
 
                 if !updIDs.isEmpty && statusFilter == .all && query.isEmpty && !batchMode {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Image(systemName: "arrow.up.circle.fill").font(.stv(15)).foregroundStyle(STVTheme.accent)
                         Text("\(updIDs.count) 个插件有新版本可更新").font(.stv(13, weight: .medium)).foregroundStyle(STVTheme.text)
                         Spacer(minLength: 4)
@@ -600,13 +600,13 @@ struct PluginsView: View {
                         }
                         .buttonStyle(PressScale())
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
                     .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     .padding(.horizontal, DS.Space.page).padding(.top, 10)
                 }
 
                 if batchMode {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Text("已选 \(selectedIDs.count) / 当前 \(filtered.count)")
                             .font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(STVTheme.text)
                         Spacer(minLength: 4)
@@ -623,7 +623,7 @@ struct PluginsView: View {
                         }
                         .font(.stv(DS.FontSize.chipSmall, weight: .medium)).foregroundStyle(STVTheme.secondary)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .padding(.horizontal, DS.Space.page).padding(.vertical, 9)
                     .dsCard(DS.Radius.md)
                     .padding(.horizontal, DS.Space.page).padding(.top, 10)
                 } else if !autoExpand && activeTypes.count > 1 {
@@ -652,8 +652,8 @@ struct PluginsView: View {
             DSEmptyState(
                 "还没有安装插件",
                 systemImage: "puzzlepiece.extension",
-                message: "点击右上角「+」通过订阅链接、网址或本地 .idjplugin 导入，App 保持零内置纯净。",
-                actionTitle: "添加订阅 / 网址"
+                message: "点击右上角「+」通过插件订阅链接、网址或本地 .idjplugin 导入，App 保持零内置纯净。",
+                actionTitle: "添加插件订阅 / 网址"
             ) { urlText = ""; showURL = true }
                 .padding(.top, 36)
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -661,7 +661,7 @@ struct PluginsView: View {
             DSEmptyState(
                 "没有匹配的插件",
                 systemImage: "magnifyingglass",
-                message: "可以清空搜索关键词或切回「全部」筛选。",
+                message: "可以清除搜索关键词或切回「全部」筛选。",
                 actionTitle: "重置筛选"
             ) { query = ""; statusFilter = .all }
                 .padding(.top, 28)
@@ -673,7 +673,7 @@ struct PluginsView: View {
 
                 // Bucket Header Row (standalone List item)
                 bucketHeaderRow(type: type, items: bucketItems, isOpen: isOpen, updIDs: updIDs)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: isOpen ? 0 : 2, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(
@@ -687,7 +687,7 @@ struct PluginsView: View {
                     ForEach(Array(bucketItems.enumerated()), id: \.element.id) { idx, p in
                         pluginWorkbenchRow(p, hasUpdate: updIDs.contains(p.id))
                             .overlay(alignment: .top) { Hairline().padding(.leading, batchMode ? 44 : 28) }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: idx == bucketItems.count - 1 ? 2 : 0, trailing: 16))
                             .listRowSeparator(.hidden)
                             .listRowBackground(
@@ -738,7 +738,7 @@ struct PluginsView: View {
                             .buttonStyle(PressScale())
                     }
                 }
-                .padding(.vertical, 10).padding(.horizontal, 14)
+                .padding(.vertical, 10).padding(.horizontal, DS.Space.page)
                 .overlay(alignment: .top) { if i > 0 { Hairline() } }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 .listRowSeparator(.hidden)
@@ -796,7 +796,7 @@ struct PluginsView: View {
                     IconWell(systemName: type.iconName, size: 34, corner: DS.Radius.md, tint: type.tintColor, ground: type.softColor)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(type.label).font(.stv(15.5, weight: .bold)).foregroundStyle(STVTheme.text)
+                            Text(type.label).font(.stv(15, weight: .bold)).foregroundStyle(STVTheme.text)
                             Text("\(onCount) 启用 / \(items.count)")
                                 .font(.stv(12, weight: .medium).monospacedDigit())
                                 .foregroundStyle(STVTheme.secondary)
@@ -850,7 +850,7 @@ struct PluginsView: View {
         let subUpdate = subscriptionUpdates[p.id]
         let pendingUpdate = updates.first { $0.manifest.id == p.id }
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: DS.Space.s10) {
             if batchMode {
                 let checked = selectedIDs.contains(p.id)
                 Button {
@@ -877,7 +877,7 @@ struct PluginsView: View {
                 .buttonStyle(.plain)
             } else {
                 Button { activePluginID = p.id } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Circle().fill(dotColor).frame(width: 7, height: 7)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
@@ -978,12 +978,12 @@ struct PluginsView: View {
 
         Group {
             if !allSubs.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .font(.stv(DS.FontSize.chip, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自动更新订阅源")
+                        Text("自动更新插件订阅")
                             .font(.stv(DS.FontSize.chip, weight: .medium))
                             .foregroundStyle(STVTheme.text)
                         Text("启动或回到前台时每 6 小时静默刷新一次")
@@ -995,13 +995,13 @@ struct PluginsView: View {
                         .labelsHidden()
                         .tint(STVTheme.accent)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 10)
                 .dsCard(DS.Radius.lg)
                 .padding(.horizontal, DS.Space.page)
                 .padding(.top, 12)
 
-                DSTextField("搜索订阅源名称或域名…", text: $subQuery, icon: "magnifyingglass")
+                DSTextField("搜索插件订阅名称或域名…", text: $subQuery, icon: "magnifyingglass")
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(.horizontal, DS.Space.page).padding(.top, 10)
 
@@ -1035,8 +1035,8 @@ struct PluginsView: View {
                             let failed = await store.refreshSubscriptions()
                             busy = nil
                             message = failed > 0
-                                ? "已刷新 \(store.subscriptions.count) 个订阅源，\(failed) 个拉取失败（已保留，可稍后重试）"
-                                : "已刷新全部 \(store.subscriptions.count) 个订阅源"
+                                ? "已刷新 \(store.subscriptions.count) 个插件订阅，\(failed) 个拉取失败（已保留，可稍后重试）"
+                                : "已刷新全部 \(store.subscriptions.count) 个插件订阅"
                         }
                     } label: {
                         Text(busy == "subs" ? "刷新中…" : "刷新全部")
@@ -1054,15 +1054,15 @@ struct PluginsView: View {
 
         if allSubs.isEmpty {
             DSEmptyState(
-                "还没有订阅源",
+                "还没有插件订阅",
                 systemImage: "antenna.radiowaves.left.and.right",
-                message: "添加 subscription.json 订阅地址后，可以按分类挑装插件并一键检查更新。",
-                actionTitle: "添加订阅地址"
+                message: "添加 subscription.json 插件订阅地址后，可以按分类挑装插件并一键检查更新。",
+                actionTitle: "添加插件订阅地址"
             ) { subText = ""; showSub = true }
                 .padding(.top, 36)
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
         } else if list.isEmpty {
-            DSEmptyState("没有匹配的订阅源", systemImage: "magnifyingglass", actionTitle: "查看全部") {
+            DSEmptyState("没有匹配的插件订阅", systemImage: "magnifyingglass", actionTitle: "查看全部") {
                 subQuery = ""; subFilter = .all
             }
             .padding(.top, 28)
@@ -1071,7 +1071,7 @@ struct PluginsView: View {
             ForEach(Array(list.enumerated()), id: \.element.url) { idx, s in
                 subscriptionSummaryRow(s)
                     .overlay(alignment: .top) { if idx > 0 { Hairline().padding(.leading, 36) } }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(CardSlice(first: idx == 0, last: idx == list.count - 1).padding(.horizontal, DS.Space.page))
@@ -1102,7 +1102,7 @@ struct PluginsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(s.name.isEmpty ? host : s.name)
-                            .font(.stv(15.5, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(STVTheme.text)
                             .lineLimit(1)
                         if upd > 0 { DSStatus(text: "\(upd) 更新", tone: .accent) }
@@ -1167,7 +1167,7 @@ struct PluginsView: View {
                 message = summary.toastText
             } catch {
                 busy = nil
-                message = error.localizedDescription
+                message = userMessage(error)
             }
         case .single(let p):
             busy = nil
@@ -1185,7 +1185,7 @@ struct PluginsView: View {
         busy = "prepare"; message = nil
         Task {
             do { let p = try await Task.detached { try await work() }.value; pending = p }
-            catch { message = error.localizedDescription }
+            catch { message = userMessage(error) }
             busy = nil
         }
     }
@@ -1198,7 +1198,7 @@ struct PluginsView: View {
             var failures: [String] = []
             for b in list {
                 do { prepared.append(try await Task.detached { try PluginInstaller.prepare(bundle: b.data, origin: "内置：" + b.name) }.value) }
-                catch { failures.append("\(b.manifest.name)：\(error.localizedDescription)") }
+                catch { failures.append("\(b.manifest.name)：\(userMessage(error))") }
             }
             busy = nil
             if prepared.isEmpty { message = "全部安装失败：" + (failures.first ?? "未知错误"); return }
@@ -1218,9 +1218,9 @@ struct PluginsView: View {
                 case .subscription(let u):
                     try await store.addSubscription(u)
                     mode = .subs
-                    message = "已添加订阅源，点击可按分类挑装插件"
+                    message = "已添加插件订阅，点击可按分类挑装插件"
                 }
-            } catch { message = error.localizedDescription }
+            } catch { message = userMessage(error) }
             busy = nil
         }
     }
@@ -1239,7 +1239,7 @@ struct PluginsView: View {
     }
 
     private func banner(_ t: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: DS.Space.s10) {
             Image(systemName: "info.circle").font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.accent)
             Text(t).dsFont(DS.FontSize.chip, relativeTo: .subheadline).foregroundStyle(STVTheme.text).textSelection(.enabled).accessibilityIdentifier("plugins.message")
             Spacer(minLength: 0)

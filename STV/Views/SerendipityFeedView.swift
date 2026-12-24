@@ -153,7 +153,7 @@ struct SerendipityFeedView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
                     .font(.stv(14, weight: .bold))
@@ -167,9 +167,9 @@ struct SerendipityFeedView: View {
             .accessibilityLabel("关闭随便看看")
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("随便看看").font(.stv(16, weight: .bold)).foregroundStyle(.white)
+                Text("随便看看").font(.stv(15, weight: .bold)).foregroundStyle(.white)
                 Text(mode == .weighted ? "按你的收藏题材加权 · 上下滑换剧" : "纯随机 · 上下滑换剧")
-                    .font(.stv(11.5, weight: .medium)).foregroundStyle(.white.opacity(0.72))
+                    .font(.stv(12, weight: .medium)).foregroundStyle(.white.opacity(0.72))
             }
             Spacer(minLength: 0)
 
@@ -194,7 +194,7 @@ struct SerendipityFeedView: View {
             }
             .accessibilityLabel("随便看看设置")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 8)
         .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
     }
@@ -249,20 +249,20 @@ private struct SerendipityFeedContent: View {
 
     @ViewBuilder
     private var emptyOrLoading: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: DS.Space.s14) {
             if model.loading {
                 ProgressView().tint(.white)
                 Text("正在给你摇一部…")
                     .font(.stv(15, weight: .semibold)).foregroundStyle(.white)
                 Text("从已开启的短剧片源里抽")
-                    .font(.stv(12.5)).foregroundStyle(.white.opacity(0.65))
+                    .font(.stv(12)).foregroundStyle(.white.opacity(0.65))
             } else {
                 Image(systemName: "die.face.5")
                     .font(.stv(40, weight: .light)).foregroundStyle(.white.opacity(0.55))
                 Text("暂时摇不到短剧")
-                    .font(.stv(16, weight: .bold)).foregroundStyle(.white)
+                    .font(.stv(15, weight: .bold)).foregroundStyle(.white)
                 Text(model.loadError ?? "片源没有返回内容")
-                    .font(.stv(12.5)).foregroundStyle(.white.opacity(0.65))
+                    .font(.stv(12)).foregroundStyle(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 36)
                 Button {
@@ -374,7 +374,7 @@ private struct SerendipityPage: View {
                     Spacer(minLength: 0)
                     rail
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.bottom, 46)
             }
         }
@@ -384,7 +384,7 @@ private struct SerendipityPage: View {
     private var info: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(series.title)
-                .font(.stv(19, weight: .bold))
+                .font(.stv(20, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(2)
                 .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
@@ -392,7 +392,7 @@ private struct SerendipityPage: View {
                 HStack(spacing: 6) {
                     ForEach(Array(series.tags.prefix(3)), id: \.self) { tag in
                         Text(tag)
-                            .font(.stv(11.5, weight: .semibold))
+                            .font(.stv(12, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 9).frame(height: 24)
                             .background(.ultraThinMaterial, in: Capsule())
@@ -404,13 +404,13 @@ private struct SerendipityPage: View {
                 .filter { !$0.isEmpty }.joined(separator: " · ")
             if !meta.isEmpty {
                 Text(meta)
-                    .font(.stv(12.5, weight: .medium))
+                    .font(.stv(12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.78))
                     .lineLimit(1)
             }
             if let sub = series.subtitle, !sub.isEmpty {
                 Text(sub)
-                    .font(.stv(12.5))
+                    .font(.stv(12))
                     .foregroundStyle(.white.opacity(0.66))
                     .lineLimit(2)
             }
@@ -444,7 +444,7 @@ private struct SerendipityPage: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.stv(25, weight: .semibold))
+                    .font(.stv(24, weight: .semibold))
                     .foregroundStyle(tint)
                     .frame(width: 48, height: 48)
                     .background(.ultraThinMaterial, in: Circle())
@@ -519,7 +519,7 @@ private struct SerendipityPlayerPage: View {
             if let message = loadError ?? co.current.flatMap({ co.errors[$0] }) {
                 VStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(.stv(30, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                        .font(.stv(28, weight: .light)).foregroundStyle(.white.opacity(0.7))
                     Text("这一部播不了")
                         .font(.stv(15, weight: .bold)).foregroundStyle(.white)
                     Text(message)
@@ -557,7 +557,7 @@ private struct SerendipityPlayerPage: View {
                 HStack(spacing: 8) {
                     if co.episodes.count > 1, let cur = co.current {
                         Text("第 \(cur + 1) / \(co.episodes.count) 集")
-                            .font(.stv(11.5, weight: .semibold).monospacedDigit())
+                            .font(.stv(12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.85))
                             .padding(.horizontal, 9).frame(height: 24)
                             .background(.ultraThinMaterial, in: Capsule())
@@ -580,20 +580,20 @@ private struct SerendipityPlayerPage: View {
                         suppressTapUntil = Date().addingTimeInterval(0.5)
                     })
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 112)
                 Spacer()
                 if let osdText {
                     Text(osdText)
-                        .font(.stv(12.5, weight: .semibold))
+                        .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14).frame(height: 32)
+                        .padding(.horizontal, DS.Space.page).frame(height: 32)
                         .background(.black.opacity(0.55), in: Capsule())
                         .padding(.bottom, 12)
                         .allowsHitTesting(false)
                 }
                 SerendipityProgressBar(clock: co.clock)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.bottom, 24)
                     .allowsHitTesting(false)
             }
@@ -638,16 +638,16 @@ private struct SerendipityPlayerPage: View {
         do {
             let detail = try await Catalog.detail(series)
             guard !detail.episodes.isEmpty else {
-                throw ProviderError.unsupported("暂无可播放分集")
+                throw ProviderError.unsupported("还没有可播放分集")
             }
             loadError = nil
             co.detail = detail
             co.adoptPreferredLine()
-            let resume = LibraryStore.shared.progress(for: series)?.episodeIndex ?? 0
+            let resume = EpisodeResume.index(in: co.episodes, progress: LibraryStore.shared.progress(for: series)) ?? 0
             co.select(min(max(0, resume), max(0, co.episodes.count - 1)))
             applyActive()
         } catch {
-            if !Task.isCancelled { loadError = error.localizedDescription }
+            if !Task.isCancelled { loadError = userMessage(error) }
         }
     }
 

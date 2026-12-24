@@ -105,7 +105,7 @@ struct PluginSubscriptionDetailView: View {
                     .dsCard(DS.Radius.lg)
                     .padding(.horizontal, DS.Space.page).padding(.top, 6)
 
-                    DSTextField("在当前订阅中搜索插件…", text: $query, icon: "magnifyingglass")
+                    DSTextField("在当前插件订阅中搜索插件…", text: $query, icon: "magnifyingglass")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .padding(.horizontal, DS.Space.page).padding(.top, 10)
 
@@ -157,33 +157,33 @@ struct PluginSubscriptionDetailView: View {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { idx, e in
                         entryRow(e, subURL: sub.url)
                             .overlay(alignment: .top) { if idx > 0 { Hairline().padding(.leading, 56) } }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, DS.Space.page)
                             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                             .listRowSeparator(.hidden)
                             .listRowBackground(CardSlice(first: idx == 0, last: idx == rows.count - 1).padding(.horizontal, DS.Space.page))
                     }
                 }
             } else {
-                DSEmptyState("订阅源已删除", systemImage: "antenna.radiowaves.left.and.right")
+                DSEmptyState("插件订阅已删除", systemImage: "antenna.radiowaves.left.and.right")
                     .padding(.top, 60)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .dsNavigation(subscription?.name.isEmpty == false ? subscription!.name : "订阅详情") {
+        .dsNavigation(subscription?.name.isEmpty == false ? subscription!.name : "插件订阅详情") {
             HStack(spacing: 6) {
                 Button {
                     Task {
                         busy = "refresh"
                         let failure = await store.refreshSubscription(subURL)
                         busy = nil
-                        message = failure.map { "刷新失败：\($0)（订阅与上次目录已保留）" } ?? "已刷新订阅目录"
+                        message = failure.map { "刷新失败：\($0)（插件订阅与上次目录已保留）" } ?? "已刷新插件订阅目录"
                     }
                 } label: {
                     Group {
                         if busy == "refresh" { DSSpinner(size: 15) }
-                        else { Image(systemName: "arrow.clockwise").font(.stv(14.5, weight: .semibold)).foregroundStyle(STVTheme.text) }
+                        else { Image(systemName: "arrow.clockwise").font(.stv(15, weight: .semibold)).foregroundStyle(STVTheme.text) }
                     }
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(STVTheme.glass))
@@ -201,7 +201,7 @@ struct PluginSubscriptionDetailView: View {
         }
         .dsToast($message)
         .overlay { if busy == "prepare" { DSBusyOverlay(label: busyLabel) } }
-        .dsConfirm("删除此订阅源？", isPresented: $confirmDelete, message: "仅移除订阅地址，已安装的插件不会受影响。", confirm: "删除") {
+        .dsConfirm("删除此插件订阅？", isPresented: $confirmDelete, message: "仅移除插件订阅地址，已安装的插件不会受影响。", confirm: "删除") {
             store.removeSubscription(subURL)
             dismiss()
         }
@@ -212,7 +212,7 @@ struct PluginSubscriptionDetailView: View {
                 do {
                     try store.commit(p)
                     message = "已安装 \(p.manifest.name) \(p.manifest.version)"
-                } catch { message = error.localizedDescription }
+                } catch { message = userMessage(error) }
             }
         }
         .sheet(item: $batch) { b in
@@ -223,7 +223,7 @@ struct PluginSubscriptionDetailView: View {
                 var failures = b.failed
                 for p in b.items {
                     do { try store.commit(p); installed += 1 }
-                    catch { failures.append("\(p.manifest.name)：\(error.localizedDescription)") }
+                    catch { failures.append("\(p.manifest.name)：\(userMessage(error))") }
                 }
                 message = "已安装 \(installed) 个插件" + (failures.isEmpty ? "" : "；跳过 \(failures.count) 个")
             }
@@ -280,7 +280,7 @@ struct PluginSubscriptionDetailView: View {
         busy = "prepare"; message = nil
         Task {
             do { pending = try await Task.detached { try await PluginInstaller.prepare(manifestURL: manifestURL, origin: origin) }.value }
-            catch { message = error.localizedDescription }
+            catch { message = userMessage(error) }
             busy = nil
         }
     }
@@ -319,7 +319,7 @@ struct PluginSubscriptionDetailView: View {
                     busyLabel = "正在下载插件 \(completed)/\(total)…"
                     switch result {
                     case .success(let p): preparedByIndex[idx] = p
-                    case .failure(let err): failuresByIndex[idx] = "\(entries[idx].name)：\(err.localizedDescription)"
+                    case .failure(let err): failuresByIndex[idx] = "\(entries[idx].name)：\(userMessage(err))"
                     }
                     _ = enqueue()
                 }
@@ -340,12 +340,12 @@ struct PluginConsentSheet: View {
     private var m: PluginManifest { pending.manifest }
 
     var body: some View {
-        DSSheet(pending.isUpdate ? "更新插件" : "安装插件", onClose: { done(false) }) {
+        AppModalContainer(pending.isUpdate ? "更新插件" : "安装插件", onClose: { done(false) }) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Text(m.name).dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
+                            Text(m.name).dsFont(20, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
                             if m.adult { DSStatus(text: "18+", tone: .warn) }
                         }
                         Text("\(m.type.label) · v\(m.version) · 作者 \(m.author.name)").dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary)
@@ -390,7 +390,7 @@ struct PluginConsentSheet: View {
                 .padding(.bottom, 20)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button { done(false) } label: { PillButtonPlain(title: "取消") }
                 Button { done(true) } label: { PillButtonLabel(title: pending.isUpdate ? "更新" : "安装", expand: true) }
                     .accessibilityIdentifier("plugins.consent.install")
@@ -403,7 +403,7 @@ struct PluginConsentSheet: View {
     }
 
     private func line(_ t: String, _ icon: String, _ tint: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.s10) {
             Image(systemName: icon).font(.stv(14, weight: .medium)).foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
             Text(t).dsFont(14, relativeTo: .subheadline).foregroundStyle(tint == STVTheme.text ? STVTheme.text : tint).fixedSize(horizontal: false, vertical: true)
         }
@@ -427,13 +427,13 @@ struct PluginBatchConsentSheet: View {
     let done: (Bool) -> Void
 
     var body: some View {
-        DSSheet("安装插件（\(batch.items.count) 个）", onClose: { done(false) }) {
+        AppModalContainer("安装插件（\(batch.items.count) 个）", onClose: { done(false) }) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: DS.Space.s14) {
                     ForEach(batch.items) { p in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
-                                Text(p.manifest.name).dsFont(16, .medium).foregroundStyle(STVTheme.text)
+                                Text(p.manifest.name).dsFont(15, .medium).foregroundStyle(STVTheme.text)
                                 if p.manifest.adult { DSStatus(text: "18+", tone: .warn) }
                                 Spacer(minLength: 0)
                                 Text("v\(p.manifest.version)").dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)
@@ -457,7 +457,7 @@ struct PluginBatchConsentSheet: View {
                 .padding(.bottom, 20)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button { done(false) } label: { PillButtonPlain(title: "取消") }
                 Button { done(true) } label: { PillButtonLabel(title: "全部安装", expand: true) }
                     .accessibilityIdentifier("plugins.batch.consent.install")
@@ -473,12 +473,12 @@ struct PasteSheet: View {
     let done: (String?) -> Void
     @State private var text = ""
     var body: some View {
-        DSSheet("粘贴插件", subtitle: "支持 .idjplugin、M3U 频道列表或插件 / 订阅链接", onClose: { done(nil) }) {
-            DSTextEditor(placeholder: "粘贴 .idjplugin、M3U 频道列表或插件 / 订阅链接", text: $text, mono: true)
+        AppModalContainer("粘贴插件", subtitle: "支持 .idjplugin、m3u 频道列表或插件 / 插件订阅链接", onClose: { done(nil) }) {
+            DSTextEditor(placeholder: "粘贴 .idjplugin、m3u 频道列表或插件 / 插件订阅链接", text: $text, mono: true)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .padding(.horizontal, DS.Space.xl)
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button { text = UIPasteboard.general.string ?? "" } label: { PillButtonPlain(title: "从剪贴板") }
                 Button { done(text) } label: { PillButtonLabel(title: "下一步", expand: true) }
                     .disabled(text.isEmpty).opacity(text.isEmpty ? 0.4 : 1)
@@ -500,6 +500,8 @@ struct PluginDetailView: View {
     @State private var confirmUninstall = false
     @State private var message: String?
     @State private var secretDrafts: [String: String] = [:]
+    /// 文本设置草稿（收敛批7）：打字不逐字落盘/重载插件，点「保存」才提交。
+    @State private var textDrafts: [String: String] = [:]
     @State private var verify: URL?
     @State private var showLogin = false
 
@@ -535,7 +537,7 @@ struct PluginDetailView: View {
                                         .overlay(Text(String(prof.nickname.prefix(1))).font(.stv(15, weight: .bold)).foregroundStyle(STVTheme.accent))
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(prof.nickname).dsFont(16, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
+                                    Text(prof.nickname).dsFont(15, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
                                     Text(accounts.lastSyncNote[id] ?? (prof.subtitle.isEmpty ? "已登录，支持云端同步" : prof.subtitle))
                                         .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(2)
                                 }
@@ -559,7 +561,12 @@ struct PluginDetailView: View {
                             DSRow("登录 \(p.manifest.name) 账号", icon: "person.badge.key",
                                   subtitle: "用上面的账号密码登录，成功后同步观看进度与收藏", chevron: true) {
                                 Task {
-                                    if let err = await accounts.signInWithFields(id, values: [:]) { message = err }
+                                    // 账号字段草稿随登录一起提交，不必先逐个点保存。
+                                    var values: [String: String] = [:]
+                                    for f in accounts.accountFields(id) {
+                                        if let draft = textDrafts[f.key] { values[f.key] = draft }
+                                    }
+                                    if let err = await accounts.signInWithFields(id, values: values) { message = err }
                                     else { message = "已登录 \(p.manifest.name) 账号" }
                                 }
                             }
@@ -578,7 +585,7 @@ struct PluginDetailView: View {
                 if !plainSettings(p).isEmpty {
                     DSSection("设置") { ForEach(plainSettings(p)) { s in settingRow(p, s) } }
                 }
-                DSSection("可访问的域名", footer: "站点换了新镜像时，可以在这里手动授权新域名（只允许 example.com 或 *.example.com）。") {
+                DSSection("可访问的域名", footer: "片源换了新镜像时，可以在这里手动授权新域名（只允许 example.com 或 *.example.com）。") {
                     ForEach(p.manifest.httpDomains, id: \.self) { DSRow($0, icon: "globe") }
                     ForEach(p.extraDomains, id: \.self) { d in
                         DSRow(title: d, icon: "globe.badge.chevron.backward", subtitle: "你添加的") {
@@ -592,7 +599,7 @@ struct PluginDetailView: View {
                        let u = accounts.loginURL(for: id) ?? p.manifest.httpDomains.first(where: { !$0.hasPrefix("*") }).flatMap({ URL(string: "https://\($0)/") }) {
                         DSRow("打开验证 / 网页登录页", icon: "shield", chevron: true) { verify = u }
                     }
-                    DSRow("清除 cookie 与存储", icon: "eraser") { store.clearData(id); message = "已清除" }
+                    DSRow("清除 Cookie 与存储", icon: "eraser") { store.clearData(id); message = "已清除" }
                     NavigationLink { PluginLogView(id: id) } label: { DSRowLabel(title: "运行日志", icon: "text.alignleft", chevron: true).dsRow() }
                         .buttonStyle(DSRowPress()).accessibilityIdentifier("plugin.logs")
                 }
@@ -605,7 +612,7 @@ struct PluginDetailView: View {
         } extra: {
             DSTextField("mirror.example.com", text: $newDomain, icon: "globe").textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
         }
-        .dsConfirm("卸载插件？", isPresented: $confirmUninstall, message: "卸载后会删除脚本、设置、cookie 和存储。", confirm: "卸载") { store.uninstall(id); dismiss() }
+        .dsConfirm("卸载插件？", isPresented: $confirmUninstall, message: "卸载后会删除脚本、设置、Cookie 和存储。", confirm: "卸载") { store.uninstall(id); dismiss() }
         .sheet(isPresented: $showLogin) {
             PluginLoginSheet(pluginID: id) {
                 if let prof = accounts.profile(for: id) { message = "已登录：\(prof.nickname)" }
@@ -639,7 +646,7 @@ struct PluginDetailView: View {
         case "select":
             DSPicker(s.name, options: s.options ?? [], selection: Binding(get: { p.settings[s.key] ?? s.default ?? "" }, set: { store.setSetting(id, s.key, $0) }), style: .row) { $0 }
         case "secret":
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 DSTextField(s.name + (PluginSecrets.get(id, s.key) == nil ? "" : "（已保存）"), text: Binding(get: { secretDrafts[s.key] ?? "" }, set: { secretDrafts[s.key] = $0 }), secure: true)
                 Button {
                     let draft = (secretDrafts[s.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -666,7 +673,21 @@ struct PluginDetailView: View {
         default:
             VStack(alignment: .leading, spacing: 8) {
                 Text(s.name).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
-                DSTextField(s.name, text: Binding(get: { p.settings[s.key] ?? s.default ?? "" }, set: { store.setSetting(id, s.key, $0) }), secure: s.secure == true)
+                HStack(spacing: DS.Space.s10) {
+                    DSTextField(s.name, text: Binding(
+                        get: { textDrafts[s.key] ?? p.settings[s.key] ?? s.default ?? "" },
+                        set: { textDrafts[s.key] = $0 }
+                    ), secure: s.secure == true)
+                    let dirty = textDrafts[s.key] != nil && textDrafts[s.key] != (p.settings[s.key] ?? s.default ?? "")
+                    Button {
+                        store.setSetting(id, s.key, textDrafts[s.key] ?? "")
+                        textDrafts[s.key] = nil
+                        message = "已保存「\(s.name)」"
+                    } label: { MiniButtonLabel(title: "保存") }
+                        .buttonStyle(PressScale())
+                        .disabled(!dirty)
+                        .opacity(dirty ? 1 : 0.4)
+                }
             }
             .dsRow()
         }
@@ -681,7 +702,7 @@ struct PluginLogView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
-                if lines.isEmpty { DSEmptyState("暂无日志", systemImage: "text.alignleft") }
+                if lines.isEmpty { DSEmptyState("还没有日志", systemImage: "text.alignleft") }
                 ForEach(Array(lines.enumerated().reversed()), id: \.offset) { _, l in
                     Text(l).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.text).textSelection(.enabled)
                 }
@@ -775,8 +796,8 @@ struct PluginLoginSheet: View {
     }
 
     private var fieldsBody: some View {
-        DSSheet("\(pluginName) 登录", subtitle: "填这个插件的账号和密码，会话只保存在本机", onClose: { dismiss() }) {
-            VStack(alignment: .leading, spacing: 14) {
+        AppModalContainer("\(pluginName) 登录", subtitle: "填这个插件的账号和密码，会话只保存在本机", onClose: { dismiss() }) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 ForEach(accountSettings) { s in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(s.name).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
@@ -803,7 +824,7 @@ struct PluginLoginSheet: View {
             }
             .padding(20)
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
     }
 
     private func submitFields() async {
@@ -823,8 +844,8 @@ struct PluginLoginSheet: View {
     }
 
     private var manualCookieBody: some View {
-        DSSheet("\(pluginName) Cookie 登录", subtitle: "粘贴浏览器登录后复制的 Cookie（支持 k=v; 文本或 JSON）", onClose: { dismiss() }) {
-            VStack(alignment: .leading, spacing: 14) {
+        AppModalContainer("\(pluginName) Cookie 登录", subtitle: "粘贴浏览器登录后复制的 Cookie（支持 k=v; 文本或 JSON）", onClose: { dismiss() }) {
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
                 TextEditor(text: $manualCookie)
                     .font(.stv(13, design: .monospaced))
                     .frame(height: 150)
@@ -859,7 +880,7 @@ struct PluginLoginSheet: View {
             }
             .padding(20)
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
     }
 
     private func submitManualCookie() async {
@@ -879,11 +900,11 @@ struct PluginLoginSheet: View {
     }
 
     private var qrBody: some View {
-        DSSheet("\(pluginName) 登录", subtitle: "使用对应官方 App 扫码确认", onClose: { dismiss() }) {
+        AppModalContainer("\(pluginName) 登录", subtitle: "使用对应官方 App 扫码确认", onClose: { dismiss() }) {
             ScrollView {
                 VStack(spacing: 18) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                             .fill(Color.white)
                             .frame(width: 236, height: 236)
                             .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
@@ -960,7 +981,7 @@ struct PluginLoginSheet: View {
                 .padding(.bottom, 24)
             }
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .task(id: generation) {
             guard supportsQr, !useWebView else { return }
             await runQrFlow()
@@ -1015,7 +1036,7 @@ struct PluginLoginSheet: View {
             }
         } catch {
             loading = false
-            errorText = error.localizedDescription
+            errorText = userMessage(error)
         }
     }
 

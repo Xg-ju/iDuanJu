@@ -647,10 +647,10 @@ struct PlayerScreen: View {
         let ranges = EpisodeGroups.ranges(total: co.episodes.count)
         let curIdx = co.current ?? 0
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(co.detail?.title ?? series.title)
-                        .font(.stv(16, weight: .bold))
+                        .font(.stv(15, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if co.episodes.count > 1 {
@@ -851,10 +851,10 @@ struct PlayerScreen: View {
                 let epBadge = co.channelList ? "频道" : (co.episodes.count > 1 ? "第 \(epNum)/\(co.episodes.count) 集" : "选集")
                 VStack(alignment: .leading, spacing: 8) {
                     // Single airy title + inline skip-intro row (no redundant stacked metadata bars crowding the bottom)
-                    HStack(alignment: .bottom, spacing: 10) {
+                    HStack(alignment: .bottom, spacing: DS.Space.s10) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(mainTitle(i))
-                                .font(.stv(18, weight: .bold))
+                                .font(.stv(17, weight: .bold))
                                 .foregroundStyle(PlayerPalette.ivory)
                                 .lineLimit(1)
                                 .shadow(color: .black.opacity(chrome ? 0.35 : 0.7), radius: 3)
@@ -1031,14 +1031,14 @@ struct PlayerScreen: View {
         let leadSide = layoutMetrics.isTabletCanvas ? max(ins.leading + 12, 24) : (max(ins.leading, ins.trailing, 64) + 2)
         let trailSide = layoutMetrics.isTabletCanvas ? max(ins.trailing + 12, 24) : (max(ins.leading, ins.trailing, 64) + 2)
         return VStack(spacing: 0) {
-            LiquidGlassGroup(spacing: 10) {
-                HStack(spacing: 10) {
+            LiquidGlassGroup(spacing: DS.Space.s10) {
+                HStack(spacing: DS.Space.s10) {
                     PlayerIconButton(symbol: "chevron.left", label: "返回") { exitPlayer() }
                         .opacity(dim).modifier(ChromeFade(on: chrome))
                     if let i = co.current, co.episodes.indices.contains(i) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(mainTitle(i))
-                                .font(.stv(16, weight: .bold)).lineLimit(1)
+                                .font(.stv(15, weight: .bold)).lineLimit(1)
                                 .accessibilityIdentifier("player.title")
                                 .accessibilityValue("第\(co.episodes[i].ep)集")
                             Group {
@@ -1089,7 +1089,7 @@ struct PlayerScreen: View {
                             .shadow(color: .black.opacity(chrome ? 0 : 0.6), radius: 2)
                             .allowsHitTesting(interactive && co.readyIndex == i)
                     }
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Button { co.togglePause(); flashChrome() } label: {
                             Image(systemName: co.paused ? "play.fill" : "pause.fill")
                                 .font(.stv(15, weight: .semibold))
@@ -1438,7 +1438,7 @@ struct PlayerScreen: View {
                 TrackPopover(title: "音轨", options: co.audioOptions, selected: co.audioSelected, allowsOff: false,
                              emptyText: co.readyIndex == i ? "当前视频只有一条音轨" : "音轨解析中，开始播放后可选") { o in if let o { co.selectAudio(o) }; closePanel() }
                 do {
-                    Rectangle().fill(.white.opacity(0.10)).frame(height: 1).padding(.horizontal, 14)
+                    Rectangle().fill(.white.opacity(0.10)).frame(height: 1).padding(.horizontal, DS.Space.page)
                     TrackPopover(title: "字幕", options: co.subtitleOptions, selected: co.subtitleSelected, allowsOff: true,
                                  emptyText: co.readyIndex == i ? "当前视频没有可选字幕" : "字幕解析中，开始播放后可选") { o in co.selectSubtitle(o); closePanel() }
                 }
@@ -1475,8 +1475,7 @@ struct PlayerScreen: View {
             ScrollView {
                 DanmakuSettingsSheet(
                     available: danmakuAvailable,
-                    onDismiss: { closePanel() },
-                    onReset: { showOSD("弹幕设置已重置") }
+                    onDismiss: { closePanel() }
                 )
             }
             .scrollIndicators(.hidden)
@@ -1499,7 +1498,13 @@ struct PlayerScreen: View {
         guard series.source == .huangguo || (series.source == .hongguo && SourceGate.shared.showHuangguo) else { return [] }
         var rows: [(title: String, detail: String, current: Bool, enabled: Bool, action: () -> Void)] = [(series.source.label, "当前", true, false, {})]
         for s in altSources.prefix(2) {
-            rows.append((s.source.label, "备用", false, true, { panel = nil; onSwitchSeries(s) }))
+            rows.append((s.source.label, "备用", false, true, {
+                panel = nil
+                // 播放器内换源同样迁移：先落当前进度，再把进度+收藏搬到目标并删旧条目。
+                co.save(force: true)
+                LibraryStore.shared.migrate(from: series, to: s)
+                onSwitchSeries(s)
+            }))
         }
         if altSources.isEmpty {
             let other: DramaSource = series.source == .hongguo ? .huangguo : .hongguo
@@ -1649,7 +1654,7 @@ struct PlayerScreen: View {
             if let suppliedDetail { d = suppliedDetail } else { d = try await Catalog.detail(series) }
             try Task.checkCancellation()
             loadError = nil
-            guard !d.episodes.isEmpty else { throw ProviderError.upstream(d.isLive ? "这个直播源没有频道" : "暂无可播放分集") }
+            guard !d.episodes.isEmpty else { throw ProviderError.upstream(d.isLive ? "这个直播源没有频道" : "还没有可播放分集") }
             if d.isLive || series.source.isLivePlugin {
                 var liveDetail = d
                 liveDetail.isLive = true
@@ -1661,10 +1666,12 @@ struct PlayerScreen: View {
                 flashChrome()
                 return
             }
-            let start = min(max(0, startIndex ?? (shortFixture ? Int(ProcessInfo.processInfo.environment["STV_FX_START"] ?? "") : nil) ?? library.progress(for: series)?.episodeIndex ?? 0), d.episodes.count - 1)
             co.detail = d
             co.adoptPreferredLine()
-            co.select(min(start, max(0, co.episodes.count - 1)))
+            // 续播按集号在当前线路集列表定位；显式 startIndex（选集点选）优先。
+            let resume = EpisodeResume.index(in: co.episodes, progress: library.progress(for: series))
+            let start = startIndex ?? (shortFixture ? Int(ProcessInfo.processInfo.environment["STV_FX_START"] ?? "") : nil) ?? resume ?? 0
+            co.select(min(max(0, start), max(0, co.episodes.count - 1)))
             flashChrome()
             if suppliedDetail == nil { seasons = await SeasonStore.seasons(for: d, series: series) }
         } catch { if !Task.isCancelled { loadError = error } }

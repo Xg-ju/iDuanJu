@@ -28,21 +28,20 @@ struct LayoutMetrics: Equatable {
     static let sideNavExpandedMaxWidth: CGFloat = 268
 
     // 展开态行几何（与 RootTabView 的 NavBarItem / 切换行共用同一份常量，防公式与排版漂移）：
-    // 栏宽 = 外边距×2 + 行内边距×2 + 图标槽 + 图标字距 + 最长标题字宽 + 手绘槽（间距+星星）+ 尾部余量。
+    // 栏宽 = 外边距×2 + 行内边距×2 + 图标槽 + 图标字距 + 最长标题字宽 + 尾部余量。
+    // （侧栏行无手绘星星槽：手绘预算不进侧栏未选中行。）
     static let sideNavOuterHorizontalPadding: CGFloat = DS.Space.md
     static let sideNavRowHorizontalPadding: CGFloat = 12
     static let sideNavIconSlotWidth: CGFloat = 26
     static let sideNavIconTextSpacing: CGFloat = 12
-    static let sideNavDoodleSpacing: CGFloat = 4
-    static let sideNavDoodleWidth: CGFloat = 9
     static let sideNavTrailingSlack: CGFloat = 8
     /// 侧栏标题字号（NavBarItem 的 `.stv(15)`）；量宽与渲染必须同口径，改一处同步另一处。
     static let sideNavTitleFontSize: CGFloat = 15
-    /// 除标题字宽外的全部横向占用：24 + 24 + 26 + 12 + 13 + 8 = 107。
+    /// 除标题字宽外的全部横向占用：24 + 24 + 26 + 12 + 8 = 94。
     static var sideNavExpandedChromeWidth: CGFloat {
         sideNavOuterHorizontalPadding * 2 + sideNavRowHorizontalPadding * 2
             + sideNavIconSlotWidth + sideNavIconTextSpacing
-            + sideNavDoodleSpacing + sideNavDoodleWidth + sideNavTrailingSlack
+            + sideNavTrailingSlack
     }
 
     /// 把最长标题字宽换算成展开栏宽并钳制到 [148, 268]（纯函数，便于单测）。
@@ -53,7 +52,7 @@ struct LayoutMetrics: Equatable {
 
     /// 量单个标题在侧栏实际渲染字体下的宽度：与 `Font.stv(15, weight: .bold)` 同口径
     /// （全局字号倍率 + 自定义字体族），且恒按选中态粗体量——任一项都可能被选中，
-    /// 按粗体量宽可避免切换选中时栏宽跳动。手绘星星槽每项恒预留，同理不随选中变化。
+    /// 按粗体量宽可避免切换选中时栏宽跳动。
     static func sideNavTitleWidth(_ title: String) -> CGFloat {
         let size = AppTextStore.scaled(sideNavTitleFontSize)
         let font: UIFont
@@ -69,7 +68,7 @@ struct LayoutMetrics: Equatable {
         return ceil((title as NSString).size(withAttributes: [.font: font]).width)
     }
 
-    /// 展开栏宽 = 钳制(107 + 最长标题字宽)。标题集应含全部可见导航项 +「片库」+「收起」；
+    /// 展开栏宽 = 钳制(94 + 最长标题字宽)。标题集应含全部可见导航项 +「片库」+「收起」；
     /// 改名 / 显隐 / 字号 / 字体变化后根视图重算并注入，栏宽与内容 inset 自动适配。
     static func measuredSideNavExpandedWidth(titles: [String]) -> CGFloat {
         clampedSideNavExpandedWidth(maxTitleWidth: titles.map(sideNavTitleWidth).max() ?? 0)
@@ -189,7 +188,7 @@ struct LayoutMetrics: Equatable {
 
     /// Portrait poster grid columns (home, category, manga, TVBox, library, novel, search).
     /// 目标卡宽 = DS.Poster.standard，网格海报与货架海报同宽。
-    var posterCols: Int { DS.Poster.gridColumns(containerWidth: contentWidth, spacing: 10) }
+    var posterCols: Int { DS.Poster.gridColumns(containerWidth: contentWidth, spacing: DS.Space.s10) }
 
     /// Continue watching grid columns on tablets (0 = horizontal phone shelf).
     /// 平板继续观看是横版封面网格，列数与横版网格一致（旧 2/4 列把 16:9 卡拉到 220+ 宽）。
@@ -202,8 +201,24 @@ struct LayoutMetrics: Equatable {
     /// Horizontal shelf wide (16:9) card width: 全端 DS.Poster.Wide.standard。
     var wideShelfCardWidth: CGFloat { DS.Poster.Wide.standard.width }
 
-    /// Landscape / wide card grid columns. 目标卡宽 = DS.Poster.Wide.standard。
-    var wideCardCols: Int { gridCols(target: DS.Poster.Wide.standard.width, spacing: 10, minCols: 2) }
+    /// Landscape / wide card grid columns. 目标卡宽 240（收敛批4：横版网格
+    /// 按 240 反推，不再按货架宽 176 把 iPad 卡拉大/挤小）。
+    var wideCardCols: Int { gridCols(target: DS.Poster.Wide.gridTargetWidth, spacing: DS.Space.s10, minCols: 2) }
+
+    /// 按目标卡宽反推列数（全站唯一公式）：竖 132 / 横 240 / 列表行等
+    /// 各传自己的目标宽，删各页写死 2/3 列与宽度阈值分档。
+    static func columns(containerWidth: CGFloat, target: CGFloat,
+                        spacing: CGFloat = 10, minCols: Int = 1, maxCols: Int = 12) -> Int {
+        let raw = Int(((max(0, containerWidth) + spacing) / (target + spacing)).rounded())
+        return min(maxCols, max(minCols, raw))
+    }
+
+    /// 选集列数按容器宽反推：数字集目标格宽 52、命名集 118，
+    /// 上限 12/6 防宽屏变一墙小格，下限保窄窗可点。
+    static func episodeColumns(containerWidth: CGFloat, named: Bool) -> Int {
+        columns(containerWidth: containerWidth, target: named ? 118 : 52,
+                spacing: 8, minCols: named ? 2 : 4, maxCols: named ? 6 : 12)
+    }
 
     /// Episode selector grid columns inside detail and player sheets.
     var episodeCols: Int {
@@ -235,7 +250,7 @@ struct LayoutMetrics: Equatable {
     }
 
     func wideGridItems(spacing: CGFloat = 12, alignment: Alignment = .top) -> [GridItem] {
-        let cols = gridCols(target: DS.Poster.Wide.standard.width, spacing: spacing, minCols: 2)
+        let cols = gridCols(target: DS.Poster.Wide.gridTargetWidth, spacing: spacing, minCols: 2)
         return Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: alignment), count: cols)
     }
 
@@ -263,8 +278,8 @@ private struct RailLeadingInsetKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
-private struct SideNavigationTitlesKey: EnvironmentKey {
-    static let defaultValue: Set<String> = []
+private struct SideNavigationTabIDsKey: EnvironmentKey {
+    static let defaultValue: Set<Int> = []
 }
 
 extension EnvironmentValues {
@@ -278,11 +293,11 @@ extension EnvironmentValues {
         get { self[RailLeadingInsetKey.self] }
         set { self[RailLeadingInsetKey.self] = newValue }
     }
-    /// 侧边栏模式下左侧导航正在显示的标题集合（含「搜索」，含用户改名后的实际文案）；
-    /// 底部导航模式为空集。页面大标题与其中同名时隐藏，避免与左侧导航重复；
-    /// 不同名（如音乐页子频道「推荐」）不在集合内，照常显示。
-    var sideNavigationTitles: Set<String> {
-        get { self[SideNavigationTitlesKey.self] }
-        set { self[SideNavigationTitlesKey.self] = newValue }
+    /// 侧边栏模式下左侧导航正在显示的 tab id 集合（含侧栏专属「片库」）；
+    /// 底部导航模式为空集。页面大标题按自身 tab id 判断隐藏，不看标题文案，
+    /// 用户给底栏改名后判断不失效。
+    var sideNavigationTabIDs: Set<Int> {
+        get { self[SideNavigationTabIDsKey.self] }
+        set { self[SideNavigationTabIDsKey.self] = newValue }
     }
 }

@@ -25,7 +25,7 @@ enum HomeFmt {
     }
 }
 
-/// 首页分区标题：与全站统一走 DSSectionHeader（星星+手绘下划线）。
+/// 首页分区标题：与全站统一走 DSSectionHeader（纯文字，手绘预算不进分区标题）。
 struct HomeSectionHeader<Trailing: View>: View {
     let title: String
     var note: String? = nil
@@ -171,7 +171,7 @@ struct HomeTopChannelBar<SourceMenu: View, FolderMenu: View>: View {
                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
                 UnderlineTabLabel(title: f.name, on: on, ink: STVTheme.text, inkOff: STVTheme.secondary)
                 Text(lockedNow ? "锁" : "\(members.count)")
-                    .font(.stv(10.5, weight: .bold, design: .monospaced))
+                    .font(.stv(11, weight: .bold, design: .monospaced))
                     .foregroundStyle(on ? STVTheme.onAccent : STVTheme.secondary)
                     .padding(.horizontal, 5.5).padding(.vertical, 2)
                     .background(on ? STVTheme.accent : STVTheme.glass, in: Capsule())
@@ -251,10 +251,10 @@ struct HomeFolderEditorSheet: View {
     }
 
     var body: some View {
-        DSSheet(initialFolder == nil ? "新建文件夹" : "编辑文件夹", subtitle: "已选 \(selectedKeys.count) 个片源 · 点击勾选加入分组") {
+        AppModalContainer(initialFolder == nil ? "新建文件夹" : "编辑文件夹", subtitle: "已选 \(selectedKeys.count) 个片源 · 点击勾选加入分组") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
                         Text("文件夹名称与图标")
                             .font(.stv(13, weight: .semibold))
                             .foregroundStyle(STVTheme.secondary)
@@ -284,14 +284,14 @@ struct HomeFolderEditorSheet: View {
                     .padding(14)
                     .dsCard(DS.Radius.lg)
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
                         HStack {
                             Text("选择包含的片源（\(selectedKeys.count)/\(allSources.count)）")
                                 .font(.stv(13, weight: .semibold))
                                 .foregroundStyle(STVTheme.secondary)
                             Spacer()
                             if !selectedKeys.isEmpty {
-                                Button("清空已选") { selectedKeys.removeAll() }
+                                Button("清除已选") { selectedKeys.removeAll() }
                                     .font(.stv(12, weight: .medium))
                                     .foregroundStyle(STVTheme.secondary)
                             }
@@ -314,7 +314,7 @@ struct HomeFolderEditorSheet: View {
                                 } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                            .font(.stv(19, weight: .semibold))
+                                            .font(.stv(20, weight: .semibold))
                                             .foregroundStyle(checked ? STVTheme.accent : STVTheme.tertiary)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.label)
@@ -332,7 +332,7 @@ struct HomeFolderEditorSheet: View {
                                                 .foregroundStyle(STVTheme.tertiary)
                                         }
                                     }
-                                    .padding(.horizontal, 14).frame(minHeight: 48)
+                                    .padding(.horizontal, DS.Space.page).frame(minHeight: 48)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -364,7 +364,7 @@ struct HomeFolderEditorSheet: View {
                 .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button {
                     guard !selectedKeys.isEmpty else { return }
                     let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "精选分组" : name
@@ -385,13 +385,13 @@ struct HomeFolderEditorSheet: View {
                 .disabled(selectedKeys.isEmpty)
             }
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
     }
 }
 
 /// 竖海报 hero：整块用当前海报模糊做底，左侧完整 3:4 竖海报（不裁成横图），
 /// 右侧榜单名、片名、标签/集数/热度、简介或主演，以及「查看详情」。横滑切换，右上指示点。
-/// 长视频站点（横版封面）同一布局里海报区按 16:9 显示在上方。
+/// 长视频片源（横版封面）同一布局里海报区按 16:9 显示在上方。
 struct PosterHero: View {
     @Environment(\.zoomNS) private var ns
     @Environment(\.layoutMetrics) private var layout
@@ -509,7 +509,7 @@ struct PosterHero: View {
     private func playButton(_ s: HGSeries, height: CGFloat = 38) -> some View {
         let prog = library.progress(for: s)
         let title = playTitle(s)
-        return NavigationLink(value: Route.play(s, prog?.episodeIndex ?? 0)) {
+        return NavigationLink(value: Route.play(s, prog == nil ? 0 : nil)) {
             HStack(spacing: 6) {
                 Image(systemName: "play.fill").font(.stv(12, weight: .bold))
                 Text(title).font(.stv(14, weight: .semibold)).lineLimit(1)
@@ -544,7 +544,7 @@ struct PosterHero: View {
             Text("查看详情")
                 .font(.stv(DS.FontSize.chip, weight: .semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, DS.Space.page)
                 .frame(height: height)
                 .ymControlSurface(Capsule(style: .continuous), onMedia: true, floating: true)
                 .contentShape(Capsule())
@@ -552,20 +552,10 @@ struct PosterHero: View {
         .buttonStyle(PressScale(scale: 0.96))
     }
 
-    /// Hero 手绘装饰：榜单名旁四角星 + 封面手绘框（旧样式恢复）。
+    /// Hero 榜单名（纯文字；四角星/手绘框在手绘预算外不恢复）。
     private func kickerRow(_ rank: Int, size: CGFloat) -> some View {
-        HStack(spacing: 5) {
-            YMDoodleSparkle().fill(STVTheme.accent).frame(width: size - 1, height: size - 1)
-                .rotationEffect(.degrees(-10)).accessibilityHidden(true)
-            Text(kicker(rank)).font(.stv(size, weight: .heavy)).tracking(0.6)
-                .foregroundStyle(STVTheme.accent).lineLimit(1)
-        }
-    }
-
-    private func wobblyCover(_ s: HGSeries) -> some View {
-        YMWobblyFrame(seed: UInt64(abs(s.id.hashValue) % 97 + 11), inset: -2)
-            .stroke(Color.white.opacity(0.45), lineWidth: 1.35)
-            .allowsHitTesting(false).accessibilityHidden(true)
+        Text(kicker(rank)).font(.stv(size, weight: .bold)).tracking(0.6)
+            .foregroundStyle(Color.white.opacity(0.85)).lineLimit(1)
     }
 
     /// 平板 hero：封面贴左，右侧榜单名/片名/meta/简介 + 播放/详情/收藏，不再中间留空。
@@ -576,13 +566,12 @@ struct PosterHero: View {
 
         return HStack(alignment: .center, spacing: expanded ? 28 : 20) {
             NavigationLink(value: Route.series(s)) {
-                CoverView(url: s.cover, corner: DS.Radius.lg, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
+                CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: landscape ? CoverPixels.wide : CoverPixels.poster)
                     .dsPosterFrame(posterSize)
                     .overlay(alignment: .bottomTrailing) {
                         if let e = DS.episodes(s) { HomeBadge(text: e).padding(6) }
                     }
                     .shadow(color: .black.opacity(0.42), radius: 18, y: 10)
-                    .overlay { wobblyCover(s) }
                     .continuityZoomSource(s.id, in: ns)
                     .accessibilityIdentifier("home.hero.cover")
             }
@@ -611,12 +600,12 @@ struct PosterHero: View {
                         .padding(.top, 4)
                 }
                 Spacer(minLength: 14)
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     playButton(s, height: 44)
                     detailButton(s, height: 44)
                     Button { DS.tick(); library.toggleFavorite(s) } label: {
                         Image(systemName: fav ? "heart.fill" : "heart")
-                            .font(.stv(16, weight: .semibold))
+                            .font(.stv(15, weight: .semibold))
                             .foregroundStyle(fav ? STVTheme.favorite : .white)
                             .frame(width: 44, height: 44)
                             .ymControlSurface(Circle(), onMedia: true, floating: true)
@@ -636,19 +625,18 @@ struct PosterHero: View {
     @ViewBuilder private func page(_ s: HGSeries, rank: Int) -> some View {
         if landscape {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: DS.Space.s14) {
                     NavigationLink(value: Route.series(s)) {
                         CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide)
                             .dsPosterFrame(DS.Poster.Wide.standard)
-                            .overlay { wobblyCover(s) }
-                            .continuityZoomSource(s.id, in: ns)
+                                    .continuityZoomSource(s.id, in: ns)
                             .overlay(alignment: .bottomTrailing) { if let p = HomeFmt.progress(s) { HomeBadge(text: p).padding(5) } }
                             .accessibilityIdentifier("home.hero.cover")
                     }
                     .buttonStyle(PressScale(scale: 0.98))
                     VStack(alignment: .leading, spacing: 6) {
                         kickerRow(rank, size: 11)
-                        Text(s.title).font(.stv(16, weight: .bold)).foregroundStyle(.white).lineLimit(2)
+                        Text(s.title).font(.stv(15, weight: .bold)).foregroundStyle(.white).lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         if let intro = introLine(s) {
                             Text(intro).font(.stv(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(1)
@@ -667,7 +655,7 @@ struct PosterHero: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(14)
         } else {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: DS.Space.s14) {
                 NavigationLink(value: Route.series(s)) {
                     CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
                         .dsPosterFrame(DS.Poster.standard)
@@ -676,8 +664,7 @@ struct PosterHero: View {
                                            startPoint: .top, endPoint: .bottom)
                                 .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                         }
-                        .overlay { wobblyCover(s) }
-                        .overlay(alignment: .bottomTrailing) {
+                            .overlay(alignment: .bottomTrailing) {
                             if let e = DS.episodes(s) {
                                 Text(e).font(.stv(11)).foregroundStyle(.white.opacity(0.9)).padding(.trailing, 8).padding(.bottom, 7)
                             }
@@ -744,8 +731,8 @@ struct HomeContinueRow: View {
                 NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain).accessibilityIdentifier("home.more.继续观看")
             }
             if layout.continueGridCols > 0 {
-                let cols = Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: layout.continueGridCols)
-                LazyVGrid(columns: cols, spacing: 14) {
+                let cols = Array(repeating: GridItem(.flexible(), spacing: DS.Space.s14, alignment: .top), count: layout.continueGridCols)
+                LazyVGrid(columns: cols, spacing: DS.Space.s14) {
                     ForEach(Array(items.prefix(layout.continueGridCols))) { p in
                         tabletContinueCard(p)
                     }
@@ -758,8 +745,8 @@ struct HomeContinueRow: View {
                             ZStack(alignment: .trailing) {
                                 NavigationLink(value: Route.series(p.series)) { card(p) }
                                     .buttonStyle(PressScale(scale: 0.98))
-                                    .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
-                                NavigationLink(value: Route.play(p.series, p.episodeIndex)) { playButton }
+                                    .contextMenu { Button("删除观看历史", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
+                                NavigationLink(value: Route.play(p.series, nil)) { playButton }
                                     .buttonStyle(PressScale()).padding(.trailing, 12)
                                     .accessibilityLabel("继续播放 \(p.series.title)")
                             }
@@ -821,9 +808,9 @@ struct HomeContinueRow: View {
                         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                 }
                 .buttonStyle(PressScale(scale: 0.98))
-                .contextMenu { Button("删除观看记录", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
+                .contextMenu { Button("删除观看历史", systemImage: "trash", role: .destructive) { LibraryStore.shared.removeProgress(p.series) } }
 
-                NavigationLink(value: Route.play(p.series, p.episodeIndex)) {
+                NavigationLink(value: Route.play(p.series, nil)) {
                     Image(systemName: "play.fill")
                         .font(.stv(13, weight: .bold))
                         .foregroundStyle(.white)
@@ -863,7 +850,7 @@ struct HomeContinueRow: View {
         }
         .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 10)
         .frame(width: 296)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
     }
 
     private var playButton: some View {

@@ -1,114 +1,14 @@
 import SwiftUI
 import UIKit
 
-// Overlays of the design system: sheets, option sheets, dialogs, toasts, loading and empty states.
-// Sheets and dialogs are glass surfaces (`onGlassSurface`): controls inside them draw plain fills.
-
-// MARK: - Sheet
-
-/// Container of every sheet: title row with a close button, content, optional pinned footer. Partial-height sheets paint no
-/// background on iOS 26, so they get the system Liquid Glass.
-struct DSSheet<Trailing: View, Content: View, Footer: View>: View {
-    let title: String
-    var subtitle: String? = nil
-    var closeID: String? = nil
-    var onClose: (() -> Void)? = nil
-    @ViewBuilder var trailing: Trailing
-    @ViewBuilder var content: Content
-    @ViewBuilder var footer: Footer
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var sheetScheme
-
-    var body: some View {
-        content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            // 统一无小白条（与 AppModalContainer 一致），不依赖调用方再加 dsSheetChrome。
-            .presentationDragIndicator(.hidden)
-            .modifier(SheetBars(header: header, footer: footer))
-            .onGlassSurface()
-            .tint(STVTheme.accent)
-            .stvSheetColorScheme(sheetScheme)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).dsFont(DS.FontSize.title, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier("sheet.title")
-                if let subtitle { Text(subtitle).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).lineLimit(2) }
-            }
-            Spacer(minLength: 0)
-            trailing
-            RoundIconButton(systemName: "xmark", size: 36) { if let onClose { onClose() } else { dismiss() } }
-                .accessibilityLabel("关闭").accessibilityIdentifier(closeID ?? "sheet.close")
-        }
-        .padding(.horizontal, DS.Space.xl).padding(.top, 16).padding(.bottom, DS.Space.sm)
-    }
-}
-
-/// Title row and pinned actions of a sheet. iOS 26: bars, so scrolling content dissolves under them with the system edge
-/// effect; earlier: stacked around the content.
-private struct SheetBars<Header: View, Footer: View>: ViewModifier {
-    let header: Header
-    let footer: Footer
-    @ObservedObject private var background = AppBackgroundStore.shared
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            // 自定义背景开启时系统 .soft 边缘雾化压在背景图上就是一层会滑动的遮罩，
-            // 与根层口径一致直接隐藏；关闭时只保留顶部原生柔边，底部恒藏
-            // （弹窗升起/安全区定型时底部雾化带会跟着飘、一动一动）。
-            let hideEdge = background.enabled && background.hasImage
-            let top = content.safeAreaBar(edge: .top, spacing: 0) { header }
-            if Footer.self == EmptyView.self {
-                if hideEdge {
-                    top.scrollEdgeEffectHidden(true, for: .all)
-                } else {
-                    top.scrollEdgeEffectStyle(.soft, for: .top)
-                        .scrollEdgeEffectHidden(true, for: .bottom)
-                }
-            } else if hideEdge {
-                top.safeAreaBar(edge: .bottom, spacing: 0) { footer }.scrollEdgeEffectHidden(true, for: .all)
-            } else {
-                top.safeAreaBar(edge: .bottom, spacing: 0) { footer }
-                    .scrollEdgeEffectStyle(.soft, for: .top)
-                    .scrollEdgeEffectHidden(true, for: .bottom)
-            }
-        } else {
-            VStack(spacing: 0) { header; content; footer }
-        }
-        #else
-        VStack(spacing: 0) { header; content; footer }
-        #endif
-    }
-}
-
-extension DSSheet where Trailing == EmptyView, Footer == EmptyView {
-    init(_ title: String, subtitle: String? = nil, closeID: String? = nil, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, subtitle: subtitle, closeID: closeID, onClose: onClose, trailing: { EmptyView() }, content: content, footer: { EmptyView() })
-    }
-}
-
-extension DSSheet where Trailing == EmptyView {
-    init(_ title: String, subtitle: String? = nil, closeID: String? = nil, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
-        self.init(title: title, subtitle: subtitle, closeID: closeID, onClose: onClose, trailing: { EmptyView() }, content: content, footer: footer)
-    }
-}
-
-/// Pinned action(s) at the bottom of a sheet.
-struct DSSheetFooter<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        HStack(spacing: 10) { content }
-            .padding(.horizontal, DS.Space.xl).padding(.top, 10).padding(.bottom, DS.Space.md)
-    }
-}
+// Overlays of the design system: option sheets, dialogs, toasts, loading and empty states.
+// 弹窗容器唯一实现是 AppModalContainer（AppModalContainer.swift）；这里只留呈现辅助。
 
 // MARK: - 内容高 sheet（账号管理等短内容弹窗统一规格）
 
 /// 账号管理类 sheet 的统一高度规格：detent 跟着内容走，
 /// 不用 .medium 撑出大片空白，也不用固定高度把多账号列表挤成滚动区。
-/// 抖音账号页（DSSheet）与各模式账号页（AppModalContainer）共用同一套
+/// 抖音账号页与各模式账号页（均为 AppModalContainer）共用同一套
 /// 测量 + 钳制，只是标题栏 chrome 高度不同。
 enum ContentSizedSheet {
     /// 最小高度：免登录模式那种只有状态卡+一句说明的内容也不至于太扁。
@@ -155,37 +55,29 @@ extension View {
 }
 
 extension View {
-    /// Sheet chrome shared by all sheets: detents, drag indicator, corner radius, glass background.
-    func dsSheetChrome(_ detents: Set<PresentationDetent> = [.fraction(0.46), .large], indicator: Visibility = .hidden) -> some View {
+    /// Sheet 呈现规格：detent 三档 0.64/0.8/large（内容高 sheet 用 height 档）。
+    /// 表面/圆角/限宽由 AppModalContainer 自带，这里不再叠系统玻璃底。
+    func dsSheetChrome(_ detents: Set<PresentationDetent> = [.fraction(0.64), .large], indicator: Visibility = .hidden) -> some View {
         presentationDetents(detents)
             .presentationDragIndicator(indicator)
-            .modifier(SheetCorner())
-            .liquidSheetBackground()
     }
 
-    func dsSheet<C: View>(isPresented: Binding<Bool>, title: String, subtitle: String? = nil, detents: Set<PresentationDetent> = [.fraction(0.46), .large], @ViewBuilder content: @escaping () -> C) -> some View {
-        sheet(isPresented: isPresented) { DSSheet(title, subtitle: subtitle, content: content).dsSheetChrome(detents) }
+    func dsSheet<C: View>(isPresented: Binding<Bool>, title: String, subtitle: String? = nil, detents: Set<PresentationDetent> = [.fraction(0.64), .large], @ViewBuilder content: @escaping () -> C) -> some View {
+        sheet(isPresented: isPresented) { AppModalContainer(title, subtitle: subtitle, content: content).dsSheetChrome(detents) }
     }
 
-    func dsSheet<I: Identifiable, C: View>(item: Binding<I?>, title: @escaping (I) -> String, detents: Set<PresentationDetent> = [.fraction(0.46), .large], @ViewBuilder content: @escaping (I) -> C) -> some View {
-        sheet(item: item) { i in DSSheet(title(i)) { content(i) }.dsSheetChrome(detents) }
+    func dsSheet<I: Identifiable, C: View>(item: Binding<I?>, title: @escaping (I) -> String, detents: Set<PresentationDetent> = [.fraction(0.64), .large], @ViewBuilder content: @escaping (I) -> C) -> some View {
+        sheet(item: item) { i in AppModalContainer(title(i)) { content(i) }.dsSheetChrome(detents) }
     }
 
     /// List of choices with a checkmark; picking one closes the sheet.
     func dsOptions<T: Hashable>(isPresented: Binding<Bool>, title: String, options: [T], selection: Binding<T>, label: @escaping (T) -> String, note: @escaping (T) -> String? = { _ in nil }) -> some View {
         sheet(isPresented: isPresented) {
-            DSSheet(title) {
+            AppModalContainer(title) {
                 DSOptionList(options: options, selected: selection.wrappedValue, label: label, note: note) { selection.wrappedValue = $0; isPresented.wrappedValue = false }
             }
-            .dsSheetChrome(options.count > 6 ? [.fraction(0.46), .large] : [.height(CGFloat(100 + options.count * 54)), .large])
+            .dsSheetChrome(options.count > 6 ? [.fraction(0.64), .large] : [.height(CGFloat(100 + options.count * 54)), .large])
         }
-    }
-}
-
-/// iOS 26 rounds sheets concentrically with the display by itself.
-private struct SheetCorner: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) { content } else { content.compatPresentationCornerRadius(28) }
     }
 }
 
@@ -204,18 +96,18 @@ struct DSOptionList<T: Hashable>: View {
                         Button { DS.tick(); pick(o) } label: {
                             HStack(spacing: DS.Space.md) {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(label(o)).dsFont(16, on ? .semibold : .regular).foregroundStyle(on ? STVTheme.accent : STVTheme.text).multilineTextAlignment(.leading)
+                                    Text(label(o)).dsFont(15, on ? .semibold : .regular).foregroundStyle(on ? STVTheme.accent : STVTheme.text).multilineTextAlignment(.leading)
                                     if let n = note(o), !n.isEmpty { Text(n).dsFont(DS.FontSize.footnote, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1) }
                                 }
                                 Spacer(minLength: 0)
                                 if on { Image(systemName: "checkmark").font(.stv(DS.FontSize.body, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                             }
-                            .padding(.horizontal, DS.Space.xl).frame(minHeight: 54).contentShape(Rectangle())
+                            .padding(.horizontal, DS.Space.page).frame(minHeight: 54).contentShape(Rectangle())
                         }
                         .buttonStyle(DSRowPress())
                         .accessibilityAddTraits(on ? .isSelected : [])
                         .id(o)
-                        if o != options.last { Hairline().padding(.leading, DS.Space.xl) }
+                        if o != options.last { Hairline().padding(.leading, DS.Space.page) }
                     }
                 }
                 .padding(.bottom, DS.Space.xxl)
@@ -288,13 +180,16 @@ private struct DSDialogCard<Extra: View>: View {
                 }
                 extra
             }
-            .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, 14)
-            buttons.padding(.horizontal, 14).padding(.bottom, 14)
+            .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, DS.Space.s14)
+            buttons.padding(.horizontal, DS.Space.page).padding(.bottom, DS.Space.s14)
         }
         .frame(maxWidth: 320)
         .onGlassSurface()
-        // Denser than a bar: whatever sits behind a dialog must not show through its text.
-        .liquidGlass(corner: 30, tone: .tinted(STVTheme.sheet.opacity(0.66)))
+        // 弹窗统一不透明（收敛批3）：实底 + 圆角 24，与 AppModalContainer 同规格。
+        .background(STVTheme.sheet, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
+            .strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+        .shadow(color: STVTheme.barShadow, radius: 24, y: 12)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
@@ -311,7 +206,7 @@ private struct DSDialogCard<Extra: View>: View {
     private func button(_ a: DSDialogAction) -> some View {
         let disabled = a.disabled()
         return Button { finish(a) } label: {
-            Text(a.title).dsFont(16, a.role == .cancel ? .medium : .semibold).lineLimit(1).minimumScaleFactor(0.8)
+            Text(a.title).dsFont(15, a.role == .cancel ? .medium : .semibold).lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(a.role == .primary ? STVTheme.onAccent : a.role == .destructive ? DSTone.danger : STVTheme.text)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(a.role == .primary ? STVTheme.accent : a.role == .destructive ? DSTone.dangerSoft : STVTheme.glass, in: Capsule())
@@ -548,7 +443,8 @@ struct DSEmptyState: View {
     var message: String? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
-    /// 区块内空状态（列表/卡片里）：小一号、无波浪线、留白收紧。
+    /// 区块内空状态（列表/卡片里）：小一号、无手绘点睛、留白收紧
+    /// （compact 可能同屏多处，手绘预算只给整页空状态）。
     var secondaryActionTitle: String? = nil
     var secondaryAction: (() -> Void)? = nil
     var compact = false
@@ -587,34 +483,38 @@ struct DSEmptyState: View {
 
     private var titleColor: Color { onDark ? .white : STVTheme.text }
     private var messageColor: Color { onDark ? .white.opacity(0.72) : STVTheme.secondary }
-    private var iconColor: Color { onDark ? .white.opacity(0.85) : STVTheme.accent }
-    private var discColor: Color { onDark ? .white.opacity(0.12) : STVTheme.accentSoft }
+    // 空状态图标中性灰；整页空状态的涂鸦圈+星星是手绘预算点睛位，
+    // 用强调色（暗底媒体面用白，不随主题变色）。
+    private var iconColor: Color { onDark ? .white.opacity(0.85) : STVTheme.secondary }
+    private var doodleColor: Color { onDark ? .white.opacity(0.8) : STVTheme.accent }
+    private var discColor: Color { onDark ? .white.opacity(0.12) : STVTheme.glass }
 
     var body: some View {
-        VStack(spacing: compact ? 8 : 10) {
+        VStack(spacing: compact ? DS.Space.sm : DS.Space.s10) {
             ZStack {
                 Circle().fill(discColor)
-                YMScribbleCircle(seed: UInt64(abs(title.hashValue) % 97 + 13))
-                    .stroke(iconColor.opacity(0.80), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                    .padding(-3)
+                if !compact {
+                    YMScribbleCircle(seed: 19)
+                        .stroke(doodleColor.opacity(0.55),
+                                style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                        .padding(-3)
+                    DSHandDrawnSparkle(size: 13, color: doodleColor)
+                        .offset(x: 26, y: -24)
+                }
                 Image(systemName: systemImage)
-                    .font(.stv(compact ? 18 : 22, weight: .semibold)).foregroundStyle(iconColor)
+                    .font(.stv(compact ? DS.FontSize.headline : DS.FontSize.title, weight: .semibold)).foregroundStyle(iconColor)
             }
             .frame(width: compact ? 44 : 56, height: compact ? 44 : 56)
             .padding(.bottom, compact ? 0 : 2)
             .accessibilityHidden(true)
             Text(title).dsFont(compact ? 15 : DS.FontSize.headline, .bold, relativeTo: .headline)
                 .foregroundStyle(titleColor).multilineTextAlignment(.center)
-            if !compact {
-                YMAnimatedWave(waves: 3, color: iconColor.opacity(0.50), lineWidth: 1.8, speed: 1.8, active: false)
-                    .frame(width: 54, height: 8)
-            }
             if let message {
                 Text(message).dsFont(13, relativeTo: .footnote).foregroundStyle(messageColor)
                     .multilineTextAlignment(.center).lineSpacing(3)
             }
             if actionTitle != nil || secondaryActionTitle != nil {
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     if let actionTitle, let action {
                         Button(action: action) {
                             PillButtonLabel(title: actionTitle, tone: onDark ? .white : .accent, small: true)
@@ -625,7 +525,7 @@ struct DSEmptyState: View {
                         Button(action: secondaryAction) {
                             Text(secondaryActionTitle).font(.stv(13, weight: .semibold))
                                 .foregroundStyle(onDark ? .white : STVTheme.text)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, DS.Space.page)
                                 .frame(height: DS.Metric.pillButtonSmallHeight)
                                 .background(onDark ? Color.white.opacity(0.14) : STVTheme.glass, in: Capsule())
                         }

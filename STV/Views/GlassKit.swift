@@ -27,14 +27,40 @@ extension View {
     /// `onMedia`: this floats over video / artwork, so the fallback stays dark in both colour schemes.
     @ViewBuilder
     func liquidGlass<S: Shape>(_ shape: S, tone: LiquidGlassTone = .regular, interactive: Bool = false, onMedia: Bool = false) -> some View {
+        // 手绘金：玻璃面之上叠金色虚线描边，全站玻璃控件与卡片/dock 同一
+        // 手绘语言（批4.5 前直调 liquidGlass 的控件在手绘金下是素面玻璃）。
+        // 媒体面（onMedia）不切金。静态读主题与 STVTheme 各 token 同口径，
+        // 根视图观察 AppThemeStore，切换时整树重绘。
+        let goldRim = STVTheme.isDoodleGold && !onMedia
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             self.glassEffect(LiquidGlassTone.system(tone, interactive: interactive, onMedia: onMedia), in: shape)
+                .overlay {
+                    if goldRim {
+                        shape.stroke(STVTheme.cardBorder,
+                                     style: DSHandDrawn.rimStyle(gold: true, lineWidth: 0.8, dash: [5, 3.5]))
+                            .allowsHitTesting(false)
+                    }
+                }
         } else {
             self.modifier(LiquidGlassFallback(shape: shape, tone: tone, onMedia: onMedia))
+                .overlay {
+                    if goldRim {
+                        shape.stroke(STVTheme.cardBorder,
+                                     style: DSHandDrawn.rimStyle(gold: true, lineWidth: 0.8, dash: [5, 3.5]))
+                            .allowsHitTesting(false)
+                    }
+                }
         }
         #else
         self.modifier(LiquidGlassFallback(shape: shape, tone: tone, onMedia: onMedia))
+            .overlay {
+                if goldRim {
+                    shape.stroke(STVTheme.cardBorder,
+                                 style: DSHandDrawn.rimStyle(gold: true, lineWidth: 0.8, dash: [5, 3.5]))
+                        .allowsHitTesting(false)
+                }
+            }
         #endif
     }
 
@@ -66,12 +92,7 @@ extension View {
         #endif
     }
 
-    /// Sheet chrome: on iOS 26 in Liquid Glass theme, partial-height sheets use native Liquid Glass;
-    /// in Doodle theme or earlier systems, sheets get the app's sheet colour.
-    @ViewBuilder
-    func liquidSheetBackground() -> some View {
-        self.modifier(LiquidSheetBackgroundModifier())
-    }
+    // Sheet 表面已统一由 AppModalContainer 自带（不透明），不再有系统玻璃 sheet 底。
 
     /// Soft system edge effect where scrolling content passes under floating glass.
     /// 只给顶部：底部雾化带会随 Dock/安全区定型从屏幕底部飘上来抖动，恒藏。
@@ -857,33 +878,8 @@ struct LiquidGlassButtonStyle: ButtonStyle {
     }
 }
 
-private struct LiquidSheetBackgroundModifier: ViewModifier {
-    @Environment(\.appVisualTheme) private var visualTheme
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), visualTheme == .liquidGlass {
-            content
-        } else {
-            themed(content)
-        }
-        #else
-        themed(content)
-        #endif
-    }
-
-    @ViewBuilder
-    private func themed(_ content: Content) -> some View {
-        // 弹窗必须自带不透明表面：曾经在自定义背景开启时把系统底让出去（clear），
-        // 结果弹层内容区整体透明、只剩整屏背景图、标题被滚走。现在统一用实底，
-        // 自定义背景只留在页面根层，不进弹窗。
-        content.compatPresentationBackground(STVTheme.sheet)
-    }
-}
-
 /// Ground of round icon buttons: native Liquid Glass in `.liquidGlass` theme,
-/// refined smooth-rim translucent surface in `.doodle` theme (avoiding jagged dashes on small circles).
+/// refined smooth-rim translucent surface in `.doodle` theme.
 struct LiquidCircleGround: ViewModifier {
     var onGlass: Bool
     var onMedia = false
