@@ -132,6 +132,14 @@ final class MusicPlayerEngine: ObservableObject {
     private var activeLoadTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
     private var sleepTask: Task<Void, Never>?
+    /// 代次令牌：同曲重播/切音质/切源时 track.id 不变，只看 id 会让旧解析
+    /// 覆盖新流。解析、播放项、预解析、淡入淡出、睡眠定时各用自己的代次，
+    /// 异步结果回来先对代次再改状态。
+    private var resolveGeneration = 0
+    private var itemGeneration = 0
+    private var preResolveGeneration = 0
+    private var fadeGeneration = 0
+    private var sleepGeneration = 0
     private var remoteConfigured = false
     private var cachedArtwork: (url: String, image: UIImage)?
 
@@ -200,6 +208,9 @@ final class MusicPlayerEngine: ObservableObject {
         if isPlaying {
             pauseImmediate()
             AppAudioArbiter.shared.clearPendingResume()
+        } else if player.currentItem == nil, let track = currentTrack {
+            // 加载中被暂停会取消在途解析；恢复时重新解析，而不是对空播放器 play。
+            startTrack(track)
         } else {
             AppAudioArbiter.shared.claim(.music)
             activateMusicAudioSession()
@@ -278,7 +289,10 @@ final class MusicPlayerEngine: ObservableObject {
             actualSource: alt.track.source,
             isCached: false
         )
-        loadResolved(res, for: updated, seekTo: resumeSec)
+        activeLoadTask?.cancel()
+        resolveGeneration += 1
+        preResolveGeneration += 1
+        loadResolved(res, for: updated, seekTo: resumeSec, generation: resolveGeneration)
         statusMessage = "已切换至 \(alt.displaySourceName) · \(alt.qualityLabel)"
     }
 
@@ -303,6 +317,9 @@ final class MusicPlayerEngine: ObservableObject {
         for p in store.sourcePrefs { if let c = p.customCookie { cookies[p.kind] = c } }
 
         activeLoadTask?.cancel()
+        resolveGeneration += 1
+        preResolveGeneration += 1
+        let generation = resolveGeneration
         isLoading = true
         statusMessage = "正在通过「\(cfg.name)」重新解析…"
         activeLoadTask = Task {
@@ -321,9 +338,10 @@ final class MusicPlayerEngine: ObservableObject {
                     preferredQuality: prefQ
                 )
             }
-            guard !Task.isCancelled, self.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, generation == self.resolveGeneration,
+                  self.currentTrack?.id == track.id else { return }
             if let resolved {
-                self.loadResolved(resolved, for: track, seekTo: resumeSec, autoPlay: wasPlaying)
+                self.loadResolved(resolved, for: track, seekTo: resumeSec, autoPlay: wasPlaying, generation: generation)
                 self.statusMessage = "已切至优先音源「\(cfg.name)」（\(resolved.qualityLabel)）"
             } else {
                 self.isLoading = false
@@ -353,6 +371,9 @@ final class MusicPlayerEngine: ObservableObject {
         for p in store.sourcePrefs { if let c = p.customCookie { cookies[p.kind] = c } }
 
         activeLoadTask?.cancel()
+        resolveGeneration += 1
+        preResolveGeneration += 1
+        let generation = resolveGeneration
         isLoading = true
         statusMessage = "正在切换至 \(quality.label)…"
         activeLoadTask = Task {
@@ -365,9 +386,10 @@ final class MusicPlayerEngine: ObservableObject {
                 autoFallback: autoFallback,
                 preferredQuality: quality
             )
-            guard !Task.isCancelled, self.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, generation == self.resolveGeneration,
+                  self.currentTrack?.id == track.id else { return }
             if let resolved {
-                self.loadResolved(resolved, for: track, seekTo: resumeSec, autoPlay: wasPlaying)
+                self.loadResolved(resolved, for: track, seekTo: resumeSec, autoPlay: wasPlaying, generation: generation)
                 self.statusMessage = "已切换音质：\(resolved.qualityLabel)"
                 if !resolved.isCached && !resolved.url.isFileURL && resolved.entitlement == .full {
                     self.backgroundCacheIfEligible(url: resolved.url, headers: resolved.headers, for: track)
@@ -385,8 +407,15 @@ final class MusicPlayerEngine: ObservableObject {
         let removingCurrent = (index == currentIndex)
         let wasPlaying = isPlaying
         queue.remove(at: index)
+        preResolvedNext = nil
+        preResolvingId = nil
+        preResolveGeneration += 1
         if queue.isEmpty {
             pauseImmediate()
+            itemGeneration += 1
+            player.replaceCurrentItem(with: nil)
+            currentStreamURL = nil
+            isLoading = false
             currentTrack = nil
             currentIndex = 0
             currentTime = 0
@@ -407,6 +436,10 @@ final class MusicPlayerEngine: ObservableObject {
                 startTrack(next)
             } else {
                 pauseImmediate()
+                itemGeneration += 1
+                player.replaceCurrentItem(with: nil)
+                currentStreamURL = nil
+                isLoading = false
                 currentTrack = next
                 currentTime = 0
                 duration = next.durationSec
@@ -431,15 +464,17 @@ final class MusicPlayerEngine: ObservableObject {
     func setSleepTimer(minutes: Int?) {
         sleepTask?.cancel()
         sleepTask = nil
+        sleepGeneration += 1
+        let generation = sleepGeneration
         guard let minutes, minutes > 0 else {
             sleepRemainingSec = nil
             return
         }
         sleepRemainingSec = minutes * 60
         sleepTask = Task {
-            while !Task.isCancelled, let rem = sleepRemainingSec, rem > 0 {
+            while !Task.isCancelled, generation == sleepGeneration, let rem = sleepRemainingSec, rem > 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, generation == sleepGeneration else { return }
                 let next = rem - 1
                 sleepRemainingSec = next
                 if next <= 30 && next > 0 && isPlaying {
@@ -461,6 +496,11 @@ final class MusicPlayerEngine: ObservableObject {
     private func startTrack(_ track: MusicTrack) {
         activeLoadTask?.cancel()
         fadeTask?.cancel()
+        resolveGeneration += 1
+        itemGeneration += 1
+        preResolveGeneration += 1
+        fadeGeneration += 1
+        let generation = resolveGeneration
         previewUpgradedTrackId = nil
         currentTrack = track
         clock.currentTime = 0
@@ -506,10 +546,11 @@ final class MusicPlayerEngine: ObservableObject {
                     preferredQuality: preferredQuality
                 )
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == self.resolveGeneration,
+                  self.currentTrack?.id == track.id else { return }
 
             if let resolved {
-                self.loadResolved(resolved, for: track)
+                self.loadResolved(resolved, for: track, generation: generation)
                 // Opportunistic offline cache for remote full tracks
                 if !resolved.isCached && !resolved.url.isFileURL && resolved.entitlement == .full {
                     self.backgroundCacheIfEligible(url: resolved.url, headers: resolved.headers, for: track)
@@ -521,7 +562,8 @@ final class MusicPlayerEngine: ObservableObject {
             }
 
             let fetchedLyrics = await lyricsTask
-            guard !Task.isCancelled, self.currentTrack?.id == track.id else { return }
+            guard !Task.isCancelled, generation == self.resolveGeneration,
+                  self.currentTrack?.id == track.id else { return }
             self.lyrics = fetchedLyrics
             self.updateActiveLyric(at: self.currentTime)
         }
@@ -532,8 +574,13 @@ final class MusicPlayerEngine: ObservableObject {
         for track: MusicTrack,
         isRetry: Bool = false,
         seekTo resumeSec: Double = 0,
-        autoPlay: Bool = true
+        autoPlay: Bool = true,
+        generation: Int? = nil
     ) {
+        let generation = generation ?? resolveGeneration
+        guard generation == resolveGeneration, currentTrack?.id == track.id else { return }
+        itemGeneration += 1
+        let itemGen = itemGeneration
         activateMusicAudioSession()
         configureRemoteCommandsIfNeeded()
         if !isRetry { failureRetryCount = 0 }
@@ -582,7 +629,8 @@ final class MusicPlayerEngine: ObservableObject {
         var didInitialSeek = false
         itemStatusObs = item.observe(\.status, options: [.initial, .new]) { [weak self] observed, _ in
             Task { @MainActor [weak self] in
-                guard let self, self.player.currentItem === observed else { return }
+                guard let self, itemGen == self.itemGeneration,
+                      self.player.currentItem === observed else { return }
                 switch observed.status {
                 case .readyToPlay:
                     self.isLoading = false
@@ -620,10 +668,12 @@ final class MusicPlayerEngine: ObservableObject {
                                         enabledSources: enabled,
                                         nasConfigs: nas,
                                         requireFull: true
-                                    ), self.currentTrack?.id == track.id {
-                                        self.loadResolved(fb, for: track, isRetry: true, seekTo: resumePos)
+                                    ), generation == self.resolveGeneration, itemGen == self.itemGeneration,
+                                       self.currentTrack?.id == track.id {
+                                        self.loadResolved(fb, for: track, isRetry: true, seekTo: resumePos, generation: generation)
                                         self.statusMessage = "已自动换源完整版（\(fb.qualityLabel)）"
-                                    } else if self.currentTrack?.id == track.id {
+                                    } else if generation == self.resolveGeneration, itemGen == self.itemGeneration,
+                                              self.currentTrack?.id == track.id {
                                         self.statusMessage = "当前音频仅返回 \(secInt) 秒试听片段，可点「换源」或登录账号听完整版"
                                     }
                                 }
@@ -635,7 +685,9 @@ final class MusicPlayerEngine: ObservableObject {
                     if MusicFXStore.shared.settings.on {
                         Task { @MainActor in
                             _ = await MusicFXTap.apply(on: true, item: observed, qualityLabel: self.activeQualityLabel)
-                            self.refreshSignalPathOutput()
+                            if itemGen == self.itemGeneration, self.player.currentItem === observed {
+                                self.refreshSignalPathOutput()
+                            }
                         }
                     }
                     if !didInitialSeek && resumeSec > 1.0 {
@@ -649,7 +701,7 @@ final class MusicPlayerEngine: ObservableObject {
                     }
                     self.updateLockScreenInfo()
                 case .failed:
-                    self.handleItemFailure(for: track, failedURL: resolved.url, error: observed.error)
+                    self.handleItemFailure(for: track, failedURL: resolved.url, error: observed.error, generation: generation, itemGen: itemGen)
                 default:
                     break
                 }
@@ -658,7 +710,7 @@ final class MusicPlayerEngine: ObservableObject {
 
         timeControlObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, itemGen == self.itemGeneration else { return }
                 switch p.timeControlStatus {
                 case .playing:
                     self.isLoading = false
@@ -700,7 +752,7 @@ final class MusicPlayerEngine: ObservableObject {
         }
 
         updateLockScreenInfo()
-        fetchArtworkForLockScreen(urlString: track.coverURL)
+        fetchArtworkForLockScreen(urlString: track.coverURL, trackID: track.id, itemGen: itemGen)
     }
 
     /// Live attach/detach of Yimeng 12-biquad MTAudioProcessingTap on the current AVPlayerItem (zero restart).
@@ -710,7 +762,7 @@ final class MusicPlayerEngine: ObservableObject {
         let q = activeQualityLabel
         Task { @MainActor in
             _ = await MusicFXTap.apply(on: on, item: item, qualityLabel: q)
-            refreshSignalPathOutput()
+            if player.currentItem === item { refreshSignalPathOutput() }
         }
     }
 
@@ -731,8 +783,10 @@ final class MusicPlayerEngine: ObservableObject {
         signalPath = sp
     }
 
-    private func handleItemFailure(for track: MusicTrack, failedURL: URL, error: Error?) {
-        guard currentTrack?.id == track.id else { return }
+    private func handleItemFailure(for track: MusicTrack, failedURL: URL, error: Error?,
+                                   generation: Int, itemGen: Int) {
+        guard generation == resolveGeneration, itemGen == itemGeneration,
+              currentTrack?.id == track.id else { return }
         if failedURL.isFileURL {
             MusicStore.shared.removeCachedFile(for: track)
         }
@@ -751,9 +805,11 @@ final class MusicPlayerEngine: ObservableObject {
                     cookies: cookies,
                     enabledSources: enabled,
                     nasConfigs: nas
-                ), self.currentTrack?.id == track.id {
-                    self.loadResolved(fallback, for: track, isRetry: true)
-                } else if self.currentTrack?.id == track.id {
+                ), generation == self.resolveGeneration, itemGen == self.itemGeneration,
+                   self.currentTrack?.id == track.id {
+                    self.loadResolved(fallback, for: track, isRetry: true, generation: generation)
+                } else if generation == self.resolveGeneration, itemGen == self.itemGeneration,
+                          self.currentTrack?.id == track.id {
                     self.isLoading = false
                     self.isPlaying = false
                     self.statusMessage = "播放失败（\(error?.localizedDescription ?? "流不可用")），请点「换源」"
@@ -789,6 +845,8 @@ final class MusicPlayerEngine: ObservableObject {
             let nextTrack = queue[nextIdx]
             if preResolvedNext?.trackId != nextTrack.id && preResolvingId != nextTrack.id {
                 preResolvingId = nextTrack.id
+                let preGen = preResolveGeneration
+                let expectedCurrentID = currentTrack?.id
                 let store = MusicStore.shared
                 let cached = store.cachedFileURL(for: nextTrack)
                 let enabled = store.enabledOnlineSources
@@ -806,7 +864,10 @@ final class MusicPlayerEngine: ObservableObject {
                         nasConfigs: nas,
                         autoFallback: autoFb,
                         preferredQuality: prefQ
-                    ) {
+                    ), preGen == self.preResolveGeneration,
+                       self.currentTrack?.id == expectedCurrentID,
+                       self.queue.indices.contains(self.currentIndex),
+                       self.queue[(self.currentIndex + 1) % self.queue.count].id == nextTrack.id {
                         self.preResolvedNext = (nextTrack.id, res)
                     }
                 }
@@ -837,14 +898,17 @@ final class MusicPlayerEngine: ObservableObject {
 
     private func fadeOutAndPause() {
         fadeTask?.cancel()
+        fadeGeneration += 1
+        let generation = fadeGeneration
         guard isPlaying else { return }
         fadeTask = Task {
             let steps = 6
             for i in 1...steps {
+                guard !Task.isCancelled, generation == fadeGeneration else { return }
                 player.volume = max(0, 1.0 - Float(i) / Float(steps))
                 try? await Task.sleep(nanoseconds: 30_000_000)
-                if Task.isCancelled { return }
             }
+            guard !Task.isCancelled, generation == fadeGeneration else { return }
             pauseImmediate()
             player.volume = 1.0
         }
@@ -852,6 +916,8 @@ final class MusicPlayerEngine: ObservableObject {
 
     private func fadeInAndResume() {
         fadeTask?.cancel()
+        fadeGeneration += 1
+        let generation = fadeGeneration
         guard currentTrack != nil else { return }
         activateMusicAudioSession()
         player.volume = 0.05
@@ -862,17 +928,25 @@ final class MusicPlayerEngine: ObservableObject {
         fadeTask = Task {
             let steps = 10
             for i in 1...steps {
+                guard !Task.isCancelled, generation == fadeGeneration else { return }
                 player.volume = min(1.0, Float(i) / Float(steps))
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                if Task.isCancelled { return }
             }
+            guard !Task.isCancelled, generation == fadeGeneration else { return }
             player.volume = 1.0
         }
     }
 
     private func pauseImmediate() {
+        // 暂停作废在途解析与淡入淡出：迟到的解析结果不能把已暂停的播放重新拉起。
+        resolveGeneration += 1
+        preResolveGeneration += 1
+        fadeGeneration += 1
+        activeLoadTask?.cancel()
+        fadeTask?.cancel()
         player.pause()
         isPlaying = false
+        isLoading = false
         updateLockScreenInfo()
     }
 
@@ -968,7 +1042,7 @@ final class MusicPlayerEngine: ObservableObject {
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
-    private func fetchArtworkForLockScreen(urlString: String) {
+    private func fetchArtworkForLockScreen(urlString: String, trackID: String, itemGen: Int) {
         let key = urlString.hasPrefix("//") ? "https:" + urlString : urlString
         guard !key.isEmpty, cachedArtwork?.url != key else { return }
         // 锁屏图与列表封面共用 CoverStore（直连传输），不另拉一份原图常驻。
@@ -980,7 +1054,8 @@ final class MusicPlayerEngine: ObservableObject {
         Task {
             guard let img = try? await CoverStore.shared.image(
                 url: key, headers: ["User-Agent": "Mozilla/5.0"],
-                maxPixelSize: CoverPixels.hero, direct: true) else { return }
+                maxPixelSize: CoverPixels.hero, direct: true),
+                  itemGen == self.itemGeneration, self.currentTrack?.id == trackID else { return }
             self.cachedArtwork = (key, img)
             self.updateLockScreenInfo()
         }

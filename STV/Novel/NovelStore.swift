@@ -60,8 +60,8 @@ final class NovelStore: ObservableObject {
             (books, progress) = (w.books, w.progress)
             Self.warm = nil
         } else {
-            books = Self.decode("stv.novel.books") ?? []
-            progress = Self.decode("stv.novel.progress") ?? [:]
+            books = SafeStoreCodec.decodeArray(NovelBook.self, defaultsKey: "stv.novel.books") ?? []
+            progress = SafeStoreCodec.decodeDictionary(NovelProgress.self, defaultsKey: "stv.novel.progress") ?? [:]
         }
         shelfMeta = Self.decode("stv.novel.meta") ?? NovelShelfMeta()
         Self.prewarmed = true
@@ -512,15 +512,15 @@ final class NovelStore: ObservableObject {
         return min(1, Double(b.chapters[p.chapter].start + p.offset) / Double(last.end))
     }
 
-    private nonisolated static func decode<T: Decodable>(_ key: String) -> T? { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    private nonisolated static func decode<T: Decodable>(_ key: String) -> T? { SafeStoreCodec.decode(T.self, defaultsKey: key) }
     private func save<T: Encodable>(_ v: T, _ key: String) { d.set(try? JSONEncoder().encode(v), forKey: key) }
 
     func reloadFromDefaults() {
         textCache.removeAll()
         migratedBooks.removeAll()
-        books = Self.decode("stv.novel.books") ?? []
-        progress = Self.decode("stv.novel.progress") ?? [:]
-        shelfMeta = Self.decode("stv.novel.meta") ?? NovelShelfMeta()
+        if let v = SafeStoreCodec.reloadArray(NovelBook.self, defaultsKey: "stv.novel.books", current: books) { books = v }
+        if let v = SafeStoreCodec.reloadDictionary(NovelProgress.self, defaultsKey: "stv.novel.progress", current: progress) { progress = v }
+        shelfMeta = Self.decode("stv.novel.meta") ?? shelfMeta
         readTime = (d.dictionary(forKey: "stv.novel.readTime") as? [String: Double]) ?? [:]
     }
 

@@ -200,7 +200,7 @@ final class LegadoSourceStore: ObservableObject {
     }
 
     private nonisolated static func read() -> [LegadoSource] {
-        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([LegadoSource].self, from: $0) } ?? []
+        SafeStoreCodec.decodeArray(LegadoSource.self, from: try? Data(contentsOf: file), label: "legado.sources") ?? []
     }
 
     private static var warm: [LegadoSource]?

@@ -128,7 +128,8 @@ final class LXMusicSourceStore: ObservableObject {
     func reloadFromDisk() {
         Self.writeQueue.sync {}
         preferLXSource = UserDefaults.standard.object(forKey: Self.preferKey) as? Bool ?? false
-        sources = Self.loadFromDisk()
+        let loaded = Self.loadFromDisk()
+        if !loaded.isEmpty || sources.isEmpty { sources = loaded }
     }
 
     func mergeFromSync(_ incoming: [LXMusicSourceConfig], prefer: Bool?) {
@@ -159,9 +160,7 @@ final class LXMusicSourceStore: ObservableObject {
     }
 
     private nonisolated static func loadFromDisk() -> [LXMusicSourceConfig] {
-        guard let d = try? Data(contentsOf: fileURL),
-              let list = try? JSONDecoder().decode([LXMusicSourceConfig].self, from: d) else { return [] }
-        return list
+        SafeStoreCodec.decodeArray(LXMusicSourceConfig.self, from: try? Data(contentsOf: fileURL), label: "music.lxSources") ?? []
     }
 
     private func persist() {

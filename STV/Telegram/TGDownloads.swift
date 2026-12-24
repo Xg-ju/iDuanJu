@@ -47,7 +47,7 @@ final class TGDownloads: NSObject, ObservableObject {
 
     override private init() {
         super.init()
-        if let d = UserDefaults.standard.data(forKey: key), let v = try? JSONDecoder().decode([TGDownload].self, from: d) {
+        if let v = SafeStoreCodec.decodeArray(TGDownload.self, defaultsKey: key) {
             // Interrupted transfers come back paused.
             items = v.map { var x = $0; if x.state == .running || x.state == .queued { x.state = .paused }; return x }
         }

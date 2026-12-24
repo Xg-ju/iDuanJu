@@ -66,8 +66,32 @@ enum SyncDefaultsKeys {
         .union(portableScalarKeys.values)
         .union(["stv.home.folders", "stv.cms.sites", "stv.plugins.subscriptions", "stv.tg.channels"])
 
+    /// 含凭据的键：备份/同步一律排除（非敏感配置走 portable 段的脱敏副本，
+    /// 如 NAS 只带服务器/用户名、音乐源只带昵称）。恢复旧备份时同样不导入，
+    /// 本机已有登录不会被备份里的旧凭据覆盖。
+    static let sensitiveKeys: Set<String> = [
+        "stv.music.nas", "stv.music.sources",
+        "stv.legado.state", "stv.legado.cookies.v1", "stv.legado.vars",
+        "stv.hg.web.cookie"
+    ]
+    static let sensitivePrefixes = ["stv.webdav.", "stv.hg.web.", "stv.plugin.secret"]
+
+    static func isSensitive(_ key: String) -> Bool {
+        if sensitiveKeys.contains(key) || sensitivePrefixes.contains(where: { key.hasPrefix($0) }) {
+            return true
+        }
+        // 未来新增键的兜底：段名明确是凭据的直接排除（author 这类不误伤）。
+        let segments = key.lowercased().split(whereSeparator: { "._-".contains($0) }).map(String.init)
+        let credentialSegments: Set<String> = [
+            "cookie", "cookies", "password", "passwd", "token", "secret",
+            "credential", "credentials", "apikey", "sessionid", "accesstoken", "refreshtoken"
+        ]
+        return segments.contains(where: { credentialSegments.contains($0) })
+    }
+
     static func isDeviceLocal(_ key: String) -> Bool {
-        deviceLocalKeys.contains(key) || deviceLocalPrefixes.contains { key.hasPrefix($0) }
+        isSensitive(key) || deviceLocalKeys.contains(key)
+            || deviceLocalPrefixes.contains { key.hasPrefix($0) }
     }
 
     /// 参与三方合并（分组 `ios:defaults`）的键。

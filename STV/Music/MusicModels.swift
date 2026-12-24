@@ -663,18 +663,18 @@ final class MusicStore: ObservableObject {
     }
 
     func reloadFromDefaults() {
-        favorites = load([MusicTrack].self, key: Self.favoritesKey) ?? []
-        playlists = load([MusicPlaylist].self, key: Self.playlistsKey) ?? []
-        cloudPlaylists = load([MusicPlaylist].self, key: Self.cloudPlaylistsKey) ?? []
-        recents = load([MusicTrack].self, key: Self.recentsKey) ?? []
-        nasConfigs = load([MusicNASConfig].self, key: Self.nasKey) ?? []
-        syncMeta = load(MusicSyncMeta.self, key: Self.syncMetaKey) ?? MusicSyncMeta()
-        settings = load(Settings.self, key: Self.settingsKey) ?? Settings()
+        if let v = SafeStoreCodec.reloadArray(MusicTrack.self, defaultsKey: Self.favoritesKey, current: favorites) { favorites = v }
+        if let v = SafeStoreCodec.reloadArray(MusicPlaylist.self, defaultsKey: Self.playlistsKey, current: playlists) { playlists = v }
+        if let v = SafeStoreCodec.reloadArray(MusicPlaylist.self, defaultsKey: Self.cloudPlaylistsKey, current: cloudPlaylists) { cloudPlaylists = v }
+        if let v = SafeStoreCodec.reloadArray(MusicTrack.self, defaultsKey: Self.recentsKey, current: recents) { recents = v }
+        if let v = SafeStoreCodec.reloadArray(MusicNASConfig.self, defaultsKey: Self.nasKey, current: nasConfigs) { nasConfigs = v }
+        syncMeta = load(MusicSyncMeta.self, key: Self.syncMetaKey) ?? syncMeta
+        settings = load(Settings.self, key: Self.settingsKey) ?? settings
 
         // Zero built-in online music platforms on clean install: UI & MusicProviderHub only use
         // external `type: "music"` plugins + personal NAS + LX scripts. Preserve any stored prefs
         // so legacy WebDAV `.idjbackup` merge/restore round-trips remain intact.
-        sourcePrefs = load([MusicSourcePref].self, key: Self.sourcesKey) ?? []
+        if let v = SafeStoreCodec.reloadArray(MusicSourcePref.self, defaultsKey: Self.sourcesKey, current: sourcePrefs) { sourcePrefs = v }
     }
 
     var enabledOnlineSources: [MusicSourceKind] {
@@ -1034,11 +1034,23 @@ final class MusicStore: ObservableObject {
             return pl
         }
 
-        // 4. NAS configs unioned by id (honoring deletions)
+        // 4. NAS configs unioned by id (honoring deletions).
+        // 备份/同步不带 NAS 密码：incoming 密码为空时保留本机密码，
+        // 其余字段（服务器/用户名/启用）仍以 incoming 为准。
         var nasById: [String: MusicNASConfig] = [:]
         var nasOrder: [String] = []
-        for n in incomingNas + localNas {
-            if nasById[n.id] == nil { nasById[n.id] = n; nasOrder.append(n.id) }
+        for n in localNas where nasById[n.id] == nil {
+            nasById[n.id] = n; nasOrder.append(n.id)
+        }
+        for n in incomingNas {
+            if var cur = nasById[n.id] {
+                let localPassword = cur.password
+                cur = n
+                if cur.password.isEmpty { cur.password = localPassword }
+                nasById[n.id] = cur
+            } else {
+                nasById[n.id] = n; nasOrder.append(n.id)
+            }
         }
         let mergedNas = nasOrder.compactMap { id -> MusicNASConfig? in
             if (meta.deletedNas[id] ?? 0) > 0 { return nil }
@@ -1324,7 +1336,6 @@ final class MusicStore: ObservableObject {
     }
 
     private func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+        SafeStoreCodec.decode(type, defaultsKey: key)
     }
 }

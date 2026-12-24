@@ -146,7 +146,21 @@ struct DSSlider: View {
             let delta = step ?? span / 20
             onEditing(true); apply(min(max(value + (d == .increment ? delta : -delta), range.lowerBound), range.upperBound)); onEditing(false)
         }
-        .onDisappear { trailingWork?.cancel(); trailingWork = nil }
+        .onDisappear { finishDisappearing() }
+    }
+
+    /// 拖动中途视图消失（sheet 被关/切页）：尾随提交不能再等，最新草稿
+    /// 立即提交（拖动中已多次提交，终值本就该生效），并把草稿/编辑态
+    /// 通知清掉，调用方不会卡在预览态。
+    private func finishDisappearing() {
+        trailingWork?.cancel(); trailingWork = nil
+        guard dragging || draft != nil else { return }
+        dragging = false
+        if let draft { apply(draft) }
+        draft = nil
+        lastCommit = nil
+        onDraft?(nil)
+        onEditing(false)
     }
 
     @ViewBuilder private var thumbView: some View {
@@ -217,7 +231,20 @@ struct ThrottledSlider: View {
                 Slider(value: draftBinding, in: range, onEditingChanged: editingChanged)
             }
         }
-        .onDisappear { trailingWork?.cancel(); trailingWork = nil }
+        .onDisappear { finishDisappearing() }
+    }
+
+    /// 消失语义：普通节流滑杆提交最新草稿；releaseOnly 的草稿带破坏性
+    /// 副作用（seek/裁剪），没松手就消失等于放弃，不应用。两种都清草稿
+    /// 并回调 onDraft(nil)，预览态不残留。
+    private func finishDisappearing() {
+        trailingWork?.cancel(); trailingWork = nil
+        guard editing || draft != nil else { return }
+        editing = false
+        if !releaseOnly, let draft { commit(draft) }
+        draft = nil
+        lastCommit = nil
+        onDraft?(nil)
     }
 
     private var draftBinding: Binding<Double> {

@@ -289,8 +289,7 @@ struct MusicFXSettings: Codable, Equatable {
     static let storageKey = "stv.music.fx.v1"
 
     static func load() -> MusicFXSettings {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              var decoded = try? JSONDecoder().decode(MusicFXSettings.self, from: data) else {
+        guard var decoded = SafeStoreCodec.decode(MusicFXSettings.self, defaultsKey: storageKey) else {
             return MusicFXSettings()
         }
         if decoded.bands.count != 10 {

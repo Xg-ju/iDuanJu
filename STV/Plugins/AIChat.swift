@@ -87,6 +87,10 @@ final class AIChatStore: ObservableObject {
 
     private let d = UserDefaults.standard
     private var sendTask: Task<Void, Never>?
+    /// 在途轮次的身份：回复/提示/状态只认发起时的会话与轮次，
+    /// 中途切换会话不会串话，停止/删除/清空后迟到的结果直接丢弃。
+    private var activeTurnID: UUID?
+    private var activeSessionID: UUID?
 
     static let avatarChoices = ["sparkles", "heart.fill", "moon.stars.fill", "star.fill",
                                 "cat.fill", "dog.fill", "leaf.fill", "flame.fill",
@@ -108,8 +112,8 @@ final class AIChatStore: ObservableObject {
         voiceIdentifier = d.string(forKey: "stv.aiChat.voice") ?? ""
         voiceRate = d.object(forKey: "stv.aiChat.voiceRate") as? Double ?? Double(AVSpeechUtteranceDefaultSpeechRate)
         voicePitch = d.object(forKey: "stv.aiChat.voicePitch") as? Double ?? 1.0
-        memories = Self.loadJSON("ai-chat-memory.json") ?? []
-        sessions = Self.loadJSON("ai-chat-sessions.json") ?? []
+        memories = Self.loadJSONArray("ai-chat-memory.json") ?? []
+        sessions = Self.loadJSONArray("ai-chat-sessions.json") ?? []
         if sessions.isEmpty { sessions = [AIChatSession()] }
         currentID = sessions.first?.id
     }
@@ -141,6 +145,7 @@ final class AIChatStore: ObservableObject {
     }
 
     func deleteSession(_ id: UUID) {
+        if activeSessionID == id { invalidateActiveTurn() }
         if let s = sessions.first(where: { $0.id == id }) {
             for m in s.messages { if let f = m.imageFile { Self.deleteImage(f) } }
         }
@@ -152,6 +157,7 @@ final class AIChatStore: ObservableObject {
 
     func clearCurrent() {
         guard let i = sessions.firstIndex(where: { $0.id == currentID }) else { return }
+        if activeSessionID == sessions[i].id { invalidateActiveTurn() }
         for m in sessions[i].messages { if let f = m.imageFile { Self.deleteImage(f) } }
         sessions[i].messages = []
         sessions[i].title = "新对话"
@@ -187,15 +193,17 @@ final class AIChatStore: ObservableObject {
         let transcript = cur.messages.suffix(20)
             .map { ($0.role == .user ? "用户：" : "\(displayName)：") + $0.text }
             .joined(separator: "\n")
-        sending = true
+        let sessionID = cur.id
+        let turnID = beginTurn(sessionID: sessionID)
         statusText = "提炼记忆中…"
         sendTask = Task {
-            defer { sending = false; statusText = nil }
+            defer { finishTurn(turnID) }
             do {
                 let reply = try await AIPluginFactory.chat(
                     config: config,
                     system: "从对话中提炼值得长期记住的用户事实（喜好/身份/习惯/明确要求），每行一条、≤30字；没有就只输出「无」。不要编造。",
                     user: transcript)
+                guard isActiveTurn(turnID, sessionID: sessionID) else { return }
                 var added = 0
                 for line in reply.components(separatedBy: "\n") {
                     let fact = line.trimmingCharacters(in: CharacterSet(charactersIn: " -·0123456789.、"))
@@ -203,9 +211,9 @@ final class AIChatStore: ObservableObject {
                         addMemory(fact); added += 1
                     }
                 }
-                appendNote(added > 0 ? "已记住 \(added) 条，可在设置里查看/删除" : "这段对话没提炼出新记忆")
+                appendNote(added > 0 ? "已记住 \(added) 条，可在设置里查看/删除" : "这段对话没提炼出新记忆", sessionID: sessionID, turnID: turnID)
             } catch {
-                appendNote("提炼失败：\(Self.describe(error))")
+                appendNote("提炼失败：\(Self.describe(error))", sessionID: sessionID, turnID: turnID)
             }
         }
     }
@@ -231,15 +239,42 @@ final class AIChatStore: ObservableObject {
         // 「记住…」本地直记，不依赖模型是否调工具
         if memoryEnabled, let fact = Self.rememberCommand(text) { addMemory(fact) }
 
-        sending = true
+        let sessionID = sessions[idx].id
+        let turnID = beginTurn(sessionID: sessionID)
         statusText = "\(displayName) 思考中…"
-        sendTask = Task { await self.runTurn() }
+        sendTask = Task { await self.runTurn(sessionID: sessionID, turnID: turnID) }
     }
 
-    func stopSending() {
-        sendTask?.cancel()
+    func stopSending() { invalidateActiveTurn() }
+
+    private func beginTurn(sessionID: UUID) -> UUID {
+        let turnID = UUID()
+        activeTurnID = turnID
+        activeSessionID = sessionID
+        sending = true
+        return turnID
+    }
+
+    private func finishTurn(_ turnID: UUID) {
+        guard activeTurnID == turnID else { return }
+        activeTurnID = nil
+        activeSessionID = nil
         sending = false
         statusText = nil
+    }
+
+    private func invalidateActiveTurn() {
+        sendTask?.cancel()
+        sendTask = nil
+        activeTurnID = nil
+        activeSessionID = nil
+        sending = false
+        statusText = nil
+    }
+
+    private func isActiveTurn(_ turnID: UUID, sessionID: UUID) -> Bool {
+        activeTurnID == turnID && activeSessionID == sessionID
+            && sessions.contains { $0.id == sessionID }
     }
 
     /// 重新生成最后一条回复：删掉尾部 assistant/toolNote 后重跑。
@@ -250,20 +285,21 @@ final class AIChatStore: ObservableObject {
         }
         guard sessions[idx].messages.last?.role == .user else { return }
         persistSessions()
-        sending = true
+        let sessionID = sessions[idx].id
+        let turnID = beginTurn(sessionID: sessionID)
         statusText = "\(displayName) 思考中…"
-        sendTask = Task { await self.runTurn() }
+        sendTask = Task { await self.runTurn(sessionID: sessionID, turnID: turnID) }
     }
 
-    private func runTurn() async {
-        defer { sending = false; statusText = nil }
+    private func runTurn(sessionID: UUID, turnID: UUID) async {
+        defer { finishTurn(turnID) }
         let config = AIPluginFactory.Config.load()
         guard !config.apiKey.trimmingCharacters(in: .whitespaces).isEmpty,
               !config.model.trimmingCharacters(in: .whitespaces).isEmpty else {
-            appendNote("先在下方设置里填你自己的 API key 和模型名（与 AI 全套共用，只存本机钥匙串）")
+            appendNote("先在下方设置里填你自己的 API key 和模型名（与 AI 全套共用，只存本机钥匙串）", sessionID: sessionID, turnID: turnID)
             return
         }
-        var wire = wireMessages()
+        var wire = wireMessages(sessionID: sessionID)
         var cards: [AIChatSearchCard] = []
         var keyword: String?
         var tools = toolsEnabled ? Self.toolDefinitions : nil
@@ -279,7 +315,7 @@ final class AIChatStore: ObservableObject {
                     // 接口/模型不支持 tools 时降级为纯聊天，不让整轮失败
                     guard tools != nil else { throw error }
                     tools = nil
-                    appendNote("当前模型不支持工具调用，已切换为纯聊天")
+                    appendNote("当前模型不支持工具调用，已切换为纯聊天", sessionID: sessionID, turnID: turnID)
                     continue
                 }
                 let calls = message["tool_calls"] as? [[String: Any]] ?? []
@@ -287,8 +323,10 @@ final class AIChatStore: ObservableObject {
                     let reply = (message["content"] as? String ?? "")
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     appendAssistant(reply.isEmpty ? "（模型没有返回内容，换个模型试试）" : reply,
-                                    cards: cards, keyword: keyword)
-                    if autoMemory, memoryEnabled { extractMemoriesQuietly(config: config) }
+                                    cards: cards, keyword: keyword, sessionID: sessionID, turnID: turnID)
+                    if autoMemory, memoryEnabled, isActiveTurn(turnID, sessionID: sessionID) {
+                        extractMemoriesQuietly(config: config, sessionID: sessionID)
+                    }
                     return
                 }
                 wire.append(message)
@@ -296,30 +334,40 @@ final class AIChatStore: ObservableObject {
                     let fn = call["function"] as? [String: Any] ?? [:]
                     let fname = fn["name"] as? String ?? ""
                     let args = Self.parseArgs(fn["arguments"] as? String ?? "{}")
-                    statusText = Self.toolStatus(fname, args: args)
+                    if isActiveTurn(turnID, sessionID: sessionID) {
+                        statusText = Self.toolStatus(fname, args: args)
+                    }
                     let result = await runTool(fname, args: args, cards: &cards, keyword: &keyword)
+                    guard isActiveTurn(turnID, sessionID: sessionID) else { return }
                     wire.append(["role": "tool",
                                  "tool_call_id": call["id"] as? String ?? fname,
                                  "content": result])
                 }
-                statusText = "\(displayName) 思考中…"
+                if isActiveTurn(turnID, sessionID: sessionID) {
+                    statusText = "\(displayName) 思考中…"
+                }
             }
-            appendAssistant("工具调用轮次用完了，换个问法试试。", cards: cards, keyword: keyword)
+            appendAssistant("工具调用轮次用完了，换个问法试试。", cards: cards, keyword: keyword,
+                            sessionID: sessionID, turnID: turnID)
         } catch {
-            if !Task.isCancelled { appendNote("出错了：\(Self.describe(error))") }
+            if !Task.isCancelled {
+                appendNote("出错了：\(Self.describe(error))", sessionID: sessionID, turnID: turnID)
+            }
         }
     }
 
-    private func extractMemoriesQuietly(config: AIPluginFactory.Config) {
-        guard let cur = current else { return }
+    private func extractMemoriesQuietly(config: AIPluginFactory.Config, sessionID: UUID) {
+        guard let cur = sessions.first(where: { $0.id == sessionID }) else { return }
         let transcript = cur.messages.suffix(6)
             .map { ($0.role == .user ? "用户：" : "\(displayName)：") + $0.text }
             .joined(separator: "\n")
         Task {
-            guard let reply = try? await AIPluginFactory.chat(
+            guard self.sessions.contains(where: { $0.id == sessionID }),
+                  let reply = try? await AIPluginFactory.chat(
                 config: config,
                 system: "从对话中提炼值得长期记住的用户事实（喜好/身份/习惯），每行一条≤30字；没有就只输出「无」。不要编造。",
                 user: transcript) else { return }
+            guard self.sessions.contains(where: { $0.id == sessionID }) else { return }
             for line in reply.components(separatedBy: "\n") {
                 let fact = line.trimmingCharacters(in: CharacterSet(charactersIn: " -·0123456789.、"))
                 if fact.count >= 4, fact != "无" { addMemory(fact) }
@@ -435,9 +483,9 @@ final class AIChatStore: ObservableObject {
         return parts.joined(separator: "\n")
     }
 
-    private func wireMessages() -> [[String: Any]] {
+    private func wireMessages(sessionID: UUID) -> [[String: Any]] {
         var wire: [[String: Any]] = [["role": "system", "content": systemPrompt()]]
-        guard let cur = current else { return wire }
+        guard let cur = sessions.first(where: { $0.id == sessionID }) else { return wire }
         for m in cur.messages.suffix(Self.contextMessages) {
             switch m.role {
             case .user:
@@ -458,25 +506,29 @@ final class AIChatStore: ObservableObject {
         return wire
     }
 
-    private func appendAssistant(_ text: String, cards: [AIChatSearchCard], keyword: String?) {
-        guard let idx = sessions.firstIndex(where: { $0.id == currentID }) else { return }
+    private func appendAssistant(_ text: String, cards: [AIChatSearchCard], keyword: String?,
+                                 sessionID: UUID, turnID: UUID) {
+        guard isActiveTurn(turnID, sessionID: sessionID),
+              let idx = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[idx].messages.append(AIChatMessage(
             role: .assistant, text: text,
             searchCards: cards.isEmpty ? nil : Array(cards.prefix(12)),
             searchKeyword: keyword))
         sessions[idx].updatedAt = Date()
-        moveCurrentToTop(idx)
+        moveSessionToTop(idx)
         persistSessions()
-        if autoSpeak { AIChatSpeaker.shared.speak(text, store: self) }
+        // 用户已切到别的会话时不突然朗读旧会话的回复。
+        if autoSpeak, currentID == sessionID { AIChatSpeaker.shared.speak(text, store: self) }
     }
 
-    private func appendNote(_ text: String) {
-        guard let idx = sessions.firstIndex(where: { $0.id == currentID }) else { return }
+    private func appendNote(_ text: String, sessionID: UUID, turnID: UUID) {
+        guard isActiveTurn(turnID, sessionID: sessionID),
+              let idx = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[idx].messages.append(AIChatMessage(role: .toolNote, text: text))
         persistSessions()
     }
 
-    private func moveCurrentToTop(_ idx: Int) {
+    private func moveSessionToTop(_ idx: Int) {
         guard idx > 0 else { return }
         let s = sessions.remove(at: idx)
         sessions.insert(s, at: 0)
@@ -516,8 +568,11 @@ final class AIChatStore: ObservableObject {
     }
 
     private static func loadJSON<T: Decodable>(_ name: String) -> T? {
-        guard let data = try? Data(contentsOf: dir.appendingPathComponent(name)) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
+        SafeStoreCodec.decode(T.self, from: try? Data(contentsOf: dir.appendingPathComponent(name)), label: "aichat.\(name)")
+    }
+
+    private static func loadJSONArray<Element: Decodable>(_ name: String) -> [Element]? {
+        SafeStoreCodec.decodeArray(Element.self, from: try? Data(contentsOf: dir.appendingPathComponent(name)), label: "aichat.\(name)")
     }
 
     private func persistSessions() {

@@ -155,8 +155,8 @@ final class PluginStore: ObservableObject {
         if d.object(forKey: Self.autoRefreshSubsKey) != nil {
             autoRefreshSubscriptions = d.bool(forKey: Self.autoRefreshSubsKey)
         }
-        if let data = try? Data(contentsOf: indexURL), let list = try? JSONDecoder().decode([InstalledPlugin].self, from: data) { plugins = list }
-        subscriptions = d.data(forKey: Self.subsKey).flatMap { try? JSONDecoder().decode([PluginSubscription].self, from: $0) } ?? []
+        plugins = SafeStoreCodec.decodeArray(InstalledPlugin.self, from: try? Data(contentsOf: indexURL), label: "plugins.index") ?? []
+        subscriptions = SafeStoreCodec.decodeArray(PluginSubscription.self, defaultsKey: Self.subsKey, defaults: d) ?? []
         publish()
         #if DEBUG
         DebugPlugins.seedIfRequested(self)
@@ -177,13 +177,16 @@ final class PluginStore: ObservableObject {
 
     func reloadFromDisk() {
         PluginRuntime.unloadAll()
-        if let data = try? Data(contentsOf: indexURL),
-           let list = try? JSONDecoder().decode([InstalledPlugin].self, from: data) {
-            plugins = list
+        // 索引文件坏了但一条都抢救不出来时保留内存旧列表，不让下一次 save 把空表写回。
+        if let data = try? Data(contentsOf: indexURL), !data.isEmpty {
+            let list = SafeStoreCodec.decodeArray(InstalledPlugin.self, from: data, label: "plugins.index") ?? []
+            if !list.isEmpty || plugins.isEmpty { plugins = list }
         } else {
             plugins = []
         }
-        subscriptions = d.data(forKey: Self.subsKey).flatMap { try? JSONDecoder().decode([PluginSubscription].self, from: $0) } ?? []
+        if let v = SafeStoreCodec.reloadArray(PluginSubscription.self, defaultsKey: Self.subsKey, current: subscriptions, defaults: d) {
+            subscriptions = v
+        }
         publish()
         ActorRankStore.shared.invalidate()
     }
@@ -204,13 +207,22 @@ final class PluginStore: ObservableObject {
     // MARK: Install / update
 
     func commit(_ p: PendingInstall) throws {
+        // 提交前按当前已钉作者钥再验一遍：待安装项可能在确认界面停留很久，
+        // 期间同插件可能已被别的路径更新/钉钥，不能拿旧结论落盘。
+        let current = plugin(p.manifest.id)
+        let verified = try PluginSignature.verify(manifest: p.manifest,
+                                                  entryData: Data(p.source.utf8),
+                                                  pinnedPublicKey: current?.publicKey)
+        guard verified.fileHashes[p.manifest.entry] == p.fileHash else {
+            throw PluginError.integrity("待安装脚本哈希已变化，请重新导入")
+        }
         let dir = PluginPaths.dir(p.manifest.id)
         try Data(p.source.utf8).write(to: dir.appendingPathComponent(p.manifest.entry), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try JSONEncoder().encode(p.manifest).write(to: dir.appendingPathComponent("manifest.json"), options: .atomic)
         var rec = p.existing ?? InstalledPlugin(manifest: p.manifest, fileHashes: [:], origin: p.origin)
         rec.manifest = p.manifest
         rec.fileHashes = [p.manifest.entry: p.fileHash]
-        rec.publicKey = p.signedBy ?? rec.publicKey
+        rec.publicKey = verified.publicKey ?? current?.publicKey ?? rec.publicKey
         rec.origin = p.origin
         rec.updatedAt = Date()
         rec.failures = 0
@@ -823,12 +835,15 @@ enum PluginInstaller {
         let problems = m.problems()
         guard problems.isEmpty else { throw PluginError.invalidManifest(problems) }
         guard let text = String(data: source, encoding: .utf8) else { throw PluginError.install("脚本不是 UTF-8 文本") }
-        let hash = PluginManifest.fileHash(source)
         let existing = PluginStore.snapshot(m.id)
-        let signer: String? = m.integrity?.signature?.publicKey
         if let e = existing, PluginManifest.compare(m.version, e.manifest.version) < 0 {
             throw PluginError.install("版本 \(m.version) 比已安装的 \(e.manifest.version) 旧")
         }
+        // 先验哈希/签名/钉钥，再进沙箱编译检查：坏包不执行任何顶层代码。
+        let verified = try PluginSignature.verify(manifest: m, entryData: source,
+                                                  pinnedPublicKey: existing?.publicKey)
+        let hash = verified.fileHashes[m.entry] ?? PluginManifest.fileHash(source)
+        let signer: String? = verified.publicKey
         // Compile check in a throw-away sandbox with no network (top-level code cannot phone home).
         let exported = try PluginRuntime.syntaxCheck(manifest: m, source: text)
         for c in m.type.requiredCapabilities where !exported.contains(c) { throw PluginError.install("脚本没有实现 \(c)()") }
@@ -944,6 +959,7 @@ enum PluginRuntime {
         let dir = PluginPaths.dir(id)
         let file = dir.appendingPathComponent(rec.manifest.entry)
         guard let data = try? Data(contentsOf: file) else { throw PluginError.integrity("脚本文件缺失") }
+        try PluginSignature.verifyInstalled(rec, entryData: data)
         var settings = rec.settings
         for s in rec.manifest.settings ?? [] where s.type == "secret" { settings[s.key] = nil }
         let inst = try await Task.detached(priority: .userInitiated) {

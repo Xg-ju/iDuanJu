@@ -47,11 +47,12 @@ final class MangaStore: ObservableObject {
 
     private init() {
         if MangaFixtures.provider != nil { return }   // DEBUG fixture runs: in-memory only
-        favorites = load("stv.manga.favorites") ?? []
+        favorites = SafeStoreCodec.decodeArray(MangaItem.self, defaultsKey: "stv.manga.favorites") ?? []
         favMeta = load("stv.manga.favMeta") ?? MangaFavMeta()
-        progress = load("stv.manga.progress") ?? [:]
+        progress = SafeStoreCodec.decodeDictionary(MangaProgress.self, defaultsKey: "stv.manga.progress") ?? [:]
         progressMeta = load("stv.manga.progressMeta") ?? MangaProgressMeta()
-        offline = (load("stv.manga.offline") as [String: MangaOffline]?)?.mapValues { var o = $0; if o.state == .running { o.state = .failed; o.error = "已中断" }; return o } ?? [:]
+        offline = (SafeStoreCodec.decodeDictionary(MangaOffline.self, defaultsKey: "stv.manga.offline") ?? [:])
+            .mapValues { var o = $0; if o.state == .running { o.state = .failed; o.error = "已中断" }; return o }
     }
 
     static func key(_ m: MangaItem, _ c: MangaChapter) -> String { m.id + "#" + c.chapterId }
@@ -128,10 +129,10 @@ final class MangaStore: ObservableObject {
     var recent: [MangaProgress] { progress.values.sorted { $0.updatedAt > $1.updatedAt } }
 
     func reloadFromDefaults() {
-        favorites = load("stv.manga.favorites") ?? []
-        favMeta = load("stv.manga.favMeta") ?? MangaFavMeta()
-        progress = load("stv.manga.progress") ?? [:]
-        progressMeta = load("stv.manga.progressMeta") ?? MangaProgressMeta()
+        if let v = SafeStoreCodec.reloadArray(MangaItem.self, defaultsKey: "stv.manga.favorites", current: favorites) { favorites = v }
+        favMeta = load("stv.manga.favMeta") ?? favMeta
+        if let v = SafeStoreCodec.reloadDictionary(MangaProgress.self, defaultsKey: "stv.manga.progress", current: progress) { progress = v }
+        progressMeta = load("stv.manga.progressMeta") ?? progressMeta
     }
 
     nonisolated static func mergeProgress(
@@ -265,6 +266,6 @@ final class MangaStore: ObservableObject {
     var offlineList: [MangaOffline] { offline.values.sorted { ($0.item.title, $0.chapter.index) < ($1.item.title, $1.chapter.index) } }
 
     private func persistOffline() { save(offline, "stv.manga.offline") }
-    private func load<T: Decodable>(_ k: String) -> T? { d.data(forKey: k).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    private func load<T: Decodable>(_ k: String) -> T? { SafeStoreCodec.decode(T.self, defaultsKey: k, defaults: d) }
     private func save<T: Encodable>(_ v: T, _ k: String) { if MangaFixtures.provider != nil { return }; if let data = try? JSONEncoder().encode(v) { d.set(data, forKey: k) } }
 }

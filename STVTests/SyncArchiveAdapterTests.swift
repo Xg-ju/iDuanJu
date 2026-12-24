@@ -164,7 +164,7 @@ final class SyncArchiveAdapterTests: XCTestCase {
         let merged = try XCTUnwrap(restored.portable?.pluginBundles?.first)
         XCTAssertEqual(merged.enabled, false)
         XCTAssertEqual(merged.bundleText, "v2")
-        XCTAssertEqual(merged.cookies?.first?.name, "c", "cookies 不参与比较，原样带上云端的")
+        XCTAssertNil(merged.cookies, "cookies 是本机登录凭据，不随同步走")
     }
 
     func testPluginBundleClearedSettingsAndDomainsPropagate() throws {
@@ -174,7 +174,7 @@ final class SyncArchiveAdapterTests: XCTestCase {
         let merged = try XCTUnwrap(restored.portable?.pluginBundles?.first)
         XCTAssertEqual(merged.settings, [:], "对端清空非 secret 设置要同步为显式空字典")
         XCTAssertEqual(merged.extraDomains, [], "对端清空 extraDomains 要同步为空数组")
-        XCTAssertEqual(merged.storageJson, "", "对端清空 storageJson 要同步为空字符串")
+        XCTAssertNil(merged.storageJson, "storage 是插件私有存储，不随同步走")
     }
 
     func testMixedCaseTGChannelOrderAndRemovalIDs() throws {

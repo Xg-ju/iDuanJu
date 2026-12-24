@@ -436,7 +436,7 @@ final class SourceGate: ObservableObject {
     }
 
     private static func decodeFolders(from data: Data?) -> [HomeFolder] {
-        guard let data, let list = try? JSONDecoder().decode([HomeFolder].self, from: data) else { return [] }
+        guard let list = SafeStoreCodec.decodeArray(HomeFolder.self, from: data, label: "home.folders") else { return [] }
         return list.map { f in
             var copy = f
             copy.sourceKeys = Array(NSOrderedSet(array: f.sourceKeys.map(Self.normalizeHomeKey))) as? [String] ?? f.sourceKeys.map(Self.normalizeHomeKey)

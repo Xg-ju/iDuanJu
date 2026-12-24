@@ -139,9 +139,7 @@ final class AppFontStore: ObservableObject {
     }
 
     private static func loadFamilies() -> [Family] {
-        guard let data = UserDefaults.standard.data(forKey: familiesKey),
-              let list = try? JSONDecoder().decode([Family].self, from: data) else { return [] }
-        return list
+        SafeStoreCodec.decodeArray(Family.self, defaultsKey: familiesKey) ?? []
     }
 
     private static func saveFamilies(_ list: [Family]) {

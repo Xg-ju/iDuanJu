@@ -816,9 +816,10 @@ final class AppFontRoleStore: ObservableObject {
     }
 
     func reloadFromDefaults() {
-        let loaded = Self.load()
-        if overrides != loaded { overrides = loaded }
-        Self.snapshot = loaded
+        if let loaded = SafeStoreCodec.reloadDictionary(FontRoleOverride.self, defaultsKey: Self.key, current: overrides) {
+            if overrides != loaded { overrides = loaded }
+            Self.snapshot = loaded
+        }
     }
 
     /// 已覆盖的角色数量，给入口行显示摘要。
@@ -833,9 +834,7 @@ final class AppFontRoleStore: ObservableObject {
     }
 
     private static func load() -> [String: FontRoleOverride] {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) else { return [:] }
-        return map
+        SafeStoreCodec.decodeDictionary(FontRoleOverride.self, defaultsKey: key) ?? [:]
     }
 
     private static func persist(_ map: [String: FontRoleOverride]) {

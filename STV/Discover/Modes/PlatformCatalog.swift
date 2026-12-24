@@ -102,8 +102,7 @@ extension DiscoverPlatform {
     }
 
     static func loadDynamicCache() -> [DiscoverPlatform] {
-        guard let data = UserDefaults.standard.data(forKey: dynamicCacheKey),
-              let records = try? JSONDecoder().decode([DynamicRecord].self, from: data)
+        guard let records = SafeStoreCodec.decodeArray(DynamicRecord.self, defaultsKey: dynamicCacheKey)
         else { return [] }
         return records.map { record in
             DiscoverPlatform(

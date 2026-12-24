@@ -30,6 +30,7 @@ enum SyncArchiveDoc {
     static let homeFoldersField = "homeFolders"
     static let preferLXField = "music.preferLXSource"
     static let pluginCookiesField = "cookies"
+    static let pluginStorageField = "storageJson"
     /// `tvbox_store_v2.json` 中按分组合并的字段；`repos` / `depots` 走集合，`latency` 是本机测速结果。
     static let tvboxGroupFields = ["active", "lastSite", "lastLive", "favorites", "unlocked", "aliases", "allowLan", "doh"]
     static let tvboxReposField = "repos"
@@ -80,7 +81,10 @@ enum SyncArchiveDoc {
         }
         if let list = portable.pluginBundles {
             let items = collection(list, id: \.id)
-            doc.collections[CollectionName.pluginBundles] = items.mapValues { $0.filter { $0.key != pluginCookiesField } }
+            // cookie/storage 是本机登录与私有存储，不参与比较也不随同步走。
+            doc.collections[CollectionName.pluginBundles] = items.mapValues {
+                $0.filter { $0.key != pluginCookiesField && $0.key != pluginStorageField }
+            }
         }
         // 条目 id 用小写用户名，与 TGStore 的频道 id 一致
         if let list = portable.tgChannels { doc.collections[CollectionName.tgChannels] = collection(list) { $0.username.lowercased() } }
@@ -115,7 +119,8 @@ enum SyncArchiveDoc {
 
     static func legadoSources(_ archive: AppBackup.Archive) -> [Any]? {
         guard let base64 = archive.legadoSourcesBase64, let data = Data(base64Encoded: base64) else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+        let sanitized = AppBackup.sanitizedLegadoSourcesData(data)
+        return (try? JSONSerialization.jsonObject(with: sanitized)) as? [Any]
     }
 
     // MARK: 工具

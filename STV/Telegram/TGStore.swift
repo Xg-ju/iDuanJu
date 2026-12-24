@@ -43,7 +43,7 @@ final class TGStore: ObservableObject {
             try await TGClient.shared.page(channel, before: before, query: query)
         }
 
-        if let data = d.data(forKey: "stv.tg.channels"), let c = try? JSONDecoder().decode([TGChannel].self, from: data) {
+        if let c = SafeStoreCodec.decodeArray(TGChannel.self, defaultsKey: "stv.tg.channels", defaults: d) {
             channels = c
         } else {
             channels = Self.presets
@@ -58,8 +58,7 @@ final class TGStore: ObservableObject {
         loadSettings()
         if cacheDir != nil {
             for c in channels {
-                if let data = try? Data(contentsOf: file(c.id)),
-                   let old = try? JSONDecoder().decode([TGPost].self, from: data) {
+                if let old = SafeStoreCodec.decodeArray(TGPost.self, from: try? Data(contentsOf: file(c.id)), label: "tg.posts.\(c.id)") {
                     posts[c.id] = old
                 }
             }
@@ -71,7 +70,7 @@ final class TGStore: ObservableObject {
         Task {
             let cached = await Task.detached(priority: .userInitiated) {
                 files.compactMap { id, url -> (String, [TGPost])? in
-                    (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([TGPost].self, from: $0) }.map { (id, $0) }
+                    SafeStoreCodec.decodeArray(TGPost.self, from: try? Data(contentsOf: url), label: "tg.posts.\(id)").map { (id, $0) }
                 }
             }.value
             for (id, old) in cached where channel(id) != nil {
@@ -96,16 +95,14 @@ final class TGStore: ObservableObject {
     }
 
     private func loadSettings() {
-        if let data = d.data(forKey: "stv.tg.rules"), let r = try? JSONDecoder().decode([TGRule].self, from: data) { rules = r }
+        if let r = SafeStoreCodec.decodeArray(TGRule.self, defaultsKey: "stv.tg.rules", defaults: d) { rules = r }
         mode = TGFilterMode(rawValue: d.string(forKey: "stv.tg.mode") ?? "") ?? .fold
         heuristics = d.object(forKey: "stv.tg.heuristics") as? Bool ?? true
     }
 
     func reloadFromDefaults() {
-        if let data = d.data(forKey: "stv.tg.channels"), let c = try? JSONDecoder().decode([TGChannel].self, from: data) {
+        if let c = SafeStoreCodec.reloadArray(TGChannel.self, defaultsKey: "stv.tg.channels", current: channels, defaults: d) {
             channels = c
-        } else {
-            channels = Self.presets
         }
         loadSettings()
     }

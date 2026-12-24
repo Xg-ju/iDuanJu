@@ -422,10 +422,9 @@ final class IPTVStore: ObservableObject {
     }
 
     private static func loadFromDisk() -> [IPTVSource] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([IPTVSource].self, from: data)) ?? []
+        SafeStoreCodec.decodeArray(IPTVSource.self, from: try? Data(contentsOf: fileURL), label: "iptv.sources") {
+            $0.dateDecodingStrategy = .iso8601
+        } ?? []
     }
 
     private func saveToDisk() {

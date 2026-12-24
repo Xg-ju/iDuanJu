@@ -156,7 +156,7 @@ final class ContentFilterStore: ObservableObject {
     static func joined(_ words: [String]) -> String { words.joined(separator: "\n") }
 
     private static func load(_ d: UserDefaults, _ key: String, _ fallback: [String]) -> [String] {
-        guard let data = d.data(forKey: key), let v = try? JSONDecoder().decode([String].self, from: data) else { return fallback }
+        guard let v = SafeStoreCodec.decodeArray(String.self, defaultsKey: key, defaults: d) else { return fallback }
         return v
     }
 }

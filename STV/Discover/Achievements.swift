@@ -443,7 +443,7 @@ final class AchievementCenter: ObservableObject {
 
     private func load() {
         guard let data = UserDefaults.standard.data(forKey: Self.archiveKey),
-              let archive = try? JSONDecoder().decode(AchievementArchive.self, from: data) else { return }
+              let archive = SafeStoreCodec.decode(AchievementArchive.self, from: data, label: "achievements.archive") else { return }
         apply(archive)
     }
 

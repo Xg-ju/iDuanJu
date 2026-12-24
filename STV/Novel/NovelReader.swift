@@ -1687,6 +1687,16 @@ struct PillSlider: View {
             value = (value + (dir == .increment ? 0.05 : -0.05)).clamped
             onEditing(false)
         }
+        .onDisappear {
+            // 拖动中途消失：提交最新草稿并报松手，调用方不卡在编辑态。
+            trailingWork?.cancel(); trailingWork = nil
+            guard dragging || draft != nil else { return }
+            dragging = false
+            if let draft { value = draft }
+            draft = nil
+            lastCommit = nil
+            onEditing(false)
+        }
     }
 }
 

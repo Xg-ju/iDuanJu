@@ -148,8 +148,7 @@ enum LegadoCookies {
 
     private static func load() -> [Stored] {
         if let m = mem { return m }
-        guard let d = UserDefaults.standard.data(forKey: key),
-              let list = try? JSONDecoder().decode([Stored].self, from: d) else {
+        guard let list = SafeStoreCodec.decodeArray(Stored.self, defaultsKey: key) else {
             mem = []
             return []
         }
@@ -172,11 +171,8 @@ enum LegadoCookies {
 
     static func reloadFromDefaults() {
         lock.lock(); defer { lock.unlock() }
-        if let d = UserDefaults.standard.data(forKey: key),
-           let list = try? JSONDecoder().decode([Stored].self, from: d) {
+        if let list = SafeStoreCodec.reloadArray(Stored.self, defaultsKey: key, current: mem ?? []) {
             mem = list
-        } else {
-            mem = []
         }
     }
 

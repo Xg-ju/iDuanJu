@@ -63,11 +63,11 @@ final class LibraryStore: ObservableObject {
 
     private let d = UserDefaults.standard
     private init() {
-        progress = load("stv.progress") ?? [:]
+        progress = SafeStoreCodec.decodeDictionary(WatchProgress.self, defaultsKey: "stv.progress") ?? [:]
         progressMeta = load("stv.progressMeta") ?? WatchHistoryMeta()
-        allFavorites = load("stv.favorites") ?? []
+        allFavorites = SafeStoreCodec.decodeArray(HGSeries.self, defaultsKey: "stv.favorites") ?? []
         favoritesMeta = load("stv.favoritesMeta") ?? FavoritesMeta()
-        searchHistory = load("stv.searchHistory") ?? []
+        searchHistory = SafeStoreCodec.decodeArray(String.self, defaultsKey: "stv.searchHistory") ?? []
         searchHistoryMeta = load("stv.searchHistoryMeta") ?? SearchHistoryMeta()
     }
 
@@ -407,12 +407,12 @@ final class LibraryStore: ObservableObject {
         persistTask?.cancel()
         persistTask = nil
         live.removeAll()
-        progress = load("stv.progress") ?? [:]
-        progressMeta = load("stv.progressMeta") ?? WatchHistoryMeta()
-        allFavorites = load("stv.favorites") ?? []
-        favoritesMeta = load("stv.favoritesMeta") ?? FavoritesMeta()
-        searchHistory = load("stv.searchHistory") ?? []
-        searchHistoryMeta = load("stv.searchHistoryMeta") ?? SearchHistoryMeta()
+        if let v = SafeStoreCodec.reloadDictionary(WatchProgress.self, defaultsKey: "stv.progress", current: progress) { progress = v }
+        progressMeta = load("stv.progressMeta") ?? progressMeta
+        if let v = SafeStoreCodec.reloadArray(HGSeries.self, defaultsKey: "stv.favorites", current: allFavorites) { allFavorites = v }
+        favoritesMeta = load("stv.favoritesMeta") ?? favoritesMeta
+        if let v = SafeStoreCodec.reloadArray(String.self, defaultsKey: "stv.searchHistory", current: searchHistory) { searchHistory = v }
+        searchHistoryMeta = load("stv.searchHistoryMeta") ?? searchHistoryMeta
     }
 
     /// Test helper: clears local library data AND deletion tombstones to simulate a genuine fresh install.
@@ -748,7 +748,7 @@ final class LibraryStore: ObservableObject {
         return (outList, FavoritesMeta(added: trimmedAdded, deleted: trimmedDeleted, clearedAt: clearedAt))
     }
 
-    private func load<T: Decodable>(_ k: String) -> T? { d.data(forKey: k).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    private func load<T: Decodable>(_ k: String) -> T? { SafeStoreCodec.decode(T.self, defaultsKey: k, defaults: d) }
     private func save<T: Encodable>(_ v: T, _ k: String) { if let data = try? JSONEncoder().encode(v) { d.set(data, forKey: k) } }
 }
 
@@ -770,10 +770,7 @@ final class UpcomingNotifier: ObservableObject {
     @Published private(set) var entries: [String: Entry] = [:]
 
     private init() {
-        if let d = UserDefaults.standard.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode([String: Entry].self, from: d) {
-            entries = decoded
-        }
+        entries = SafeStoreCodec.decodeDictionary(Entry.self, defaultsKey: storageKey) ?? [:]
     }
 
     func isReserved(_ seriesId: String) -> Bool {

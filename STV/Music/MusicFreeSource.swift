@@ -85,13 +85,15 @@ final class MusicFreePluginStore: ObservableObject {
     }
 
     private init() {
-        plugins = Self.loadFromDisk(Self.pluginsFileURL, as: [MusicFreePluginConfig].self) ?? []
-        subscriptions = Self.loadFromDisk(Self.subsFileURL, as: [MusicFreeSubscription].self) ?? []
+        plugins = SafeStoreCodec.decodeArray(MusicFreePluginConfig.self, from: try? Data(contentsOf: Self.pluginsFileURL), label: "music.free.plugins") ?? []
+        subscriptions = SafeStoreCodec.decodeArray(MusicFreeSubscription.self, from: try? Data(contentsOf: Self.subsFileURL), label: "music.free.subscriptions") ?? []
     }
 
     func reloadFromDisk() {
-        plugins = Self.loadFromDisk(Self.pluginsFileURL, as: [MusicFreePluginConfig].self) ?? []
-        subscriptions = Self.loadFromDisk(Self.subsFileURL, as: [MusicFreeSubscription].self) ?? []
+        let loadedPlugins = SafeStoreCodec.decodeArray(MusicFreePluginConfig.self, from: try? Data(contentsOf: Self.pluginsFileURL), label: "music.free.plugins") ?? []
+        if !loadedPlugins.isEmpty || plugins.isEmpty { plugins = loadedPlugins }
+        let loadedSubs = SafeStoreCodec.decodeArray(MusicFreeSubscription.self, from: try? Data(contentsOf: Self.subsFileURL), label: "music.free.subscriptions") ?? []
+        if !loadedSubs.isEmpty || subscriptions.isEmpty { subscriptions = loadedSubs }
     }
 
     func mergeFromSync(_ incomingPlugins: [MusicFreePluginConfig], subscriptions incomingSubs: [MusicFreeSubscription]) {
@@ -127,8 +129,7 @@ final class MusicFreePluginStore: ObservableObject {
     }
 
     private nonisolated static func loadFromDisk<T: Decodable>(_ url: URL, as type: T.Type) -> T? {
-        guard let d = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(type, from: d)
+        SafeStoreCodec.decode(type, from: try? Data(contentsOf: url), label: "music.free.\(url.lastPathComponent)")
     }
 
     private func persist() {
@@ -140,7 +141,7 @@ final class MusicFreePluginStore: ObservableObject {
     }
 
     nonisolated static func enabledPluginsSync(capability: String? = nil) -> [MusicFreePluginConfig] {
-        let all = loadFromDisk(pluginsFileURL, as: [MusicFreePluginConfig].self) ?? []
+        let all = SafeStoreCodec.decodeArray(MusicFreePluginConfig.self, from: try? Data(contentsOf: pluginsFileURL), label: "music.free.plugins") ?? []
         return all.filter { cfg in
             cfg.enabled && (capability == nil || cfg.capabilities.contains(capability!))
         }
@@ -148,7 +149,7 @@ final class MusicFreePluginStore: ObservableObject {
 
     nonisolated static func pluginSync(forPluginID pid: String) -> MusicFreePluginConfig? {
         let rawId = pid.hasPrefix("mf:") ? String(pid.dropFirst(3)) : pid
-        let all = loadFromDisk(pluginsFileURL, as: [MusicFreePluginConfig].self) ?? []
+        let all = SafeStoreCodec.decodeArray(MusicFreePluginConfig.self, from: try? Data(contentsOf: pluginsFileURL), label: "music.free.plugins") ?? []
         return all.first { $0.id == rawId }
     }
 
