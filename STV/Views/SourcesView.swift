@@ -110,7 +110,7 @@ struct SourcesView: View {
                     danmakuPreferences
                     privacy
             }
-            .padding(.top, 4).padding(.bottom, 32)
+            .padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
         .dsNavigation("片源管理")
@@ -227,7 +227,7 @@ struct SourcesView: View {
             .dsRow(vertical: 14)
             VStack(alignment: .leading, spacing: 8) {
                 DSRowLabel(title: "弹幕不透明度", icon: "circle.lefthalf.filled", value: "\(Int((danmaku.opacity * 100).rounded()))%")
-                ThrottledSlider(value: $danmaku.opacity, range: 0.20...1.0, step: 0.05)
+                ThrottledSlider(value: $danmaku.opacity, range: 0.20...1.0, step: 0.05, commitInterval: 0)
                     .tint(STVTheme.accent)
             }
             .dsRow(vertical: 12)
@@ -237,7 +237,7 @@ struct SourcesView: View {
                     icon: "textformat.size",
                     value: "\(Int((danmaku.fontScale * 100).rounded()))% · \(Int(danmaku.fontPoints.rounded())) pt"
                 )
-                ThrottledSlider(value: $danmaku.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, step: 0.05)
+                ThrottledSlider(value: $danmaku.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, step: 0.05, commitInterval: 0.05)
                     .tint(STVTheme.accent)
                 HStack(spacing: 6) {
                     ForEach(DanmakuSettings.fontScalePresets, id: \.label) { preset in
@@ -322,7 +322,7 @@ struct SourcesView: View {
                         Text("新启用或新安装的插件会自动排在末尾，也可以随时在首页右上角展开面板里点击「排序」快速调整。")
                             .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xs)
                     }
-                    .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 28)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 28)
                 }
                 .scrollDisabled(draggingRow)
             }
@@ -351,7 +351,7 @@ struct SourcesView: View {
         }
 
         private func reloadItems() {
-            // 列表始终展示六个主导航项（隐藏项也留在列表里，可重新打开）。
+            // 列表始终展示全部主导航项（含「搜索」；隐藏项也留在列表里，可重新打开）。侧栏与底栏共用这份顺序/命名/开关。
             items = RootTabView.visibleItems(showMusic: true, showNovel: true,
                                              order: gate.bottomTabOrder,
                                              labels: gate.bottomTabLabels,
@@ -359,7 +359,7 @@ struct SourcesView: View {
         }
 
         var body: some View {
-            DSSheet("底栏排序与命名", subtitle: "按住右侧 ≡ 拖动调整顺序，点击铅笔修改名称", onClose: { dismiss() }) {
+            DSSheet("底栏排序与命名", subtitle: "含「搜索」；按住右侧 ≡ 拖动排序，铅笔改名，开关显隐（侧栏同步）", onClose: { dismiss() }) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(spacing: 0) {
@@ -477,7 +477,7 @@ struct SourcesView: View {
                             .lineSpacing(3)
                             .padding(.horizontal, DS.Space.xs)
                     }
-                    .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 28)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 28)
                 }
                 .scrollDisabled(draggingKey != nil)
             }
@@ -791,7 +791,7 @@ struct LicensesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .dsCard(DS.Radius.xl)
-            }.padding(.horizontal, DS.Space.page).padding(.top, 4).padding(.bottom, 32)
+            }.padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
         .dsNavigation("开源许可")
@@ -830,7 +830,7 @@ struct SiteLogView: View {
                     Text(l).font(.caption2.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                 }
             }
-            .padding(.horizontal, DS.Space.page).padding(.bottom, 32)
+            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .dsNavigation("站点诊断日志") {
             DSBarButton(systemName: "doc.on.doc") {

@@ -310,10 +310,18 @@ struct MusicFXSettings: Codable, Equatable {
 final class MusicFXStore: ObservableObject {
     static let shared = MusicFXStore()
 
+    private var saveWork: DispatchWorkItem?
+
     @Published var settings: MusicFXSettings {
         didSet {
             guard settings != oldValue else { return }
-            settings.save()
+            // 落盘防抖 0.3s：拖动/EQ 逐档提交时 DSP 参数立即生效，
+            // 不再每档 JSON 编码写盘。
+            saveWork?.cancel()
+            let snapshot = settings
+            let work = DispatchWorkItem { snapshot.save() }
+            saveWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
             MusicFXParams.shared.set(settings)
             if settings.on != oldValue.on {
                 MusicPlayerEngine.shared.applyEffectsState()
@@ -786,7 +794,7 @@ struct MusicEffectsSheet: View {
                     .font(.stv(13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(YMTheme.secondary(scheme))
             }
-            ThrottledSlider(value: value, range: range, step: 0.5, commitInterval: 0.15)
+            ThrottledSlider(value: value, range: range, step: 0.5, commitInterval: 0.05)
                 .tint(YMTheme.accent(scheme))
         }
     }

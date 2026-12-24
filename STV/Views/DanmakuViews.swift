@@ -181,7 +181,19 @@ final class DanmakuSettings: ObservableObject {
         save()
     }
 
+    private var saveWork: DispatchWorkItem?
+
+    /// 落盘防抖 0.3s：不透明度滑杆逐帧提交时只更新内存值（弹幕层实时跟随），
+    /// 不再每帧整组写 11 个 UserDefaults 键。
     private func save() {
+        guard !suppressSave else { return }
+        saveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveNow() }
+        saveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    private func saveNow() {
         guard !suppressSave else { return }
         d.set(enabled, forKey: "stv.dm.enabled")
         d.set(area.rawValue, forKey: "stv.dm.area")
@@ -2038,7 +2050,7 @@ struct DanmakuSettingsSheet: View {
             // Opacity continuous slider
             VStack(alignment: .leading, spacing: 6) {
                 sectionRow("不透明度", value: "\(Int((settings.opacity * 100).rounded()))%", color: STVTheme.accent)
-                ThrottledSlider(value: $settings.opacity, range: 0.20...1.00)
+                ThrottledSlider(value: $settings.opacity, range: 0.20...1.00, commitInterval: 0)
                     .tint(STVTheme.accent)
             }
 
@@ -2049,7 +2061,7 @@ struct DanmakuSettingsSheet: View {
                     value: "\(Int((settings.fontScale * 100).rounded()))% · \(Int(settings.fontPoints.rounded()))pt",
                     color: STVTheme.accent
                 )
-                ThrottledSlider(value: $settings.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale)
+                ThrottledSlider(value: $settings.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, commitInterval: 0.05)
                     .tint(STVTheme.accent)
                 HStack(spacing: 6) {
                     ForEach(DanmakuSettings.fontScalePresets, id: \.label) { preset in

@@ -1,23 +1,35 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 import WebKit
 
-/// 平台登录页：两个入口——「网页登录」（内嵌 WKWebView 登录后取 Cookie）
-/// 与「粘贴导入」（粘贴浏览器里复制的 Cookie 文本）。两条路都把 Cookie 交给
-/// 本地内核（`POST /api/v1/auth/{mode}/import`），之后所有请求都用这个账号。
+/// 平台登录页：入口按内核能力（auth/status 的 canQr/canImport）显隐——
+/// 「扫码登录」（红果/人人/B站/YouTube/喜马拉雅等内核 QR 流程，免登录
+/// 平台的可选登录走这条）、「网页登录」（内嵌 WKWebView 登录后取 Cookie）、
+/// 「粘贴导入」（Cookie 文本；人人是 token 文本）。登录信息都只进本地内核。
 ///
 /// 添加账号（已登录/已有保存账号时再导入）用隔离的 `.nonPersistent()` 会话
 /// 打开网页，打开即未登录，不会串到当前账号；内核导入时保留当前账号。
 /// 普通首次登录保持原行为（默认会话）。
-/// 没有网页登录页的平台（动态插件等）只给粘贴导入入口，不假装能网页登录。
+/// 内核不支持任何登录方式的平台（TVBox/电视直播等）显示诚实说明，
+/// 不给点了没反应的死按钮。
 struct CoreLoginSheet: View {
     let platform: DiscoverPlatform
     /// 是否按「添加账号」处理；nil = 打开时按内核登录态自动判断。
     var addingAccount: Bool? = nil
 
     private enum Entry: String, CaseIterable {
+        case qr = "扫码登录"
         case web = "网页登录"
         case paste = "粘贴导入"
+        case token = "粘贴 Token"
+    }
+
+    /// 内核登录能力：checking 时先不画入口，避免闪一下死按钮。
+    private enum Capability {
+        case checking
+        case ready(canQr: Bool, canImport: Bool)
+        case unsupported(String)
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -36,6 +48,11 @@ struct CoreLoginSheet: View {
     @State private var pasteText = ""
     @State private var clipboardHasText = false
     @State private var detent: PresentationDetent = .fraction(0.9)
+    @State private var capability: Capability = .checking
+    @State private var qrSession: CoreQRStart?
+    @State private var qrStatus = "waiting"
+    @State private var qrMessage: String?
+    @State private var qrTask: Task<Void, Never>?
 
     init(platform: DiscoverPlatform, addingAccount: Bool? = nil) {
         self.platform = platform
@@ -43,12 +60,22 @@ struct CoreLoginSheet: View {
         _entry = State(initialValue: platform.supportsCookieLogin ? .web : .paste)
     }
 
+    /// 当前平台实际可用的登录入口（能力确认后才有值）。
+    private var entries: [Entry] {
+        guard case .ready(let canQr, let canImport) = capability else { return [] }
+        var list: [Entry] = []
+        if canQr { list.append(.qr) }
+        if platform.supportsCookieLogin { list.append(.web) }
+        if canImport { list.append(platform.mode == "renren" ? .token : .paste) }
+        return list
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if platform.supportsCookieLogin {
+                if entries.count > 1 {
                     Picker("登录方式", selection: $entry) {
-                        ForEach(Entry.allCases, id: \.self) { item in
+                        ForEach(entries, id: \.self) { item in
                             Text(item.rawValue).tag(item)
                         }
                     }
@@ -58,14 +85,28 @@ struct CoreLoginSheet: View {
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("login.entry")
                 }
-                if isAdding {
+                if isAdding, entry == .web {
                     addingBanner
                 }
-                switch entry {
-                case .web:
-                    webPane
-                case .paste:
-                    pastePane
+                switch capability {
+                case .checking:
+                    VStack(spacing: 10) {
+                        DSSpinner(tint: STVTheme.accent)
+                        Text("正在确认登录方式…")
+                            .font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .unsupported(let reason):
+                    unsupportedPane(reason)
+                case .ready:
+                    switch entry {
+                    case .qr:
+                        qrPane
+                    case .web:
+                        webPane
+                    case .paste, .token:
+                        pastePane
+                    }
                 }
                 bottomBar
             }
@@ -84,7 +125,11 @@ struct CoreLoginSheet: View {
             }
             .task { await prepare() }
             .onAppear { refreshClipboardHint() }
-            .onChange(of: entry) { _ in refreshClipboardHint() }
+            .onChange(of: entry) { new in
+                refreshClipboardHint()
+                if new == .qr { startQR() } else { qrTask?.cancel() }
+            }
+            .onDisappear { qrTask?.cancel() }
             .onChange(of: account) { new in
                 if new != nil { dismiss() }
             }
@@ -100,6 +145,149 @@ struct CoreLoginSheet: View {
                 )
             }
         }
+    }
+
+    // MARK: 扫码登录（内核 QR 流程，免登录平台的可选登录）
+
+    @ViewBuilder
+    private var qrPane: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text("免登录也能用全部内容；登录后收藏、追剧与观看历史会与账号云端双向同步，本机已有记录会合并上去。")
+                    .font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                ZStack {
+                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                        .fill(Color.white)
+                        .frame(width: 232, height: 232)
+                    if let image = qrImage {
+                        Image(uiImage: image)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 208, height: 208)
+                            .opacity(qrStatus == "expired" || qrStatus == "failed" ? 0.25 : 1)
+                    } else {
+                        DSSpinner(tint: STVTheme.accent)
+                    }
+                    if qrStatus == "expired" || qrStatus == "failed" {
+                        Button {
+                            DS.tick()
+                            startQR()
+                        } label: {
+                            Text("刷新二维码")
+                                .font(.stv(14, weight: .semibold))
+                                .foregroundStyle(STVTheme.onAccent)
+                                .padding(.horizontal, 18).frame(height: DS.Metric.menuHeight)
+                                .background(STVTheme.accent, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("login.qr.refresh")
+                    }
+                }
+                if let code = qrSession?.userCode, !code.isEmpty {
+                    Text("或打开 \(qrSession?.verificationUrl ?? "") 输入代码 \(code)")
+                        .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.text)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                }
+                Text(qrMessage ?? qrSession?.hint ?? "打开\(platform.name) App 扫码登录")
+                    .font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("login.qr.status")
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    /// qrUrl 两种形态：data: 图片直接解码；文本 URL 本地生成二维码。
+    private var qrImage: UIImage? {
+        guard let raw = qrSession?.qrUrl, !raw.isEmpty else { return nil }
+        if raw.hasPrefix("data:") {
+            guard let comma = raw.firstIndex(of: ","),
+                  let data = Data(base64Encoded: String(raw[raw.index(after: comma)...]))
+            else { return nil }
+            return UIImage(data: data)
+        }
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(raw.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        guard let cg = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    private func startQR() {
+        qrTask?.cancel()
+        qrSession = nil
+        qrStatus = "waiting"
+        qrMessage = nil
+        error = nil
+        qrTask = Task {
+            do {
+                let start = try await CoreModeClient.shared.qrStart(platform.mode)
+                guard !Task.isCancelled else { return }
+                await MainActor.run { qrSession = start }
+                guard let sessionId = start.sessionId, !sessionId.isEmpty else {
+                    await MainActor.run {
+                        qrStatus = "failed"
+                        qrMessage = "内核没返回扫码会话，请刷新二维码再试。"
+                    }
+                    return
+                }
+                let interval = max(1, start.pollIntervalSec ?? 2)
+                while !Task.isCancelled {
+                    try await Task.sleep(nanoseconds: UInt64(interval) * 1_000_000_000)
+                    let poll = try await CoreModeClient.shared.qrPoll(platform.mode, sessionId: sessionId)
+                    guard !Task.isCancelled else { return }
+                    let status = poll.status ?? "waiting"
+                    await MainActor.run {
+                        qrStatus = status
+                        if let message = poll.message, !message.isEmpty { qrMessage = message }
+                    }
+                    switch status {
+                    case "confirmed":
+                        await MainActor.run {
+                            account = (poll.account?.isEmpty == false) ? poll.account : "已登录"
+                        }
+                        return
+                    case "expired", "failed":
+                        return
+                    default:
+                        continue
+                    }
+                }
+            } catch {
+                if Task.isCancelled || error.isStaleAccount { return }
+                await MainActor.run {
+                    qrStatus = "failed"
+                    if let apiError = error as? CoreAPIError, apiError.isUnsupported {
+                        qrMessage = "当前内核不支持扫码登录\(platform.name)：\(apiError.message)"
+                    } else {
+                        qrMessage = "扫码登录失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+
+    /// 内核不支持登录的平台：讲清原因与替代路径，不给死按钮。
+    private func unsupportedPane(_ reason: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "person.crop.circle.badge.questionmark")
+                .font(.stv(34, weight: .light)).foregroundStyle(STVTheme.tertiary)
+            Text(reason)
+                .font(.stv(13)).foregroundStyle(STVTheme.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("login.unsupported")
     }
 
     // MARK: 网页登录
@@ -124,7 +312,9 @@ struct CoreLoginSheet: View {
     private var pastePane: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(platform.supportsCookieLogin
+                Text(entry == .token
+                     ? "粘贴\(platform.name)账号的 token 导入登录（内核按 token 校验并保存）。也可以改用上方扫码登录，更省事。"
+                     : platform.supportsCookieLogin
                      ? "在浏览器登录 \(platform.name) 后，把 Cookie 文本粘贴到这里导入。支持 `name=value; name=value` 文本，也支持 JSON。"
                      : "\(platform.name)没有内置网页登录页。在浏览器登录后，把 Cookie 文本粘贴到这里导入；支持 `name=value; name=value` 文本，也支持 JSON。")
                     .font(.stv(13))
@@ -144,7 +334,7 @@ struct CoreLoginSheet: View {
                         .textInputAutocapitalization(.never)
                         .accessibilityIdentifier("login.paste.field")
                     if pasteText.isEmpty {
-                        Text("sessionid=…; sid_tt=…")
+                        Text(entry == .token ? "token 文本" : "sessionid=…; sid_tt=…")
                             .font(.stv(13, design: .monospaced))
                             .foregroundStyle(STVTheme.tertiary)
                             .padding(.horizontal, 14)
@@ -211,6 +401,7 @@ struct CoreLoginSheet: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if entry != .qr, case .ready = capability {
             Button {
                 DS.tick()
                 signIn()
@@ -228,6 +419,7 @@ struct CoreLoginSheet: View {
             .buttonStyle(.plain)
             .disabled(busy || (entry == .web && browser == nil))
             .accessibilityIdentifier("login.import")
+            }
 
             // 无保存账号时不显示「切换账号」，免得点了是空列表。
             if platform.mode == "douyin", (savedAccountCount ?? 0) > 0 {
@@ -250,7 +442,9 @@ struct CoreLoginSheet: View {
                 .accessibilityIdentifier("login.accounts")
             }
 
-            Text("只取 \(platform.cookieHost ?? platform.name) 的登录 Cookie，存在本机内核里，不上传。")
+            Text(entry == .qr
+                 ? "扫码确认后登录信息只存在本机内核里，不上传。"
+                 : "只取 \(platform.cookieHost ?? platform.name) 的登录信息，存在本机内核里，不上传。")
                 .font(.stv(11))
                 .foregroundStyle(STVTheme.tertiary)
                 .lineLimit(1)
@@ -273,6 +467,8 @@ struct CoreLoginSheet: View {
         switch entry {
         case .web: return "我已登录，导入 \(platform.name)"
         case .paste: return "导入粘贴的 Cookie"
+        case .token: return "导入 Token 登录"
+        case .qr: return ""
         }
     }
 
@@ -325,10 +521,12 @@ struct CoreLoginSheet: View {
     private func prepare() async {
         var count: Int?
         var signedIn: Bool?
+        var authState: CoreAuthState?
         var confirmed = false
         if MyDouyinCoreBuiltin.isLinked {
             do {
-                signedIn = try await CoreModeClient.shared.authState(platform.mode)?.signedIn
+                authState = try await CoreModeClient.shared.authState(platform.mode)
+                signedIn = authState?.signedIn
             } catch {
                 signedIn = nil
             }
@@ -352,6 +550,32 @@ struct CoreLoginSheet: View {
         isolationUnconfirmed = adding && !confirmed
         isAdding = adding
         savedAccountCount = count
+        // 登录能力以内核 auth/status 为准：canQr/canImport 决定入口显隐。
+        // 本地平台（电视直播）与内核无登录能力的平台给诚实说明，不画死按钮。
+        if platform.isLocal {
+            capability = .unsupported("\(platform.name)是本地平台：频道来自你导入的 m3u，没有平台账号，收藏与历史都保存在本机。")
+        } else if !MyDouyinCoreBuiltin.isLinked {
+            capability = .unsupported("当前安装包没有内置内核，无法登录\(platform.name)。编入内核后这里可以直接登录。")
+        } else {
+            let canQr = authState?.canQr ?? false
+            // auth 查询失败时按静态配置兜底：有网页登录页的平台至少能导入 Cookie。
+            let canImport = authState?.canImport ?? platform.supportsCookieLogin
+            if canQr || canImport || platform.supportsCookieLogin {
+                capability = .ready(canQr: canQr, canImport: canImport)
+                // 默认入口：有网页登录保持原习惯；免登录平台（红果/人人）默认扫码。
+                if platform.supportsCookieLogin {
+                    entry = .web
+                } else if canQr {
+                    entry = .qr // onChange(entry) 负责 startQR，避免双发
+                } else {
+                    entry = platform.mode == "renren" ? .token : .paste
+                }
+            } else if platform.mode == "tvbox" {
+                capability = .unsupported("\(platform.name)没有平台账号：内容来自你添加的订阅片源，在片源管理里添加/切换即可，收藏与历史保存在本机。")
+            } else {
+                capability = .unsupported("当前内核不支持登录\(platform.name)（没有扫码或导入登录能力）。免登录内容照常可用，收藏与历史保存在本机；更新内核后可再试。")
+            }
+        }
         if platform.supportsCookieLogin, browser == nil {
             browser = CookieBrowser(
                 url: Self.loginURL(for: platform), isolated: adding,
@@ -382,6 +606,16 @@ struct CoreLoginSheet: View {
                 }
                 await importHeader(header, fromPaste: false)
             }
+        case .token:
+            let token = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !token.isEmpty else {
+                error = "还没有粘贴 token，先复制 token 再点导入，或改用扫码登录。"
+                return
+            }
+            busy = true
+            Task { await importToken(token) }
+        case .qr:
+            break
         case .paste:
             switch CookiePasteParser.parse(pasteText) {
             case .failure(let failure):
@@ -427,6 +661,28 @@ struct CoreLoginSheet: View {
             busy = false
             if error.isStaleAccount {
                 // 导入期间账号已被另一次变更取代：不写错误态，关闭后按新账号确认。
+                self.error = "账号状态已变化，请关闭登录页后到账号管理确认当前账号。"
+            } else if let apiError = error as? CoreAPIError, apiError.isUnsupported || apiError.status == 404 {
+                self.error = "当前内核不支持为\(platform.name)导入登录（\(apiError.message)），请更新内核后再试。"
+            } else {
+                self.error = "导入失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+            }
+        }
+    }
+    /// Token 导入（人人）：与 Cookie 导入同一确认语义。
+    @MainActor
+    private func importToken(_ token: String) async {
+        do {
+            let state = try await CoreModeClient.shared.importToken(platform.mode, token: token)
+            busy = false
+            guard state.signedIn ?? false else {
+                error = "内核没认出这份 token，请确认粘贴的是登录\(platform.name)后的完整 token，或改用扫码登录。"
+                return
+            }
+            account = state.account ?? "已登录"
+        } catch {
+            busy = false
+            if error.isStaleAccount {
                 self.error = "账号状态已变化，请关闭登录页后到账号管理确认当前账号。"
             } else if let apiError = error as? CoreAPIError, apiError.isUnsupported || apiError.status == 404 {
                 self.error = "当前内核不支持为\(platform.name)导入登录（\(apiError.message)），请更新内核后再试。"

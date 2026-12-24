@@ -91,8 +91,8 @@ final class PlatformSwitcherCache {
     }
 }
 
-/// 平台切换 sheet（参考 MyDouyin 切换平台弹窗）：顶部固定搜索框（按平台名过滤）
-/// + 全搜 + 设置入口，插件市场固定在标题区；下方常用置顶 + 分组列表。
+/// 平台切换 sheet（参考 MyDouyin 切换平台弹窗）：顶部一行「搜平台 + 插件市场 + 设置」
+/// （DSTopBar，无「全搜」）；下方常用置顶 + 分组列表。
 /// 收藏/历史不再汇聚成片库，回各平台页内查看。
 /// 平台再多也能搜、不用滑到底。行状态（状态灯/登录/安装）呈现后异步刷新。
 ///
@@ -110,7 +110,6 @@ struct PlatformSwitcherSheet: View {
     @State private var showMarket = false
     @State private var proxyFor: DiscoverPlatform?
     @State private var loginFor: DiscoverPlatform?
-    @State private var showGlobalSearch = false
     @State private var showPlatformSettings = false
     @State private var pendingSelect: DiscoverPlatform?
     @State private var query = ""
@@ -118,7 +117,6 @@ struct PlatformSwitcherSheet: View {
     var body: some View {
         DSSheet(
             title: "切换平台",
-            trailing: { marketButton },
             content: {
                 VStack(spacing: 0) {
                     topBar
@@ -148,7 +146,7 @@ struct PlatformSwitcherSheet: View {
             },
             footer: { EmptyView() }
         )
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.86), .large])
         // 打开即呈现预计算快照；状态异步刷新（新鲜则跳过），不阻塞首帧。
         .task { await status.refreshIfStale() }
         .sheet(isPresented: $showMarket, onDismiss: {
@@ -176,20 +174,13 @@ struct PlatformSwitcherSheet: View {
             CoreLoginSheet(platform: platform)
                 .onDisappear { Task { await status.refresh() } }
         }
-        .sheet(isPresented: $showGlobalSearch) {
-            NavigationStack {
-                GlobalSearchView()
-                    .routes()
-            }
-            .dsSheetChrome([.large])
-        }
         .sheet(isPresented: $showPlatformSettings) {
             PlatformSettingsSheet(proxySubtitle: proxySubtitle)
         }
         .accessibilityIdentifier("screen.platformSwitcher")
     }
 
-    /// 插件市场入口固定在顶部标题区（不随列表滚动）。
+    /// 插件市场入口：顶部一行第二位（搜平台之后、设置之前）。
     private var marketButton: some View {
         Button {
             DS.tick()
@@ -204,7 +195,7 @@ struct PlatformSwitcherSheet: View {
             }
             .foregroundStyle(STVTheme.accent)
             .padding(.horizontal, 12)
-            .frame(height: DS.Metric.chipHeight)
+            .frame(height: DS.Metric.menuHeight)
             .background(STVTheme.accentSoft, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.accentLine, lineWidth: 0.7))
             .contentShape(Capsule())
@@ -214,52 +205,24 @@ struct PlatformSwitcherSheet: View {
         .accessibilityLabel("打开插件市场，\(marketSubtitle)")
     }
 
-    // MARK: Top bar（搜索 + 全搜 + 设置，固定不随列表滚动）
+    // MARK: Top bar（搜平台 + 插件市场 + 设置，一行固定不随列表滚动）
 
     private var topBar: some View {
-        // 搜索独占一行：与三个入口挤一行时搜索框只剩约 90pt，输入即截断。
-        VStack(spacing: 8) {
+        DSTopBar(verticalPadding: 0) {
             searchField
-            HStack(spacing: 8) {
-                entryButton(icon: "magnifyingglass", title: "全搜",
-                            id: "switcher.globalSearch") { showGlobalSearch = true }
+        } trailing: {
+            HStack(spacing: DS.Space.sm) {
+                marketButton
                 entryButton(icon: "gearshape.fill", title: "设置",
                             id: "switcher.platformSettings") { showPlatformSettings = true }
             }
         }
-        .padding(.horizontal, DS.Space.page)
         .padding(.bottom, 10)
     }
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.stv(14, weight: .semibold))
-                .foregroundStyle(STVTheme.tertiary)
-            TextField("搜平台", text: $query)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.stv(15))
-                .foregroundStyle(STVTheme.text)
-                .submitLabel(.search)
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                    DS.tick()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(STVTheme.tertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("清空搜索")
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .searchBarWidth()
-        .background(STVTheme.glass, in: Capsule())
-        .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
-        .accessibilityIdentifier("switcher.search")
+        DSTopBarSearchField(placeholder: "搜平台", text: $query,
+                            accessibilityID: "switcher.search")
     }
 
     private func entryButton(icon: String, title: String, id: String,
@@ -273,7 +236,7 @@ struct PlatformSwitcherSheet: View {
                 Text(title).font(.stv(14, weight: .semibold))
             }
             .foregroundStyle(STVTheme.text)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 12)
             .frame(height: DS.Metric.menuHeight)
             .background(STVTheme.glass, in: Capsule())
             .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
@@ -527,7 +490,7 @@ private struct PlatformSwitcherRow: View, Equatable {
     private var loginTrailing: some View {
         if signedIn {
             Text("已登录").font(.stv(11)).foregroundStyle(STVTheme.ok)
-        } else if platform.supportsCookieLogin && isLinked {
+        } else if platform.offersOptionalLogin && isLinked {
             Button {
                 DS.tick()
                 onLogin()
@@ -571,7 +534,7 @@ private struct PlatformSettingsSheet: View {
                 .padding(.bottom, 24)
             }
         }
-        .dsSheetChrome([.medium, .large])
+        .dsSheetChrome([.height(300), .large])
         .sheet(isPresented: $showProxy) {
             CoreProxySettingsSheet()
         }

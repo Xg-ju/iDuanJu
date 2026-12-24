@@ -54,9 +54,9 @@ struct CorePlatformDetailView: View {
                     chapters
                 }
             }
-            .padding(.horizontal, layout.tier == .compact ? 16 : 22)
+            .padding(.horizontal, DS.Space.page)
             .padding(.top, 74)
-            .padding(.bottom, 140)
+            .padding(.bottom, DS.Space.pageBottom)
             .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity)
         }

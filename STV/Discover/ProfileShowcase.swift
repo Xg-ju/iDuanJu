@@ -59,7 +59,7 @@ struct ProfileBirthdaySheet: View {
                 }
                 .padding(16)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.height(440), .large])
         .presentationDragIndicator(.hidden)
         .onAppear {
             if let saved = store.birthdayDate { day = saved }
@@ -145,6 +145,7 @@ struct ProfileShowcaseSheet: View {
     }
     @State private var activeSheet: ShowcaseSheet?
     @State private var limitText = "3"
+    @State private var draftLimit: Double?
     @State private var confirmDiscard = false
     @FocusState private var limitFieldFocused: Bool
     @State private var toast: String?
@@ -178,7 +179,7 @@ struct ProfileShowcaseSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.82), .large])
         .presentationDragIndicator(.hidden)
         // 有未保存草稿时禁止下拉关闭绕过「放弃确认」：必须走取消（弹确认）或保存。
         .interactiveDismissDisabled(hasChanges)
@@ -275,7 +276,7 @@ struct ProfileShowcaseSheet: View {
                         .font(.stv(14, weight: .medium))
                         .foregroundStyle(STVTheme.textPrimary)
                     Spacer(minLength: 6)
-                    Text("当前上限 \(center.wornLimit) / 共 \(AchievementCenter.totalBadges) 枚")
+                    Text("当前上限 \(draftLimit.map { Int($0.rounded()) } ?? center.wornLimit) / 共 \(AchievementCenter.totalBadges) 枚")
                         .font(.stv(DS.FontSize.footnote, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(STVTheme.textSecondary)
@@ -286,7 +287,11 @@ struct ProfileShowcaseSheet: View {
                         value: Binding(get: { Double(center.wornLimit) },
                                        set: { center.setWornLimit(Int($0.rounded())); syncLimitText() }),
                         range: 1...Double(AchievementCenter.totalBadges),
-                        step: 1, releaseOnly: true
+                        step: 1, releaseOnly: true,
+                        onDraft: { draft in
+                            draftLimit = draft
+                            if let draft { limitText = "\(Int(draft.rounded()))" }
+                        }
                     )
                     .tint(STVTheme.accentPrimary)
                     stepButton("plus") { center.setWornLimit(center.wornLimit + 1); syncLimitText() }

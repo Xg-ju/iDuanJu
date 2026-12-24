@@ -31,7 +31,8 @@ struct CategoryView: View {
     @State private var panelLoadingKey: String?
     @State private var panelGeneration = 0
     @State private var collapsed = false
-    @State private var scrolled = false
+    /// 悬浮顶栏实测高：筛选 sticky 条定位到它下缘、面板塌缩阈值也按它算。
+    @State private var floatingHeaderHeight: CGFloat = 0
     @State private var warmingHome = false
     @State private var warmingPluginID: String?
     @Environment(\.sideNavigationTitles) private var sideNavigationTitles
@@ -117,56 +118,29 @@ struct CategoryView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // 侧边栏模式与左侧导航同名则不渲染（连 padding 一起塌缩）；底部导航保留。
-                    if !sideNavigationTitles.contains("找剧") {
-                        DSPageTitle(title: "找剧")
-                            .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 6)
-                    }
-                    HStack(alignment: .center, spacing: 10) {
-                        UnderlineTabs(items: Mode.allCases, selection: $mode, label: \.rawValue, idPrefix: "category.mode")
-                        Spacer(minLength: 0)
-                        let switcherPlugins = mode == .rank ? rankPlugins : filterPlugins
-                        let currentPlugin = mode == .rank ? activeRankPlugin : activeFilterPlugin
-                        if switcherPlugins.count > 1, let currentPlugin {
-                            Menu {
-                                ForEach(switcherPlugins) { p in
-                                    Button {
-                                        if mode == .rank { selectedRankPluginID = p.id } else { selectedFilterPluginID = p.id }
-                                    } label: {
-                                        if p.id == currentPlugin.id {
-                                            Label(p.manifest.name, systemImage: "checkmark")
-                                        } else {
-                                            Text(p.manifest.name)
-                                        }
-                                    }
-                                }
-                            } label: {
-                                CapsuleLabel(title: currentPlugin.manifest.name, trailingIcon: "chevron.down")
-                            }
-                        }
-                        NavigationLink(value: Route.search) { DSBarLabel(systemName: "magnifyingglass") }
-                            .buttonStyle(GlassPress())
-                            .accessibilityLabel("搜索")
-                    }
-                    .padding(.horizontal, DS.Space.xl).padding(.top, 8)
-                    .id("category.top")
                     Group {
                         if mode == .rank { rankContent } else { filterContent }
                     }
                     .transition(.opacity)
+                    .id("category.top")
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, DS.Space.pageBottom)
                 .compatScrollContent()
             }
             .scrollIndicators(.hidden)
-            .compatOnScrolled(threshold: 6) { v in scrolled = v }
-            .overlay(alignment: .top) { topFade }
+            // 悬浮顶栏：标题 + 榜单/筛选 tab + 搜索胶囊浮在内容之上，
+            // 内容从渐变遮罩下穿过（原 topFade 由遮罩替代）。
+            .floatingTopBar(estimatedHeight: 112, onHeightChange: { floatingHeaderHeight = $0 }) {
+                floatingHeader
+            }
             .overlay(alignment: .top) {
                 // The animation is scoped to the strip; on the scroll view it also animated every cell that changed in
                 // the same update.
                 ZStack(alignment: .top) {
                     if mode == .filter && collapsed {
                         stickyBar { withAnimation(DS.panel) { proxy.scrollTo("category.top", anchor: .top) } }
+                            // 贴在悬浮顶栏下缘，不与标题/tab 重叠。
+                            .padding(.top, (floatingHeaderHeight > 0 ? floatingHeaderHeight : 112) + 2)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
@@ -199,12 +173,49 @@ struct CategoryView: View {
         .compatOnChange(of: selectedCatID) { reload() }
     }
 
-    /// `.topfade`: page colour under the status bar, fading out over the content once it scrolls.
-    private var topFade: some View {
-        Color.clear.frame(height: collapsed && mode == .filter ? 52 : 2)
-            .frame(maxWidth: .infinity)
-            .background { LiquidEdgeFade(visible: scrolled) }
-            .allowsHitTesting(false)
+    /// 悬浮顶栏本体：大标题（侧边栏同名时隐藏）+ 模式分类/源切换/搜索
+    /// 一行（DSTopBar，页面边距）；悬浮与一行两边意图都保留。
+    private var floatingHeader: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 侧边栏模式与左侧导航同名则不渲染（连 padding 一起塌缩）；底部导航保留。
+            if !sideNavigationTitles.contains("找剧") {
+                DSPageTitle(title: "找剧")
+                    .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, 6)
+            }
+            DSTopBar(verticalPadding: DS.Space.xs) {
+                UnderlineTabs(items: Mode.allCases, selection: $mode, label: \.rawValue, idPrefix: "category.mode")
+            } center: {
+                EmptyView()
+            } trailing: {
+                HStack(spacing: DS.Space.sm) {
+                    let switcherPlugins = mode == .rank ? rankPlugins : filterPlugins
+                    let currentPlugin = mode == .rank ? activeRankPlugin : activeFilterPlugin
+                    if switcherPlugins.count > 1, let currentPlugin {
+                        Menu {
+                            ForEach(switcherPlugins) { p in
+                                Button {
+                                    if mode == .rank { selectedRankPluginID = p.id } else { selectedFilterPluginID = p.id }
+                                } label: {
+                                    if p.id == currentPlugin.id {
+                                        Label(p.manifest.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(p.manifest.name)
+                                    }
+                                }
+                            }
+                        } label: {
+                            CapsuleLabel(title: currentPlugin.manifest.name, trailingIcon: "chevron.down")
+                        }
+                    }
+                    NavigationLink(value: Route.search) { DSBarLabel(systemName: "magnifyingglass") }
+                        .buttonStyle(GlassPress())
+                        .accessibilityLabel("搜索")
+                }
+            }
+        }
+        // DSTopBar 自带下 xs，与此处 xs 合计悬浮栏下距 8。
+        .padding(.bottom, DS.Space.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: 榜单
@@ -304,7 +315,7 @@ struct CategoryView: View {
                 else { ShimmerBlock().frame(height: 230).padding(.horizontal, DS.Space.page) }
             }
             .padding(.top, 22)
-            .compatOnFrameMaxYBelow(40, in: .named("category")) { v in
+            .compatOnFrameMaxYBelow((floatingHeaderHeight > 0 ? floatingHeaderHeight : 112) + 8, in: .named("category")) { v in
                 if v != collapsed { collapsed = v }
             }
             if let e = pager.error, pager.items.isEmpty {

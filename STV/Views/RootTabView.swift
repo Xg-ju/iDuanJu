@@ -58,9 +58,9 @@ struct RootTabView: View {
     @State private var outgoingTab: Int = -1
     @State private var tabDirection: CGFloat = 0
     @State private var mountedTabs: Set<Int>
-    @State private var paths = [NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath()]
-    @State private var atRoot = Array(repeating: true, count: 8)
-    @State private var scrollTopTick = Array(repeating: 0, count: 8)
+    @State private var paths = Array(repeating: NavigationPath(), count: 9)
+    @State private var atRoot = Array(repeating: true, count: 9)
+    @State private var scrollTopTick = Array(repeating: 0, count: 9)
     /// iPad 侧边导航展开态，持久化跨启动保留（展开图标+文字 / 收起只图标）。
     @AppStorage("stv.sidenav.expanded") private var sideNavExpanded = true
     /// 侧边栏完全隐藏态（持久化）：只留左边缘唤出手柄，点按/右滑唤回。
@@ -80,6 +80,8 @@ struct RootTabView: View {
     static let novelTabId = 6
     /// 「发现」：接入的平台（抖音 / 人人视频）都在这里。
     static let platformsTabId = 7
+    /// 「片库」：侧栏专属入口（收藏/历史聚合，UnifiedLibraryView），不进底栏排序列表。
+    static let libraryTabId = 8
 
     static func defaultTitle(for key: String) -> String {
         switch key {
@@ -88,6 +90,8 @@ struct RootTabView: View {
         case "discover": return "找剧"
         case "music": return "音乐"
         case "novel": return "小说"
+        case "search": return "搜索"
+        case "library": return "片库"
         case "profile": return "我的"
         default: return key
         }
@@ -106,6 +110,7 @@ struct RootTabView: View {
             "discover": (2, "找剧", "square.grid.2x2.fill", .discover),
             "music": (musicTabId, "音乐", "music.note", .music),
             "novel": (novelTabId, "小说", "book.closed.fill", nil),
+            "search": (searchTabId, "搜索", "magnifyingglass", .search),
             "profile": (profileTabId, "我的", "person.crop.circle.fill", .profile),
         ]
         let orderedKeys = SourceGate.orderedBottomTabKeys(showMusic: showMusic, showNovel: showNovel, savedOrder: order, hidden: hidden)
@@ -144,13 +149,21 @@ struct RootTabView: View {
         _previousTab = State(initialValue: initial)
         _mountedTabs = State(initialValue: [initial])
     }
+    /// 展开态动态栏宽：按当前可见导航标题（含改名）+「片库」+「收起」量最长字宽换算。
+    /// gate / 字号 / 字体任一变化根视图都会重算，改名后栏宽与内容 inset 自动适配。
+    private var sideNavDynamicExpandedWidth: CGFloat {
+        let titles = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab).map(\.title)
+        return LayoutMetrics.measuredSideNavExpandedWidth(titles: titles + ["片库", "收起"])
+    }
+
     /// 布局量化：tier/列数/横竖等签名变化（旋转、跨档分屏）立即更新；
     /// 同签名内的连续尺寸变化（分屏/台前拖拽）只防抖，停手 150ms 后补齐精确值，
     /// 避免逐帧把新 metrics 环境推给整棵树重排。
     private func updateStableViewportSize(_ size: CGSize) {
         guard size.width > 1, size.height > 1 else { return }
-        let current = LayoutMetrics(width: stableViewportSize.width, height: stableViewportSize.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden)
-        let next = LayoutMetrics(width: size.width, height: size.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden)
+        let expandedWidth = sideNavDynamicExpandedWidth
+        let current = LayoutMetrics(width: stableViewportSize.width, height: stableViewportSize.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden, sideNavExpandedWidth: expandedWidth)
+        let next = LayoutMetrics(width: size.width, height: size.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden, sideNavExpandedWidth: expandedWidth)
         if stableViewportSize.width <= 1 || current.quantizedSignature != next.quantizedSignature {
             viewportDebounceTask?.cancel()
             viewportDebounceTask = nil
@@ -206,8 +219,10 @@ struct RootTabView: View {
                 // metrics 只认量化后的 stable 尺寸（首帧未播种时才用实时 geo 兜底）：
                 // 旋转签名变化会立即更新 stable，同档拖拽不逐帧重排。
                 let viewport = stableViewportSize.width > 1 ? stableViewportSize : geo.size
-                let metrics = LayoutMetrics(width: viewport.width, height: viewport.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden)
             let navItems = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
+            // 动态栏宽与 metrics / 侧栏共用同一份量测结果，栏体与内容 inset 恒等宽。
+            let expandedWidth = LayoutMetrics.measuredSideNavExpandedWidth(titles: navItems.map(\.title) + ["片库", "收起"])
+                let metrics = LayoutMetrics(width: viewport.width, height: viewport.height, sideNavExpanded: sideNavExpanded, sideNavHidden: sideNavHidden, sideNavExpandedWidth: expandedWidth)
             // 宽屏（useRail）一律走自定义侧边导航：系统 sidebarAdaptable 在 iPad 上是顶部悬浮胶囊，
             // 与侧边栏目标冲突；窄屏 iPhone 液态玻璃底部 Dock 不变。
             let useNativeLiquidTabBar: Bool = {
@@ -329,16 +344,20 @@ struct RootTabView: View {
                     }
                     .compatOnChange(of: gate.bottomTabHidden) { _ in
                         // 关掉当前项（或被隐藏）就跳到第一个可见项，避免停在空页。
-                        if !navItems.contains(where: { $0.id == tab }) {
+                        if tab != Self.libraryTabId && !navItems.contains(where: { $0.id == tab }) {
                             tab = navItems.first?.id ?? 0
                         }
                     }
+                    .compatOnChange(of: sideNavExpanded) { next in syncFrozenRailState(expanded: next, hidden: sideNavHidden, expandedWidth: expandedWidth) }
+                    .compatOnChange(of: sideNavHidden) { next in syncFrozenRailState(expanded: sideNavExpanded, hidden: next, expandedWidth: expandedWidth) }
+                    // 改名 / 字号 / 字体使动态宽变化时，冻结 tab 的 inset 一并跟上。
+                    .compatOnChange(of: expandedWidth) { next in syncFrozenRailState(expanded: sideNavExpanded, hidden: sideNavHidden, expandedWidth: next) }
                     .compatOnChange(of: colorScheme) { _ in
                         StatusBarGate.shared.refreshAppearance()
                     }
                     .task { AchievementCenter.shared.appDidOpen() }
                     if !useNativeLiquidTabBar && metrics.useRail {
-                        SideNavigationBar(selection: $tab, items: navItems, searchTag: Self.searchTabId, expanded: $sideNavExpanded, hidden: $sideNavHidden) { i in
+                        SideNavigationBar(selection: $tab, items: navItems, libraryTag: Self.libraryTabId, expanded: $sideNavExpanded, hidden: $sideNavHidden, expandedWidth: expandedWidth) { i in
                             handleTabReselect(i)
                         }
                         .opacity(showRail ? 1 : 0)
@@ -413,9 +432,11 @@ struct RootTabView: View {
             .environment(\.layoutMetrics, metrics)
             // 侧边栏模式才注入导航标题：与左侧导航同名的页面大标题据此隐藏；
             // iPhone 底部导航（useRail=false）为空集，标题照常显示。含搜索项与改名后文案。
-            .environment(\.sideNavigationTitles, metrics.useRail ? Set(navItems.map(\.title)).union(["搜索"]) : [])
+            .environment(\.sideNavigationTitles, metrics.useRail ? Set(navItems.map(\.title)).union(["片库"]) : [])
             .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: sideNavExpanded)
             .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: sideNavHidden)
+            // 改名后动态宽平滑过渡，栏体与内容 inset 同曲线（Stack 内 leadingRail 亦同曲线）。
+            .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: expandedWidth)
             .animation(DS.motion(DS.continuityExpand, reduce: reduceMotion), value: playerExpanded)
             }
         }
@@ -475,6 +496,21 @@ struct RootTabView: View {
         }
     }
 
+    /// 收起/隐藏/改名时把所有冻结 tab 的栏状态一并更新：否则切回旧 tab 时
+    /// 内容仍按旧展开宽 inset 排版，与当前栏宽错位重叠（或留空）。
+    /// 只同步栏状态字段，窗口尺寸仍冻结（旋转不推动隐藏 tab 的约定不变）。
+    private func syncFrozenRailState(expanded: Bool, hidden: Bool, expandedWidth: CGFloat) {
+        for (idx, frozen) in frozenTabMetrics
+        where frozen.sideNavExpanded != expanded || frozen.sideNavHidden != hidden
+            || frozen.sideNavExpandedWidth != expandedWidth {
+            var next = frozen
+            next.sideNavExpanded = expanded
+            next.sideNavHidden = hidden
+            next.sideNavExpandedWidth = expandedWidth
+            frozenTabMetrics[idx] = next
+        }
+    }
+
     @ViewBuilder
     private func customTabContainer(metrics: LayoutMetrics) -> some View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
@@ -490,6 +526,7 @@ struct RootTabView: View {
             }
             tabSlot(Self.profileTabId, metrics: metrics) { ProfileView() }
             tabSlot(Self.searchTabId, metrics: metrics) { SearchView() }
+            tabSlot(Self.libraryTabId, metrics: metrics) { UnifiedLibraryView(isRootTab: true) }
         }
     }
 
@@ -569,6 +606,7 @@ struct RootTabView: View {
         case Self.musicTabId: MusicHomeView(isRootTab: true)
         case Self.novelTabId: NovelHomeView(embedded: false)
         case Self.profileTabId: ProfileView()
+        case Self.libraryTabId: UnifiedLibraryView(isRootTab: true)
         default: SearchView()
         }
     }
@@ -679,6 +717,7 @@ private struct UnclippedOrRoundedShape: Shape {
 
 private struct Stack<V: View>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var path: NavigationPath
     var isActive: Bool = true
     var hideSystemTabBar: Bool = true
@@ -709,6 +748,8 @@ private struct Stack<V: View>: View {
                 .environment(\.railLeadingInset, leadingRail)
                 .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)
+                // inset 与栏宽同曲线同步过渡：收起（动态宽→72）/ 隐藏（72→0）/ 改名改宽时内容不先跳后追。
+                .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: leadingRail)
                 .toolbar(hideSystemTabBar ? .hidden : .automatic, for: .tabBar)
                 .toolbarColorScheme(colorScheme, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1285,7 +1326,6 @@ struct GlassTabBar: View {
     static let clearance: CGFloat = 72
     @Binding var selection: Int
     let items: [RootTabView.TabItem]
-    var searchTag: Int? = nil
     var onReselect: (Int) -> Void = { _ in }
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1293,6 +1333,7 @@ struct GlassTabBar: View {
     @State private var capsuleStretching = false
     @State private var stretchToken = 0
 
+    // 「搜索」已是 items 中的普通项（可排序/改名/开关），不再有分离的圆形搜索钮。
     private var barContent: some View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
@@ -1316,9 +1357,6 @@ struct GlassTabBar: View {
             .ymDockSurface(Capsule(style: .continuous))
             .animation(DS.geometryMotion(DS.continuityCapsule, reduce: reduceMotion), value: selection)
 
-            if let searchTag {
-                NavSearchButton(on: selection == searchTag, size: 60) { pick(searchTag) }
-            }
         }
     }
 
@@ -1392,18 +1430,49 @@ private struct NavBarItem: View {
         Button(action: action) {
             Group {
                 if horizontal && showsTitle {
-                    HStack(spacing: 12) {
-                        icon.frame(width: 26)
-                        Text(title)
-                            .font(.stv(15, weight: on ? .bold : .medium))
-                            .lineLimit(1)
-                            .transition(.opacity)
+                    HStack(spacing: LayoutMetrics.sideNavIconTextSpacing) {
+                        icon.frame(width: LayoutMetrics.sideNavIconSlotWidth)
+                        // 每项都有手绘图案（与 DSPageTitle 同语言）：文字下波浪线 + 右上小星星。
+                        // 选中态强调色实绘，未选中态同图案淡绘；星星槽恒占位（动态宽公式已预留），
+                        // 切换选中不挤动文字。波浪宽随文字宽伸展，波数随字数加密、封顶防过密。
+                        HStack(spacing: LayoutMetrics.sideNavDoodleSpacing) {
+                            Text(title)
+                                .font(.stv(LayoutMetrics.sideNavTitleFontSize, weight: on ? .bold : .medium))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .overlay(alignment: .bottomLeading) {
+                                    YMCrayonWave(waves: max(2, min(10, title.count)))
+                                        .stroke(STVTheme.accent.opacity(on ? 1 : 0.38),
+                                                style: StrokeStyle(lineWidth: on ? 2.2 : 1.8, lineCap: .round, lineJoin: .round))
+                                        .frame(height: 5)
+                                        .offset(y: 5)
+                                        .accessibilityHidden(true)
+                                }
+                            YMDoodleSparkle()
+                                .fill(STVTheme.accent.opacity(on ? 1 : 0.45))
+                                .frame(width: LayoutMetrics.sideNavDoodleWidth, height: LayoutMetrics.sideNavDoodleWidth)
+                                .rotationEffect(.degrees(12))
+                                .offset(y: -6)
+                                .layoutPriority(1)
+                                .accessibilityHidden(true)
+                        }
+                        .transition(.opacity)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, LayoutMetrics.sideNavRowHorizontalPadding)
                 } else if horizontal {
-                    // 侧边栏收起态只图标：图标在行内居中，不贴左留空。
-                    icon.frame(maxWidth: .infinity)
+                    // 侧边栏收起态只图标：图标居中；选中时右上小星点（手绘图案的收起态版本）。
+                    icon
+                        .overlay(alignment: .topTrailing) {
+                            if on {
+                                YMDoodleSparkle()
+                                    .fill(STVTheme.accent)
+                                    .frame(width: 8, height: 8)
+                                    .offset(x: 7, y: -3)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                 } else {
                     VStack(spacing: 3) {
                         icon
@@ -1452,38 +1521,23 @@ private struct NavBarItem: View {
     }
 }
 
-private struct NavSearchButton: View {
-    let on: Bool
-    let size: CGFloat
-    var accessibilityID: String = "tab.search"
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            YMTabIcon(glyph: .search, size: 20, active: on)
-                .frame(width: size, height: size)
-                .ymDockSurface(Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScale(scale: 0.94))
-        .accessibilityLabel("搜索")
-        .accessibilityIdentifier(accessibilityID)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// iPad / 宽屏贴左全高侧边栏：单块表面从顶到底（背景越过上下安全区贴满屏幕左缘），
 /// 搜索、导航项与底部收起/展开按钮同列一体，不再是悬浮胶囊 + 分离按钮。
-/// 展开 212pt 图标+文字横排，收起 72pt 只图标；展开态由根视图 @AppStorage 持久化，
-/// 宽度与内容区 leading inset 共用 LayoutMetrics.railWidth 同步过渡，不遮挡不留空。
+/// 展开态图标+文字横排、栏宽按最长标题字宽动态钳制（148–268pt，见 LayoutMetrics），
+/// 收起 72pt 只图标、隐藏 0 不变；展开态由根视图 @AppStorage 持久化，
+/// 宽度与内容区 leading inset 共用同一份量测值同步过渡，不遮挡不留空。
 /// 材质与全站卡片一致：STVTheme.card(opacity: cardOpacity) 地面 + cardBorder 右侧发丝线
 /// （即 dsCard 的地面 token，只是贴边全高不取圆角/虚线描边）。
 struct SideNavigationBar: View {
     @Binding var selection: Int
     let items: [RootTabView.TabItem]
-    var searchTag: Int? = nil
+    /// 「片库」侧栏专属入口（收藏/历史聚合）；搜索已进 items 统一排序，不再单独置顶。
+    var libraryTag: Int? = nil
     @Binding var expanded: Bool
     /// 完全隐藏：收起态再点切换按钮即隐藏，只留根层左边缘手柄唤回。
     @Binding var hidden: Bool
+    /// 展开态动态栏宽（根视图按最长标题量测注入，与内容 inset 同一份值）。
+    var expandedWidth: CGFloat = LayoutMetrics.sideNavExpandedMinWidth
     var onReselect: (Int) -> Void = { _ in }
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1494,7 +1548,11 @@ struct SideNavigationBar: View {
     @State private var stretchToken = 0
 
     private var railWidth: CGFloat {
-        expanded ? LayoutMetrics.sideNavExpandedWidth : LayoutMetrics.sideNavCollapsedWidth
+        // 与 LayoutMetrics.railWidth 同口径：隐藏 0 / 收起 72 / 展开动态宽（再钳制一次），
+        // 栏宽与内容 inset 恒等，不再隐藏态仍占 72pt 隐形压内容。
+        let clamped = min(max(expandedWidth, LayoutMetrics.sideNavExpandedMinWidth),
+                          LayoutMetrics.sideNavExpandedMaxWidth)
+        return hidden ? 0 : (expanded ? clamped : LayoutMetrics.sideNavCollapsedWidth)
     }
 
     var body: some View {
@@ -1502,15 +1560,6 @@ struct SideNavigationBar: View {
             // 导航列可滚动、切换按钮钉底：台前调度矮窗（宽 >= 600 但高不足）行不被裁掉。
             ScrollView(showsIndicators: false) {
                 VStack(spacing: DS.Space.xs) {
-                    if let searchTag {
-                        NavBarItem(
-                            id: searchTag, title: "搜索", symbol: "magnifyingglass", glyph: .search,
-                            on: selection == searchTag, height: 48, ns: ns,
-                            stretching: capsuleStretching, vertical: true, horizontal: true,
-                            showsTitle: expanded
-                        ) { pick(searchTag) }
-                            .accessibilityIdentifier("home.search")
-                    }
                     ForEach(items) { item in
                         NavBarItem(
                             id: item.id,
@@ -1530,13 +1579,22 @@ struct SideNavigationBar: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+            if let libraryTag {
+                NavBarItem(
+                    id: libraryTag, title: "片库", symbol: "play.square.stack.fill", glyph: nil,
+                    on: selection == libraryTag, height: 48, ns: ns,
+                    stretching: capsuleStretching, vertical: true, horizontal: true,
+                    showsTitle: expanded
+                ) { pick(libraryTag) }
+                    .accessibilityIdentifier("tab.library")
+            }
             Rectangle()
                 .fill(STVTheme.hairline)
                 .frame(height: 1)
             toggleButton
         }
-        // 行内边距：展开 12 / 收起 10，行宽随之 188 / 52，图标收起时正好居中。
-        .padding(.horizontal, expanded ? DS.Space.md : 10)
+        // 行内边距：展开 12（动态宽公式的外边距）/ 收起 10（行宽 52，图标正好居中）。
+        .padding(.horizontal, expanded ? LayoutMetrics.sideNavOuterHorizontalPadding : 10)
         .padding(.vertical, DS.Space.md)
         .frame(width: railWidth)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -1544,6 +1602,9 @@ struct SideNavigationBar: View {
         .clipped()
         .background { sidebarGround }
         .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: expanded)
+        .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: hidden)
+        // 改名改宽与展开/收起同曲线，栏体不先跳、内容 inset 不后追。
+        .animation(DS.motion(DS.continuityCapsule, reduce: reduceMotion), value: railWidth)
         .animation(DS.geometryMotion(DS.continuityCapsule, reduce: reduceMotion), value: selection)
     }
 
@@ -1572,17 +1633,35 @@ struct SideNavigationBar: View {
         } label: {
             Group {
                 if expanded {
-                    HStack(spacing: 12) {
+                    HStack(spacing: LayoutMetrics.sideNavIconTextSpacing) {
                         Image(systemName: "chevron.left")
                             .font(.stv(14, weight: .semibold))
-                            .frame(width: 26)
-                        Text("收起")
-                            .font(.stv(15, weight: .medium))
-                            .lineLimit(1)
-                            .transition(.opacity)
+                            .frame(width: LayoutMetrics.sideNavIconSlotWidth)
+                        // 与导航项同手绘语言（淡绘版）：波浪下划线 + 右上小星星，每行文字旁/下都有图案。
+                        HStack(spacing: LayoutMetrics.sideNavDoodleSpacing) {
+                            Text("收起")
+                                .font(.stv(LayoutMetrics.sideNavTitleFontSize, weight: .medium))
+                                .lineLimit(1)
+                                .overlay(alignment: .bottomLeading) {
+                                    YMCrayonWave(waves: 2)
+                                        .stroke(STVTheme.accent.opacity(0.38),
+                                                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                                        .frame(height: 5)
+                                        .offset(y: 5)
+                                        .accessibilityHidden(true)
+                                }
+                            YMDoodleSparkle()
+                                .fill(STVTheme.accent.opacity(0.45))
+                                .frame(width: LayoutMetrics.sideNavDoodleWidth, height: LayoutMetrics.sideNavDoodleWidth)
+                                .rotationEffect(.degrees(12))
+                                .offset(y: -6)
+                                .layoutPriority(1)
+                                .accessibilityHidden(true)
+                        }
+                        .transition(.opacity)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, LayoutMetrics.sideNavRowHorizontalPadding)
                 } else {
                     Image(systemName: "chevron.left")
                         .font(.stv(14, weight: .semibold))

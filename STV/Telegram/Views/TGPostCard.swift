@@ -104,6 +104,7 @@ final class TGActions {
 
 /// One post in the 朋友圈-style feed: avatar · name · time, text, media grid, buttons, link preview.
 struct TGPostCard: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let post: TGPost
     let channel: TGChannel?
     var verdict: TGVerdict = .pass
@@ -169,7 +170,7 @@ struct TGPostCard: View {
         Group {
             if let a = channel?.avatar, !a.isEmpty { CoverView(url: a, corner: DS.Radius.xl, maxPixelSize: CoverPixels.thumb) }
             else {
-                Circle().fill(STVTheme.elevated)
+                Circle().fill(STVTheme.elevated(opacity: cardOpacity))
                     .overlay(Text(String((channel?.displayName ?? post.channel).prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
             }
         }
@@ -202,7 +203,7 @@ struct TGPostCard: View {
                     if !p.desc.isEmpty { Text(p.desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(3) }
                 }
                 Spacer(minLength: 0)
-                if !p.image.isEmpty { CoverView(url: p.image, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 54) }
+                if !p.image.isEmpty { CoverView(url: p.image, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.Square.thumb) }
             }
             .padding(10)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
@@ -275,7 +276,7 @@ struct TGMediaGrid: View {
                     HStack(spacing: 4) {
                         ForEach(0..<cols, id: \.self) { c in
                             let i = r * cols + c
-                            if i < m.count { cell(i).aspectRatio(1, contentMode: .fit) } else { Color.clear.aspectRatio(1, contentMode: .fit) }
+                            if i < m.count { cell(i).aspectRatio(DS.Poster.squareAspect, contentMode: .fit) } else { Color.clear.aspectRatio(DS.Poster.squareAspect, contentMode: .fit) }
                         }
                     }
                 }

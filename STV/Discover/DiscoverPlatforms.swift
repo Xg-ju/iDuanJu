@@ -172,7 +172,7 @@ struct DiscoverPlatform: Identifiable, Hashable {
         ),
         DiscoverPlatform(
             id: "tvbox",
-            name: "影视 TVBox",
+            name: "TVBox",
             subtitle: "订阅源 · 影视 · 直播",
             detail: "TVBox 订阅片源，片源在内核里管理",
             symbol: "play.square.stack.fill",
@@ -345,6 +345,12 @@ struct DiscoverPlatform: Identifiable, Hashable {
     var supportsCookieLogin: Bool {
         !(loginURL ?? "").isEmpty && !(cookieHost ?? "").isEmpty
     }
+
+    /// 是否给账号/登录入口：除本地平台（电视直播）外都给——免登录平台
+    /// （红果/人人）是可选登录（扫码），内核不支持登录的平台点开后在
+    /// 登录页给诚实说明，而不是入口缺失或点了无反应。实际登录方式
+    /// 以内核 auth/status 的 canQr/canImport 为准（见 CoreLoginSheet）。
+    var offersOptionalLogin: Bool { !isLocal }
 }
 
 /// 平台在内核里的实时状态，只用来给卡片点一盏灯，不影响进入——

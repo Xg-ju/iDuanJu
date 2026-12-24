@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ProfileView: View {
     @State private var message: String?
@@ -12,28 +13,23 @@ struct ProfileView: View {
     @ObservedObject private var webdav = WebDAVSync.shared
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var updater = AppUpdater.shared
+    @ObservedObject private var coreStatus = DiscoverStatusStore.shared
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.sideNavigationTitles) private var sideNavigationTitles
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 大标题宽窄一致（星星+波浪线）；侧边栏模式与左侧导航同名则不渲染
-                //（连 VStack spacing 一起塌缩，内容上移），底部导航保留。
-                if !sideNavigationTitles.contains("我的") {
-                    DSPageTitle(title: "我的")
-                        .padding(.horizontal, layout.pagePadding)
-                }
-
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
-                            ProfileAccountSection()
+                            profileCardBlock
                             ProfileLibrary()
                             // 账号管理：只留片源插件账号（平台账号回各平台页内管理）。
                             AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                             ProfileLinks(refreshTick: refreshTick)
+                            ProfilePlatformSection()
                             versionFooter
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,11 +46,12 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
-                        ProfileAccountSection()
+                        profileCardBlock
                         ProfileLibrary()
                         AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                         ProfileAppearanceSection()
                         ProfileLinks(refreshTick: refreshTick)
+                        ProfilePlatformSection()
                         updateSection
                         backupAndMaintenance
                         versionFooter
@@ -71,7 +68,17 @@ struct ProfileView: View {
         }
         .scrollIndicators(.hidden)
         .scrollTopButton()
-        .dsStatusFade()
+        // 悬浮顶栏：大标题浮在内容之上（侧边栏同名时标题隐藏、占位塌缩，
+        // 只留状态栏渐变带，替代原 dsStatusFade）。
+        .floatingTopBar(estimatedHeight: 64) {
+            if !sideNavigationTitles.contains("我的") {
+                DSPageTitle(title: "我的")
+                    .padding(.horizontal, layout.pagePadding)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
         .dsAmbient(cool: true)
         .toolbar(.hidden, for: .navigationBar)
         .sheet(item: Binding(get: { loginPluginID.map(LoginTarget.init) }, set: { loginPluginID = $0?.id })) { t in
@@ -107,6 +114,16 @@ struct ProfileView: View {
     }
 
     private struct LoginTarget: Identifiable { let id: String }
+
+    /// 「资料卡」一级分区标题（25pt 星星+波浪线，高于 19pt 的「观看历史」等分区标题、
+    /// 低于 32pt 页大标题「我的」）+ 资料卡。标题左缘与卡片左缘对齐（卡自带 16pt 外边距）。
+    private var profileCardBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DSPageTitle(title: "资料卡", fontSize: 25)
+                .padding(.horizontal, 16)
+            ProfileAccountSection()
+        }
+    }
 
     @ViewBuilder private var updateSection: some View {
         DSSection("版本列表", separatorInset: 58) {
@@ -159,6 +176,10 @@ struct ProfileView: View {
             }
             maintenance("清空封面缓存", "photo.stack") { await CoverStore.shared.clear(); message = "封面缓存已清空" }
             maintenance("清空播放缓存", "trash") { confirmClearPlaybackCache = true }
+            maintenance("复制诊断信息", "doc.on.doc") {
+                UIPasteboard.general.string = diagnosticsText
+                message = "诊断信息已复制，可粘贴给开发者"
+            }
         }
     }
 
@@ -172,6 +193,29 @@ struct ProfileView: View {
     static var versionText: String {
         let i = Bundle.main.infoDictionary
         return "i短剧 \(i?["CFBundleShortVersionString"] as? String ?? "") (\(i?["CFBundleVersion"] as? String ?? ""))"
+    }
+
+    /// 对照 MyDouyin「关于与诊断 · 复制诊断信息」：只拼本机可读状态，
+    /// 不含代理地址、账号与任何凭证（代理只报已设置/未设置）。
+    private var diagnosticsText: String {
+        let kernel: String
+        if !coreStatus.isLinked { kernel = "未内置" }
+        else if let failure = coreStatus.failure { kernel = "连接异常（\(failure)）" }
+        else if let modes = coreStatus.modeInfos { kernel = "可用 · \(modes.count) 个平台" }
+        else { kernel = "待检测" }
+        let proxy: String
+        if !coreStatus.isLinked { proxy = "内核未内置" }
+        else if let url = coreStatus.proxyUrl { proxy = url.isEmpty ? "未设置" : "已设置" }
+        else { proxy = "未知" }
+        let plugins = PluginStore.shared.visiblePlugins
+        return """
+        \(Self.versionText)
+        系统：\(UIDevice.current.systemName) \(UIDevice.current.systemVersion) · \(UIDevice.current.model)
+        内核：\(kernel)
+        代理：\(proxy)
+        插件：\(plugins.count) 个（已启用 \(plugins.filter(\.enabled).count) 个）
+        外观：\(theme.appearance.title)
+        """
     }
 
     private func maintenance(_ t: String, _ icon: String, _ action: @escaping () async -> Void) -> some View {
@@ -234,6 +278,7 @@ private struct PluginAccountsSection: View {
     /// true = 只画「账号管理」卡里的一行（自带弹窗），不单独占一张卡。
     var rowStyle = false
     @State private var showAllSheet = false
+    @State private var pluginSheetHeight: CGFloat = ContentSizedSheet.initialHeight
     @ObservedObject private var store = PluginStore.shared
     @ObservedObject private var accounts = PluginAccountManager.shared
 
@@ -306,7 +351,10 @@ private struct PluginAccountsSection: View {
                 }
             }
             .padding(16)
+            // 内容高度：账号少时不撑大半屏，多时钳到 92% 屏高内滚（保留 .large 可拖满）。
+            .contentSizedSheetHeight($pluginSheetHeight, chrome: 97)
         }
+        .presentationDetents([.height(pluginSheetHeight), .large])
     }
 
     private func accountCard(_ plugin: InstalledPlugin) -> some View {
@@ -389,11 +437,11 @@ private struct ProfileLibrary: View {
         // 展示的同 id 条目（继续观看关掉时不排除，历史恢复全量）。排除后为空则整行不显示，
         // 避免两行同卡重复；「全部 · N」仍是历史总数，点进去是完整列表。
         let continueItems = Array(watching.filter(isUnfinished).prefix(10))
-        let shownContinueIDs = theme.showHomeContinue ? Set(continueItems.map(\.id)) : []
+        let shownContinueIDs = theme.showProfileContinue ? Set(continueItems.map(\.id)) : []
         let historyItems = Array(watching.filter { !shownContinueIDs.contains($0.id) }.prefix(10))
         VStack(alignment: .leading, spacing: 14) {
             // 「继续观看」「观看历史」「我的收藏」三组同级同款：标题 + 右侧入口 + 单行横滑，直接浮在背景上。
-            if theme.showHomeContinue, !continueItems.isEmpty {
+            if theme.showProfileContinue, !continueItems.isEmpty {
                 ProfilePosterRow(title: "继续观看") {
                     NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
                 } content: {
@@ -464,7 +512,7 @@ private struct ProfilePosterRow<More: View, Content: View>: View {
     }
 }
 
-/// 继续观看 / 观看历史用的卡：DS.Poster.standard 竖版封面（恢复原 112×150 规格） + 进度 + 集数 + 标题。
+/// 继续观看 / 观看历史用的卡：DS.Poster.standard 竖版封面（直播网格档，与网格/货架同宽） + 进度 + 集数 + 标题。
 private struct WatchProgressCard: View {
     let progress: WatchProgress
     var showProgressBar = true
@@ -507,7 +555,7 @@ private struct WatchProgressCard: View {
     }
 }
 
-/// 我的收藏用的卡：同样 DS.Poster.standard 竖版海报（恢复原规格） + 标题，圆角与间距和上面两组一致。
+/// 我的收藏用的卡：同样 DS.Poster.standard 竖版海报（直播网格档） + 标题，圆角与间距和上面两组一致。
 private struct FavoritePosterCard: View {
     let series: HGSeries
     @Environment(\.zoomNS) private var ns
@@ -546,7 +594,7 @@ private struct ProfileAppearanceSection: View {
             Text("外观与主题")
                 .dsFont(13, .semibold, relativeTo: .footnote)
                 .foregroundStyle(STVTheme.secondary)
-                .padding(.horizontal, DS.Space.xl)
+                .padding(.horizontal, DS.Space.page)
 
             // 顺序固定：自定义背景 → 自定义字体 → 自定义高亮 →
             // 跟随系统/浅色/深色一行 → 页面显示开关。不再提供曜石手绘/液态玻璃选择。
@@ -568,7 +616,7 @@ private struct ProfileAppearanceSection: View {
                         AppBackgroundSettingsView()
                             .padding(16)
                     }
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.fraction(0.62), .large])
                     .presentationDragIndicator(.hidden)
                 }
 
@@ -588,7 +636,7 @@ private struct ProfileAppearanceSection: View {
                     ) {
                         AppFontSettingsView()
                     }
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.fraction(0.62), .large])
                     .presentationDragIndicator(.hidden)
                 }
 
@@ -638,13 +686,14 @@ private struct ProfileAppearanceSection: View {
                         onConfirm: { showHomeToggles = false }
                     ) {
                         VStack(spacing: 16) {
-                            homeToggle("继续观看", scope: "影响首页与「我的」页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                            homeToggle("首页继续观看", scope: "影响首页", isOn: $theme.showHomeContinue, id: "profile.home.continue")
+                            homeToggle("我的页继续观看", scope: "影响「我的」页", isOn: $theme.showProfileContinue, id: "profile.profile.continue")
                             homeToggle("观看历史", scope: "影响「我的」页", isOn: $theme.showHomeHistory, id: "profile.home.history")
                             homeToggle("我的收藏", scope: "影响「我的」页", isOn: $theme.showHomeFavorites, id: "profile.home.favorites")
                         }
                         .padding(16)
                     }
-                    .presentationDetents([.medium])
+                    .presentationDetents([.height(400), .large])
                     .presentationDragIndicator(.hidden)
                 }
             }
@@ -707,6 +756,71 @@ private struct ProfileLinks: View {
                             downloads: TGDownloads.shared.visible.isEmpty ? nil : "\(TGDownloads.shared.visible.count)",
                             sources: "\(enabledSources) 源已启用",
                             plugins: "\(visible.count) 个")
+        }
+    }
+}
+
+/// 「平台与内核」：对照 MyDouyin 设置「平台与账号 / 关于与诊断」补齐——
+/// 插件市场与代理设置此前只在发现页平台切换器里，内核状态此前无处可看；
+/// 三者都直连现有内核店/弹窗，不新造入口逻辑。平台账号汇总此前已明确
+/// 从「我的」移除（回各平台页内管理），不在此恢复。
+private struct ProfilePlatformSection: View {
+    @ObservedObject private var status = DiscoverStatusStore.shared
+    @State private var showMarket = false
+    @State private var showProxy = false
+
+    private var proxySubtitle: String {
+        guard status.isLinked else { return "内核未内置" }
+        guard let proxy = status.proxyUrl else { return "TikTok / YouTube 需要" }
+        if proxy.isEmpty { return "未设置 · TikTok / YouTube 需要" }
+        if let host = URL(string: proxy)?.host {
+            let port = URL(string: proxy)?.port.map { ":\($0)" } ?? ""
+            return "已设置 \(host)\(port)"
+        }
+        return "已设置"
+    }
+
+    private var kernelValue: String {
+        guard status.isLinked else { return "未内置" }
+        if status.refreshing { return "检测中" }
+        if status.failure != nil { return "连接异常" }
+        if let modes = status.modeInfos { return "可用 · \(modes.count) 平台" }
+        return "待检测"
+    }
+
+    var body: some View {
+        DSSection("平台与内核", separatorInset: 58) {
+            DSRow(
+                "插件市场",
+                icon: "shippingbox",
+                subtitle: "安装 / 更新发现页平台插件，装好即成为一个平台入口",
+                value: status.market.isEmpty ? nil : "\(status.market.count) 个",
+                chevron: true
+            ) { showMarket = true }
+            .accessibilityIdentifier("profile.pluginMarket")
+            DSRow(
+                "代理设置",
+                icon: "network",
+                subtitle: proxySubtitle,
+                chevron: true
+            ) { showProxy = true }
+            .accessibilityIdentifier("profile.proxy")
+            DSRow(
+                "内核状态",
+                icon: "cpu",
+                subtitle: "点按重新检测平台、登录与市场状态",
+                value: kernelValue
+            ) { Task { await status.refresh() } }
+            .accessibilityIdentifier("profile.kernelStatus")
+        }
+        .task { await status.refreshIfStale() }
+        .sheet(isPresented: $showMarket) {
+            // 从「我的」进来：安装后留在市场里（可继续装/更新）；
+            // 点已装插件「打开」只关市场，不在此跨页跳转平台。
+            PluginMarketplaceSheet(onOpen: { _ in showMarket = false })
+        }
+        .sheet(isPresented: $showProxy) {
+            CoreProxySettingsSheet()
         }
     }
 }

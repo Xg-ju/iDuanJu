@@ -81,7 +81,7 @@ struct PluginNovelDetailView: View {
     private var head: some View {
         HStack(alignment: .top, spacing: 14) {
             WebCover(url: detail.cover, title: detail.title, author: detail.author, corner: DS.Radius.md)
-                .frame(width: 104, height: 148)
+                .dsPosterFrame(DS.Poster.Book.standard)
             VStack(alignment: .leading, spacing: 7) {
                 Text(detail.title).dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(2)
                 if !detail.author.isEmpty {
@@ -491,7 +491,7 @@ struct PluginNovelAudioView: View {
             VStack(spacing: 18) {
                 Spacer(minLength: 12)
                 WebCover(url: book.cover, title: book.title, author: book.author, corner: DS.Radius.lg)
-                    .frame(width: 168, height: 236)
+                    .dsPosterFrame(DS.Poster.Book.large)
                 Text(book.title).dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
                 Text(chapter?.title ?? "—").font(.stv(13)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 if engine.isLoading {

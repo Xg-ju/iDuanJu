@@ -554,7 +554,7 @@ struct XimalayaNowPlayingView: View {
             VStack(spacing: 18) {
                 if let album = engine.album {
                     LiveAudioCover(url: album.cover, symbol: "headphones", cornerRadius: DS.Radius.xl)
-                        .aspectRatio(1, contentMode: .fit)
+                        .aspectRatio(DS.Poster.squareAspect, contentMode: .fit)
                         .frame(maxWidth: 300)
                         .shadow(color: .black.opacity(0.18), radius: 20, y: 10)
                     VStack(spacing: 5) {

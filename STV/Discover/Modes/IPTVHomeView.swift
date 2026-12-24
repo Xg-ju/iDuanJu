@@ -9,12 +9,14 @@ import UniformTypeIdentifiers
 struct IPTVHomeView: View {
     @Environment(\.layoutMetrics) private var layout
     @ObservedObject private var store = IPTVStore.shared
+    @ObservedObject private var epg = IPTVEPGStore.shared
     @State private var selectedSourceID: String?
     @State private var filter: Filter = .all
     @State private var keyword = ""
     @State private var rows: [Int] = []
     @State private var showImport = false
     @State private var showSources = false
+    @State private var epgSettingsSourceID: String?
     @State private var playing: Playing?
 
     private enum Filter: Hashable {
@@ -22,6 +24,8 @@ struct IPTVHomeView: View {
         case favorites
         case group(String)
     }
+
+    private struct EPGSettingsTarget: Identifiable { let id: String }
 
     private struct Playing: Identifiable {
         let source: IPTVSource
@@ -47,15 +51,18 @@ struct IPTVHomeView: View {
         }
         .background(STVTheme.bg.ignoresSafeArea())
         .onAppear {
+            IPTVEPGStore.installLiveHooks()
             if selectedSourceID == nil {
                 selectedSourceID = store.selectedSourceID ?? store.sources.first?.id
             }
             store.refreshFavorites()
+            if let source { epg.loadIfNeeded(source) }
             refilter()
         }
         .compatOnChange(of: selectedSourceID) { id in
             store.selectedSourceID = id
             filter = .all
+            if let source { epg.loadIfNeeded(source) }
             refilter()
         }
         .compatOnChange(of: filter) { refilter() }
@@ -82,6 +89,12 @@ struct IPTVHomeView: View {
                     }
                 }
             )
+        }
+        .sheet(item: Binding(
+            get: { epgSettingsSourceID.map { EPGSettingsTarget(id: $0) } },
+            set: { epgSettingsSourceID = $0?.id }
+        )) { target in
+            IPTVEPGSettingsSheet(sourceID: target.id)
         }
         .fullScreenCover(item: $playing, onDismiss: {
             // 播放器频道面板里改过的收藏同步回网格。
@@ -124,7 +137,7 @@ struct IPTVHomeView: View {
                     .foregroundStyle(STVTheme.tertiary)
             }
             .padding(.top, 60)
-            .padding(.bottom, 120)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
     }
@@ -134,18 +147,30 @@ struct IPTVHomeView: View {
     private func content(_ source: IPTVSource) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                toolbar(source)
+                // EPG 条 + 搜索留在滚动区：源工具行 + 分组胶囊已悬浮，
+                // 再叠这两行会让常驻顶栏过高（发现顶栏之下已是第二层）。
+                epgBar(source)
                 LiveAudioSearchField(placeholder: "搜频道",
                                      keyword: $keyword,
                                      onSubmit: {},
                                      onClear: {})
-                    .padding(.horizontal, 16)
-                filterBar(source)
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.top, 4)
                 grid(source)
             }
-            .padding(.bottom, 120)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
+        // 悬浮顶栏：源切换/导入/管理 + 分组胶囊浮在频道网格之上，
+        // 内容从渐变遮罩下穿过。
+        .floatingTopBar(estimatedHeight: 92) {
+            VStack(alignment: .leading, spacing: 8) {
+                toolbar(source)
+                filterBar(source)
+            }
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func toolbar(_ source: IPTVSource) -> some View {
@@ -215,8 +240,50 @@ struct IPTVHomeView: View {
             .accessibilityLabel("源管理")
             .accessibilityIdentifier("iptv.sources")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 4)
+    }
+
+    /// 节目单状态行：已接入 / 未接入 / 失败都明说，点开可填手动地址。
+    private func epgBar(_ source: IPTVSource) -> some View {
+        let status = epg.status(for: source)
+        let refreshing = epg.refreshing.contains(source.id)
+        let failed: Bool = { if case .failed = status { return true }; return false }()
+        return Button {
+            DS.tick()
+            epgSettingsSourceID = source.id
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                    .font(.stv(12, weight: .semibold))
+                Text(IPTVEPGStatusText.label(status, refreshing: refreshing))
+                    .font(.stv(13, weight: .semibold))
+                if case .ready(_, let channelCount) = status {
+                    Text("· \(channelCount) 个频道")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.tertiary)
+                } else if status == .notConfigured {
+                    Text("· 点此填 XMLTV 地址")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+                Spacer(minLength: 4)
+                if status == .loading || refreshing {
+                    DSSpinner(tint: STVTheme.accent)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.stv(10, weight: .bold))
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+            .foregroundStyle(failed ? STVTheme.accentWarm : STVTheme.accent)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(STVTheme.accentSoft, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .accessibilityIdentifier("iptv.epg.status")
     }
 
     private func filterBar(_ source: IPTVSource) -> some View {
@@ -232,7 +299,7 @@ struct IPTVHomeView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
         .scrollIndicators(.hidden)
     }
@@ -270,6 +337,8 @@ struct IPTVHomeView: View {
                     IPTVChannelCard(
                         channel: channel,
                         isFavorite: store.isFavorite(channel: channel),
+                        program: epg.nowNext(source: source, channel: channel),
+                        showProgram: epg.data(for: source.id) != nil,
                         onPlay: {
                             DS.tick()
                             playing = Playing(source: source, startIndex: index)
@@ -311,19 +380,33 @@ struct IPTVHomeView: View {
 private struct IPTVChannelCard: View {
     let channel: IPTVChannel
     let isFavorite: Bool
+    /// 当前 / 下一节目（无节目单数据时为 (nil, nil)）。
+    var program: (now: LiveProgram?, next: LiveProgram?) = (nil, nil)
+    /// 该源已载入节目单时才占节目行（未接入不留空位、不造假）。
+    var showProgram = false
     var onPlay: () -> Void
     var onToggleFavorite: () -> Void
+
+    private static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Button(action: onPlay) {
                 VStack(alignment: .leading, spacing: 7) {
-                    LiveAudioCover(url: channel.logo, symbol: "tv")
+                    LiveAudioCover(url: channel.logo, symbol: "tv",
+                                   headers: channel.logoHeaders, contentMode: .fit)
                         .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                     Text(channel.name)
                         .font(.stv(14, weight: .semibold))
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(1)
+                    if showProgram {
+                        programLine
+                    }
                     Text(channel.urls.count > 1
                          ? "\(channel.group) · \(channel.urls.count) 条线路"
                          : channel.group)
@@ -348,6 +431,42 @@ private struct IPTVChannelCard: View {
             .accessibilityLabel(isFavorite ? "取消收藏\(channel.name)" : "收藏\(channel.name)")
         }
     }
+
+    @ViewBuilder
+    private var programLine: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let now = program.now {
+                (Text("正在播 ").foregroundColor(STVTheme.accent)
+                 + Text(now.title).foregroundColor(STVTheme.text))
+                    .font(.stv(12))
+                    .lineLimit(1)
+                GeometryReader { geo in
+                    let fraction = now.end > now.start
+                        ? min(1, max(0, Date().timeIntervalSince(now.start) / now.end.timeIntervalSince(now.start)))
+                        : 0
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(STVTheme.glass)
+                        Capsule().fill(STVTheme.accent)
+                            .frame(width: max(3, geo.size.width * fraction))
+                    }
+                }
+                .frame(height: 3)
+            } else if let next = program.next {
+                Text("接着 \(Self.clock.string(from: next.start)) \(next.title)")
+                    .font(.stv(12))
+                    .foregroundStyle(STVTheme.secondary)
+                    .lineLimit(1)
+                Color.clear.frame(height: 3)
+            } else {
+                // 节目单已载入但这个频道没被覆盖：明说，不拿分组冒充节目。
+                Text("暂无节目信息")
+                    .font(.stv(12))
+                    .foregroundStyle(STVTheme.tertiary)
+                    .lineLimit(1)
+                Color.clear.frame(height: 3)
+            }
+        }
+    }
 }
 
 // MARK: - 导入
@@ -362,6 +481,7 @@ struct IPTVImportSheet: View {
     @State private var name = ""
     @State private var pasteText = ""
     @State private var urlText = ""
+    @State private var epgText = ""
     @State private var busy = false
     @State private var errorMessage: String?
 
@@ -417,6 +537,22 @@ struct IPTVImportSheet: View {
                             .font(.stv(13))
                             .foregroundStyle(STVTheme.secondary)
                     }
+                    TextField("节目单地址（可选，XMLTV）", text: $epgText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .font(.stv(14))
+                        .foregroundStyle(STVTheme.text)
+                        .padding(.horizontal, 12)
+                        .frame(height: 44)
+                        .background(STVTheme.glass,
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                            .stroke(STVTheme.glassBorder, lineWidth: 0.7))
+                        .accessibilityIdentifier("iptv.import.epgURL")
+                    Text("列表头带 x-tvg-url 时会自动接入节目单；这里填的地址优先。")
+                        .font(.stv(12))
+                        .foregroundStyle(STVTheme.tertiary)
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.stv(13))
@@ -460,6 +596,11 @@ struct IPTVImportSheet: View {
 
     private func submit() async {
         guard !busy else { return }
+        let manualEPG = epgText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !manualEPG.isEmpty, IPTVEPGMeta.normalizedEPGURL(manualEPG) == nil {
+            errorMessage = "节目单地址无效，请确认是 http(s) 的 XMLTV 地址。"
+            return
+        }
         busy = true
         errorMessage = nil
         defer { busy = false }
@@ -468,14 +609,18 @@ struct IPTVImportSheet: View {
             switch mode {
             case .paste:
                 let channels = try IPTVParser.parse(pasteText)
+                let meta = IPTVEPGMeta.extract(from: pasteText)
                 source = store.addSource(name: displayName(fallback: "粘贴的列表"),
-                                         kind: .paste, urlString: nil, channels: channels)
+                                         kind: .paste, urlString: nil,
+                                         channels: meta.applying(to: channels),
+                                         epgURLs: meta.epgURLs)
             case .url:
                 let urlString = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-                let channels = try await IPTVStore.fetchChannels(urlString: urlString)
+                let fetched = try await IPTVStore.fetchList(urlString: urlString)
                 source = store.addSource(
                     name: displayName(fallback: M3UImport.name(fromURL: urlString) ?? "订阅列表"),
-                    kind: .url, urlString: urlString, channels: channels)
+                    kind: .url, urlString: urlString, channels: fetched.channels,
+                    epgURLs: fetched.epgURLs)
             case .file:
                 let urls = await SystemFilePicker.pick(
                     types: [.plainText, .text, .data, .item])
@@ -483,9 +628,17 @@ struct IPTVImportSheet: View {
                 let file = try SystemFilePicker.readAndClean(url, maxBytes: 10 * 1024 * 1024)
                 let text = try IPTVParser.decode(file.data)
                 let channels = try IPTVParser.parse(text)
+                let meta = IPTVEPGMeta.extract(from: text)
                 let base = (file.name as NSString).deletingPathExtension
                 source = store.addSource(name: displayName(fallback: base.isEmpty ? "文件列表" : base),
-                                         kind: .file, urlString: nil, channels: channels)
+                                         kind: .file, urlString: nil,
+                                         channels: meta.applying(to: channels),
+                                         epgURLs: meta.epgURLs)
+            }
+            if !manualEPG.isEmpty {
+                store.setManualEPGURL(id: source.id, urlString: manualEPG)
+            } else if let updated = store.sources.first(where: { $0.id == source.id }) {
+                IPTVEPGStore.shared.loadIfNeeded(updated)
             }
             onImported(source)
             dismiss()
@@ -509,11 +662,15 @@ struct IPTVSourcesSheet: View {
     var onAdd: () -> Void
 
     @ObservedObject private var store = IPTVStore.shared
+    @ObservedObject private var epg = IPTVEPGStore.shared
     @State private var refreshingID: String?
+    @State private var epgSettingsSourceID: String?
     @State private var errorMessage: String?
     @State private var pendingDelete: IPTVSource?
     @State private var renaming: IPTVSource?
     @State private var renameText = ""
+
+    private struct EPGTarget: Identifiable { let id: String }
 
     var body: some View {
         DSSheet("源管理", subtitle: "直播源只存在本机；收藏按频道名保存，删源后重新导入仍在。") {
@@ -551,6 +708,12 @@ struct IPTVSourcesSheet: View {
             .scrollIndicators(.hidden)
         }
         .dsSheetChrome([.medium, .large])
+        .sheet(item: Binding(
+            get: { epgSettingsSourceID.map { EPGTarget(id: $0) } },
+            set: { epgSettingsSourceID = $0?.id }
+        )) { target in
+            IPTVEPGSettingsSheet(sourceID: target.id)
+        }
         .alert("删除这个源？", isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
@@ -609,7 +772,7 @@ struct IPTVSourcesSheet: View {
                                     .foregroundStyle(STVTheme.accent)
                             }
                         }
-                        Text("\(source.kind.label) · \(source.channels.count) 个频道 · \(source.groups.count) 个分组")
+                        Text("\(source.kind.label) · \(source.channels.count) 个频道 · \(source.groups.count) 个分组 · \(IPTVEPGStatusText.label(epg.status(for: source), refreshing: epg.refreshing.contains(source.id)))")
                             .font(.stv(12))
                             .foregroundStyle(STVTheme.tertiary)
                             .lineLimit(1)
@@ -633,6 +796,11 @@ struct IPTVSourcesSheet: View {
                     } label: {
                         Label("刷新频道表", systemImage: "arrow.clockwise")
                     }
+                }
+                Button {
+                    epgSettingsSourceID = source.id
+                } label: {
+                    Label("节目单设置", systemImage: "calendar")
                 }
                 Button {
                     renameText = source.name

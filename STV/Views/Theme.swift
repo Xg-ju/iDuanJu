@@ -83,13 +83,17 @@ final class AppThemeStore: ObservableObject {
         }
     }
 
-    // MARK: 主页显示开关（继续观看 / 观看历史 / 我的收藏）
+    // MARK: 页面显示开关（首页/我的页继续观看各自独立 / 观看历史 / 我的收藏）
     static let showContinueKey = "stv.home.showContinue"
+    static let showProfileContinueKey = "stv.profile.showContinue"
     static let showHistoryKey = "stv.home.showHistory"
     static let showFavoritesKey = "stv.home.showFavorites"
 
     @Published var showHomeContinue: Bool {
         didSet { UserDefaults.standard.set(showHomeContinue, forKey: Self.showContinueKey) }
+    }
+    @Published var showProfileContinue: Bool {
+        didSet { UserDefaults.standard.set(showProfileContinue, forKey: Self.showProfileContinueKey) }
     }
     @Published var showHomeHistory: Bool {
         didSet { UserDefaults.standard.set(showHomeHistory, forKey: Self.showHistoryKey) }
@@ -104,7 +108,14 @@ final class AppThemeStore: ObservableObject {
         let savedAppearance = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         self.visualTheme = savedVisual
         self.appearance = savedAppearance
-        self.showHomeContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
+        let savedShowContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
+        self.showHomeContinue = savedShowContinue
+        // 旧版首页与我的页共用一个开关：新开关未存过时继承旧值，升级后显示不变，之后各自独立。
+        self.showProfileContinue = d.object(forKey: Self.showProfileContinueKey) as? Bool ?? savedShowContinue
+        // 继承值立即落盘冻结：否则只改首页开关、重启后我的页又会跟着变，等于没拆开。
+        if d.object(forKey: Self.showProfileContinueKey) == nil {
+            d.set(savedShowContinue, forKey: Self.showProfileContinueKey)
+        }
         self.showHomeHistory = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
         self.showHomeFavorites = d.object(forKey: Self.showFavoritesKey) as? Bool ?? true
         Self.currentVisualTheme = savedVisual
@@ -118,6 +129,8 @@ final class AppThemeStore: ObservableObject {
         if appearance != a { appearance = a }
         let showContinue = d.object(forKey: Self.showContinueKey) as? Bool ?? true
         if showHomeContinue != showContinue { showHomeContinue = showContinue }
+        let showProfileContinue = d.object(forKey: Self.showProfileContinueKey) as? Bool ?? self.showProfileContinue
+        if self.showProfileContinue != showProfileContinue { self.showProfileContinue = showProfileContinue }
         let showHistory = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
         if showHomeHistory != showHistory { showHomeHistory = showHistory }
         let showFavorites = d.object(forKey: Self.showFavoritesKey) as? Bool ?? true
@@ -272,6 +285,13 @@ enum STVTheme {
         return rgba(light: (255, 255, 255, opacity), dark: (12, 12, 14, opacity))
     }
     static var card: Color { card(opacity: cardOpacity) }
+    /// 设置页卡片样本专用：无视背景是否启用、恒按给定不透明度画。
+    /// `card(opacity:)` 在背景未启用时忽略参数返回实底，样本若走它，
+    /// 背景关着拖透明度滑杆样本纹丝不动，看起来像滑杆坏了；样本的职责
+    /// 就是预览「启用后」的样子，必须如实跟随草稿。
+    static func cardPreview(opacity: Double) -> Color {
+        rgba(light: (255, 255, 255, opacity), dark: (12, 12, 14, opacity))
+    }
     static let cardBorder = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
     /// Selected thumb of the segmented control and neutral ("全部") chips.
     static let thumb = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))

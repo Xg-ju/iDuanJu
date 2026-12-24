@@ -100,11 +100,59 @@ final class ModeBrowserModel: ObservableObject {
     }
 
     /// 登录态变化后把种子换成当前账号的那份（整份替换，不合并上一账号的）。
+    /// 例外：免登录平台从 guest 登录进来时做双向合并——本机 guest 收藏
+    /// 并入账号种子并一次性上推云端（见 mergeGuestCollections），
+    /// 云端收藏则由内核 track/mine 频道与 feed 种子带回本机。
     private func syncCollectedAccount() {
         let key = accountKey
         guard key != collectedAccountKey else { return }
+        let wasGuest = collectedAccountKey == "guest"
         collectedAccountKey = key
         collectedIds = Self.loadCollectedIds(mode: spec.mode, accountKey: key)
+        if wasGuest, key != "guest", spec.loginOptional {
+            Task { await mergeGuestCollections(into: key) }
+        }
+    }
+
+    /// 双向同步的本地→云端一半：guest 期收藏（红果本机追剧 / 人人本地
+    /// 收藏）合并进账号种子，并逐个 interact collect 上推（登录态下内核
+    /// 写云端：红果 SetCloudFavorite、人人 SetFavorite；已在云端的重复
+    /// 上推幂等）。每个账号只合并一次（标记持久化），避免之后在其他
+    /// 设备取消的收藏被本机旧 guest 种子反复复活；上推失败的 id 不写
+    /// 标记，下次登录重试。合并后 guest 桶同步为并集，退出登录仍可用。
+    private func mergeGuestCollections(into accountKey: String) async {
+        let guestIds = Self.loadCollectedIds(mode: spec.mode, accountKey: "guest")
+        guard !guestIds.isEmpty else { return }
+        let mergedKey = "stv.mode.collectedMerged.\(spec.mode).\(accountKey)"
+        let defaults = UserDefaults.standard
+        let alreadyMerged = Set(defaults.stringArray(forKey: mergedKey) ?? [])
+        let pending = guestIds.subtracting(alreadyMerged)
+        // 先并种子：即使上推失败，本机也立刻显示已收藏（不丢记录）。
+        if collectedAccountKey == accountKey {
+            collectedIds.formUnion(guestIds)
+            persistCollectedIds()
+        }
+        defaults.set(Array(guestIds.union(collectedIds)).sorted(),
+                     forKey: Self.collectedDefaultsKey(mode: spec.mode, accountKey: "guest"))
+        guard !pending.isEmpty else { return }
+        var pushed = alreadyMerged
+        for id in pending.sorted() {
+            // 合并途中切了账号/退出：停推，剩余下次登录再合并。
+            guard collectedAccountKey == accountKey, signedIn else { break }
+            do {
+                _ = try await CoreModeClient.shared.interact(
+                    mode: spec.mode, id: id, authorId: "",
+                    action: "collect", on: true)
+                pushed.insert(id)
+            } catch {
+                if error.isStaleAccount { break }
+                // 单个失败（下架/网络）不挡其余；失败 id 不标记，下次重试。
+            }
+        }
+        defaults.set(Array(pushed).sorted(), forKey: mergedKey)
+        if pushed.count > alreadyMerged.count {
+            toast = "已把本机\(spec.collectLabel)同步到\(platform.name)账号"
+        }
     }
 
     /// Merge kernel-reported collect state from a batch of cards. Cards in
@@ -405,7 +453,18 @@ final class ModeBrowserModel: ObservableObject {
             }
             persistCollectedIds()
         } catch {
-            if !error.isStaleAccount {
+            // 免登录平台未登录时内核可能拒绝收藏（人人 need_login）：
+            // 本地先收下（guest 种子），登录后由 mergeGuestCollections
+            // 上推云端双向合并；不假装已同步到账号。
+            if spec.loginOptional, !signedIn,
+               let core = error as? CoreAPIError, core.isNeedLogin,
+               account == collectedAccountKey {
+                if on { collectedIds.insert(card.id) } else { collectedIds.remove(card.id) }
+                persistCollectedIds()
+                toast = on
+                    ? "已\(spec.collectLabel)「\(card.title ?? "")」（本机，登录后同步）"
+                    : "已取消\(spec.collectLabel)（本机）"
+            } else if !error.isStaleAccount {
                 toast = Self.interactMessage(error, platform: platform)
             }
         }
@@ -436,6 +495,18 @@ final class ModeBrowserModel: ObservableObject {
         collectedIds.insert(card.id)
         persistCollectedIds()
         toast = "已收藏到「\(folderTitle ?? "收藏夹")」"
+    }
+
+    /// 长按卡片入队离线下载（内核 downloads，进度在下载管理页）。
+    func enqueueDownload(_ card: CoreMediaCard) async {
+        do {
+            let item = try await CoreDownloadsStore.shared.enqueue(mode: spec.mode, card: card)
+            toast = CoreDownloadsStore.enqueueNotice(for: item)
+        } catch {
+            if !error.isStaleAccount {
+                toast = "下载没能开始：\(CoreDownloadsStore.message(for: error))"
+            }
+        }
     }
 
     static func interactMessage(_ error: Error, platform: DiscoverPlatform) -> String {

@@ -254,7 +254,7 @@ final class SourceGate: ObservableObject {
     // MARK: Bottom tab ordering & naming
 
     nonisolated static let bottomTabLabelMaxLength = 12
-    nonisolated static let defaultBottomTabKeys: [String] = ["home", "discover", "music", "novel", "profile"]
+    nonisolated static let defaultBottomTabKeys: [String] = ["home", "platforms", "discover", "search", "music", "novel", "profile"]
 
     nonisolated static func sanitizeBottomTabOrder(_ raw: [String]) -> [String] {
         var seen = Set<String>()
@@ -288,7 +288,8 @@ final class SourceGate: ObservableObject {
 
     nonisolated static func orderedBottomTabKeys(showMusic: Bool, showNovel: Bool, savedOrder: [String], hidden: [String] = []) -> [String] {
         let hiddenSet = Set(hidden)
-        var visible: [String] = ["home", "platforms", "discover"].filter { !hiddenSet.contains($0) }
+        // 「搜索」与其它主导航项平级：进排序/命名/开关列表，侧栏与底栏共用同一份顺序。
+        var visible: [String] = ["home", "platforms", "discover", "search"].filter { !hiddenSet.contains($0) }
         if showMusic && !hiddenSet.contains("music") { visible.append("music") }
         if showNovel && !hiddenSet.contains("novel") { visible.append("novel") }
         visible.append("profile")

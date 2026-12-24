@@ -4,6 +4,7 @@ import UIKit
 import CommonCrypto
 import CoreImage
 import SwiftUI
+import WebKit
 
 /// How a remote cover must be decoded before UIImage can show it.
 enum CoverKind {
@@ -188,6 +189,59 @@ enum CoverURL {
     }
 }
 
+/// SVG 光栅化并发闸（最多 2 个离屏 WebView 同时渲染）。
+private actor CoverSVGGate {
+    static let shared = CoverSVGGate()
+    private var running = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if running < 2 { running += 1; return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty { running = max(0, running - 1) }
+        else { waiters.removeFirst().resume() }
+    }
+}
+
+/// 等离屏 WebView 导航完成（带超时，只 resume 一次）。
+private final class CoverSVGWaiter: NSObject, WKNavigationDelegate {
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var outcome: Result<Void, Error>?
+
+    func wait(timeout: TimeInterval) async throws {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            if let outcome { c.resume(with: outcome); return }
+            continuation = c
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                self?.finish(.failure(ProviderError.upstream("cover svg timeout")))
+            }
+        }
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        guard outcome == nil else { return }
+        outcome = result
+        continuation?.resume(with: result)
+        continuation = nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finish(.success(()))
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        finish(.failure(error))
+    }
+}
+
 /// Cancellation for work already queued on the decode queue.
 private final class CoverCancel: @unchecked Sendable {
     private let lock = NSLock()
@@ -363,11 +417,19 @@ actor CoverStore {
                 data = payload.removingPercentEncoding.flatMap { $0.data(using: .utf8) }
             }
             guard let data, !data.isEmpty, data.count <= 30 << 20 else { throw ProviderError.invalid("cover data url") }
+            if Self.isSVG(data) { return try await Self.rasterizeSVG(data, px: px) }
             return try await Self.offMain { try Self.decode(data: data, px: px, maxWidth: maxWidth) }
         }
         let disk = Self.diskFile(url)
         if FileManager.default.fileExists(atPath: disk.path) {
             if let img = try? await Self.offMain({ try Self.decode(file: disk, px: px, maxWidth: maxWidth) }) { return img }
+            // 磁盘里可能是旧版存下的 SVG 原文（ImageIO 解不了）：光栅化后
+            // 以 PNG 回写，下次直接命中解码；其余坏字节照旧淘汰重下。
+            if let raw = try? Data(contentsOf: disk), Self.isSVG(raw),
+               let img = try? await Self.rasterizeSVG(raw, px: px) {
+                if let png = img.pngData() { try? png.write(to: disk, options: .atomic) }
+                return img
+            }
             // Evict undecodable/corrupt cached bytes so future loads don't keep failing ImageIO on stale ciphertext.
             try? FileManager.default.removeItem(at: disk)
         }
@@ -376,6 +438,18 @@ actor CoverStore {
         let payload = try await body(url: url, headers: headers, direct: direct)
         switch payload {
         case .data(let data):
+            // SVG（IPTV 台标/部分站点 logo 极常见）：ImageIO 解不了，以前
+            // 直接判失败走占位。现在光栅化成位图，落盘存 PNG 而非原文。
+            if Self.isSVG(data) {
+                let img = try await Self.rasterizeSVG(data, px: px)
+                Task.detached(priority: .utility) {
+                    if !FileManager.default.fileExists(atPath: disk.path),
+                       let png = img.pngData() {
+                        try? png.write(to: disk, options: .atomic)
+                    }
+                }
+                return img
+            }
             let img = try await Self.offMain { try Self.decode(data: data, px: px, maxWidth: maxWidth) }
             Task.detached(priority: .utility) {
                 if !FileManager.default.fileExists(atPath: disk.path) {
@@ -453,7 +527,8 @@ actor CoverStore {
         }
         if !out.keys.contains(where: { $0.lowercased() == "user-agent" }) { set("User-Agent", HuangguoClient.userAgent) }
         if !out.keys.contains(where: { $0.lowercased() == "accept" }) {
-            set("Accept", "image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff")
+            // svg 放最后：能给位图先给位图，只有 svg 时也收（load 里光栅化）。
+            set("Accept", "image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,image/bmp,image/tiff,image/svg+xml")
         }
         if !out.keys.contains(where: { $0.lowercased() == "accept-language" }) {
             set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
@@ -461,17 +536,19 @@ actor CoverStore {
         return out
     }
 
-    /// 200 但不是能显示的图：验证页 HTML、iOS16 解不了的 AVIF/SVG、1x1 追踪像素。
+    /// 200 但不是能显示的图：验证页 HTML、iOS16 解不了的 AVIF、1x1 追踪像素。
     /// 返回原因则换等价地址/策略重试，而不是把空白图缓存下来。
+    /// SVG 不在此列：load 里光栅化（台标/logo 常见形态）。
     private static func unusableBody(_ data: Data, contentType: String, kind: CoverKind) -> String? {
         guard kind == .plain else { return nil } // 加密封面密文本就不是图片魔数
         let type = contentType.lowercased()
+        if type.contains("image/svg") || isSVG(data) { return nil }
         if type.contains("text/html") || type.contains("application/xhtml") { return "cover html" }
         let head = [UInt8](data.prefix(64))
         let text = String(decoding: head, as: UTF8.self).lowercased()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("<!doctype") || text.hasPrefix("<html") || text.hasPrefix("<svg") || text.hasPrefix("<?xml") {
-            return "cover html/svg"
+        if text.hasPrefix("<!doctype") || text.hasPrefix("<html") || text.hasPrefix("<?xml") {
+            return "cover html"
         }
         // AVIF: ftyp 品牌 avif/avis，ImageIO 解码 iOS17+ 才有，iOS16 换 .jpg 兄弟文件。
         if head.count >= 12, Array(head[4..<8]) == Array("ftyp".utf8),
@@ -581,6 +658,87 @@ actor CoverStore {
             }
         }
         throw lastError
+    }
+
+    // MARK: SVG 光栅化
+
+    /// 字节是不是 SVG 文档（允许 BOM / XML 声明 / DOCTYPE 前缀）。
+    static func isSVG(_ data: Data) -> Bool {
+        let head = String(decoding: data.prefix(1024), as: UTF8.self).lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF} \t\r\n"))
+        if head.hasPrefix("<svg") { return true }
+        if head.hasPrefix("<?xml") || head.hasPrefix("<!doctype svg") {
+            return head.contains("<svg")
+        }
+        return false
+    }
+
+    /// SVG → 位图：离屏 WKWebView 以 <img> 方式载入（SVG-as-image 不跑
+    /// 脚本、不拉外部子资源，再关 JS 双保险），contain 居中、透明底，
+    /// 截图即结果。并发限 2，网格整屏台标不会同时起一堆 WebView；
+    /// 结果由调用方以 PNG 落盘，同一张只光栅化一次。
+    private static func rasterizeSVG(_ data: Data, px: Int?) async throws -> UIImage {
+        guard data.count <= 5 << 20 else { throw ProviderError.invalid("cover svg too large") }
+        await CoverSVGGate.shared.acquire()
+        do {
+            let image = try await renderSVG(data, px: px)
+            await CoverSVGGate.shared.release()
+            return image
+        } catch {
+            await CoverSVGGate.shared.release()
+            throw error
+        }
+    }
+
+    @MainActor
+    private static func renderSVG(_ data: Data, px: Int?) async throws -> UIImage {
+        let side = CGFloat(min(max(px ?? CoverPixels.wide, 64), 1024))
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.suppressesIncrementalRendering = true
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: side, height: side),
+                                configuration: config)
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        webView.scrollView.isScrollEnabled = false
+        let html = """
+        <!doctype html><html><head><meta name="viewport" content="width=\(Int(side)),initial-scale=1">
+        <style>html,body{margin:0;padding:0;background:transparent}img{display:block;width:100vw;height:100vh;object-fit:contain}</style>
+        </head><body><img src="data:image/svg+xml;base64,\(data.base64EncodedString())"></body></html>
+        """
+        let waiter = CoverSVGWaiter()
+        webView.navigationDelegate = waiter
+        webView.loadHTMLString(html, baseURL: nil)
+        try await waiter.wait(timeout: 8)
+        // didFinish 后给图片解码/首帧一点时间，避免截到空白。
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        let shot = WKSnapshotConfiguration()
+        shot.rect = webView.bounds
+        shot.snapshotWidth = NSNumber(value: Double(side))
+        let image: UIImage = try await withCheckedThrowingContinuation { (c: CheckedContinuation<UIImage, Error>) in
+            webView.takeSnapshot(with: shot) { image, error in
+                if let image { c.resume(returning: image) }
+                else { c.resume(throwing: error ?? ProviderError.invalid("cover svg snapshot")) }
+            }
+        }
+        // 离屏渲染偶发截到全透明空白：判失败走重试/占位，别把空白图落盘缓存。
+        guard !isBlank(image) else { throw ProviderError.upstream("cover svg blank") }
+        return image
+    }
+
+    /// 缩到 32×32 抽查 alpha：全透明即空白（白色台标 alpha 非零，不误判）。
+    private static func isBlank(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return true }
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let ctx = CGContext(data: &pixels, width: side, height: side,
+                                  bitsPerComponent: 8, bytesPerRow: side * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return stride(from: 3, to: pixels.count, by: 4).allSatisfy { pixels[$0] == 0 }
     }
 
     // MARK: Decode (decode queue only)
@@ -792,13 +950,15 @@ struct CoverImage<Placeholder: View>: View {
     var direct: Bool = false
     /// 占位实底（防空白透底）；氛围背景等明确不要占位的调用方关掉。
     var placeholderFill: Bool = true
+    /// fill 裁剪铺满（海报默认）；fit 完整显示不裁（台标/logo 用）。
+    var contentMode: ContentMode = .fill
     let placeholder: (CoverPhase) -> Placeholder
     @State private var image: UIImage?
     @State private var failed = false
     @State private var measured: Int?
     @Environment(\.displayScale) private var scale
 
-    init(url: String, headers: [String: String] = [:], corner: CGFloat = 0, maxPixelSize: Int? = nil, fallback: String? = nil, a11yID: String? = nil, direct: Bool = false, placeholderFill: Bool = true,
+    init(url: String, headers: [String: String] = [:], corner: CGFloat = 0, maxPixelSize: Int? = nil, fallback: String? = nil, a11yID: String? = nil, direct: Bool = false, placeholderFill: Bool = true, contentMode: ContentMode = .fill,
          @ViewBuilder placeholder: @escaping (CoverPhase) -> Placeholder) {
         self.url = url
         self.headers = headers
@@ -808,6 +968,7 @@ struct CoverImage<Placeholder: View>: View {
         self.a11yID = a11yID
         self.direct = direct
         self.placeholderFill = placeholderFill
+        self.contentMode = contentMode
         self.placeholder = placeholder
         let store = CoverStore.shared
         _image = State(initialValue: store.cachedImage(url: url, fallback: fallback, maxPixelSize: maxPixelSize) ?? store.cachedVariant(url: url, fallback: fallback))
@@ -820,7 +981,7 @@ struct CoverImage<Placeholder: View>: View {
         Color.clear
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode).transition(.opacity)
                 } else {
                     // 占位恒有实底：调用方给 Color.clear 时也不空白透底。
                     ZStack {
@@ -898,9 +1059,10 @@ struct CoverView: View {
     var a11yID: String? = nil
     /// Set `false` for ambient backdrops so a cold load never flashes a placeholder.
     var showPlaceholder: Bool = true
+    var contentMode: ContentMode = .fill
 
     var body: some View {
-        CoverImage(url: url, headers: headers, corner: corner, maxPixelSize: maxPixelSize, fallback: fallback, a11yID: a11yID, placeholderFill: showPlaceholder) { phase in
+        CoverImage(url: url, headers: headers, corner: corner, maxPixelSize: maxPixelSize, fallback: fallback, a11yID: a11yID, placeholderFill: showPlaceholder, contentMode: contentMode) { phase in
             if showPlaceholder {
                 // A still fill: one repeating shimmer animation per cell kept the render loop busy during every scroll.
                 // 加载/失败都有实底+图标，绝不空白（失败重试耗尽后停在此占位）。
@@ -928,7 +1090,8 @@ struct CoverView: View {
 /// // 音乐等直连去代理源：CoverStore.shared.image(url:direct:) 传 direct: true，
 /// // 缓存仍是这一份（YMCoverImage 即此路）。
 /// ```
-/// 注意：`url` 为空/nil 时只画 placeholder；填充方式恒为 scaledToFill 并裁剪到 frame。
+/// 注意：`url` 为空/nil 时只画 placeholder；默认 scaledToFill 裁剪到 frame，
+/// 台标/logo 传 contentMode: .fit 完整显示。
 struct SharedRemoteImage<Placeholder: View>: View {
     let url: String?
     var headers: [String: String] = [:]
@@ -936,23 +1099,26 @@ struct SharedRemoteImage<Placeholder: View>: View {
     /// 长边解码上限（px）；nil 时按实测显示尺寸自动分档（CoverPixels.ladder）。
     var maxPixelSize: Int? = nil
     var fallback: String? = nil
+    var contentMode: ContentMode = .fill
     let placeholder: (CoverPhase) -> Placeholder
 
     init(url: String?, headers: [String: String] = [:], corner: CGFloat = 0,
-         maxPixelSize: Int? = nil, fallback: String? = nil,
+         maxPixelSize: Int? = nil, fallback: String? = nil, contentMode: ContentMode = .fill,
          @ViewBuilder placeholder: @escaping (CoverPhase) -> Placeholder) {
         self.url = url
         self.headers = headers
         self.corner = corner
         self.maxPixelSize = maxPixelSize
         self.fallback = fallback
+        self.contentMode = contentMode
         self.placeholder = placeholder
     }
 
     var body: some View {
         if CoverURL.normalize(url) != nil || CoverURL.normalize(fallback) != nil {
             CoverImage(url: url ?? "", headers: headers, corner: corner,
-                       maxPixelSize: maxPixelSize, fallback: fallback, placeholder: placeholder)
+                       maxPixelSize: maxPixelSize, fallback: fallback,
+                       contentMode: contentMode, placeholder: placeholder)
         } else {
             // 空/相对/占位图 URL：直接失败占位（实底+调用方占位），不空白、不发请求。
             ZStack {

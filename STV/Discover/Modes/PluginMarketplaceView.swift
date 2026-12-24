@@ -92,7 +92,7 @@ struct PluginMarketplaceSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.8), .large])
         .task {
             await status.refresh()
             loadedOnce = true

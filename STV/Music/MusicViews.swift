@@ -28,6 +28,7 @@ struct MusicHomeView: View {
     }
 
     @Environment(\.colorScheme) var scheme
+    @Environment(\.stvCardOpacity) var cardOpacity
     @Environment(\.layoutMetrics) var layout
     @Environment(\.railLeadingInset) var railInset
     @Environment(\.dismiss) var dismiss
@@ -98,7 +99,8 @@ struct MusicHomeView: View {
     @State var cookieDraft = ""
     @State var openedPlaylist: MusicPlaylist?
 
-    var pad: CGFloat { layout.useRail ? 24 : 20 }
+    /// 页面左右边距：与「我的」页一致恒 `DS.Space.page`（旧手机 20/侧栏 24 已废除）。
+    var pad: CGFloat { DS.Space.page }
     var isWideLayout: Bool { layout.useRail && layout.width >= 760 }
     /// 内容宽 = 窗口宽扣侧边栏 leading inset（根 tab 由 Stack 注入栏宽；
     /// push 进来的音乐首页路由层已重置为 0，占满全宽）。列数/卡宽都按这个算，
@@ -323,7 +325,10 @@ struct MusicHomeView: View {
     // MARK: - Responsive Shells (iPad Unified Top Bar + Full-Width Canvas vs. iPhone Compact Column)
 
     private var iPadUnifiedShell: some View {
-        VStack(spacing: 0) {
+        // 悬浮顶栏：标题/分段胶囊/搜索浮在内容之上，内容从渐变遮罩下穿过
+        // （紧凑宽已是 liquidTopBar 折叠悬浮，不重复改）。
+        activeSubTabContent
+            .floatingTopBar(estimatedHeight: 56) {
             // Single sleek Coda × iDuanJu top bar — eliminates double sidebar next to host SideNavigationBar
             HStack(spacing: 12) {
                 if !isRootTab {
@@ -392,7 +397,7 @@ struct MusicHomeView: View {
                             .frame(height: 34)
                             .background(
                                 Capsule()
-                                    .fill(selected ? CodaTheme.surface(scheme) : Color.clear)
+                                    .fill(selected ? CodaTheme.surface(scheme, opacity: cardOpacity) : Color.clear)
                                     .shadow(color: selected ? .black.opacity(scheme == .dark ? 0.34 : 0.08) : .clear, radius: 5, y: 2)
                             )
                         }
@@ -461,12 +466,10 @@ struct MusicHomeView: View {
                 .accessibilityLabel("音乐与音源管理")
             }
             .padding(.horizontal, pad)
-            .padding(.top, 10)
+            .padding(.top, DS.Space.pageTop)
             .padding(.bottom, 10)
-
-            activeSubTabContent
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var compactColumnShell: some View {
@@ -559,7 +562,7 @@ struct MusicHomeView: View {
                         .frame(height: 34)
                         .background(
                             Capsule()
-                                .fill(selected ? CodaTheme.surface(scheme) : Color.clear)
+                                .fill(selected ? CodaTheme.surface(scheme, opacity: cardOpacity) : Color.clear)
                                 .shadow(color: selected ? .black.opacity(scheme == .dark ? 0.30 : 0.10) : .clear, radius: 5, y: 2)
                         )
                     }
@@ -578,9 +581,9 @@ struct MusicHomeView: View {
     /// so adding only the remaining clearance avoids large empty voids when scrolled to the bottom.
     var scrollBottomClearance: CGFloat {
         if isWideLayout {
-            return player.shouldShowGlobalMiniBar ? 104 : 32
+            return player.shouldShowGlobalMiniBar ? 104 : DS.Space.pageBottom
         }
-        return player.shouldShowGlobalMiniBar ? 82 : 20
+        return player.shouldShowGlobalMiniBar ? 82 : DS.Space.pageBottom
     }
 
     private func cleanChartCaption(_ raw: String) -> String {
@@ -792,7 +795,7 @@ struct MusicHomeView: View {
                                 if visibleCharts.isEmpty && loadingCharts {
                                     ForEach(0..<2, id: \.self) { _ in
                                         RoundedRectangle(cornerRadius: CodaTheme.Radius.featured, style: .continuous)
-                                            .fill(CodaTheme.subtleFill(scheme))
+                                            .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                                             .overlay(
                                                 RoundedRectangle(cornerRadius: CodaTheme.Radius.featured, style: .continuous)
                                                     .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -955,7 +958,7 @@ struct MusicHomeView: View {
                                     }
                                     Color.black.opacity(0.32)
                                 } else {
-                                    CodaTheme.surface(scheme)
+                                    CodaTheme.surface(scheme, opacity: cardOpacity)
                                     if let cover = player.currentTrack?.coverURL.nilIfEmpty ?? heroTracks.first?.coverURL {
                                         CoverBackdrop(url: cover)
                                             .blur(radius: 40)
@@ -1265,7 +1268,7 @@ struct MusicHomeView: View {
             .background(
                 // Exact bottom concentricity: 40pt capsule CTA (R=20) + 12pt bottom inset == 32pt outer radius.
                 RoundedRectangle(cornerRadius: CodaConcentric.outerForCircle(diameter: 40, inset: 12), style: .continuous)
-                    .fill(CodaTheme.subtleFill(scheme))
+                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                     .overlay(
                         RoundedRectangle(cornerRadius: CodaConcentric.outerForCircle(diameter: 40, inset: 12), style: .continuous)
                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -1361,7 +1364,7 @@ struct MusicHomeView: View {
             .padding(inset)
             .background(
                 RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                    .fill(CodaTheme.subtleFill(scheme))
+                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                     .overlay(
                         RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)

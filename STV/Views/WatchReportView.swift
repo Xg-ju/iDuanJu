@@ -278,8 +278,8 @@ struct WatchReportView: View {
                 footnote(report)
             }
             .padding(.horizontal, DS.Space.page)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.top, DS.Space.pageTop)
+            .padding(.bottom, DS.Space.pageBottom)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
@@ -532,6 +532,7 @@ struct WatchReportView: View {
             }
             .padding(16)
         }
+        .presentationDetents([.fraction(0.72), .large])
     }
 
     private func sharePoster(_ image: UIImage) {

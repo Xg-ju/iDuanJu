@@ -84,8 +84,8 @@ struct WebDAVSyncView: View {
                     }
                 }
             }
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.top, DS.Space.pageTop)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .dsNavigation("WebDAV 多端同步")
         .dsConfirm("清除 WebDAV 配置？", isPresented: $confirmClear, message: "仅清除本机保存的服务器信息与钥匙串密码，不会删除云端已同步文件。", confirm: "清除配置") {

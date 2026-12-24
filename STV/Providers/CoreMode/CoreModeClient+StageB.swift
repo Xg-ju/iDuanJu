@@ -35,6 +35,29 @@ struct CoreSavedAccount: Decodable, Hashable, Identifiable {
     }
 }
 
+/// 扫码登录开始（`QRStart`，model.go）：`qrUrl` 两种形态——
+/// `data:` 图片（红果/喜马拉雅，内核直接给二维码图）或待编码的文本
+/// URL（B站/人人/YouTube 设备码激活链接，客户端自己生成二维码）。
+/// YouTube 另带 `userCode`/`verificationUrl` 供手动输入。
+struct CoreQRStart: Decodable {
+    var sessionId: String?
+    var qrUrl: String?
+    var userCode: String?
+    var verificationUrl: String?
+    var expiresInSec: Int?
+    var pollIntervalSec: Int?
+    var hint: String?
+}
+
+/// 扫码轮询（`QRPoll`）：status = waiting/scanned/confirmed/expired/failed。
+struct CoreQRPoll: Decodable {
+    var qrUrl: String?
+    var slowDown: Bool?
+    var status: String?
+    var account: String?
+    var message: String?
+}
+
 private struct CoreAccountsResponse: Decodable { var accounts: [CoreSavedAccount]? }
 private struct CoreLiveCommentResponse: Decodable { var item: CoreDanmakuItem? }
 private struct CoreStageBOKResponse: Decodable { var ok: Bool? }
@@ -141,6 +164,35 @@ extension CoreModeClient {
         return url
     }
 
+    // MARK: 扫码登录（可选登录平台：红果/人人/B站/YouTube/喜马拉雅/插件）
+
+    /// 开始扫码登录：`POST /api/v1/auth/{mode}/qr/start`。
+    /// 内核不支持扫码的模式回 `unsupported`，调用方据此给诚实说明。
+    func qrStart(_ mode: String) async throws -> CoreQRStart {
+        try await stageBSend("/api/v1/auth/\(mode)/qr/start", method: "POST", body: nil)
+    }
+
+    /// 轮询扫码状态：`GET /api/v1/auth/{mode}/qr/poll?sessionId=`。
+    /// confirmed 时内核已保存登录并触发云同步（红果收藏/历史），
+    /// 账号代次只在 confirmed 时递增，waiting 轮询不误杀在途请求。
+    func qrPoll(_ mode: String, sessionId: String) async throws -> CoreQRPoll {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+")
+        let escaped = sessionId.addingPercentEncoding(
+            withAllowedCharacters: allowed) ?? sessionId
+        return try await stageBSend(
+            "/api/v1/auth/\(mode)/qr/poll?sessionId=\(escaped)",
+            method: "GET", body: nil,
+            accountChangedWhen: { $0.status == "confirmed" })
+    }
+
+    /// Token 导入（人人）：内核 `ImportAuth` 收 `{"token":"…"}`，
+    /// 与 Cookie 导入共用 import 路由，只是 body 不是 Cookie 头。
+    func importToken(_ mode: String, token: String) async throws -> CoreAuthState {
+        let data = try JSONSerialization.data(withJSONObject: ["token": token])
+        return try await importCookies(mode, cookieHeader: String(decoding: data, as: UTF8.self))
+    }
+
     // MARK: Transport（阶段 B 自带，与主文件同语义）
 
     private static func pathEscaped(_ value: String) -> String {
@@ -151,7 +203,8 @@ extension CoreModeClient {
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
-    private func stageBSend<T: Decodable>(_ path: String, method: String, body: Data?) async throws -> T {
+    private func stageBSend<T: Decodable>(_ path: String, method: String, body: Data?,
+                                          accountChangedWhen: ((T) -> Bool)? = nil) async throws -> T {
         let info = try await MyDouyinCoreRuntime.shared.info()
         guard let url = URL(string: info.apiBaseURL + path) else {
             throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
@@ -190,7 +243,8 @@ extension CoreModeClient {
             } catch {
                 throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
             }
-            try await accountGuard.verifySuccess()
+            try await accountGuard.verifySuccess(
+                accountChanged: accountChangedWhen?(decoded) ?? true)
             return decoded
         } catch {
             try await accountGuard.verifyFailure(error)

@@ -51,7 +51,7 @@ struct AccentPickerSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.72), .large])
         .presentationDragIndicator(.hidden)
         .onAppear(perform: load)
     }
@@ -229,7 +229,7 @@ struct AccentPickerSheet: View {
                                   set: { value in
                                       brightness = value
                                       syncHexFromHSB()
-                                  }), range: 0.05...1, commitInterval: 0.05)
+                                  }), range: 0.05...1, commitInterval: 0)
                 .tint(currentColor)
                 .accessibilityLabel("亮度")
             Image(systemName: "sun.max")

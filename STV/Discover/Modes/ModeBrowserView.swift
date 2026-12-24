@@ -7,6 +7,7 @@ import SwiftUI
 /// 管线（`Route.series`），收藏照上游只走长按菜单（bookmark），卡面不挂按钮。
 /// 无内核时显示降级卡（频道条仍在），不白屏、不假装有内容。
 struct ModeBrowserView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let platform: DiscoverPlatform
     @ObservedObject private var search: PlatformSearchModel
     private let showsOwnSearch: Bool
@@ -47,14 +48,22 @@ struct ModeBrowserView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if showsOwnSearch { ownSearchRow }
-                channelStrip
                 if let hint = loginHint { hintBanner(hint) }
                 content
             }
-            .padding(.bottom, 120)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
+        // 悬浮顶栏：频道 tab（+自带搜索时搜索胶囊）浮在内容之上，
+        // 在发现页时叠在发现悬浮顶栏之下，内容从两层渐变遮罩下穿过。
+        .floatingTopBar(estimatedHeight: showsOwnSearch ? 96 : 48) {
+            VStack(spacing: 0) {
+                if showsOwnSearch { ownSearchRow }
+                channelStrip
+            }
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
         .background(STVTheme.bg.ignoresSafeArea())
         .overlay(alignment: .bottom) { toastView }
         .task { await model.bootstrap() }
@@ -94,41 +103,21 @@ struct ModeBrowserView: View {
     // MARK: 顶栏（自带搜索时）
 
     private var ownSearchRow: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.stv(14, weight: .semibold))
-                    .foregroundStyle(STVTheme.tertiary)
-                TextField("在\(platform.name)里搜", text: $search.keyword)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.stv(15))
-                    .foregroundStyle(STVTheme.text)
-                    .submitLabel(.search)
-                    .onSubmit { search.submit() }
-                if search.term != nil || !search.keyword.isEmpty {
-                    Button {
-                        search.clear()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(STVTheme.tertiary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(height: DS.Metric.menuHeight)
-            .searchBarWidth()
-            .background(STVTheme.glass, in: Capsule())
-            .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
+        DSTopBar(verticalPadding: DS.Space.sm) {
+            DSTopBarSearchField(
+                placeholder: "在\(platform.name)里搜",
+                text: $search.keyword,
+                onSubmit: { search.submit() },
+                onClear: { search.clear() }
+            )
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
     }
 
     // MARK: 频道 tab + 账号入口
 
     private var channelStrip: some View {
-        HStack(spacing: 8) {
+        // 分类横滑 + 账号入口一行（DSTopBar）；横滑容器自带 inset，顶栏不叠页面边距。
+        DSTopBar(horizontalPadding: 0, verticalPadding: DS.Space.xs) {
             ModeChannelTabs(
                 channels: model.channels,
                 selectedId: model.searchTerm == nil ? model.channelId : "",
@@ -137,8 +126,9 @@ struct ModeBrowserView: View {
                 if search.term != nil { search.clear() }
                 model.selectChannel(channel.id)
             }
+        } trailing: {
             accountButton
-                .padding(.trailing, 16)
+                .padding(.trailing, DS.Space.page)
         }
     }
 
@@ -159,7 +149,7 @@ struct ModeBrowserView: View {
             .foregroundStyle(model.signedIn ? accent : STVTheme.text)
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .background(STVTheme.surface, in: Capsule())
+            .background(STVTheme.surface(opacity: cardOpacity), in: Capsule())
             .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
             .contentShape(Capsule())
         }
@@ -192,7 +182,7 @@ struct ModeBrowserView: View {
                 .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if platform.supportsCookieLogin {
+            if platform.offersOptionalLogin {
                 Button("登录") { showLogin = true }
                     .font(.stv(13, weight: .semibold)).foregroundStyle(accent)
                     .padding(.horizontal, 12).frame(height: DS.Metric.chipHeight)
@@ -201,8 +191,8 @@ struct ModeBrowserView: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(STVTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 16)
+        .background(STVTheme.surface(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, DS.Space.page)
         .padding(.bottom, 12)
     }
 
@@ -239,7 +229,7 @@ struct ModeBrowserView: View {
                     "登录后查看",
                     systemImage: "person.crop.circle.badge.questionmark",
                     message: "这个频道需要\(platform.name)账号；其他频道免登录照常看。")
-                if platform.supportsCookieLogin {
+                if platform.offersOptionalLogin {
                     Button {
                         showLogin = true
                     } label: {
@@ -480,7 +470,7 @@ struct ModeBrowserView: View {
                         cardLink(card) {
                             ModeRankedPosterCard(card: card, rank: index + 1, accent: accent)
                         }
-                        .frame(width: contentWidth >= 600 ? 168 : 154)
+                        .frame(width: DS.Poster.Ranked.cardWidth(wide: contentWidth >= 600))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -499,9 +489,9 @@ struct ModeBrowserView: View {
             || (shelf.aspect == nil && cards.first?.aspect == "16:9")
         let square = shelf.aspect == "1:1"
         let width: CGFloat = landscape
-            ? (contentWidth >= 600 ? 304 : min(268, contentWidth * 0.70))
-            : square ? (contentWidth >= 600 ? 156 : 138)
-                     : (contentWidth >= 600 ? 148 : 128)
+            ? DS.Poster.Shelf.wideWidth(wide: contentWidth >= 600, container: contentWidth)
+            : square ? DS.Poster.Shelf.squareWidth(wide: contentWidth >= 600)
+                     : DS.Poster.Shelf.posterWidth(wide: contentWidth >= 600)
         return VStack(alignment: .leading, spacing: 0) {
             ModeSectionHeader(title: shelf.title ?? "")
             ScrollView(.horizontal, showsIndicators: false) {
@@ -529,18 +519,19 @@ struct ModeBrowserView: View {
             ModeLandscapeCard(card: card, accent: accent)
         } else {
             ModePosterCard(card: card,
-                           aspect: square ? 1 : nil,
+                           aspect: square ? DS.Poster.squareAspect : nil,
                            accent: accent)
         }
     }
 
-    /// 网格列数/间距照上游：海报 3/4/5 列间距 10、行距 16、左右 16；
-    /// 横版 2/3 列间距 8、行距 8、左右 10。
+    /// 网格列数：竖版走全站直播网格档（DS.Poster.gridColumns，手机 3 列、
+    /// iPad 横屏约 6 列），与首页/分类/直播网格同规格，间距 10、行距 16；
+    /// 横版 2/3 列照上游，间距 8、行距 8；左右一律页面边距 `DS.Space.page`。
     private func itemsGrid(_ cards: [CoreMediaCard]) -> some View {
         let landscape = model.spec.landscapeGrid
         let columns: Int = landscape
             ? (contentWidth >= 960 ? 3 : 2)
-            : (contentWidth >= 960 ? 5 : (contentWidth >= 600 ? 4 : 3))
+            : DS.Poster.gridColumns(containerWidth: contentWidth - 32, spacing: 10)
         let gutter: CGFloat = landscape ? 8 : 10
         let cols = Array(repeating: GridItem(.flexible(), spacing: gutter, alignment: .top),
                          count: columns)
@@ -554,7 +545,7 @@ struct ModeBrowserView: View {
                     }
             }
         }
-        .padding(.horizontal, landscape ? 10 : 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 8)
     }
 
@@ -599,7 +590,7 @@ struct ModeBrowserView: View {
         .accessibilityIdentifier("mode.card.\(card.id)")
     }
 
-    /// 长按菜单照上游：加入/移出收藏（bookmark）；收藏夹选择是本 App 既有功能保留。
+    /// 长按菜单照上游：加入/移出收藏（bookmark）；收藏夹选择与离线下载保留。
     @ViewBuilder
     private func collectMenu(_ card: CoreMediaCard) -> some View {
         let collected = model.collectedIds.contains(card.id)
@@ -617,13 +608,21 @@ struct ModeBrowserView: View {
                 Label("收藏到…", systemImage: "folder.badge.plus")
             }
         }
+        // 离线下载（内核 downloads）：直播卡下不了，不给假入口。
+        if !card.isLiveCard {
+            Button {
+                Task { await model.enqueueDownload(card) }
+            } label: {
+                Label("下载离线看", systemImage: "arrow.down.to.line")
+            }
+        }
     }
 
     private var skeletonGrid: some View {
         let landscape = model.spec.landscapeGrid
         let columns: Int = landscape
             ? (contentWidth >= 960 ? 3 : 2)
-            : (contentWidth >= 960 ? 5 : (contentWidth >= 600 ? 4 : 3))
+            : DS.Poster.gridColumns(containerWidth: contentWidth - 32, spacing: 10)
         let gutter: CGFloat = landscape ? 8 : 10
         let cols = Array(repeating: GridItem(.flexible(), spacing: gutter, alignment: .top),
                          count: columns)
@@ -631,14 +630,14 @@ struct ModeBrowserView: View {
             ForEach(0..<9, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 6) {
                     ShimmerBlock(corner: landscape ? 10 : 12)
-                        .aspectRatio(landscape ? 16.0 / 10.0 : model.spec.posterAspect,
+                        .aspectRatio(landscape ? DS.Poster.wideAspect : model.spec.posterAspect,
                                      contentMode: .fit)
                     ShimmerBlock(corner: DS.Radius.xs).frame(height: 12)
                     ShimmerBlock(corner: DS.Radius.xs).frame(width: 60, height: 10)
                 }
             }
         }
-        .padding(.horizontal, landscape ? 10 : 16)
+        .padding(.horizontal, DS.Space.page)
         .padding(.top, 8)
     }
 

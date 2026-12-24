@@ -107,6 +107,15 @@ struct XimalayaHomeView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                feedContent
+            }
+            .padding(.bottom, player.hasSession ? 170 : 110)
+        }
+        .scrollIndicators(.hidden)
+        // 悬浮顶栏：搜索胶囊 + 频道 tab 浮在内容之上，内容从渐变遮罩下穿过
+        // （嵌入音乐页时叠在音乐顶栏之下）。
+        .floatingTopBar(estimatedHeight: showsOwnSearch ? 96 : 52) {
+            VStack(alignment: .leading, spacing: 0) {
                 if showsOwnSearch {
                     LiveAudioSearchField(
                         placeholder: "搜专辑 / 有声书 / 播客",
@@ -114,7 +123,7 @@ struct XimalayaHomeView: View {
                         onSubmit: submitSearch,
                         onClear: { searchTerm = nil; Task { await reload() } }
                     )
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 4)
                 }
 
@@ -141,14 +150,12 @@ struct XimalayaHomeView: View {
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 }
-
-                feedContent
             }
-            .padding(.bottom, player.hasSession ? 170 : 110)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.hidden)
         .refreshable { await reload() }
     }
 
@@ -204,7 +211,7 @@ struct XimalayaHomeView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 8)
             }
             if loading {
@@ -239,7 +246,7 @@ struct XimalayaHomeView: View {
                         .frame(width: width >= 600 ? 156 : 138)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
             }
@@ -298,7 +305,7 @@ struct XimalayaHomeView: View {
                                 .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
                                 .accessibilityLabel("立即收听")
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.bottom, 22)
                     }
                     .contentShape(Rectangle())

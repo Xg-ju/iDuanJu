@@ -15,10 +15,18 @@ struct IPTVChannel: Codable, Hashable, Identifiable {
     var name: String
     var group: String
     var logo: String?
+    /// m3u 的 `tvg-id`（EPG 对齐键，见 IPTVEPG.swift 独立扫描回填）。
+    var tvgID: String? = nil
     var urls: [String]
     var headers: [String: String] = [:]
 
     var id: String { group + "\u{1}" + name + "\u{1}" + (urls.first ?? "") }
+
+    /// 拉 logo 时可带的频道头：台标常与流同站同防盗链（无 Referer/UA 直接
+    /// 403），但 Cookie 是流的凭证、logo 域名未必同站，只放行 UA/Referer/Origin。
+    var logoHeaders: [String: String] {
+        headers.filter { ["user-agent", "referer", "origin"].contains($0.key.lowercased()) }
+    }
 }
 
 /// 用户导入的一份列表（一个「源」）。
@@ -43,6 +51,10 @@ struct IPTVSource: Codable, Hashable, Identifiable {
     /// kind == .url 时的订阅地址（刷新 / 去重用）。
     var urlString: String?
     var channels: [IPTVChannel]
+    /// m3u 头 `x-tvg-url` / `url-tvg` 声明的节目单地址（可选字段，旧存档兼容）。
+    var epgURLs: [String]? = nil
+    /// 用户手动填的 XMLTV 节目单地址，优先于 m3u 头声明。
+    var manualEPGURL: String? = nil
     var importedAt: Date
     var updatedAt: Date
 
@@ -107,17 +119,20 @@ enum IPTVParser {
                     url rawURL: String, headers: [String: String]) {
             guard channels.count < maxChannels,
                   let url = normalizedURL(rawURL, baseURL: baseURL) else { return }
+            // logo 与播放地址一样按列表 URL 补全：相对/根相对台标以前原样
+            // 存下，下游 CoverURL 无 base 直接判 nil，台标永远是占位图。
+            let resolvedLogo = logo.flatMap { normalizedLogo($0, baseURL: baseURL) }
             let key = group + "\u{1}" + name
             if let i = indexByKey[key] {
                 if !channels[i].urls.contains(url),
                    channels[i].urls.count < maxURLsPerChannel {
                     channels[i].urls.append(url)
                 }
-                if channels[i].logo == nil { channels[i].logo = logo }
+                if channels[i].logo == nil { channels[i].logo = resolvedLogo }
                 return
             }
             indexByKey[key] = channels.count
-            channels.append(IPTVChannel(name: name, group: group, logo: logo,
+            channels.append(IPTVChannel(name: name, group: group, logo: resolvedLogo,
                                         urls: [url], headers: headers))
         }
 
@@ -218,11 +233,18 @@ enum IPTVParser {
     private static func parseExtinf(_ line: String)
         -> (name: String, group: String, logo: String?, headers: [String: String])? {
         // 频道名是引号外最后一个逗号之后的部分（属性值里可能有逗号）。
-        var inQuotes = false
+        // 单双引号都认：真实列表里 tvg-logo='…' 很常见。
+        var quote: Character?
         var commaIndex: String.Index?
         for i in line.indices {
-            if line[i] == "\"" { inQuotes.toggle() }
-            if line[i] == ",", !inQuotes { commaIndex = i }
+            let ch = line[i]
+            if let open = quote {
+                if ch == open { quote = nil }
+            } else if ch == "\"" || ch == "'" {
+                quote = ch
+            } else if ch == "," {
+                commaIndex = i
+            }
         }
         let attrsPart = commaIndex.map { String(line[..<$0]) } ?? line
         var name = commaIndex.map {
@@ -236,20 +258,65 @@ enum IPTVParser {
             .split(separator: ";")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty } ?? ungrouped
-        let logo = attrs["tvg-logo"].flatMap { $0.isEmpty ? nil : $0 }
+        // tvg-logo 是标准键；部分列表写 tvg_logo / logo，一并认。
+        let logo = ["tvg-logo", "tvg_logo", "logo", "channel-logo"]
+            .lazy.compactMap { attrs[$0] }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
         return (String(name.prefix(120)), String(group.prefix(60)), logo, [:])
     }
 
     private static func attributes(in text: String) -> [String: String] {
         var out: [String: String] = [:]
         let ns = text as NSString
-        let pattern = #"([\w-]+)="([^"]*)""#
+        // 双引号 / 单引号 / 无引号三种写法都认（无引号值到空白或逗号为止）。
+        let pattern = #"([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return out }
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let key = ns.substring(with: match.range(at: 1)).lowercased()
-            out[key] = ns.substring(with: match.range(at: 2))
+            for group in 2...4 where match.range(at: group).location != NSNotFound {
+                out[key] = ns.substring(with: match.range(at: group))
+                break
+            }
         }
         return out
+    }
+
+    /// 台标地址归一化：相对/根相对按列表 URL 补全，`//host` 按列表 scheme
+    /// （无列表 URL 时 https），`&amp;` 还原；只放行 http(s) 与 data:image，
+    /// file 等本机 scheme 丢弃。空格/中文留给下游 CoverURL 编码。
+    private static func normalizedLogo(_ raw: String, baseURL: URL?) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        value = value.replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "\\/", with: "/")
+        // https:example.com/a.png（漏 //）补齐，否则会被当相对路径解析错。
+        for scheme in ["https:", "http:"] where value.lowercased().hasPrefix(scheme)
+            && !value.lowercased().hasPrefix(scheme + "//") {
+            value = scheme + "//" + value.dropFirst(scheme.count).drop(while: { $0 == "/" })
+            break
+        }
+        guard !value.isEmpty, value.count <= 4096 else { return nil }
+        let lower = value.lowercased()
+        if lower.hasPrefix("data:image/") { return value }
+        if value.hasPrefix("//") {
+            return (baseURL?.scheme ?? "https") + ":" + value
+        }
+        if let sep = value.range(of: "://") {
+            let scheme = value[..<sep.lowerBound].lowercased()
+            guard scheme == "http" || scheme == "https" else { return nil }
+            return value
+        }
+        // 相对路径：没有列表 URL（粘贴/文件导入）无从补全，丢弃走占位，
+        // 不存一个注定加载失败的地址。
+        guard let baseURL else { return nil }
+        let encoded = value.addingPercentEncoding(
+            withAllowedCharacters: CharacterSet(
+                charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%")
+        ) ?? value
+        guard let resolved = URL(string: encoded, relativeTo: baseURL)?.absoluteURL,
+              let scheme = resolved.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", resolved.host != nil else { return nil }
+        return resolved.absoluteString
     }
 
     private static func splitInlineHeaders(_ raw: String) -> (url: String, headers: [String: String]) {
@@ -377,11 +444,12 @@ final class IPTVStore: ObservableObject {
     /// 粘贴 / 文件每次都是新源（同名列表可能是不同版本，不擅自合并）。
     @discardableResult
     func addSource(name: String, kind: IPTVSource.Kind, urlString: String?,
-                   channels: [IPTVChannel]) -> IPTVSource {
+                   channels: [IPTVChannel], epgURLs: [String] = []) -> IPTVSource {
         let now = Date()
         if kind == .url, let urlString,
            let i = sources.firstIndex(where: { $0.kind == .url && $0.urlString == urlString }) {
             sources[i].channels = channels
+            sources[i].epgURLs = epgURLs.isEmpty ? nil : epgURLs
             sources[i].updatedAt = now
             if !name.isEmpty { sources[i].name = name }
             saveToDisk()
@@ -390,7 +458,9 @@ final class IPTVStore: ObservableObject {
         let source = IPTVSource(id: UUID().uuidString,
                                 name: name.isEmpty ? "未命名列表" : name,
                                 kind: kind, urlString: urlString,
-                                channels: channels, importedAt: now, updatedAt: now)
+                                channels: channels,
+                                epgURLs: epgURLs.isEmpty ? nil : epgURLs,
+                                importedAt: now, updatedAt: now)
         sources.append(source)
         saveToDisk()
         return source
@@ -401,6 +471,7 @@ final class IPTVStore: ObservableObject {
         // 收藏按频道名存（与播放器共用），删源不删收藏：重新导入同一
         // 列表时收藏还在。
         if selectedSourceID == id { selectedSourceID = sources.first?.id }
+        IPTVEPGStore.shared.purge(sourceID: id)
         saveToDisk()
     }
 
@@ -411,15 +482,26 @@ final class IPTVStore: ObservableObject {
         saveToDisk()
     }
 
+    /// 设置 / 清除用户手动填的节目单地址（空串 = 清除，回落 m3u 头声明）。
+    func setManualEPGURL(id: String, urlString: String?) {
+        guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = urlString?.trimmingCharacters(in: .whitespacesAndNewlines)
+        sources[i].manualEPGURL = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        saveToDisk()
+        IPTVEPGStore.shared.sourceChanged(sources[i])
+    }
+
     /// 刷新 URL 订阅源（重新拉取并替换频道表）。
     func refreshSource(id: String) async throws {
         guard let i = sources.firstIndex(where: { $0.id == id }),
               let urlString = sources[i].urlString else { return }
-        let channels = try await Self.fetchChannels(urlString: urlString)
+        let fetched = try await Self.fetchList(urlString: urlString)
         guard let j = sources.firstIndex(where: { $0.id == id }) else { return }
-        sources[j].channels = channels
+        sources[j].channels = fetched.channels
+        sources[j].epgURLs = fetched.epgURLs.isEmpty ? nil : fetched.epgURLs
         sources[j].updatedAt = Date()
         saveToDisk()
+        IPTVEPGStore.shared.sourceChanged(sources[j])
     }
 
     // MARK: 收藏
@@ -452,6 +534,12 @@ final class IPTVStore: ObservableObject {
 
     /// 拉取订阅链接并解析。限 10MB、20s 超时；只接受 http(s) 列表地址。
     static func fetchChannels(urlString: String) async throws -> [IPTVChannel] {
+        try await fetchList(urlString: urlString).channels
+    }
+
+    /// 同上，并带回 m3u 头声明的 EPG 地址（tvg-id 已回填到频道）。
+    static func fetchList(urlString: String) async throws
+        -> (channels: [IPTVChannel], epgURLs: [String]) {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
@@ -470,7 +558,10 @@ final class IPTVStore: ObservableObject {
             throw ProviderError.upstream("列表文件太大（超过 10MB）")
         }
         let text = try IPTVParser.decode(data)
-        return try IPTVParser.parse(text, baseURL: response.url ?? url)
+        let baseURL = response.url ?? url
+        let channels = try IPTVParser.parse(text, baseURL: baseURL)
+        let meta = IPTVEPGMeta.extract(from: text, baseURL: baseURL)
+        return (meta.applying(to: channels), meta.epgURLs)
     }
 }
 
@@ -518,7 +609,11 @@ enum IPTVPlayback {
 
     private static func mediaJSON(_ channel: IPTVChannel) -> String {
         var object: [String: Any] = ["urls": channel.urls]
-        if let logo = channel.logo, !logo.isEmpty { object["logo"] = logo }
+        if let logo = channel.logo, !logo.isEmpty {
+            object["logo"] = logo
+            // 播放器频道面板拉台标同样要防盗链头（已过滤掉 Cookie）。
+            if !channel.logoHeaders.isEmpty { object["logoHeaders"] = channel.logoHeaders }
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
@@ -536,7 +631,20 @@ enum IPTVPlayback {
             guard !channel.urls.isEmpty else {
                 throw ProviderError.upstream("这个频道没有播放地址")
             }
-            let attempt = attempts.next(for: index)
+            // 用户在「线路」面板选了目标线路：下一次 resolve 直接跳过去，
+            // 之后失败重试从该线路继续往后轮换。
+            let attempt: Int
+            if let pending = IPTVLineRegistry.shared.takePending(
+                sourceID: source.id, index: index),
+               channel.urls.indices.contains(pending - 1) {
+                attempt = pending - 1
+                attempts.set(attempt + 1, for: index)
+            } else {
+                attempt = attempts.next(for: index)
+            }
+            IPTVLineRegistry.shared.record(
+                sourceID: source.id, index: index,
+                line: attempt % channel.urls.count + 1)
             let raw = channel.urls[attempt % channel.urls.count]
             guard let url = URL(string: raw) else {
                 throw ProviderError.upstream("播放地址无效")
@@ -566,5 +674,11 @@ private final class IPTVAttemptBox: @unchecked Sendable {
         let value = counts[index, default: 0]
         counts[index] = value + 1
         return value
+    }
+
+    func set(_ value: Int, for index: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        counts[index] = value
     }
 }

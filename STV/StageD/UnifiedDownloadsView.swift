@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - 下载页统一（阶段 D）
 //
-// 现有下载入口汇到一页：频道下载（TGDownloads 队列）、小说离线缓存
+// 现有下载入口汇到一页：内核离线下载（MyDouyin downloads，抖音/红果/
+// B站/喜马拉雅等模式）、频道下载（TGDownloads 队列）、小说离线缓存
 // （NovelDownloadView 按书下载）、漫画已下载章节（MangaStore.offline）、
 // 音乐离线缓存（MusicStore LRU）。各分区直接操作原店，不复制状态。
 
@@ -12,6 +13,7 @@ struct UnifiedDownloadsView: View {
     @ObservedObject private var novelLoader = NovelWebLoader.shared
     @ObservedObject private var mangaStore = MangaStore.shared
     @ObservedObject private var musicStore = MusicStore.shared
+    @ObservedObject private var coreDownloads = CoreDownloadsStore.shared
     @State private var message: String?
     @State private var photoViewer: PhotoViewerBox?
     @State private var downloadBook: NovelBook?
@@ -31,14 +33,15 @@ struct UnifiedDownloadsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 summaryLine
+                coreSection
                 channelSection
                 novelSection
                 mangaSection
                 musicSection
                 otherEntriesSection
             }
-            .padding(.top, 6)
-            .padding(.bottom, 32)
+            .padding(.top, DS.Space.pageTop)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .dsNavigation("下载管理")
@@ -78,10 +81,19 @@ struct UnifiedDownloadsView: View {
         let channelCount = tgDownloads.visible.count
         let mangaCount = mangaStore.offlineList.count
         let novelCached = novelCachedCounts.values.reduce(0, +)
-        return Text("频道 \(channelCount) 条 · 小说已缓存 \(novelCached) 章 · 漫画 \(mangaCount) 章 · 音乐缓存 \(musicStore.cachedCount) 首")
+        return Text("离线下载 \(coreDownloads.items.count) 个 · 频道 \(channelCount) 条 · 小说已缓存 \(novelCached) 章 · 漫画 \(mangaCount) 章 · 音乐缓存 \(musicStore.cachedCount) 首")
             .dsFont(12, relativeTo: .caption)
             .foregroundStyle(STVTheme.secondary)
             .padding(.horizontal, layout.pagePadding)
+    }
+
+    // MARK: 内核离线下载（抖音/红果/B站/喜马拉雅等）
+
+    private var coreSection: some View {
+        sectionShell(key: "core", title: "离线下载", platform: .douyin,
+                     detail: "抖音 · 红果 · B站等", count: coreDownloads.items.count) {
+            CoreDownloadsSection { message = $0 }
+        }
     }
 
     // MARK: 频道下载

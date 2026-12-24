@@ -16,7 +16,7 @@ struct NovelBookRow: View {
     var rank: Int? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            WebCover(url: cover, title: title).frame(width: 58, height: 80)
+            WebCover(url: cover, title: title).dsPosterFrame(DS.Poster.Book.thumb)
             VStack(alignment: .leading, spacing: 7) {
                 Text(rank.map { "\($0). \(title)" } ?? title).font(NovelStyle.title).foregroundStyle(STVTheme.text).lineLimit(2)
                 Text([author, kind].filter { !$0.isEmpty }.joined(separator: " · "))

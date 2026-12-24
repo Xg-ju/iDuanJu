@@ -108,8 +108,8 @@ struct LibraryListView: View {
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: favorites.map(\.id))
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: managingFavorites)
                     }
-                    .padding(.vertical, 8)
-                    .padding(.bottom, managingFavorites ? 84 : 16)
+                    .padding(.top, DS.Space.pageTop)
+                    .padding(.bottom, managingFavorites ? 92 : DS.Space.pageBottom)
                 }
                 .refreshable { await PluginAccountManager.shared.syncAllLoggedIn(force: true) }
 

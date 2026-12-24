@@ -201,7 +201,7 @@ struct PluginsView: View {
             Group {
                 healthStrip(allVisible: allVisible, updatableCount: updIDs.count)
                     .padding(.horizontal, DS.Space.page)
-                    .padding(.top, 4)
+                    .padding(.top, DS.Space.pageTop)
                 if availableModes.count > 1 {
                     SegmentedTabs(items: availableModes, selection: $mode, label: { modeTitle($0) })
                         .padding(.horizontal, DS.Space.page)
@@ -234,7 +234,7 @@ struct PluginsView: View {
                 }
                 note("插件在独立沙箱里运行：无 eval、严控域名白名单与私网隔离，Cookie 与存储互不可见。")
                     .padding(.top, 10)
-                    .padding(.bottom, batchMode ? 110 : 36)
+                    .padding(.bottom, batchMode ? 110 : DS.Space.pageBottom)
             }
             .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
         }

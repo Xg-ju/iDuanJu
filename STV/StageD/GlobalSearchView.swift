@@ -199,7 +199,7 @@ final class GlobalSearchModel: ObservableObject {
             providers.append { await pluginSearch(source: source, query: query, group: .filmTV, platform: .filmTV) }
         }
         for (mode, label, source) in [("renren", "人人视频", DramaSource.renren),
-                                      ("tvbox", "影视 TVBox", DramaSource.tvbox),
+                                      ("tvbox", "TVBox", DramaSource.tvbox),
                                       ("bili", "哔哩哔哩", DramaSource.bili)] {
             providers.append {
                 await coreSearch(mode: mode, label: label, source: source,
@@ -618,7 +618,7 @@ struct GlobalSearchView: View {
             // 结果/落地内容在下方滚动，顶栏不随滚动消失。
             searchField
                 .padding(.horizontal, layout.pagePadding)
-                .padding(.top, 6)
+                .padding(.top, DS.Space.pageTop)
                 .padding(.bottom, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if model.hasSearched {
@@ -652,7 +652,7 @@ struct GlobalSearchView: View {
                 }
                 .padding(.horizontal, layout.pagePadding)
                 .padding(.top, 12)
-                .padding(.bottom, 32)
+                .padding(.bottom, DS.Space.pageBottom)
             }
         }
         .scrollIndicators(.hidden)
@@ -1041,7 +1041,7 @@ struct GlobalSearchView: View {
                     .clipShape(Circle())
             } else {
                 CoverView(url: item.cover, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb)
-                    .frame(width: DS.Poster.thumb.width, height: item.group == .music ? DS.Poster.thumb.width : DS.Poster.thumb.height)
+                    .dsPosterFrame(item.group == .music ? DS.Poster.Square.thumb : DS.Poster.thumb)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

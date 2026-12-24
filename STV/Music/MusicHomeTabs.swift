@@ -212,7 +212,7 @@ extension MusicHomeView {
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 Color.clear
-                    .aspectRatio(1, contentMode: .fit)
+                    .aspectRatio(DS.Poster.squareAspect, contentMode: .fit)
                     .overlay {
                         YMCoverImage(url: pl.displayCoverURL, corner: DS.Radius.xl)
                     }
@@ -261,11 +261,11 @@ extension MusicHomeView {
                 ZStack(alignment: .bottomTrailing) {
                     if !cover.isEmpty {
                         YMCoverImage(url: cover, corner: coverRadius)
-                            .frame(width: 96, height: 96)
+                            .dsPosterFrame(DS.Poster.Square.card)
                     } else {
                         let p = CodaTheme.palette(forName: chart.displaySourceLabel)
                         LinearGradient(colors: [p[0], p[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .frame(width: 96, height: 96)
+                            .dsPosterFrame(DS.Poster.Square.card)
                             .overlay {
                                 Text(String(chart.name.prefix(2)))
                                     .font(.stv(24, weight: .bold))
@@ -327,7 +327,7 @@ extension MusicHomeView {
             .padding(cardInset)
             .background(
                 RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                    .fill(CodaTheme.subtleFill(scheme))
+                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                     .overlay(
                         RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -711,13 +711,13 @@ extension MusicHomeView {
                                 ZStack {
                                     if !liked.displayCoverURL.isEmpty {
                                         YMCoverImage(url: liked.displayCoverURL, corner: likedCoverRadius)
-                                            .frame(width: 60, height: 60)
+                                            .dsPosterFrame(DS.Poster.Square.row)
                                             .overlay(
                                                 Color.black.opacity(0.28)
                                             )
                                     } else {
                                         CodaTheme.heartGradient
-                                            .frame(width: 60, height: 60)
+                                            .dsPosterFrame(DS.Poster.Square.row)
                                     }
                                     Image(systemName: "heart.fill")
                                         .font(.stv(22, weight: .bold))
@@ -749,7 +749,7 @@ extension MusicHomeView {
                             .padding(likedInset)
                             .background(
                                 RoundedRectangle(cornerRadius: likedOuterRadius, style: .continuous)
-                                    .fill(CodaTheme.subtleFill(scheme))
+                                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: likedOuterRadius, style: .continuous)
                                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -977,7 +977,7 @@ extension MusicHomeView {
             .padding(tileInset)
             .background(
                 RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                    .fill(selected ? CodaTheme.surface(scheme) : CodaTheme.subtleFill(scheme))
+                    .fill(selected ? CodaTheme.surface(scheme, opacity: cardOpacity) : CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                     .overlay(
                         RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
                             .strokeBorder(selected ? tint.opacity(0.55) : CodaTheme.divider(scheme), lineWidth: selected ? 1.2 : 0.6)
@@ -1048,7 +1048,7 @@ extension MusicHomeView {
         .background(
             // Exact bottom concentricity: 40pt capsule CTA (R=20) + 12pt inset == 32pt outer radius.
             RoundedRectangle(cornerRadius: CodaConcentric.outerForCircle(diameter: 40, inset: 12), style: .continuous)
-                .fill(CodaTheme.subtleFill(scheme))
+                .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                 .overlay(
                     RoundedRectangle(cornerRadius: CodaConcentric.outerForCircle(diameter: 40, inset: 12), style: .continuous)
                         .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -1094,10 +1094,10 @@ extension MusicHomeView {
                 HStack(spacing: 12) {
                     ZStack {
                         YMCoverImage(url: pl.displayCoverURL, corner: coverRadius)
-                            .frame(width: 56, height: 56)
+                            .dsPosterFrame(DS.Poster.Square.row)
                         if pl.playCountText == "红心" {
                             Color.black.opacity(0.28)
-                                .frame(width: 56, height: 56)
+                                .dsPosterFrame(DS.Poster.Square.row)
                             Image(systemName: "heart.fill")
                                 .font(.stv(18, weight: .bold))
                                 .foregroundStyle(.white)
@@ -1159,7 +1159,7 @@ extension MusicHomeView {
         .padding(rowInset)
         .background(
             RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .fill(CodaTheme.subtleFill(scheme))
+                .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                 .overlay(
                     RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
                         .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -1243,7 +1243,7 @@ extension MusicHomeView {
                     }
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity)))
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("歌词补全与容错").font(.stv(15.5, weight: .bold))
@@ -1255,7 +1255,7 @@ extension MusicHomeView {
                         .tint(CodaTheme.accent)
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity)))
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("看视频 / 听书中断后恢复音乐").font(.stv(15.5, weight: .bold))
@@ -1277,7 +1277,7 @@ extension MusicHomeView {
                         .foregroundStyle(CodaTheme.secondary(scheme))
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity)))
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -1317,7 +1317,7 @@ extension MusicHomeView {
                     }
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity)))
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -1336,7 +1336,7 @@ extension MusicHomeView {
                         .foregroundStyle(CodaTheme.secondary(scheme))
                 }
                 .padding(16)
-                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme)))
+                .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity)))
             }
             .padding(.horizontal, pad)
             .padding(.top, 8)
@@ -1447,7 +1447,7 @@ extension MusicHomeView {
                                     .fill(CodaTheme.fill(scheme))
                                     .frame(width: 168, height: 14)
                                 RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous)
-                                    .fill(CodaTheme.subtleFill(scheme))
+                                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                                     .frame(width: 112, height: 11)
                             }
                             Spacer(minLength: 0)
@@ -1458,7 +1458,7 @@ extension MusicHomeView {
             .padding(16)
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
-                    .fill(CodaTheme.subtleFill(scheme))
+                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                     .overlay(
                         RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous)
                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)
@@ -1470,7 +1470,7 @@ extension MusicHomeView {
                 ZStack {
                     Circle()
                         .fill(CodaTheme.accent.opacity(0.14))
-                        .frame(width: 56, height: 56)
+                        .dsPosterFrame(DS.Poster.Square.row)
                     Image(systemName: searchQueriedSources == 0 ? "puzzlepiece.extension" : "magnifyingglass")
                         .font(.stv(22, weight: .semibold))
                         .foregroundStyle(CodaTheme.accent)
@@ -1549,7 +1549,7 @@ extension MusicHomeView {
             .padding(.vertical, 24)
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
-                    .fill(CodaTheme.subtleFill(scheme))
+                    .fill(CodaTheme.subtleFill(scheme, opacity: cardOpacity))
                     .overlay(
                         RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
                             .strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.6)

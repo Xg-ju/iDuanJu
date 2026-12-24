@@ -63,13 +63,22 @@ final class AppBackgroundStore: ObservableObject {
 
     /// 卡片背景不透明度（背景开启时生效）：全站卡片统一走 STVTheme.card 这一档，
     /// 不再各页写死不同 alpha 导致透明度不一致。
+    /// 值本身即时生效（设置页拖动中直写本属性，经根部 environment 失效全站卡片
+    /// 修饰器实时重绘）；落盘防抖 0.3s 合并，避免拖动逐帧写 UserDefaults。
+    /// 旧实现松手才写 store + 每次 didSet 同步落盘，拖动中全站卡片纹丝不动。
     @Published var cardOpacity: Double {
         didSet {
             let v = min(max(cardOpacity, 0.25), 1)
-            if v != cardOpacity { cardOpacity = v; return }
-            UserDefaults.standard.set(v, forKey: Self.cardOpacityKey)
+            if v != cardOpacity { cardOpacity = v }
+            cardOpacityPersistWork?.cancel()
+            let work = DispatchWorkItem {
+                UserDefaults.standard.set(v, forKey: Self.cardOpacityKey)
+            }
+            cardOpacityPersistWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
         }
     }
+    private var cardOpacityPersistWork: DispatchWorkItem?
 
     /// 边缘填充方式（模糊填充默认 / 纯色 / 渐变），预览与实际背景同逻辑。
     @Published var fillMode: BackgroundFillMode {
@@ -360,12 +369,14 @@ final class AppBackgroundStore: ObservableObject {
 
     // MARK: 预渲染（模糊 + 压暗一次算好）
 
-    /// 停手 0.22s 后再重建；连续拖动会被不断取消，只算最后一次。
+    /// 停手 0.12s 后再重建；连续变化会被不断取消，只算最后一次。
+    /// 设置页拖动中模糊/压暗只走草稿+预览实时层、不写 store，松手才提交，
+    /// 所以这里的防抖只影响松手后真实背景的落定速度，0.12s 足够合并连写。
     private func scheduleRender() {
         renderWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.rebuildRendered() }
         renderWork = work
-        renderQueue.asyncAfter(deadline: .now() + 0.22, execute: work)
+        renderQueue.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
 
     private func rebuildRendered() {
@@ -413,11 +424,28 @@ final class AppBackgroundStore: ObservableObject {
 
     static func previewRender(source: UIImage, blur: Double, dim: Double,
                               scheme: ColorScheme) -> PreviewRender {
+        previewRender(thumb: previewThumb(source), color: averageColor(source),
+                      blur: blur, dim: dim, scheme: scheme)
+    }
+
+    /// 预览小图（长边 900）：设置页按图片 identity 缓存一份，拖动实时层与
+    /// 松手精确合成共用，不再每次合成都从原图重新降采样。
+    static func previewThumb(_ source: UIImage) -> UIImage {
+        downscaled(source, maxPixel: 900)
+    }
+
+    /// 预览取色（原图平均色）：只跟图片有关，设置页缓存，拖滑杆不重算。
+    static func previewAverageColor(_ source: UIImage) -> UIColor? {
+        averageColor(source)
+    }
+
+    static func previewRender(thumb: UIImage, color: UIColor?, blur: Double, dim: Double,
+                              scheme: ColorScheme) -> PreviewRender {
         let schemeDim = dim * (scheme == .dark ? 1.0 : 0.8)
         return PreviewRender(
-            main: compose(downscaled(source, maxPixel: 900), blur: blur, dim: schemeDim),
-            fill: composeFill(source, dim: schemeDim),
-            color: averageColor(source))
+            main: compose(thumb, blur: blur, dim: schemeDim),
+            fill: composeFill(thumb, dim: schemeDim),
+            color: color)
     }
 
     private static func compose(_ image: UIImage, blur: Double, dim: Double) -> UIImage? {
@@ -693,8 +721,9 @@ struct AppBackgroundSettingsView: View {
     @State private var showSharedConfirm = false
     @State private var toast: String?
     @State private var toastIcon = "checkmark.circle.fill"
-    // 滑块草稿：拖动中只更新本页预览（不写 store、不触发根树重排/落盘/重渲染），
-    // 松手才全量应用。初值在 onAppear 从 store 播种。
+    // 滑块草稿：模糊/压暗拖动中只更新本页预览实时层（不写 store、不触发
+    // 根树重排/整屏重渲染），松手全量应用；卡片透明度拖动中节流直写 store，
+    // 全站卡片实时跟随。初值在 onAppear 从 store 播种。
     @State private var draftBlur: Double = 0
     @State private var draftDim: Double = 0.18
     @State private var draftCardOpacity: Double = 0.72
@@ -702,6 +731,15 @@ struct AppBackgroundSettingsView: View {
     @State private var previewRender: AppBackgroundStore.PreviewRender?
     @State private var previewRenderKey = ""
     @State private var previewRenderImageID = 0
+    // 预览小图 + 取色按图片 identity 缓存：拖动实时层与松手精确合成共用，
+    // 换图才重算，拖滑杆零降采样/零取色开销。
+    @State private var previewThumb: UIImage?
+    @State private var previewColor: UIColor?
+    @State private var previewThumbImageID = 0
+    // 卡片透明度拖动直写 store 的节流状态（前沿+尾随，约 30fps 上限，
+    // 全站卡片经 environment 实时失效重绘；落盘防抖在 store 内）。
+    @State private var lastCardCommit: Date?
+    @State private var cardTrailingWork: DispatchWorkItem?
     // 只编辑当前模式的背景：浅色模式改浅色图，深色模式改深色图，不跨模式编辑。
     private var editScheme: ColorScheme { scheme }
     private var editDark: Bool { scheme == .dark }
@@ -841,7 +879,8 @@ struct AppBackgroundSettingsView: View {
             slider("压暗", value: $draftDim, range: 0...0.8) { applyDrafts() }
                 .disabled(!store.hasImage)
                 .opacity(store.hasImage ? 1 : 0.45)
-            slider("卡片透明度", value: $draftCardOpacity, range: 0.25...1) { applyDrafts() }
+            slider("卡片透明度", value: $draftCardOpacity, range: 0.25...1,
+                   onDraftChange: { commitCardOpacityLive($0) }) { applyDrafts() }
                 .disabled(!store.hasImage)
                 .opacity(store.hasImage ? 1 : 0.45)
 
@@ -957,7 +996,7 @@ struct AppBackgroundSettingsView: View {
             // 竖屏窗口比例很长：限高 440 并按比例收窄居中，比例本身不打折。
             let height = min(geo.size.width * aspect, 440, previewHeight)
             let width = height / aspect
-            previewContent
+            previewContent(size: CGSize(width: width, height: height))
                 .frame(width: width, height: height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -972,16 +1011,21 @@ struct AppBackgroundSettingsView: View {
         return aspect >= 1 ? 440 : min(700 * aspect, 440)
     }
 
+    /// 正在拖模糊/压暗：预览走 GPU 实时层（小图 + SwiftUI blur + 压暗遮罩
+    /// 直驱草稿值，逐帧跟手零防抖）；松手后换回精确合成图落定 WYSIWYG。
+    private var previewLiveEditing: Bool {
+        editingSlider == "模糊" || editingSlider == "压暗"
+    }
+
     @ViewBuilder
-    private var previewContent: some View {
+    private func previewContent(size: CGSize) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .fill(STVTheme.surface(opacity: draftCardOpacity))
             if let image = store.resolvedImage(for: editScheme), store.hasImage {
-                // 与实际背景层同一组件、同一合成管线（草稿值）：模糊/压暗/
-                // 三档边缘填充/取色全部严格一致，不再 SwiftUI blur 近似。
-                // 换图后旧合成图作废（不拿上一张图冒充）；同图拖滑块时
-                // 保留上一帧合成图，停手 70ms 后换新，不闪回原图。
+                // 静止/松手：与实际背景层同一组件、同一合成管线（草稿值），
+                // 模糊/压暗/三档边缘填充/取色严格一致（WYSIWYG）。
+                // 换图后旧合成图作废（不拿上一张图冒充）。
                 let render = previewRenderImageID == ObjectIdentifier(image).hashValue
                     ? previewRender : nil
                 BackgroundLayerRepresentable(
@@ -993,6 +1037,9 @@ struct AppBackgroundSettingsView: View {
                 )
                 // 与实际层同口径显式吃满提案（预览框），旋转后预览框变比例时跟随。
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if previewLiveEditing {
+                    livePreviewLayer(image: image, size: size)
+                }
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
@@ -1044,7 +1091,8 @@ struct AppBackgroundSettingsView: View {
                 }
                 .padding(.horizontal, DS.Space.md)
                 .padding(.vertical, 8)
-                .background(STVTheme.card(opacity: draftCardOpacity),
+                // 样本恒按草稿不透明度画（背景未启用也如实预览，见 cardPreview）。
+                .background(STVTheme.cardPreview(opacity: draftCardOpacity),
                             in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
@@ -1070,35 +1118,101 @@ struct AppBackgroundSettingsView: View {
         }
     }
 
-    /// 草稿/图片变化后防抖重合成预览（拖动中不逐帧 compose，停手约 70ms
-    /// 出图；松手应用后草稿=store，预览与实际层为同一合成结果）。
+    /// 拖动实时层：缓存小图（未就绪时原图，GPU 缩放）+ SwiftUI blur +
+    /// 黑色压暗遮罩，全部直驱草稿值，逐帧跟手、无防抖、无 CI 合成。
+    /// 半径换算与 compose 同口径：compose 在 900px 小图上半径 =
+    /// blur × 900/400 px，折到预览框宽 W pt 即 blur × W/400 pt，
+    /// 相对模糊程度与松手后的精确合成一致，落定时无可见跳变；
+    /// 压暗遮罩与 compose 的黑 alpha 合成数学等价。
+    /// SwiftUI blur 边缘会透出下层：按半径微放大盖住边缘，下层精确合成图
+    /// 垫底兜底（填充层/取色不变），不露空白。
+    @ViewBuilder
+    private func livePreviewLayer(image: UIImage, size: CGSize) -> some View {
+        let thumb = previewThumbImageID == ObjectIdentifier(image).hashValue
+            ? (previewThumb ?? image) : image
+        let blurRadius = draftBlur * max(size.width, 1) / 400
+        let edgeScale = 1 + min(0.3, blurRadius * 2.5 / max(min(size.width, size.height), 1))
+        ZStack {
+            Image(uiImage: thumb)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(edgeScale)
+                .blur(radius: blurRadius)
+            Color.black.opacity(draftDim * (editDark ? 1.0 : 0.8))
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+
+    /// 精确合成的触发键：含编辑状态，松手（editing 变 nil）必触发一次落定合成。
     private var previewTaskKey: String {
         let imageID = store.resolvedImage(for: editScheme).map { ObjectIdentifier($0).hashValue } ?? 0
-        return "\(imageID)|\(editDark)|\(Int((draftBlur * 100).rounded()))|\(Int((draftDim * 1000).rounded()))"
+        return "\(imageID)|\(editDark)|\(Int((draftBlur * 100).rounded()))|\(Int((draftDim * 1000).rounded()))|\(editingSlider ?? "-")"
     }
 
     private func refreshPreviewRender() async {
         let key = previewTaskKey
-        guard key != previewRenderKey,
-              let source = store.resolvedImage(for: editScheme), store.hasImage else { return }
-        // 首次出图不防抖；拖动中的连续变化只合成停手后的最后一次。
-        if previewRender != nil {
-            try? await Task.sleep(nanoseconds: 70_000_000)
-            guard !Task.isCancelled, key == previewTaskKey else { return }
+        guard let source = store.resolvedImage(for: editScheme), store.hasImage else { return }
+        let imageID = ObjectIdentifier(source).hashValue
+        // 小图 + 取色缓存：换图才重算（后台），拖滑杆不重复降采样/取色。
+        if previewThumbImageID != imageID {
+            let cached = await Task.detached(priority: .userInitiated) {
+                (AppBackgroundStore.previewThumb(source),
+                 AppBackgroundStore.previewAverageColor(source))
+            }.value
+            guard !Task.isCancelled else { return }
+            // 期间换了图：不把旧图缓存写进来，等新图自己的 task。
+            guard store.resolvedImage(for: editScheme).map({ ObjectIdentifier($0).hashValue }) == imageID
+            else { return }
+            previewThumb = cached.0
+            previewColor = cached.1
+            previewThumbImageID = imageID
         }
+        // 拖模糊/压暗中：实时层已逐帧反馈，不做 CI 合成（旧实现停手 70ms
+        // 才换图、拖动中预览冻结，正是延迟感来源）；松手后 key 变化再落定。
+        guard !previewLiveEditing, key != previewRenderKey else { return }
         let blur = draftBlur, dim = draftDim, scheme = editScheme
+        let thumb = previewThumb ?? source
+        let color = previewColor
         let render = await Task.detached(priority: .userInitiated) {
-            AppBackgroundStore.previewRender(source: source, blur: blur, dim: dim, scheme: scheme)
+            AppBackgroundStore.previewRender(thumb: thumb, color: color,
+                                             blur: blur, dim: dim, scheme: scheme)
         }.value
         guard !Task.isCancelled, key == previewTaskKey else { return }
         previewRender = render
         previewRenderKey = key
-        previewRenderImageID = ObjectIdentifier(source).hashValue
+        previewRenderImageID = imageID
     }
 
-    /// 草稿滑块：拖动中只改草稿（预览实时跟随），松手 `onCommit` 全量应用；
+    /// 卡片透明度拖动直写 store（前沿+尾随节流 ~33ms）：根部 environment
+    /// 随之失效全站卡片修饰器，拖动即实时生效，不再松手才变。
+    /// 落盘防抖在 store 的 didSet 内，这里只管值。
+    private func commitCardOpacityLive(_ v: Double) {
+        let now = Date()
+        if lastCardCommit.map({ now.timeIntervalSince($0) >= 0.033 }) ?? true {
+            cardTrailingWork?.cancel(); cardTrailingWork = nil
+            lastCardCommit = now
+            if store.cardOpacity != v { store.cardOpacity = v }
+        } else if let lastCardCommit {
+            cardTrailingWork?.cancel()
+            let storeRef = store
+            let work = DispatchWorkItem {
+                if storeRef.cardOpacity != v { storeRef.cardOpacity = v }
+            }
+            cardTrailingWork = work
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + max(0, 0.033 - now.timeIntervalSince(lastCardCommit)),
+                execute: work)
+        }
+    }
+
+    /// 草稿滑块：拖动中改草稿（预览实时层/样本逐帧跟随），松手 `onCommit`
+    /// 全量应用；`onDraftChange` 供卡片透明度拖动中直写 store 全站实时。
     /// 辅助功能/键盘步进没有拖动过程，值变即应用。
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
+                        onDraftChange: ((Double) -> Void)? = nil,
                         onCommit: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -1110,10 +1224,15 @@ struct AppBackgroundSettingsView: View {
             }
             Slider(value: value, in: range, onEditingChanged: { editing in
                 editingSlider = editing ? title : nil
-                if !editing { onCommit() }
+                if !editing {
+                    cardTrailingWork?.cancel(); cardTrailingWork = nil
+                    lastCardCommit = nil
+                    onCommit()
+                }
             })
             .tint(STVTheme.accent)
-            .compatOnChange(of: value.wrappedValue) { _ in
+            .compatOnChange(of: value.wrappedValue) { v in
+                if editingSlider == title { onDraftChange?(v) }
                 if editingSlider == nil { onCommit() }
             }
         }

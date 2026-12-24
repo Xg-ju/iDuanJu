@@ -184,6 +184,16 @@ final class CoverMappingTests: XCTestCase {
         XCTAssertEqual(PluginOut.url("/relative.jpg"), "")
     }
 
+    // SVG 台标/logo：ImageIO 解不了，靠 isSVG 判定走光栅化；HTML 验证页不能误判。
+    func testCoverSVGDetection() {
+        XCTAssertTrue(CoverStore.isSVG(Data("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".utf8)))
+        XCTAssertTrue(CoverStore.isSVG(Data("<?xml version=\"1.0\"?>\n<svg></svg>".utf8)))
+        XCTAssertTrue(CoverStore.isSVG(Data("\u{FEFF}  <SVG viewBox=\"0 0 1 1\"></SVG>".utf8)))
+        XCTAssertFalse(CoverStore.isSVG(Data("<!doctype html><html><body>verify</body></html>".utf8)))
+        XCTAssertFalse(CoverStore.isSVG(Data([0x89, 0x50, 0x4E, 0x47])))
+        XCTAssertFalse(CoverStore.isSVG(Data()))
+    }
+
     // Telegram: detail reuses the post thumbnail.
     func testTelegramDetailKeepsThumb() async throws {
         let s = HGSeries(source: .telegram, seriesId: "fixture/x", title: "T", cover: "fixture://3D5A80")

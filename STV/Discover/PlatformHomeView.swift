@@ -58,10 +58,19 @@ struct PlatformHomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                content
+            }
+            .padding(.bottom, 120)
+        }
+        .scrollIndicators(.hidden)
+        // 悬浮顶栏：分类胶囊（+自带搜索时搜索行）浮在内容之上，
+        // 内容从渐变遮罩下穿过。
+        .floatingTopBar(estimatedHeight: showsOwnSearch ? 104 : 52) {
+            VStack(alignment: .leading, spacing: 10) {
                 if showsOwnSearch {
-                    HStack(spacing: 8) {
+                    DSTopBar(verticalPadding: DS.Space.sm) {
                         searchField
-                        Spacer(minLength: 0)
+                    } trailing: {
                         if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
                             Button {
                                 showLogin = true
@@ -76,15 +85,12 @@ struct PlatformHomeView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.top, 8)
-                    .padding(.trailing, 16)
                 }
                 chipBar
-                content
             }
-            .padding(.bottom, 120)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.hidden)
         .background(STVTheme.bg.ignoresSafeArea())
         .sheet(isPresented: $showLogin) {
             CoreLoginSheet(platform: platform)
@@ -109,33 +115,15 @@ struct PlatformHomeView: View {
     // MARK: Header
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.stv(14, weight: .semibold))
-                .foregroundStyle(STVTheme.tertiary)
-            TextField("在\(platform.name)里搜", text: $search.keyword)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.stv(15))
-                .foregroundStyle(STVTheme.text)
-                .submitLabel(.search)
-                .onSubmit { search.submit() }
-            if search.term != nil || !search.keyword.isEmpty {
-                Button {
-                    search.clear()
-                    reload()
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(STVTheme.tertiary)
-                }
-                .buttonStyle(.plain)
+        DSTopBarSearchField(
+            placeholder: "在\(platform.name)里搜",
+            text: $search.keyword,
+            onSubmit: { search.submit() },
+            onClear: {
+                search.clear()
+                reload()
             }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: DS.Metric.menuHeight)
-        .background(STVTheme.glass, in: Capsule())
-        .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
-        .padding(.leading, 16)
-        .searchBarWidth()
+        )
     }
 
     private var chipBar: some View {
@@ -172,7 +160,7 @@ struct PlatformHomeView: View {
                     .accessibilityIdentifier("platform.me")
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DS.Space.page)
         }
         .sheet(isPresented: $showMe) {
             PlatformMeSheet(platform: platform, signedIn: signedIn) {

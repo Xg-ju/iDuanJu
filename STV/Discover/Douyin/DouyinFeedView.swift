@@ -111,8 +111,18 @@ struct DouyinFeedView: View {
         layout.width - (layout.useRail ? layout.railWidth : 0)
     }
 
-    /// 顶栏底（弹幕区起点）：状态栏下方留位 + 顶栏高。
-    private var danmakuTopInset: CGFloat { topNavReserve + 56 }
+    /// 弹幕轨道起点（屏幕绝对坐标，slide 层忽略安全区）：
+    /// 真实顶部安全区 + 主导航留位 + 顶栏上边距 8 + 顶栏高 40 + 间距 12；
+    /// 未登录/失效横幅在场时再下移横幅高（36+间距 8），弹幕不飘进顶栏区。
+    /// 旧版写死 56，没算状态栏安全区，首轨直接压在频道 tab 上。
+    private func danmakuTopInset(safeTop: CGFloat) -> CGFloat {
+        var inset = safeTop + topNavReserve + 60
+        if override == nil, model.channel.kind == .feed, model.phase == .ready,
+           model.authExpired || !model.signedIn {
+            inset += 44
+        }
+        return inset
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -123,7 +133,7 @@ struct DouyinFeedView: View {
                                   height: geo.size.height + geo.safeAreaInsets.bottom)
             ZStack(alignment: .top) {
                 Color.black
-                content(size: fullSize, bottomPad: bottomPad)
+                content(size: fullSize, bottomPad: bottomPad, safeTop: geo.safeAreaInsets.top)
                     .simultaneousGesture(channelSwipeGesture)
                 topBar
                     .padding(.top, 8 + topNavReserve)
@@ -317,7 +327,7 @@ struct DouyinFeedView: View {
     // MARK: 内容区
 
     @ViewBuilder
-    private func content(size: CGSize, bottomPad: CGFloat) -> some View {
+    private func content(size: CGSize, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         ZStack {
             // 「我的」/直播常驻层：访问过就挂着，切走只隐藏，切回即显不空白不重拉。
             if visitedMine {
@@ -358,14 +368,14 @@ struct DouyinFeedView: View {
                 .allowsHitTesting(model.channel.kind == .live && override == nil)
                 .accessibilityHidden(!(model.channel.kind == .live && override == nil))
             }
-            mainContent(size: size, bottomPad: bottomPad)
+            mainContent(size: size, bottomPad: bottomPad, safeTop: safeTop)
         }
     }
 
     @ViewBuilder
-    private func mainContent(size: CGSize, bottomPad: CGFloat) -> some View {
+    private func mainContent(size: CGSize, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         if override != nil {
-            pager(size: size, bottomPad: bottomPad)
+            pager(size: size, bottomPad: bottomPad, safeTop: safeTop)
         } else if model.channel.kind == .mine || model.channel.kind == .live {
             // 常驻层在下层显示，这里不盖黑块。
             Color.clear.frame(width: size.width, height: size.height)
@@ -410,7 +420,7 @@ struct DouyinFeedView: View {
                 if isGridChannel {
                     gridContent(bottomPad: bottomPad)
                 } else {
-                    pager(size: size, bottomPad: bottomPad)
+                    pager(size: size, bottomPad: bottomPad, safeTop: safeTop)
                 }
             }
         }
@@ -601,7 +611,7 @@ struct DouyinFeedView: View {
     // MARK: 全屏分页
 
     @ViewBuilder
-    private func pager(size: CGSize, bottomPad: CGFloat) -> some View {
+    private func pager(size: CGSize, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         if visibleItems.isEmpty {
             stateView(symbol: "film.stack", title: "没有内容",
                       message: "这组内容已经看完了。", actionTitle: "返回") {
@@ -609,19 +619,19 @@ struct DouyinFeedView: View {
             }
             .frame(width: size.width, height: size.height)
         } else if #available(iOS 17.0, *) {
-            nativePager(size: size, bottomPad: bottomPad)
+            nativePager(size: size, bottomPad: bottomPad, safeTop: safeTop)
         } else {
-            legacyPager(size: size, bottomPad: bottomPad)
+            legacyPager(size: size, bottomPad: bottomPad, safeTop: safeTop)
         }
     }
 
     /// iOS 17+ 原生分页；页高用容器自身高度，避免吸附错位（1.0.54 骨架经验）。
     @available(iOS 17.0, *)
-    private func nativePager(size: CGSize, bottomPad: CGFloat) -> some View {
+    private func nativePager(size: CGSize, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(visibleItems, id: \.id) { card in
-                    slideView(card: card, bottomPad: bottomPad)
+                    slideView(card: card, bottomPad: bottomPad, safeTop: safeTop)
                         .containerRelativeFrame(.vertical, alignment: .top)
                         .containerRelativeFrame(.horizontal)
                         .id(card.id)
@@ -648,11 +658,11 @@ struct DouyinFeedView: View {
     }
 
     /// iOS 16 兜底：手算 offset 吸附。
-    private func legacyPager(size: CGSize, bottomPad: CGFloat) -> some View {
+    private func legacyPager(size: CGSize, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         let height = max(size.height, 1)
         return ZStack {
             ForEach(visibleIndices, id: \.self) { i in
-                slideView(card: visibleItems[i], bottomPad: bottomPad)
+                slideView(card: visibleItems[i], bottomPad: bottomPad, safeTop: safeTop)
                     .frame(width: size.width, height: size.height)
                     .offset(y: CGFloat(i - index) * height + dragOffset)
             }
@@ -694,14 +704,14 @@ struct DouyinFeedView: View {
         return Array(max(0, safe - 1)...min(count - 1, safe + 1))
     }
 
-    private func slideView(card: CoreMediaCard, bottomPad: CGFloat) -> some View {
+    private func slideView(card: CoreMediaCard, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         let isCurrent = visibleItems.indices.contains(index) && visibleItems[index].id == card.id
         return DouyinSlideView(
             card: card,
             mode: platform.mode,
             active: isCurrent && playbackAllowed,
             bottomInset: bottomPad,
-            topInset: danmakuTopInset,
+            topInset: danmakuTopInset(safeTop: safeTop),
             store: store,
             pool: pool,
             onOpenComments: { commentsCard = card },
@@ -760,7 +770,8 @@ struct DouyinFeedView: View {
                         .font(.stv(15, weight: .bold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 40, height: 32)
+                        .frame(height: 40, alignment: .top)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -780,23 +791,30 @@ struct DouyinFeedView: View {
     }
 
     /// 平台胶囊：点开形态分组切换 sheet（与发现页其他平台同一套）。
+    /// 胶囊高 32 贴顶栏行顶（frame 40 顶对齐），胶囊中心与频道 tab
+    /// 文字中心同高——旧版裸文字在 40 高里居中、tab 文字在下划线上方，
+    /// 两边基线差一截看起来怪；现在胶囊/tab/搜索三者文字同线。
     private var platformMenu: some View {
         Button {
             DS.tick()
             showSwitcher = true
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Image(systemName: platform.symbol)
-                    .font(.stv(15, weight: .semibold))
+                    .font(.stv(14, weight: .semibold))
                 Text(platform.name)
-                    .font(.stv(15, weight: .semibold))
+                    .font(.stv(14.5, weight: .semibold))
+                    .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.stv(11, weight: .bold))
+                    .font(.stv(10, weight: .bold))
                     .opacity(0.7)
             }
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-            .frame(height: 40)
+            .padding(.horizontal, 11)
+            .frame(height: 32)
+            .background(.black.opacity(0.38), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.7))
+            .frame(height: 40, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1201,7 +1219,9 @@ private struct DouyinSearchSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if !recent.isEmpty {
-                        chipSection(title: "最近搜索", words: recent)
+                        chipSection(title: "最近搜索", words: recent, onClear: {
+                            Task { await clearRecent() }
+                        })
                     }
                     if !hot.isEmpty {
                         chipSection(title: "热搜", words: hot)
@@ -1240,11 +1260,32 @@ private struct DouyinSearchSheet: View {
         }
     }
 
-    private func chipSection(title: String, words: [String]) -> some View {
+    private func chipSection(title: String, words: [String],
+                             onClear: (() -> Void)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.stv(13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.75))
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.stv(13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                Spacer(minLength: 0)
+                if let onClear {
+                    Button {
+                        DS.tick()
+                        onClear()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "trash")
+                                .font(.stv(10, weight: .semibold))
+                            Text("清空")
+                                .font(.stv(12, weight: .medium))
+                        }
+                        .foregroundStyle(.white.opacity(0.55))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清空最近搜索")
+                }
+            }
             FlowChips(words: words) { word in
                 keyword = word
                 Task { await search() }
@@ -1314,6 +1355,19 @@ private struct DouyinSearchSheet: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// 清空最近搜索（内核 DELETE /search/recent，此前前端没接）：
+    /// 内核确认后才清本地列表，失败保留并显形，不假装清掉。
+    private func clearRecent() async {
+        do {
+            try await CoreModeClient.shared.deleteRecentSearch()
+            recent = []
+        } catch {
+            if !error.isStaleAccount {
+                failed = "清空最近搜索失败：\(error.localizedDescription)"
             }
         }
     }

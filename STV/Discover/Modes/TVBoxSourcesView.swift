@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 影视 TVBox 入口页：有源时是通用网格 + 片源管理条；无源时是引导页
+/// TVBox 入口页：有源时是通用网格 + 片源管理条；无源时是引导页
 /// （不进空壳网格、不假装有内容）；内核拉不到源列表时错误显形 + 重试。
 /// 片源的增删改/启用全走内核 `/api/v1/tvbox/sources`（见
 /// CoreModeClient+TVBox.swift 的语义说明），本地不存第二份。
@@ -31,13 +31,13 @@ struct TVBoxHomeView: View {
                 // 只会报错；如实说明并给管理入口，不进空壳。
                 noSubscriptionGuide(sources)
             } else if let sources, !sources.isEmpty {
-                VStack(spacing: 0) {
-                    manageBar(sources)
-                    PlatformHomeView(platform: platform, search: search,
-                                     showsOwnSearch: false,
-                                     reloadToken: reloadToken + localReload)
-                        .id(platform.id)
-                }
+                // 悬浮顶栏：片源管理条浮在网格之上（其下分类胶囊再悬浮一层），
+                // 内容从渐变遮罩下穿过。
+                PlatformHomeView(platform: platform, search: search,
+                                 showsOwnSearch: false,
+                                 reloadToken: reloadToken + localReload)
+                    .id(platform.id)
+                    .floatingTopBar(estimatedHeight: 48) { manageBar(sources) }
             } else if sources != nil {
                 guide
             } else if let loadError {
@@ -156,7 +156,7 @@ struct TVBoxHomeView: View {
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 28)
-            .padding(.bottom, 120)
+            .padding(.bottom, DS.Space.pageBottom)
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
@@ -283,7 +283,7 @@ struct TVBoxSourcesSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.8), .large])
         .task {
             await load()
             applyIntentOnce()
@@ -1098,7 +1098,7 @@ struct TVBoxImportSheet: View {
             .padding(.horizontal, DS.Space.page)
             .padding(.top, 14)
         }
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.72), .large])
         .accessibilityIdentifier("screen.tvboxImport")
     }
 

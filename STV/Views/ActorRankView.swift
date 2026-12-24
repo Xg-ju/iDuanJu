@@ -178,7 +178,7 @@ struct ActorRankList: View {
 
 struct ActorRankView: View {
     var body: some View {
-        ScrollView { ActorRankList(showsTitle: false).padding(.vertical, 8) }
+        ScrollView { ActorRankList(showsTitle: false).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom) }
             .dsNavigation("剧星榜")
             .refreshable { await ActorRankStore.shared.reload() }
     }

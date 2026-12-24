@@ -26,6 +26,62 @@ final class IPTVParserTests: XCTestCase {
         XCTAssertEqual(channels[2].group, IPTVParser.ungrouped)
     }
 
+    func testLogoFormsResolveAndNormalize() throws {
+        // 单引号 / 无引号 / 备用键 / 相对 / 根相对 / 协议相对 / &amp; / http：
+        // 以前只有双引号绝对地址能存下，其余台标一律占位图。
+        let text = """
+        #EXTM3U
+        #EXTINF:-1 tvg-logo='https://example.com/a.png' group-title='央视',单引号
+        http://example.com/a.m3u8
+        #EXTINF:-1 tvg-logo=http://example.com/b.png group-title=央视,无引号
+        http://example.com/b.m3u8
+        #EXTINF:-1 logo="logos/c.png",相对路径
+        http://example.com/c.m3u8
+        #EXTINF:-1 tvg-logo="/img/d.png",根相对
+        http://example.com/d.m3u8
+        #EXTINF:-1 tvg-logo="//cdn.example.com/e.png",协议相对
+        http://example.com/e.m3u8
+        #EXTINF:-1 tvg-logo="https://example.com/f.png?w=100&amp;h=50",实体
+        http://example.com/f.m3u8
+        #EXTINF:-1 tvg-logo="file:///etc/passwd",危险scheme
+        http://example.com/g.m3u8
+        """
+        let channels = try IPTVParser.parse(
+            text, baseURL: URL(string: "http://example.com/lists/tv.m3u"))
+        XCTAssertEqual(channels.map(\.logo), [
+            "https://example.com/a.png",
+            "http://example.com/b.png",
+            "http://example.com/lists/logos/c.png",
+            "http://example.com/img/d.png",
+            "http://cdn.example.com/e.png",
+            "https://example.com/f.png?w=100&h=50",
+            nil,
+        ])
+        // 无列表 URL（粘贴/文件）时相对台标无从补全，丢弃而不是存坏地址。
+        let pasted = try IPTVParser.parse(text)
+        XCTAssertNil(pasted[2].logo)
+        XCTAssertEqual(pasted[4].logo, "https://cdn.example.com/e.png")
+    }
+
+    func testLogoHeadersExcludeCookie() throws {
+        let text = """
+        #EXTM3U
+        #EXTINF:-1 tvg-logo="https://example.com/a.png",频道A
+        #EXTVLCOPT:http-user-agent=MyUA/1.0
+        #EXTVLCOPT:http-referrer=https://example.com/
+        #EXTVLCOPT:http-cookie=session=secret
+        http://example.com/a.m3u8
+        """
+        let channel = try XCTUnwrap(IPTVParser.parse(text).first)
+        XCTAssertEqual(channel.logoHeaders,
+                       ["User-Agent": "MyUA/1.0", "Referer": "https://example.com/"])
+        // 播放器桥接同样只带过滤后的头。
+        let source = IPTVSource(id: "s", name: "n", kind: .paste, urlString: nil,
+                                channels: [channel], importedAt: Date(), updatedAt: Date())
+        let episode = try XCTUnwrap(IPTVPlayback.detail(for: source).episodes.first)
+        XCTAssertEqual(LiveHooks.logoHeaders(episode), channel.logoHeaders)
+    }
+
     func testInlineAndVlcHeaders() throws {
         let text = """
         #EXTM3U

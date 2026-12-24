@@ -65,9 +65,9 @@ struct DouyinPlayerSheet: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if #available(iOS 17.0, *) {
-                    nativePager(bottomPad: bottomPad)
+                    nativePager(bottomPad: bottomPad, safeTop: geo.safeAreaInsets.top)
                 } else {
-                    legacyPager(size: geo.size, bottomPad: bottomPad)
+                    legacyPager(size: geo.size, bottomPad: bottomPad, safeTop: geo.safeAreaInsets.top)
                 }
                 topBar
                 if let toast {
@@ -207,11 +207,11 @@ struct DouyinPlayerSheet: View {
     }
 
     @available(iOS 17.0, *)
-    private func nativePager(bottomPad: CGFloat) -> some View {
+    private func nativePager(bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(items, id: \.id) { card in
-                    slideView(card: card, bottomPad: bottomPad)
+                    slideView(card: card, bottomPad: bottomPad, safeTop: safeTop)
                         .containerRelativeFrame(.vertical, alignment: .top)
                         .containerRelativeFrame(.horizontal)
                         .id(card.id)
@@ -234,11 +234,11 @@ struct DouyinPlayerSheet: View {
         .onAppear { syncPlayback() }
     }
 
-    private func legacyPager(size: CGSize, bottomPad: CGFloat) -> some View {
+    private func legacyPager(size: CGSize, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         let height = max(size.height, 1)
         return ZStack {
             ForEach(visibleIndices, id: \.self) { i in
-                slideView(card: items[i], bottomPad: bottomPad)
+                slideView(card: items[i], bottomPad: bottomPad, safeTop: safeTop)
                     .frame(width: size.width, height: size.height)
                     .offset(y: CGFloat(i - index) * height + dragOffset)
             }
@@ -280,14 +280,14 @@ struct DouyinPlayerSheet: View {
         return Array(max(0, safe - 1)...min(items.count - 1, safe + 1))
     }
 
-    private func slideView(card: CoreMediaCard, bottomPad: CGFloat) -> some View {
+    private func slideView(card: CoreMediaCard, bottomPad: CGFloat, safeTop: CGFloat) -> some View {
         let isCurrent = items.indices.contains(index) && items[index].id == card.id
         return DouyinSlideView(
             card: card,
             mode: "douyin",
             active: isCurrent && playbackAllowed,
             bottomInset: bottomPad,
-            topInset: 64,
+            topInset: safeTop + 60,
             store: store,
             pool: pool,
             onOpenComments: { commentsCard = card },

@@ -13,7 +13,7 @@ struct MusicArtistDetailView: View {
     @State private var loading = true
     @State private var bioExpanded = false
 
-    private var pad: CGFloat { layout.useRail ? 28 : 20 }
+    private var pad: CGFloat { DS.Space.page }
     private var isWide: Bool { layout.width >= 600 }
 
     var body: some View {
@@ -25,7 +25,7 @@ struct MusicArtistDetailView: View {
                     if isWide {
                         HStack(alignment: .bottom, spacing: 24) {
                             YMCoverImage(url: cover, isCircle: true)
-                                .frame(width: 196, height: 196)
+                                .dsPosterFrame(DS.Poster.Square.artistHero)
                                 .overlay(Circle().strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.8))
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 18, y: 8)
 
@@ -54,7 +54,7 @@ struct MusicArtistDetailView: View {
                     } else {
                         VStack(spacing: 16) {
                             YMCoverImage(url: cover, isCircle: true)
-                                .frame(width: 188, height: 188)
+                                .dsPosterFrame(DS.Poster.Square.artistHero)
                                 .overlay(Circle().strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.8))
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.36 : 0.14), radius: 18, y: 8)
                             VStack(spacing: 6) {
@@ -178,7 +178,7 @@ struct MusicArtistDetailView: View {
                     }
                 }
             }
-            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : 40)
+            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())
@@ -239,7 +239,7 @@ struct MusicAlbumDetailView: View {
     @State private var filterText = ""
     @State private var toast: String?
 
-    private var pad: CGFloat { layout.useRail ? 28 : 20 }
+    private var pad: CGFloat { DS.Space.page }
     private var isWide: Bool { layout.width >= 600 }
 
     private var filteredTracks: [MusicTrack] {
@@ -288,7 +288,7 @@ struct MusicAlbumDetailView: View {
                     if isWide {
                         HStack(alignment: .bottom, spacing: 24) {
                             YMCoverImage(url: cover, corner: DS.Radius.xl)
-                                .frame(width: 210, height: 210)
+                                .dsPosterFrame(DS.Poster.Square.hero)
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 20, y: 10)
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(detail?.name ?? ref.name)
@@ -308,7 +308,7 @@ struct MusicAlbumDetailView: View {
                     } else {
                         VStack(spacing: 16) {
                             YMCoverImage(url: cover, corner: DS.Radius.lg)
-                                .frame(width: 224, height: 224)
+                                .dsPosterFrame(DS.Poster.Square.hero)
                                 .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.18), radius: 22, y: 10)
                             VStack(spacing: 6) {
                                 Text(detail?.name ?? ref.name)
@@ -363,7 +363,7 @@ struct MusicAlbumDetailView: View {
                         .padding(.top, 36)
                 }
             }
-            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : 40)
+            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())
@@ -473,7 +473,7 @@ struct MusicTrackListView: View {
     @State private var showRenameAlert = false
     @State private var renameDraft = ""
 
-    private var pad: CGFloat { layout.useRail ? 28 : 20 }
+    private var pad: CGFloat { DS.Space.page }
     private var liveLocalPlaylist: MusicPlaylist? {
         guard isLocalPlaylist, let pid = playlistId else { return nil }
         return store.playlists.first(where: { $0.id == pid })
@@ -655,7 +655,7 @@ struct MusicTrackListView: View {
                     .padding(.horizontal, pad)
                 }
             }
-            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : 40)
+            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())
@@ -751,7 +751,7 @@ struct MusicDailyRecView: View {
     @State private var loading = false
     @State private var toast: String?
 
-    private var pad: CGFloat { layout.useRail ? 28 : 20 }
+    private var pad: CGFloat { DS.Space.page }
 
     var body: some View {
         let now = Date()
@@ -895,7 +895,7 @@ struct MusicDailyRecView: View {
                     .padding(.horizontal, pad)
                 }
             }
-            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : 40)
+            .padding(.bottom, player.shouldShowGlobalMiniBar ? 112 : DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .background(CodaTheme.canvas(scheme).ignoresSafeArea())

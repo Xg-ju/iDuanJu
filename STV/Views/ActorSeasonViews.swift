@@ -52,7 +52,7 @@ struct SeasonPickerSheet: View {
                                 Image(systemName: on ? "play.circle.fill" : "chevron.right")
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                             }
-                            .padding(.horizontal, DS.Space.xl).padding(.vertical, 10)
+                            .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(DSRowPress())
@@ -120,11 +120,11 @@ struct ActorView: View {
                         .padding(.top, 2)
                     }
                 }
-                .frame(maxWidth: .infinity).padding(.top, 12)
+                .frame(maxWidth: .infinity).padding(.top, DS.Space.pageTop)
 
                 if let intro = profile?.actor.intro, !intro.isEmpty {
                     Text(intro).font(.stv(15)).foregroundStyle(STVTheme.secondary)
-                        .textSelection(.enabled).padding(.horizontal, DS.Space.xl)
+                        .textSelection(.enabled).padding(.horizontal, DS.Space.page)
                 }
 
                 if let rel = profile?.related, !rel.isEmpty {
@@ -148,7 +148,7 @@ struct ActorView: View {
 
                 SectionHeader(title: total > 0 ? "参演作品 · \(total)" : "参演作品")
                 if loading && works.isEmpty {
-                    VStack(spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 16) } }.padding(.horizontal, DS.Space.xl)
+                    VStack(spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 16) } }.padding(.horizontal, DS.Space.page)
                 } else if let error, works.isEmpty {
                     VStack(spacing: 12) {
                         ErrorStateView(error: error) { Task { await load() } }
@@ -168,11 +168,12 @@ struct ActorView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, DS.Space.xl)
+                    .padding(.horizontal, DS.Space.page)
                 } else {
-                    NumberedGrid(items: works, numbered: false).padding(.bottom, 30)
+                    NumberedGrid(items: works, numbered: false)
                 }
             }
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
         .dsNavigation(displayName)

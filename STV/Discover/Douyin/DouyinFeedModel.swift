@@ -75,6 +75,17 @@ enum DouyinCount {
 // MARK: - 风控 / 登录提示
 
 /// 写操作被拦下时的可恢复提示：不假装成功，引导去网页/官方 App 验证或重新登录。
+///
+/// 失败先分类再措辞（已登录时取消点赞等操作失败曾被一律误报「需要登录」）：
+/// - 真过期：内核 need_login 且带强证据（抖音 status_code 8「用户未登录」/
+///   「抖音说没登录」/登录已失效等，见上游 dy/write.go outcome 与
+///   core/mode_douyin.go dyErr）→ 才弹登录引导；
+/// - 弱 need_login（「登录后才能…」这类内核前置检查）：先向内核复核登录态，
+///   本地还登录着就不是过期，按普通失败静默回滚+人话小提示，绝不误报；
+/// - 风控验证（need_verify/8610/passport/验证码）→ 验证引导；
+/// - 签名失败（a_bogus/msToken/签名未就绪/没有签名素材/403 拒绝）→ 小提示；
+/// - 网络（URLError/timeout）→ 小提示说网络；
+/// - 其余普通失败 → 静默回滚+人话小提示，不弹原始内核错误。
 struct DouyinRiskPrompt: Identifiable {
     enum Kind { case verify, login, failed }
     let id = UUID()
@@ -82,17 +93,37 @@ struct DouyinRiskPrompt: Identifiable {
     var title: String
     var message: String
 
-    /// 内核签名（a_bogus/msToken 等）失败：对用户只说人话，且不弹窗（见 store 的小提示）。
-    /// 内核措辞不固定（sign_failed / a-bogus / 验签失败 / ms_token invalid…），
-    /// 按归一化分词匹配，漏认就会把原始内核错误弹给用户。
-    static func isSignatureFailure(_ error: Error) -> Bool {
-        let raw: String
+    enum Failure: Equatable {
+        /// 强证据的登录失效（status 8 等）。
+        case loginExpired
+        /// 弱 need_login：需复核本地登录态才能定性。
+        case loginUnconfirmed
+        case verify
+        case signature
+        case network
+        case other
+    }
+
+    /// 失败呈现：弹窗引导（登录/验证）或不弹窗的小提示（其余）。
+    enum Presentation {
+        case prompt(DouyinRiskPrompt)
+        case notice(String)
+    }
+
+    private static func rawText(_ error: Error) -> String {
         if let api = error as? CoreAPIError {
-            raw = api.code + " " + api.message + " " + (api.action ?? "")
-        } else {
-            raw = error.localizedDescription
+            return api.code + " " + api.message + " " + (api.action ?? "")
         }
-        let text = raw.lowercased()
+        return error.localizedDescription
+    }
+
+    /// 内核签名（a_bogus/msToken 等）失败：对用户只说人话，且不弹窗。
+    /// 内核措辞不固定（sign_failed / a-bogus / 验签失败 / ms_token invalid /
+    /// 签名尚未就绪 / 没有签名素材…），按归一化分词匹配，漏认就会把
+    /// 原始内核错误弹给用户。「没有签名素材，可能没登录」是签名页没就绪，
+    /// 不是登录过期——必须先于登录类判定。
+    static func isSignatureFailure(_ error: Error) -> Bool {
+        let text = rawText(error).lowercased()
         if ["签名", "验签", "signature", "bogus", "mstoken", "ms_token", "ms-token"]
             .contains(where: { text.contains($0) }) {
             return true
@@ -103,46 +134,125 @@ struct DouyinRiskPrompt: Identifiable {
         return tokens.contains("sign") || tokens.contains("signing")
     }
 
-    /// 需要用户去登录/验证才可恢复（这类保留弹窗引导，其余失败只给小提示）。
+    static func classify(_ error: Error) -> Failure {
+        if isSignatureFailure(error) { return .signature }
+        let text = rawText(error)
+        let lower = text.lowercased()
+        // 风控/验证：need_verify、8610、passport 身份验证、验证码。
+        if let api = error as? CoreAPIError, api.isNeedVerify { return .verify }
+        if ["8610", "passport", "验证码", "captcha", "身份验证", "完成验证", "风控"]
+            .contains(where: { lower.contains($0) }) {
+            return .verify
+        }
+        // 403 拒绝写操作（上游关注 403 文案含「确认登录和验证状态」）：
+        // 已登录也会撞，是风控/签名侧拒绝，不等于登录过期。
+        if text.contains("403"), text.contains("拒绝") { return .signature }
+        // 强证据真过期：status_code 8 / 用户未登录 / 抖音说没登录 / 已失效。
+        let strongLogin = ["用户未登录", "抖音说没登录", "登录已失效", "登录已过期",
+                           "登录状态已失效", "cookie 已失效", "cookie已失效",
+                           "session expired", "not logged in"]
+            .contains(where: { lower.contains($0) })
+            || lower.contains("status_code\":8") || lower.contains("status_code: 8")
+            || lower.contains("status_code=8") || lower.contains("status 8")
+        if strongLogin { return .loginExpired }
+        if let api = error as? CoreAPIError, api.isNeedLogin {
+            return .loginUnconfirmed
+        }
+        if error is URLError { return .network }
+        if let api = error as? CoreAPIError, api.code == "timeout" { return .network }
+        if ["网络", "超时", "timeout", "timed out", "连接失败", "connection"]
+            .contains(where: { lower.contains($0) }) {
+            return .network
+        }
+        return .other
+    }
+
+    /// 需要用户去登录/验证才可恢复（强证据口径；弱 need_login 不算，
+    /// 要先复核登录态，见 resolve）。
     static func needsUserAction(_ error: Error) -> Bool {
-        guard let api = error as? CoreAPIError else { return false }
-        return api.isNeedVerify || api.isNeedLogin
+        switch classify(error) {
+        case .loginExpired, .verify: return true
+        default: return false
+        }
     }
 
     static func signatureNotice(actionName: String) -> String {
         "\(actionName)没成功，抖音那边暂时不接受这次操作，已恢复原状，稍后再试。"
     }
 
-    static func from(_ error: Error, actionName: String) -> DouyinRiskPrompt {
-        if isSignatureFailure(error) {
-            return DouyinRiskPrompt(kind: .failed, title: "\(actionName)没成功",
-                                    message: signatureNotice(actionName: actionName))
+    /// 不弹窗小提示的人话文案（按失败类别区分，不一律甩锅登录）。
+    static func noticeText(_ error: Error, actionName: String) -> String {
+        switch classify(error) {
+        case .signature:
+            return signatureNotice(actionName: actionName)
+        case .network:
+            return "\(actionName)没成功，网络不太顺，已恢复原状，稍后再试。"
+        case .loginUnconfirmed:
+            // 复核后仍登录着（或复核不了）才走到这里：不误报需要登录。
+            return "\(actionName)没成功，抖音没接受这次操作，已恢复原状，稍后再试。"
+        case .verify:
+            return "\(actionName)被抖音风控拦下了，没有生效，稍后再试。"
+        case .loginExpired:
+            return "登录已失效，\(actionName)没有生效，请重新登录后再试。"
+        case .other:
+            return "\(actionName)没成功，已恢复原状，稍后再试。"
         }
-        if let api = error as? CoreAPIError {
-            if api.isNeedVerify {
-                return DouyinRiskPrompt(
-                    kind: .verify,
-                    title: "抖音要求先完成验证",
-                    message: "\(actionName)被抖音风控拦下了，没有生效。\n请先在抖音网页版或官方 App 里刷一会儿、按提示完成验证，再回来重试。"
-                )
-            }
-            if api.isNeedLogin {
-                return DouyinRiskPrompt(
+    }
+
+    /// 定性并决定呈现：弱 need_login 先复核内核登录态——还登录着就按
+    /// 普通失败小提示（不误报），确实没登录才弹登录引导；
+    /// 复核请求本身失败时也不误报，宁可小提示。
+    static func resolve(_ error: Error, actionName: String, mode: String) async -> Presentation {
+        switch classify(error) {
+        case .loginExpired, .verify:
+            return .prompt(from(error, actionName: actionName))
+        case .loginUnconfirmed:
+            let state = (try? await CoreModeClient.shared.authState(mode)) ?? nil
+            if let state, state.signedIn == false {
+                return .prompt(DouyinRiskPrompt(
                     kind: .login,
                     title: "需要登录抖音",
-                    message: "\(actionName)需要登录后才能生效，登录状态可能已失效。请重新登录后再试。"
+                    message: "\(actionName)需要登录后才能生效。请登录后再试。"))
+            }
+            return .notice(noticeText(error, actionName: actionName))
+        case .signature, .network, .other:
+            return .notice(noticeText(error, actionName: actionName))
+        }
+    }
+
+    static func from(_ error: Error, actionName: String) -> DouyinRiskPrompt {
+        switch classify(error) {
+        case .verify:
+            return DouyinRiskPrompt(
+                kind: .verify,
+                title: "抖音要求先完成验证",
+                message: "\(actionName)被抖音风控拦下了，没有生效。\n请先在抖音网页版或官方 App 里刷一会儿、按提示完成验证，再回来重试。"
+            )
+        case .loginExpired:
+            return DouyinRiskPrompt(
+                kind: .login,
+                title: "登录已失效",
+                message: "抖音说当前登录已失效，\(actionName)没有生效。请重新登录后再试。"
+            )
+        case .loginUnconfirmed:
+            // 未复核登录态的同步路径（账号页等）：不武断说已失效，
+            // 只说可能需要重新登录；互动写操作走 resolve 复核版。
+            return DouyinRiskPrompt(
+                kind: .login,
+                title: "需要登录抖音",
+                message: "\(actionName)需要登录后才能生效；如果已经登录，可能是登录状态失效了。请重新登录后再试。"
+            )
+        case .signature, .network, .other:
+            if error is CoreRuntimeError {
+                return DouyinRiskPrompt(
+                    kind: .failed,
+                    title: "抖音内核不可用",
+                    message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 )
             }
-            return DouyinRiskPrompt(kind: .failed, title: "\(actionName)失败", message: api.message)
+            return DouyinRiskPrompt(kind: .failed, title: "\(actionName)没成功",
+                                    message: noticeText(error, actionName: actionName))
         }
-        if error is CoreRuntimeError {
-            return DouyinRiskPrompt(
-                kind: .failed,
-                title: "抖音内核不可用",
-                message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            )
-        }
-        return DouyinRiskPrompt(kind: .failed, title: "\(actionName)失败", message: error.localizedDescription)
     }
 }
 
@@ -259,7 +369,7 @@ final class DouyinInteractionStore: ObservableObject {
     func toggleLike(mode: String, card: CoreMediaCard) {
         let current = state(for: card)
         if current.canLike == false {
-            transientNotice = TransientNotice(text: "当前账号暂时不能点赞，登录或完成验证后再试。")
+            transientNotice = TransientNotice(text: "这条暂时不能点赞，稍后再试。")
             return
         }
         let target = !(current.liked ?? false)
@@ -278,7 +388,7 @@ final class DouyinInteractionStore: ObservableObject {
     func toggleCollect(mode: String, card: CoreMediaCard) {
         let current = state(for: card)
         if current.canCollect == false {
-            transientNotice = TransientNotice(text: "当前账号暂时不能收藏，登录或完成验证后再试。")
+            transientNotice = TransientNotice(text: "这条暂时不能收藏，稍后再试。")
             return
         }
         let target = !(current.collected ?? false)
@@ -291,7 +401,7 @@ final class DouyinInteractionStore: ObservableObject {
     func toggleFollow(mode: String, card: CoreMediaCard) {
         let current = state(for: card)
         if current.canFollow == false {
-            transientNotice = TransientNotice(text: "当前账号暂时不能关注，登录或完成验证后再试。")
+            transientNotice = TransientNotice(text: "暂时不能关注这个作者，稍后再试。")
             return
         }
         let target = !(current.followed ?? false)
@@ -313,7 +423,12 @@ final class DouyinInteractionStore: ObservableObject {
                 onDone(gen == accountGeneration)
             } catch {
                 if !error.isStaleAccount, gen == accountGeneration {
-                    riskPrompt = DouyinRiskPrompt.from(error, actionName: "不感兴趣")
+                    switch await DouyinRiskPrompt.resolve(
+                        error, actionName: "不感兴趣", mode: mode) {
+                    case .prompt(let prompt): riskPrompt = prompt
+                    case .notice(let text):
+                        transientNotice = TransientNotice(text: text)
+                    }
                 }
                 onDone(false)
             }
@@ -365,14 +480,15 @@ final class DouyinInteractionStore: ObservableObject {
                 if action == "follow", let authorId = card.authorId, !authorId.isEmpty {
                     authorFollowed[authorId] = previousFollow
                 }
-                // 签名失败静默回滚+人话小提示；点赞的其余非可恢复失败同样
-                // 不弹原始内核错误（登录/验证类仍弹窗引导，那是人话且可操作）。
-                if DouyinRiskPrompt.isSignatureFailure(error)
-                    || (action == "like" && !DouyinRiskPrompt.needsUserAction(error)) {
-                    transientNotice = TransientNotice(
-                        text: DouyinRiskPrompt.signatureNotice(actionName: actionName))
-                } else {
-                    riskPrompt = DouyinRiskPrompt.from(error, actionName: actionName)
+                // 先分类再呈现：真过期/风控才弹窗引导；签名/网络/普通失败
+                // （含已登录时撞的弱 need_login）静默回滚+人话小提示，
+                // 不误报「需要登录」、不弹原始内核错误。
+                switch await DouyinRiskPrompt.resolve(
+                    error, actionName: actionName, mode: mode) {
+                case .prompt(let prompt):
+                    riskPrompt = prompt
+                case .notice(let text):
+                    transientNotice = TransientNotice(text: text)
                 }
             }
         }

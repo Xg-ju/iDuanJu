@@ -304,53 +304,25 @@ struct SearchView: View {
         .animation(DS.motion(DS.select, reduce: reduceMotion), value: suggestions.isEmpty)
         .scrollDismissesKeyboard(.immediately)
         .liquidTopBar(collapsible: !searchFocused && !submitted.isEmpty) {
-            let sources = gate.searchSources
-            // 紧凑顶栏（参考 MyDouyin 搜索页）：无大标题，搜索胶囊 + 片源 chips 两行；
-            // 底栏/侧边栏已标明这是搜索页，大标题只占纵向空间。
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.stv(15, weight: .medium))
-                            .foregroundStyle(STVTheme.secondary)
-                            .accessibilityHidden(true)
-                        TextField(searchPlaceholder, text: $query, prompt: Text(searchPlaceholder).foregroundColor(STVTheme.tertiary))
-                            .focused($searchFocused)
-                            .submitLabel(.search)
-                            .onSubmit(submit)
-                            .font(.stv(16))
-                            .foregroundStyle(STVTheme.text)
-                            .tint(STVTheme.accent)
-                            .accessibilityIdentifier("search.input")
-                        if !query.isEmpty {
-                            Button {
-                                query = ""
-                                searchFocused = true
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.stv(16))
-                                    .foregroundStyle(STVTheme.tertiary)
-                                    .frame(width: 32, height: 32)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("清除")
-                            .transition(DS.transition(.scale(scale: 0.6).combined(with: .opacity), reduce: reduceMotion))
-                        }
+            // 搜索页顶部一行（DSTopBar，参考 MyDouyin 搜索顶栏的紧凑形态）：
+            // 源范围切换 + 搜索胶囊 + 取消同行，不再搜索行/chips 行两行；
+            // 范围全量选择在切换按钮弹出的 picker 里（全站/文件夹/单源/置顶）。
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                DSTopBar(verticalPadding: 0) {
+                    if gate.searchSources.count > 1 {
+                        scopeButton
                     }
-                    .padding(.leading, 14)
-                    .padding(.trailing, 8)
-                    .frame(height: 42)
-                    .searchBarWidth()
-                    .ymControlSurface(Capsule(style: .continuous), floating: true)
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(searchFocused ? STVTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1.5)
-                    }
-                    .animation(DS.motion(DS.select, reduce: reduceMotion), value: searchFocused)
-
+                } center: {
+                    DSTopBarSearchField(
+                        placeholder: searchPlaceholder,
+                        text: $query,
+                        focused: $searchFocused,
+                        accessibilityID: "search.input",
+                        onSubmit: submit,
+                        onClear: { searchFocused = true }
+                    )
+                } trailing: {
                     if searchActive {
-                        Spacer(minLength: 0)
                         Button("取消") {
                             if pushed && query.isEmpty && submitted.isEmpty {
                                 searchFocused = false
@@ -367,18 +339,17 @@ struct SearchView: View {
                         }
                         .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.accent)
-                        // 纯文字按钮命中区只有字形大小（约 30×18），顶栏折叠动画/键盘期间极易点空；
-                        // 撑到 44pt 高并整块可命中，与搜索框同高。
-                        .frame(minWidth: 52, minHeight: 44)
+                        // 纯文字按钮命中区只有字形大小，撑到与搜索框同高整块可命中。
+                        .frame(minWidth: 44, minHeight: DS.Metric.menuHeight)
                         .contentShape(Rectangle())
                         .buttonStyle(.plain)
                         .transition(DS.transition(.move(edge: .trailing).combined(with: .opacity), reduce: reduceMotion))
                     }
                 }
-                .padding(.horizontal, DS.Space.page)
                 .animation(DS.geometryMotion(DS.continuityDrawer, reduce: reduceMotion), value: searchActive)
                 .animation(DS.geometryMotion(DS.select, reduce: reduceMotion), value: query.isEmpty)
 
+                // @锁定片源候选是输入中的瞬时行，不占常驻顶栏。
                 if !atMentionCandidates.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
@@ -404,12 +375,8 @@ struct SearchView: View {
                         .padding(.horizontal, DS.Space.page)
                     }
                 }
-
-                if sources.count > 1 {
-                    smartSourceStrip(sources: sources)
-                }
             }
-            .padding(.top, 4).padding(.bottom, 8)
+            .padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.sm)
             .animation(DS.geometryMotion(DS.continuityDrawer, reduce: reduceMotion), value: searchActive)
         }
         .sheet(isPresented: $showSourcePicker) {
@@ -566,7 +533,7 @@ struct SearchView: View {
                     .padding(.horizontal, DS.Space.page)
                 }
             }
-        }.padding(.vertical, 8)
+        }.padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
     }
 
     private func hotRow(_ item: HGSeries, rank: Int) -> some View {
@@ -672,7 +639,7 @@ struct SearchView: View {
             if let e = pager.error, !pager.items.isEmpty {
                 PagerErrorFooter(error: e) { pager.retry() }
             }
-        }.padding(.vertical, 8)
+        }.padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
     }
 
     @ViewBuilder private var suggestionList: some View {
@@ -733,101 +700,32 @@ struct SearchView: View {
         if !submitted.isEmpty { run() }
     }
 
-    private func smartSourceStrip(sources: [DramaSource]) -> some View {
-        let pinned = gate.pinnedSearchSources.compactMap { raw in sources.first { $0.rawValue == raw } }
-        let quickSingles: [DramaSource] = {
-            var out = pinned
-            if case .single(let cur) = scopeMode, !out.contains(cur) {
-                out.insert(cur, at: 0)
-            }
-            for s in sources where out.count < 4 && !out.contains(s) {
-                out.append(s)
-            }
-            return Array(out.prefix(5))
-        }()
-        let validFolders = gate.homeFolders.filter { f in
-            gate.isFolderUnlocked(f) && sources.contains { f.sourceKeys.contains("site:" + $0.rawValue) }
-        }
-
-        return HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    scopePill(title: "全站并发", icon: "globe", active: scopeMode == .all) {
-                        scopeMode = .all
-                    }
-                    ForEach(validFolders) { f in
-                        let cnt = sources.filter { f.sourceKeys.contains("site:" + $0.rawValue) }.count
-                        scopePill(title: "\(f.name) \(cnt)", icon: "folder.fill", active: scopeMode == .folder(f.id)) {
-                            scopeMode = .folder(f.id)
-                        }
-                    }
-                    ForEach(quickSingles, id: \.self) { s in
-                        let starred = gate.isPinnedSearch(s)
-                        scopePill(
-                            title: (starred ? "★ " : "") + displayName(for: s),
-                            icon: nil,
-                            active: scopeMode == .single(s)
-                        ) {
-                            source = s
-                            scopeMode = .single(s)
-                        }
-                    }
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 4)
-            }
-
-            Button {
-                DS.tick()
-                showSourcePicker = true
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "scope")
-                        .font(.stv(12, weight: .semibold))
-                        .foregroundStyle(STVTheme.accent)
-                    Text("指定(\(sources.count))")
-                        .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
-                        .foregroundStyle(STVTheme.text)
-                    Image(systemName: "chevron.down")
-                        .font(.stv(10, weight: .bold))
-                        .foregroundStyle(STVTheme.secondary)
-                }
-                .padding(.horizontal, DS.Space.md).frame(height: 32)
-                .ymControlSurface(Capsule(style: .continuous), floating: true)
-            }
-            .buttonStyle(PressScale())
-            .padding(.trailing, 16)
-        }
-    }
-
-    private func scopePill(title: String, icon: String?, active: Bool, action: @escaping () -> Void) -> some View {
+    /// 顶栏源切换按钮：当前范围名 + chevron，点开全量 picker。
+    private var scopeButton: some View {
         Button {
             DS.tick()
-            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { action() }
+            showSourcePicker = true
         } label: {
             HStack(spacing: 4) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.stv(11, weight: .semibold))
-                        .foregroundStyle(active ? STVTheme.onAccent : STVTheme.secondary)
-                }
-                Text(title)
-                    .font(.stv(DS.FontSize.chipSmall, weight: active ? .semibold : .medium))
-                    .foregroundStyle(active ? STVTheme.onAccent : STVTheme.secondary)
+                Image(systemName: scopeMode == .all ? "globe" : "scope")
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(STVTheme.accent)
+                Text(activeScopeTitle)
+                    .font(.stv(DS.FontSize.chipSmall, weight: .semibold))
+                    .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.stv(10, weight: .bold))
+                    .foregroundStyle(STVTheme.secondary)
             }
-            .padding(.horizontal, 14).frame(height: 32)
-            .background {
-                // 参考 MyDouyin 平台 chips：选中整颗填充强调色，未选中玻璃面。
-                if active {
-                    Capsule().fill(STVTheme.accent)
-                } else {
-                    Capsule().fill(STVTheme.glass)
-                        .overlay(Capsule().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
-                }
-            }
+            .padding(.horizontal, DS.Space.md)
+            .frame(height: DS.Metric.menuHeight)
+            .contentShape(Capsule())
+            .ymControlSurface(Capsule(style: .continuous), floating: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GlassPress())
+        .accessibilityLabel("搜索范围，当前\(activeScopeTitle)")
+        .accessibilityIdentifier("search.scope")
     }
 
     private func updateSuggestions(_ value: String) {

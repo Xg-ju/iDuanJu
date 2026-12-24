@@ -888,7 +888,8 @@ struct NovelReaderView: View {
             HStack(spacing: 0) {
                 chapterStep("chevron.left", "上一章", enabled: ref.chapter > 0) { go(ref.chapter - 1) }
                 PillSlider(value: Binding(get: { seekFraction ?? fraction }, set: { seekFraction = $0 }), track: .clear, thumb: pal.thumb, ink: pal.ink,
-                           onEditing: { editing in if !editing, let f = seekFraction { jump(toFraction: f); seekFraction = nil } })
+                           onEditing: { editing in if !editing, let f = seekFraction { jump(toFraction: f); seekFraction = nil } },
+                           commitInterval: 0)
                     .accessibilityLabel("全书进度")
                 chapterStep("chevron.right", "下一章", enabled: ref.chapter + 1 < book.chapters.count) { go(ref.chapter + 1) }
             }
@@ -925,7 +926,7 @@ struct NovelReaderView: View {
         VStack(alignment: .leading, spacing: 14) {
             PillSlider(value: Binding(get: { brightness }, set: { brightness = $0; brightnessTouched = true; screen?.brightness = CGFloat($0) }),
                 track: fill, thumb: pal.thumb, ink: pal.ink, leading: AnyView(Image(systemName: "sun.min").font(.stv(14)).foregroundStyle(pal.ink)),
-                trailing: AnyView(Image(systemName: "sun.max").font(.stv(16)).foregroundStyle(pal.ink)))
+                trailing: AnyView(Image(systemName: "sun.max").font(.stv(16)).foregroundStyle(pal.ink)), commitInterval: 0)
                 .accessibilityLabel("亮度")
             Text("颜色").font(.stv(12)).foregroundStyle(pal.secondary)
             HStack(spacing: 12) {
@@ -956,16 +957,16 @@ struct NovelReaderView: View {
             PillSlider(value: Binding(get: { (prefs.fontSize - 12) / 18 }, set: { v in let size = (12 + v * 18).rounded(); if size != prefs.fontSize { prefs.fontSize = size; DS.tick() } }),
                 track: fill, thumb: pal.thumb, ink: pal.ink, label: "\(Int(prefs.fontSize))",
                 leading: AnyView(Text("A").font(.stv(12)).foregroundStyle(pal.ink)),
-                trailing: AnyView(Text("A").font(.stv(17)).foregroundStyle(pal.ink)))
+                trailing: AnyView(Text("A").font(.stv(17)).foregroundStyle(pal.ink)), commitInterval: 0.05)
                 .accessibilityLabel("字号")
                 .accessibilityIdentifier("novel.font.size")
             HStack(spacing: 12) {
                 PillSlider(value: stepped($prefs.margin), track: fill, thumb: pal.thumb, ink: pal.ink, label: "边距",
-                    trailing: AnyView(Text("大").font(.stv(13)).foregroundStyle(pal.ink)))
+                    trailing: AnyView(Text("大").font(.stv(13)).foregroundStyle(pal.ink)), commitInterval: 0.05)
                     .accessibilityLabel("边距")
                 PillSlider(value: stepped($prefs.lineSpacing), track: fill, thumb: pal.thumb, ink: pal.ink, label: "行距",
                     leading: AnyView(Text("紧").font(.stv(13)).foregroundStyle(pal.ink)),
-                    trailing: AnyView(Text("松").font(.stv(13)).foregroundStyle(pal.ink)))
+                    trailing: AnyView(Text("松").font(.stv(13)).foregroundStyle(pal.ink)), commitInterval: 0.05)
                     .accessibilityLabel("行距")
             }
             HStack(spacing: 10) {
@@ -1097,7 +1098,7 @@ struct NovelReaderView: View {
                         .font(.stv(13)).foregroundStyle(pal.secondary)
                 }
                 Spacer(minLength: 0)
-                NovelCover(book: book).frame(width: 52, height: 72)
+                NovelCover(book: book).dsPosterFrame(DS.Poster.Book.thumb)
             }
             rule
             HStack {
@@ -1618,12 +1619,15 @@ struct PillSlider: View {
     var leading: AnyView? = nil
     var trailing: AnyView? = nil
     var onEditing: (Bool) -> Void = { _ in }
-    /// 草稿节流：拖动中圆钮跟草稿，绑定（字号/边距等全局 prefs、亮度）
-    /// 按此间隔提交、松手提交终值，避免逐像素整章重排版。
+    /// 草稿节流：拖动中圆钮跟草稿，绑定（字号/边距等全局 prefs）
+    /// 按此间隔前沿+尾随提交、松手提交终值，避免逐像素整章重排版；
+    /// <=0 逐帧提交（亮度/进度草稿等轻量绑定，零延迟）。尾随补提交保证
+    /// 手指停住不动时终值也在间隔内生效，不冻结在旧值。
     var commitInterval: TimeInterval = 0.12
     @State private var dragging = false
     @State private var draft: Double?
     @State private var lastCommit: Date?
+    @State private var trailingWork: DispatchWorkItem?
 
     private var shownValue: Double { draft ?? value }
 
@@ -1651,11 +1655,22 @@ struct PillSlider: View {
                     let next = ((v.location.x - d / 2 - 3) / (g.size.width - d - 6)).clamped
                     draft = next
                     let now = Date()
-                    if lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true {
+                    if commitInterval <= 0
+                        || (lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true) {
+                        trailingWork?.cancel(); trailingWork = nil
                         lastCommit = now
                         value = next
+                    } else if let lastCommit {
+                        trailingWork?.cancel()
+                        let binding = $value
+                        let work = DispatchWorkItem { binding.wrappedValue = next }
+                        trailingWork = work
+                        DispatchQueue.main.asyncAfter(
+                            deadline: .now() + max(0, commitInterval - now.timeIntervalSince(lastCommit)),
+                            execute: work)
                     }
             }.onEnded { _ in
+                    trailingWork?.cancel(); trailingWork = nil
                     withAnimation(DS.press) { dragging = false }
                     // 先提交终值再报松手：进度跳转等 onEditing(false) 读到的是终值。
                     if let draft { value = draft }

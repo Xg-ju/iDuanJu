@@ -632,9 +632,10 @@ struct ProfileAccountSection: View {
     }
 
     private var medalRow: some View {
-        HStack(spacing: 12) {
+        // mini 30pt：资料卡从属元素（头像 72pt），不喧宾夺主；成就页仍 regular 52。
+        HStack(spacing: 10) {
             ForEach(center.wornBadges) { spec in
-                BadgeMedal(spec: spec, tier: .compact, lit: true, showsLock: false, worn: true)
+                BadgeMedal(spec: spec, tier: .mini, lit: true, showsLock: false, worn: true)
                     .accessibilityLabel(spec.name)
             }
         }
@@ -842,10 +843,15 @@ struct PlatformAccountsCard: View {
     @State private var showManage = false
     @State private var toast: String?
 
-    /// 只数能网页登录的平台；免登录 / 需装插件的不进分母。
-    private var total: Int { DiscoverPlatform.all.filter(\.supportsCookieLogin).count }
+    /// 数有账号体系的平台（免登录平台的可选登录也算）；本地平台与
+    /// TVBox（片源管理、无账号）不进分母。
+    private var total: Int {
+        DiscoverPlatform.all.filter { $0.offersOptionalLogin && $0.mode != "tvbox" }.count
+    }
     private var signedCount: Int {
-        DiscoverPlatform.all.filter { $0.supportsCookieLogin && signed[$0.mode] == true }.count
+        DiscoverPlatform.all.filter {
+            $0.offersOptionalLogin && $0.mode != "tvbox" && signed[$0.mode] == true
+        }.count
     }
 
     private var subtitle: String {
@@ -934,6 +940,7 @@ struct PlatformAccountsCard: View {
                 }
                 .padding(16)
         }
+        .presentationDetents([.fraction(0.66), .large])
         .sheet(item: $loginPlatform) { platform in
             CoreLoginSheet(platform: platform)
                 .onDisappear { Task { await refreshAuth() } }
@@ -944,7 +951,8 @@ struct PlatformAccountsCard: View {
         let isSigned = signed[platform.mode] ?? false
         let linked = status.state(for: platform) != .notLinked
         return Button {
-            guard platform.supportsCookieLogin, !isSigned else { return }
+            // 所有平台都可点：免登录平台进可选登录（扫码同步），已登录进
+            // 添加/管理，内核不支持登录的平台在登录页给诚实说明，不再无反应。
             DS.tick()
             loginPlatform = platform
         } label: {
@@ -959,9 +967,13 @@ struct PlatformAccountsCard: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                Text(isSigned ? "已登录"
+                Text(isSigned ? "已登录 · 点此管理"
                          : status.state(for: platform) == .notInstalled ? "需安装插件"
-                         : (platform.supportsCookieLogin ? (linked ? "点此登录" : "未内置") : "免登录"))
+                         : platform.isLocal ? "本地平台 · 无账号"
+                         : platform.mode == "tvbox" ? "片源管理 · 无账号"
+                         : !linked ? "未内置"
+                         : (platform.mode == "hongguo" || platform.mode == "renren")
+                             ? "免登录可用 · 可选登录同步" : "点此登录")
                     .dsFont(11, relativeTo: .caption2)
                     .foregroundStyle(isSigned ? STVTheme.ok : STVTheme.tertiary)
             }

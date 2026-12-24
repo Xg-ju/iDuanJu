@@ -876,7 +876,7 @@ struct PlayerScreen: View {
 
                     if co.isLive {
                         PlayerProgramLine(series: series, channel: e)
-                            .frame(height: 26)
+                            .frame(height: 30)
                             .opacity(panel != nil ? 0.35 : 1)
                             .allowsHitTesting(interactive)
                     } else {
@@ -1305,10 +1305,18 @@ struct PlayerScreen: View {
         }
         if co.isLive {
             let count = co.streams[i]?.count ?? 1
+            // IPTV 多线路：显示「当前/总数」；其余直播显示可选流数。
+            let lineValue: String? = {
+                if co.episodes.indices.contains(i),
+                   let info = LiveHooks.lineInfo(series, co.episodes[i]), info.total > 1 {
+                    return "\(info.current)/\(info.total)"
+                }
+                return count > 1 ? "\(count)" : nil
+            }()
             return [
                 channels, guide,
                 PlayerAction(id: "player.quality", a11y: "线路", symbol: "antenna.radiowaves.left.and.right", title: "线路",
-                             value: count > 1 ? "\(count)" : nil, active: panel == .quality) { toggle(.quality) },
+                             value: lineValue, active: panel == .quality) { toggle(.quality) },
                 PlayerAction(id: "player.fill", a11y: "画面比例", symbol: "aspectratio", title: "画面", value: fillScreen ? "铺满" : "适应") {
                     fillScreen.toggle(); showOSD(fillScreen ? "画面：铺满全屏" : "画面：完整自适应")
                 },
@@ -1408,6 +1416,13 @@ struct PlayerScreen: View {
                 flashChrome()
             }, onClose: { closePanel() })
         case .quality:
+            if co.channelList, series.source == .iptv, co.episodes.indices.contains(i) {
+                // 电视直播：线路 = 同频道多条地址，点选即切（见 LiveLinePopover）。
+                LiveLinePopover(series: series, channel: co.episodes[i]) {
+                    closePanel()
+                    co.retry(i)
+                }
+            } else {
             ScrollView {
                 QualityPopover(streams: co.streams[i] ?? [], chosen: co.chosen[i], sources: sourceRows,
                                streamsTitle: co.isLive ? "线路" : longForm ? series.source.streamSectionTitle : "画质",
@@ -1417,6 +1432,7 @@ struct PlayerScreen: View {
                     co.choose(s, for: i); closePanel()
                 }
             }.scrollIndicators(.hidden)
+            }
         case .audio:
             VStack(alignment: .leading, spacing: 0) {
                 TrackPopover(title: "音轨", options: co.audioOptions, selected: co.audioSelected, allowsOff: false,

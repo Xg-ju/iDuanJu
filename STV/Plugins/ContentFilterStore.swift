@@ -227,7 +227,7 @@ struct ContentFilterSettingsView: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, DS.Space.page).padding(.top, 6).padding(.bottom, 36)
+            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .scrollDismissesKeyboard(.interactively)
         .onAppear(perform: reload)

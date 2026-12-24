@@ -914,7 +914,7 @@ struct AvatarEditorSheet: View {
             ThrottledSlider(value: Binding(get: { Double(scaleBinding.wrappedValue) },
                                            set: { scaleBinding.wrappedValue = CGFloat($0) }),
                             range: Double(AvatarCropParams.minScale)...Double(AvatarCropParams.maxScale),
-                            commitInterval: 0.05)
+                            commitInterval: 0)
                 .tint(STVTheme.accentPrimary)
                 .disabled(source == nil)
                 .accessibilityLabel("裁剪框大小")

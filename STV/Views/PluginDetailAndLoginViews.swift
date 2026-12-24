@@ -399,7 +399,7 @@ struct PluginConsentSheet: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plugins.consent")
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.72), .large])
     }
 
     private func line(_ t: String, _ icon: String, _ tint: Color) -> some View {
@@ -465,7 +465,7 @@ struct PluginBatchConsentSheet: View {
             .buttonStyle(PressScale(scale: 0.98))
         }
         .accessibilityElement(children: .contain)
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.72), .large])
     }
 }
 
@@ -485,7 +485,7 @@ struct PasteSheet: View {
             }
             .buttonStyle(PressScale(scale: 0.98))
         }
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.72), .large])
     }
 }
 
@@ -598,7 +598,7 @@ struct PluginDetailView: View {
                 }
                 DSSection { DSRow("卸载插件", icon: "trash", role: .destructive) { confirmUninstall = true } }
             }
-            .padding(.top, 4).padding(.bottom, 32)
+            .padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .dsDialog("授权新域名", isPresented: $askDomain, message: "插件之后可以访问这个域名（包括图片）。只在你信任这个插件时授权。") {
             [.cancel(), .primary("授权", disabled: { newDomain.isEmpty }) { message = store.addDomain(id, newDomain.lowercased()) ? "已授权 \(newDomain)" : "域名格式不对" }]
@@ -686,7 +686,7 @@ struct PluginLogView: View {
                     Text(l).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.text).textSelection(.enabled)
                 }
             }
-            .padding(.horizontal, DS.Space.page).padding(.bottom, 32)
+            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .dsNavigation("运行日志") {
             HStack(spacing: 4) {

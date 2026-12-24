@@ -50,13 +50,25 @@ struct LiveAudioCover: View {
     let url: String?
     var symbol: String = "photo"
     var cornerRadius: CGFloat = DS.Radius.md
+    /// 防盗链头（IPTV 台标与流同站时需要频道自己的 UA/Referer）。
+    var headers: [String: String] = [:]
+    /// 台标传 .fit：完整显示不裁剪（fill 会把方形台标上下切掉）。
+    var contentMode: ContentMode = .fill
 
     var body: some View {
         ZStack {
-            STVTheme.glass
-            SharedRemoteImage(url: url, corner: cornerRadius) { _ in
+            // 台标多为透明底深色字，深色玻璃底上等于隐形；fit（台标）模式
+            // 给浅色瓷砖底，深浅模式都看得清。封面 fill 模式保持玻璃底。
+            if contentMode == .fit {
+                Color.white.opacity(0.92)
+            } else {
+                STVTheme.glass
+            }
+            SharedRemoteImage(url: url, headers: headers, corner: cornerRadius,
+                              contentMode: contentMode) { _ in
                 placeholder
             }
+            .padding(contentMode == .fit ? 10 : 0)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }

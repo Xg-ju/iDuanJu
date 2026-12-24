@@ -461,6 +461,7 @@ struct ModeCoverProgress: View {
 
 /// 作者头像 16pt：extra.authorAvatar 有图用图，没有用首字圆（AvatarBadgeView）。
 struct ModeAuthorAvatar: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let card: CoreMediaCard
     var size: CGFloat = 16
 
@@ -478,7 +479,7 @@ struct ModeAuthorAvatar: View {
 
     private var monogram: some View {
         ZStack {
-            STVTheme.elevated
+            STVTheme.elevated(opacity: cardOpacity)
             Text(String((card.author ?? "?").prefix(1)))
                 .font(.stv(size * 0.5, weight: .semibold))
                 .foregroundStyle(STVTheme.secondary)
@@ -499,11 +500,11 @@ struct ModePosterCard: View {
     private var coverAspect: CGFloat {
         if let aspect { return aspect }
         switch card.aspect {
-        case "2:3": return 2.0 / 3.0
-        case "1:1": return 1
-        case "16:9": return 16.0 / 9.0
-        case "9:16": return 9.0 / 16.0
-        default: return 3.0 / 4.0
+        case "2:3": return DS.Poster.tallAspect
+        case "1:1": return DS.Poster.squareAspect
+        case "16:9": return DS.Poster.wideAspect
+        case "9:16": return DS.Poster.verticalAspect
+        default: return DS.Poster.aspect
         }
     }
 
@@ -551,8 +552,11 @@ struct ModePosterCard: View {
     }
 }
 
-/// Top 10 卡（RankedPosterCardCell）：左侧 58 heavy 排名数字贴海报底，
-/// 海报左移 34，标题/meta 与海报卡同规格。
+/// Top 10 卡（照 MyDouyin RankedPosterCardCell，Netflix 风格）：
+/// 海报左移 34，左侧大号描边镂空数字右对齐贴海报左下——数字右缘压进
+/// 海报 5、底缘低于海报底 7；填充近透明、只留描边（深色白 10%/44%，
+/// 浅色墨 8%/34%，strokeWidth -2），无阴影。旧实现是实心字左对齐，
+/// 与海报不重叠、像一块黑字压在旁边，显示效果差，照上游重做。
 struct ModeRankedPosterCard: View {
     let card: CoreMediaCard
     let rank: Int
@@ -562,53 +566,95 @@ struct ModeRankedPosterCard: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                    .aspectRatio(DS.Poster.aspect, contentMode: .fit)
                     .overlay {
                         CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
-                                  corner: 12, maxPixelSize: CoverPixels.poster)
+                                  corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
                     }
                     .overlay(alignment: .bottomTrailing) {
                         if let tag = card.modePosterBottomTag {
                             ModeOverlayPill(text: tag).padding(6)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.leading, 34)
-                Text("\(rank)")
-                    .font(.stv(58, weight: .heavy).monospacedDigit())
-                    .foregroundStyle(STVTheme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.62)
-                    .offset(y: 7)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                    .padding(.leading, DS.Poster.Ranked.posterLeading)
+                // 数字在海报之后绘制：压住海报左下角 5pt（上游 rankLabel
+                // 在 posterView 之前加入、靠透明填充透出海报；这里填充
+                // 同样近透明，压在上面视觉等价且描边不被海报切掉）。
+                RankedNumeralLabel(rank: rank)
+                    .frame(width: DS.Poster.Ranked.numeralWidth,
+                           height: DS.Poster.Ranked.numeralFontSize * 1.2)
+                    .offset(y: DS.Poster.Ranked.numeralBottomDrop)
+                    .accessibilityHidden(true)
             }
             Text(card.title ?? "未命名")
                 .font(.stv(14, weight: .medium))
                 .foregroundStyle(STVTheme.text)
                 .lineLimit(1)
-                .padding(.leading, 36)
+                .padding(.leading, DS.Poster.Ranked.posterLeading + 2)
                 .padding(.top, 7)
             Text(card.modeRankedMeta.isEmpty ? " " : card.modeRankedMeta)
                 .font(.stv(12))
                 .foregroundStyle(STVTheme.secondary)
                 .lineLimit(1)
-                .padding(.leading, 36)
+                .padding(.leading, DS.Poster.Ranked.posterLeading + 2)
                 .padding(.top, 2)
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("第 \(rank) 名，\(card.title ?? "未命名")")
     }
 }
 
-// MARK: - 横版卡（LandscapeVideoCardCell：白 tile 圆角 10、封面 16:10、
+/// 描边镂空排名数字：SwiftUI Text 没有描边，用 UILabel 的
+/// NSAttributedString stroke（负 strokeWidth = 填充+描边）逐字照上游
+/// `applyRankTypography`：monospacedDigit heavy 58、右对齐、
+/// adjustsFontSizeToFitWidth（min 0.62，10 会缩进 39 宽的框）。
+private struct RankedNumeralLabel: UIViewRepresentable {
+    let rank: Int
+    @Environment(\.colorScheme) private var scheme
+
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.textAlignment = .right
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.62
+        label.lineBreakMode = .byClipping
+        label.backgroundColor = .clear
+        label.isAccessibilityElement = false
+        return label
+    }
+
+    func updateUIView(_ label: UILabel, context: Context) {
+        let isDark = scheme == .dark
+        // 上游 baseInk = Theme.textPrimary；本 App 对应 STVTheme.text。
+        let ink = UIColor(STVTheme.text)
+        let fill = isDark ? UIColor(white: 1, alpha: 0.10) : ink.withAlphaComponent(0.08)
+        let stroke = isDark ? UIColor(white: 1, alpha: 0.44) : ink.withAlphaComponent(0.34)
+        label.attributedText = NSAttributedString(
+            string: "\(rank)",
+            attributes: [
+                .font: UIFont.monospacedDigitSystemFont(
+                    ofSize: DS.Poster.Ranked.numeralFontSize, weight: .heavy),
+                .foregroundColor: fill,
+                .strokeColor: stroke,
+                .strokeWidth: -2.0,
+            ])
+    }
+}
+
+// MARK: - 横版卡（LandscapeVideoCardCell：白 tile 圆角 10、封面 16:9（全站统一，见 DS.Poster.wideAspect）、
 /// 左下播放/弹幕统计、右下时长、标题 13.5 两行预留、页脚 badge+头像+作者）
 
 struct ModeLandscapeCard: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let card: CoreMediaCard
     let accent: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                 .overlay {
                     CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
                               corner: 0, maxPixelSize: CoverPixels.wide)
@@ -669,7 +715,7 @@ struct ModeLandscapeCard: View {
             .padding(.top, 6)
             .padding(.bottom, 9)
         }
-        .background(STVTheme.surface)
+        .background(STVTheme.surface(opacity: cardOpacity))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
     }
@@ -690,6 +736,7 @@ struct ModeLandscapeCard: View {
 /// 右下观众数、标题 13.5 单行、页脚头像+主播+质量/副标题，未开播封面 0.65）
 
 struct ModeLiveCard: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let card: CoreMediaCard
 
     private var state: ModeLiveState { card.modeLiveState }
@@ -697,7 +744,7 @@ struct ModeLiveCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
                 .overlay {
                     CoverView(url: CoreModeProvider.coverURL(card.cover) ?? "",
                               corner: 0, maxPixelSize: CoverPixels.wide)
@@ -740,7 +787,7 @@ struct ModeLiveCard: View {
             .padding(.top, 6)
             .padding(.bottom, 9)
         }
-        .background(STVTheme.surface)
+        .background(STVTheme.surface(opacity: cardOpacity))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
     }
@@ -768,6 +815,7 @@ struct ModeLiveCard: View {
 /// 标题 15 semibold、主播·分类 13、共N期·播放量 11.5、右侧 36 播放圆）
 
 struct ModeAudioRow: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let card: CoreMediaCard
     let accent: Color
     var isPlaying: Bool = false
@@ -776,7 +824,7 @@ struct ModeAudioRow: View {
     var body: some View {
         HStack(spacing: 12) {
             LiveAudioCover(url: card.cover, symbol: "headphones", cornerRadius: 12)
-                .frame(width: 64, height: 64)
+                .dsPosterFrame(DS.Poster.Square.audioRow)
             VStack(alignment: .leading, spacing: 3) {
                 Text(card.title ?? "专辑")
                     .font(.stv(15, weight: .semibold))
@@ -810,7 +858,7 @@ struct ModeAudioRow: View {
         }
         .padding(12)
         .padding(.trailing, -4)
-        .background(STVTheme.surface)
+        .background(STVTheme.surface(opacity: cardOpacity))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
     }

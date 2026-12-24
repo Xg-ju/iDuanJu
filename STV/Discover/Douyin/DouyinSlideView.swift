@@ -37,6 +37,8 @@ struct DouyinSlideView: View {
     @State private var danmakuExhausted = false
     @State private var scrubFraction: Double?
     @State private var showShareSheet = false
+    @State private var showDownloads = false
+    @State private var downloadBusy = false
     // 单击立即暂停、双击点赞纠正用的序列状态。
     @State private var lastTapAt: Date?
     @State private var pausedBeforeTapSequence = false
@@ -127,6 +129,9 @@ struct DouyinSlideView: View {
         }
         .onOpenURL { url in
             handleTitleLink(url)
+        }
+        .sheet(isPresented: $showDownloads) {
+            CoreDownloadsSheet()
         }
         .sheet(isPresented: $showShareSheet) {
             DouyinShareSheet(card: card, shareURL: shareURL,
@@ -534,10 +539,10 @@ struct DouyinSlideView: View {
         .accessibilityIdentifier("douyin.danmakuToggle")
     }
 
-    // MARK: 右操作栏（裸排无胶囊：图标 31 / 计数 12 / 头像 44）
+    // MARK: 右操作栏（裸排无胶囊：图标 28 / 计数 11.5 / 头像 40，间距收紧对齐官方）
 
     private var interactionRail: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 13) {
             avatarButton
             if isLive {
                 railButton(symbol: "dot.radiowaves.left.and.right",
@@ -574,8 +579,8 @@ struct DouyinSlideView: View {
             shareButton
             moreMenu
         }
-        .frame(width: 58)
-        .padding(.trailing, 8)
+        .frame(width: 54)
+        .padding(.trailing, 6)
         .padding(.bottom, bottomContentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
@@ -590,7 +595,7 @@ struct DouyinSlideView: View {
                                   contentMode: .fill, maxPixelSize: CoverPixels.thumb) {
                     avatarFallback
                 }
-                .frame(width: 44, height: 44)
+                .frame(width: 40, height: 40)
                 .clipShape(Circle())
                 .overlay(Circle().stroke(.white.opacity(0.94), lineWidth: 1.6))
             }
@@ -603,9 +608,9 @@ struct DouyinSlideView: View {
                     store.toggleFollow(mode: mode, card: card)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.stv(10, weight: .black))
+                        .font(.stv(9, weight: .black))
                         .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                         .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Circle())
                         .overlay(Circle().stroke(.black.opacity(0.55), lineWidth: 1.4))
                         // 关注态未知时先占位显示（不延迟出现），但不可点，避免误取消。
@@ -613,11 +618,11 @@ struct DouyinSlideView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(state.followed == nil)
-                .offset(y: 9)
+                .offset(y: 8)
                 .accessibilityLabel("关注\(authorText)")
             }
         }
-        .padding(.bottom, 9)
+        .padding(.bottom, 8)
     }
 
     private var avatarFallback: some View {
@@ -627,7 +632,7 @@ struct DouyinSlideView: View {
                 startPoint: .top, endPoint: .bottom
             ))
             Text(String(authorText.prefix(1)))
-                .font(.stv(18, weight: .bold))
+                .font(.stv(16, weight: .bold))
                 .foregroundStyle(.black.opacity(0.62))
         }
     }
@@ -639,26 +644,26 @@ struct DouyinSlideView: View {
             DS.tick()
             action()
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 1) {
                 Image(systemName: symbol)
-                    .font(.stv(31, weight: .regular))
+                    .font(.stv(28, weight: .regular))
                     .foregroundStyle(tint)
                     .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                    .frame(width: 44, height: 36)
+                    .frame(width: 40, height: 32)
                 if let text = DouyinCount.text(count) ?? caption {
                     Text(text)
-                        .font(.stv(12, weight: .semibold))
+                        .font(.stv(11.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.94))
                         .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                         .lineLimit(1)
                 } else {
                     Text("0")
-                        .font(.stv(12, weight: .semibold))
+                        .font(.stv(11.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.94))
                         .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 }
             }
-            .frame(width: 58)
+            .frame(width: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -680,19 +685,19 @@ struct DouyinSlideView: View {
     }
 
     private var shareLabel: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 1) {
             Image(systemName: "arrowshape.turn.up.right.fill")
-                .font(.stv(29, weight: .regular))
+                .font(.stv(26, weight: .regular))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                .frame(width: 44, height: 36)
+                .frame(width: 40, height: 32)
             Text(DouyinCount.text(state.shareCount) ?? "转发")
-                .font(.stv(12, weight: .semibold))
+                .font(.stv(11.5, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.94))
                 .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 .lineLimit(1)
         }
-        .frame(width: 58)
+        .frame(width: 54)
         .contentShape(Rectangle())
     }
 
@@ -708,7 +713,7 @@ struct DouyinSlideView: View {
         return nil
     }
 
-    /// 更多：不感兴趣 / 关注开关 / 倍速 / 画质 / 弹幕开关。
+    /// 更多：不感兴趣 / 下载视频 / 下载管理 / 关注开关 / 倍速 / 画质 / 弹幕开关。
     private var moreMenu: some View {
         Menu {
             if state.followed == true {
@@ -724,6 +729,25 @@ struct DouyinSlideView: View {
                 } label: {
                     Label("不感兴趣", systemImage: "eye.slash")
                 }
+            }
+            // 离线下载（内核 downloads）：直播/图文不给假入口——直播下不了，
+            // 图文帖内核只会下到配乐。画质跟当前播放画质走。
+            if !isLive, !isPhotos {
+                Button {
+                    downloadCurrent()
+                } label: {
+                    Label(downloadBusy ? "正在加入下载…" : "下载视频",
+                          systemImage: "arrow.down.to.line")
+                }
+                .disabled(downloadBusy)
+            }
+            Button {
+                // 等菜单退场再开 sheet，同 tick 开会被系统吞掉。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showDownloads = true
+                }
+            } label: {
+                Label("下载管理", systemImage: "arrow.down.circle")
             }
             Menu {
                 ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { value in
@@ -768,13 +792,33 @@ struct DouyinSlideView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.stv(24, weight: .bold))
+                .font(.stv(22, weight: .bold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                .frame(width: 58, height: 40)
+                .frame(width: 54, height: 36)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("更多")
+    }
+
+    /// 入队离线下载：进度/失败在下载管理里看，这里只报入队结果
+    /// （去重命中已完成时内核回已有任务，文案据此区分，不假装新下载）。
+    private func downloadCurrent() {
+        guard !downloadBusy else { return }
+        downloadBusy = true
+        let quality = entry?.quality ?? ""
+        Task {
+            defer { downloadBusy = false }
+            do {
+                let item = try await CoreDownloadsStore.shared.enqueue(
+                    mode: mode, card: card, quality: quality)
+                onToast(CoreDownloadsStore.enqueueNotice(for: item))
+            } catch {
+                if !error.isStaleAccount {
+                    onToast("下载没能开始：\(CoreDownloadsStore.message(for: error))")
+                }
+            }
+        }
     }
 
     private func rateText(_ value: Float) -> String {
@@ -864,7 +908,7 @@ struct DouyinSlideView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 12)
-        .padding(.trailing, 78) // 给右操作栏让位
+        .padding(.trailing, 70) // 给右操作栏让位
         .padding(.bottom, bottomContentInset)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }

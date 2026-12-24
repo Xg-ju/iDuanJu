@@ -11,7 +11,6 @@ struct PlatformDiscoverView: View {
     @State private var showSwitcher = false
     @State private var showMarket = false
     @State private var reloadToken = 0
-    @Environment(\.layoutMetrics) private var layout
 
     private var platform: DiscoverPlatform {
         DiscoverPlatform.find(current) ?? DiscoverPlatform.all[0]
@@ -23,8 +22,9 @@ struct PlatformDiscoverView: View {
         DiscoverPlatform.find("douyin")
     }
 
+    /// 账号入口：免登录平台也给（可选登录扫码同步），本地平台不给。
     private var canLogin: Bool {
-        platform.supportsCookieLogin && MyDouyinCoreBuiltin.isLinked
+        platform.offersOptionalLogin && MyDouyinCoreBuiltin.isLinked
     }
 
     private func switchPlatform(_ item: DiscoverPlatform) {
@@ -54,8 +54,9 @@ struct PlatformDiscoverView: View {
                 .accessibilityHidden(platform.id != "douyin")
             }
             if platform.id != "douyin" {
-                VStack(spacing: 0) {
-                    header
+                // 悬浮顶栏：平台胶囊/搜索浮在模式内容之上，内容从渐变遮罩下穿过
+                // （抖音层本身已是沉浸式顶栏，不重复处理）。
+                ZStack {
                     if status.isLinked && !status.isInstalled(platform) {
                         notInstalledGuide
                     } else if platform.id == "tvbox" {
@@ -88,6 +89,7 @@ struct PlatformDiscoverView: View {
                             .id(platform.id)
                     }
                 }
+                .floatingTopBar(estimatedHeight: 56) { header }
             }
         }
         .background((platform.id == "douyin" ? Color.black : STVTheme.bg).ignoresSafeArea())
@@ -119,33 +121,22 @@ struct PlatformDiscoverView: View {
         .accessibilityIdentifier("screen.discover")
     }
 
+    /// 模式顶栏一行（DSTopBar）：源切换 + 平台内搜索 + 登录图标同行。
     private var header: some View {
-        HStack(spacing: 8) {
+        DSTopBar(verticalPadding: DS.Space.sm) {
             switcher
+        } center: {
             if platform.id != "live" && platform.id != "iptv" && platform.id != "ximalaya" {
                 searchField
-                Spacer(minLength: 0)
-            } else {
-                Spacer()
             }
+        } trailing: {
             if canLogin {
-                Button {
-                    DS.tick()
+                DSTopBarIconButton(systemName: "person.crop.circle", tint: STVTheme.accent,
+                                   accessibilityLabel: "登录\(platform.name)") {
                     showLogin = true
-                } label: {
-                    Image(systemName: "person.crop.circle")
-                        .font(.stv(16, weight: .semibold))
-                        .foregroundStyle(STVTheme.accent)
-                        .frame(width: 40, height: 40)
-                        .background(STVTheme.accentSoft, in: Circle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("登录\(platform.name)")
             }
         }
-        .padding(.horizontal, layout.useRail ? 28 : 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
     }
 
     /// 「切换平台」按钮：点开形态分组 sheet（常用置顶 + 状态灯 + 登录态），
@@ -212,35 +203,14 @@ struct PlatformDiscoverView: View {
         .accessibilityIdentifier("discover.notInstalled")
     }
 
-    /// 搜索框挪到切换按钮右侧：图标 + 当前平台内的搜索。
+    /// 搜索框在切换按钮右侧：当前平台内的搜索（DSTopBarSearchField 统一形态）。
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.stv(14, weight: .semibold))
-                .foregroundStyle(STVTheme.tertiary)
-            TextField("在\(platform.name)里搜", text: $search.keyword)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.stv(15))
-                .foregroundStyle(STVTheme.text)
-                .submitLabel(.search)
-                .onSubmit { search.submit() }
-            if search.term != nil || !search.keyword.isEmpty {
-                Button {
-                    search.clear()
-                    DS.tick()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(STVTheme.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .searchBarWidth()
-        .background(STVTheme.glass, in: Capsule())
-        .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
-        .accessibilityIdentifier("discover.search")
+        DSTopBarSearchField(
+            placeholder: "在\(platform.name)里搜",
+            text: $search.keyword,
+            accessibilityID: "discover.search",
+            onSubmit: { search.submit() },
+            onClear: { search.clear() }
+        )
     }
 }

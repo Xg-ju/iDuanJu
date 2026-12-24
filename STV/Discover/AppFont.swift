@@ -194,6 +194,9 @@ struct AppFontSettingsView: View {
     @State private var showImporter = false
     /// 对比度过低、尚未应用的待确认字体颜色（拦截不落盘，确认后才写入当前模式那一份）。
     @State private var pendingLowContrast: PendingFontColor?
+    /// 字号滑杆草稿：百分比标签逐帧跟随；全局字号提交走 0.08s 节流
+    /// （整树重排是重计算），尾随补提交保证停住也落定。
+    @State private var draftScale: Double?
 
     private struct PendingFontColor {
         let color: Color
@@ -353,7 +356,7 @@ struct AppFontSettingsView: View {
                     .dsFont(15, .medium, role: .body)
                     .foregroundStyle(STVTheme.text)
                 Spacer(minLength: 0)
-                Text(text.percentTitle)
+                Text(draftScale.map { "\(Int(($0 * 100).rounded()))%" } ?? text.percentTitle)
                     .dsFont(13, .semibold, relativeTo: .subheadline, role: .body)
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.accentPrimary)
@@ -385,7 +388,9 @@ struct AppFontSettingsView: View {
                                         set: { text.scaleValue = CGFloat($0) }),
                          range: Double(AppTextStore.minScale)...Double(AppTextStore.maxScale),
                          step: 0.01,
-                         tint: STVTheme.accentPrimary)
+                         tint: STVTheme.accentPrimary,
+                         commitInterval: 0.08,
+                         onDraft: { draftScale = $0 })
                 stepButton("plus") { text.nudge(1) }
             }
 

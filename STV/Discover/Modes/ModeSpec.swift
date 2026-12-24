@@ -27,7 +27,7 @@ struct ModeSpec {
     /// 返回（mode_hongguo.go Feed），不预置就永远看不到分类 chip。
     var defaultFilters: [String: [String: String]] = [:]
     /// 海报网格封面宽/高（上游 posterGrid aspectOverride）：红果 3:4、人人 2:3。
-    var posterAspect: CGFloat = 3.0 / 4.0
+    var posterAspect: CGFloat = DS.Poster.aspect
     /// Top 10 横滑榜（上游只有红果与 poster 类模式有；B站/YouTube 横版没有）。
     var showsTop10: Bool = false
 
@@ -118,7 +118,7 @@ struct ModeSpec {
                 signedOutHint: nil,
                 supportsFolders: false,
                 landscapeGrid: false,
-                posterAspect: 2.0 / 3.0,
+                posterAspect: DS.Poster.tallAspect,
                 showsTop10: true
             )
         case "youtube":

@@ -221,6 +221,7 @@ extension View {
 /// In-app browser for `@username` (opened from post links / mentions / buttons), supporting TDLib-first loading,
 /// focused message jump, in-channel search, subscribe toggle, and in-app video/photo/download actions.
 struct TGChannelPreviewView: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let username: String
     var focusMsgId: Int? = nil
 
@@ -327,7 +328,7 @@ struct TGChannelPreviewView: View {
                 if !info.avatar.isEmpty {
                     CoverView(url: info.avatar, corner: DS.Radius.xxl, maxPixelSize: CoverPixels.thumb)
                 } else {
-                    Circle().fill(STVTheme.elevated)
+                    Circle().fill(STVTheme.elevated(opacity: cardOpacity))
                         .overlay(Text(String(info.displayName.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
                 }
             }

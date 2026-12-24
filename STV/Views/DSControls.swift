@@ -80,6 +80,13 @@ private struct DSSwitchGlyph: View {
 // MARK: - Slider
 
 /// Capsule slider: touch anywhere on the track, the thumb turns to clear glass while it is dragged.
+/// 实时性约定（与 ThrottledSlider / 小说 PillSlider 一致）：
+/// - `commitInterval <= 0`：拖动逐帧提交绑定（本地状态/轻量预览用，零延迟）；
+/// - `commitInterval > 0`：前沿 + 尾随节流提交——间隔内未提交的最新草稿会在
+///   间隔到期时自动补提交，手指停住不动预览也不会冻结在旧值（旧实现只有前沿，
+///   拖快后停住要等松手才生效，就是「预览延迟」的主因之一）；
+/// - `onDraft` 每帧回调草稿值（松手后回调 nil），供调用方实时驱动预览/数值标签，
+///   重计算仍走节流提交，互不阻塞。
 struct DSSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = 0...1
@@ -89,11 +96,14 @@ struct DSSlider: View {
     /// Spoken value; percentages by default.
     var valueLabel: ((Double) -> String)? = nil
     var onEditing: (Bool) -> Void = { _ in }
-    /// 草稿节流：拖动中滑块跟草稿，绑定按此间隔提交、松手提交终值。
+    /// 草稿节流：拖动中滑块跟草稿，绑定按此间隔提交、松手提交终值。<=0 逐帧提交。
     var commitInterval: TimeInterval = 0.12
+    /// 草稿实时回调：拖动中每帧给最新草稿，松手提交终值后给 nil。
+    var onDraft: ((Double?) -> Void)? = nil
     @State private var dragging = false
     @State private var draft: Double?
     @State private var lastCommit: Date?
+    @State private var trailingWork: DispatchWorkItem?
     @Environment(\.isEnabled) private var enabled
 
     private var span: Double { max(range.upperBound - range.lowerBound, .ulpOfOne) }
@@ -120,9 +130,11 @@ struct DSSlider: View {
                 }
                 .onEnded { _ in
                     withAnimation(DS.press) { dragging = false }
+                    trailingWork?.cancel(); trailingWork = nil
                     if let draft { apply(draft) }
                     draft = nil
                     lastCommit = nil
+                    onDraft?(nil)
                     onEditing(false)
                 })
         }
@@ -134,6 +146,7 @@ struct DSSlider: View {
             let delta = step ?? span / 20
             onEditing(true); apply(min(max(value + (d == .increment ? delta : -delta), range.lowerBound), range.upperBound)); onEditing(false)
         }
+        .onDisappear { trailingWork?.cancel(); trailingWork = nil }
     }
 
     @ViewBuilder private var thumbView: some View {
@@ -148,10 +161,24 @@ struct DSSlider: View {
         let v = min(max(step.map { (raw / $0).rounded() * $0 } ?? raw,
                         range.lowerBound), range.upperBound)
         draft = v
+        onDraft?(v)
         let now = Date()
-        if lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true {
+        if commitInterval <= 0 || (lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true) {
+            trailingWork?.cancel(); trailingWork = nil
             lastCommit = now
             if v != value { value = v }
+        } else if let lastCommit {
+            // 尾随补提交：到期时刻固定为 lastCommit+interval（不随后续拖动顺延），
+            // 只保留最新草稿；手指停住也能在 ≤interval 内看到终值生效。
+            trailingWork?.cancel()
+            let binding = $value
+            let work = DispatchWorkItem {
+                if binding.wrappedValue != v { binding.wrappedValue = v }
+            }
+            trailingWork = work
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + max(0, commitInterval - now.timeIntervalSince(lastCommit)),
+                execute: work)
         }
     }
 
@@ -164,18 +191,23 @@ struct DSSlider: View {
 /// 系统 Slider 的草稿节流版：拖动中只更新本地草稿（滑块跟手），按
 /// `commitInterval` 节流提交到绑定，松手提交终值。绑定背后是全局 store /
 /// 落盘 / 音频参数时，逐帧提交会整树重排 + 反复写盘，就是「滑块顿」。
+/// 实时性约定同 DSSlider：`commitInterval <= 0` 逐帧提交；>0 前沿+尾随节流
+/// （停住不动也补提交，不冻结）；`onDraft` 每帧给草稿供预览/标签实时跟随。
 /// `releaseOnly` 用于提交有破坏性副作用（裁剪已佩戴徽章）或 seek 的场景：
-/// 拖动中完全不提交，松手一次应用。辅助功能步进无拖动过程，值变即提交。
+/// 拖动中完全不提交、松手一次应用，但 `onDraft` 仍实时，数值/时间标签不冻结。
+/// 辅助功能步进无拖动过程，值变即提交。
 struct ThrottledSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double>
     var step: Double? = nil
     var commitInterval: TimeInterval = 0.12
     var releaseOnly: Bool = false
+    var onDraft: ((Double?) -> Void)? = nil
 
     @State private var draft: Double?
     @State private var editing = false
     @State private var lastCommit: Date?
+    @State private var trailingWork: DispatchWorkItem?
 
     var body: some View {
         Group {
@@ -185,6 +217,7 @@ struct ThrottledSlider: View {
                 Slider(value: draftBinding, in: range, onEditingChanged: editingChanged)
             }
         }
+        .onDisappear { trailingWork?.cancel(); trailingWork = nil }
     }
 
     private var draftBinding: Binding<Double> {
@@ -192,13 +225,27 @@ struct ThrottledSlider: View {
             get: { draft ?? value },
             set: { next in
                 draft = next
+                onDraft?(next)
                 if !editing {
                     commit(next) // 辅助功能/键盘步进：没有松手事件，立即应用
+                    onDraft?(nil)
                 } else if !releaseOnly {
                     let now = Date()
-                    if lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true {
+                    if commitInterval <= 0
+                        || (lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true) {
+                        trailingWork?.cancel(); trailingWork = nil
                         commit(next)
                         lastCommit = now
+                    } else if let lastCommit {
+                        trailingWork?.cancel()
+                        let binding = $value
+                        let work = DispatchWorkItem {
+                            if binding.wrappedValue != next { binding.wrappedValue = next }
+                        }
+                        trailingWork = work
+                        DispatchQueue.main.asyncAfter(
+                            deadline: .now() + max(0, commitInterval - now.timeIntervalSince(lastCommit)),
+                            execute: work)
                     }
                 }
             }
@@ -210,9 +257,11 @@ struct ThrottledSlider: View {
         if isEditing {
             lastCommit = nil
         } else {
+            trailingWork?.cancel(); trailingWork = nil
             if let draft { commit(draft) }
             draft = nil
             lastCommit = nil
+            onDraft?(nil)
         }
     }
 

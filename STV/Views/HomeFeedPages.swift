@@ -408,7 +408,7 @@ struct HomePluginsEmptyPage: View {
             .frame(maxWidth: .infinity)
             .padding(.top, max(header.rest?.inset ?? 110, 110) + 48)
             .padding(.horizontal, DS.Space.xxl)
-            .padding(.bottom, max(header.tabBar, 80) + 24)
+            .padding(.bottom, max(header.tabBar, 80) + DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
     }
@@ -465,7 +465,7 @@ struct HomeFeedPage: View {
                     .id(boardCache.revision)
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, DS.Space.pageBottom)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
@@ -866,7 +866,7 @@ private struct PluginEditorialFeed: View {
                 HomeCardsSkeleton(landscape: source.isLongVideo).padding(.horizontal, gutter)
                 HomeCardsSkeleton(landscape: source.isLongVideo).padding(.horizontal, gutter)
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .homePageInset()
@@ -915,7 +915,7 @@ private struct PluginEditorialFeed: View {
                     .id(boardCache.revision)
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, DS.Space.pageBottom)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)

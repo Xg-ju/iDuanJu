@@ -570,12 +570,12 @@ struct YMChartCollage: View {
             }
             coverTile(picks.first ?? "").offset(x: -8, y: -8)
         }
-        .frame(width: 96, height: 96)
+        .dsPosterFrame(DS.Poster.Square.card)
     }
 
     private func coverTile(_ url: String) -> some View {
         YMCoverImage(url: url, corner: DS.Radius.sm)
-            .frame(width: 64, height: 64)
+            .dsPosterFrame(DS.Poster.Square.audioRow)
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous).stroke(Color.white.opacity(0.85), lineWidth: 1.8))
             .shadow(color: .black.opacity(0.26), radius: 5, y: 2)
     }
@@ -823,7 +823,7 @@ struct YMVinylTurntable: View {
                     )
                     .overlay {
                         YMCoverImage(url: coverURL, isCircle: true)
-                            .frame(width: 112, height: 112)
+                            .dsPosterFrame(DS.Poster.Square.vinyl)
                             .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1.5))
                     }
                     .overlay {

@@ -751,8 +751,8 @@ struct MusicSettingsView: View {
                 }
             }
             .padding(.horizontal, pad)
-            .padding(.top, 8)
-            .padding(.bottom, player.shouldShowGlobalMiniBar ? 96 : 36)
+            .padding(.top, DS.Space.pageTop)
+            .padding(.bottom, player.shouldShowGlobalMiniBar ? 96 : DS.Space.pageBottom)
         }
         .scrollIndicators(.hidden)
         .background(YMTheme.base(scheme).ignoresSafeArea())

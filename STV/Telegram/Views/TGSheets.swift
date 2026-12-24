@@ -512,7 +512,7 @@ struct TGDownloadRowView: View {
         let d = download
         HStack(spacing: 12) {
             CoverView(url: d.state == .done && d.kind == .photo ? (d.localURL?.absoluteString ?? d.thumb) : d.thumb, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
-                .frame(width: 80, height: 60)
+                .dsPosterFrame(DS.Poster.Wide.small)
                 .overlay { if d.kind == .video { Image(systemName: "play.fill").font(.stv(13)).foregroundStyle(.white).frame(width: 30, height: 30).background(.black.opacity(0.4), in: Circle()) } }
             VStack(alignment: .leading, spacing: 5) {
                 Text(d.title).dsFont(15, .medium, relativeTo: .subheadline).foregroundStyle(STVTheme.text).lineLimit(1)

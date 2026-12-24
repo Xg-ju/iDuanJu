@@ -87,7 +87,7 @@ struct MangaHomeView: View {
                     .padding(.horizontal, DS.Space.xxl)
                 }
             }
-            .padding(.top, 4).padding(.bottom, 24)
+            .padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
             .compatScrollContent()
         }
             .compatOnScrollThreshold(showAt: 360, hideAt: 160) { next in
@@ -398,7 +398,7 @@ struct MangaLibraryView: View {
                     }
                 }
             }
-            .padding(.top, 8).padding(.bottom, 32)
+            .padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .dsNavigation("书架")
         .dsConfirm("删除已下载的章节？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), message: deleting.map { "\($0.item.title) · \($0.chapter.title)" }, confirm: "删除") {
@@ -433,11 +433,11 @@ struct MangaDetailView: View {
                     Text(d.desc).dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).lineSpacing(4).lineLimit(descOpen ? nil : 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle()).onTapGesture { withAnimation(DS.panel) { descOpen.toggle() } }
-                        .padding(.horizontal, DS.Space.xl)
+                        .padding(.horizontal, DS.Space.page)
                 }
-                if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.xl) }
+                if let error { Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm).padding(.horizontal, DS.Space.page) }
                 if let d = detail {
-                    DSSectionHeader(title: "章节", note: "共 \(d.chapters.count) 话", inset: 20) { DSOrderToggle(ascending: $ascending) }
+                    DSSectionHeader(title: "章节", note: "共 \(d.chapters.count) 话", inset: DS.Space.page) { DSOrderToggle(ascending: $ascending) }
                     let list = ascending ? d.chapters : d.chapters.reversed()
                     LazyVStack(spacing: 0) {
                         ForEach(list) { c in
@@ -445,12 +445,12 @@ struct MangaDetailView: View {
                             Hairline()
                         }
                     }
-                    .padding(.horizontal, DS.Space.xl)
+                    .padding(.horizontal, DS.Space.page)
                 } else if error == nil {
                     DSLoading().padding(.top, 24)
                 }
             }
-            .padding(.bottom, 32)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .dsNavigation("")
         .zoomDestination("manga:" + item.id, ns)
@@ -473,7 +473,7 @@ struct MangaDetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, DS.Space.xl).padding(.top, 8)
+        .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop)
     }
 
     private var actions: some View {
@@ -496,7 +496,7 @@ struct MangaDetailView: View {
                 .buttonStyle(GlassPress()).accessibilityLabel(on ? "取消收藏" : "收藏").accessibilityIdentifier("manga.favorite")
             }
         }
-        .padding(.horizontal, DS.Space.xl)
+        .padding(.horizontal, DS.Space.page)
     }
 
     @ViewBuilder private func readButton(_ d: MangaDetail) -> some View {

@@ -146,6 +146,9 @@ final class UnifiedLibraryModel: ObservableObject {
 
 struct UnifiedLibraryView: View {
     var initialTab: UnifiedLibraryTab = .favorites
+    /// 侧栏「片库」根入口形态：无返回栏（侧栏已标明），收藏/历史分段即顶行；
+    /// push 形态（Route.library）保留 dsNavigation 返回栏。
+    var isRootTab = false
     @StateObject private var model = UnifiedLibraryModel()
     @ObservedObject private var library = LibraryStore.shared
     @ObservedObject private var musicStore = MusicStore.shared
@@ -161,8 +164,9 @@ struct UnifiedLibraryView: View {
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(initialTab: UnifiedLibraryTab = .favorites) {
+    init(initialTab: UnifiedLibraryTab = .favorites, isRootTab: Bool = false) {
         self.initialTab = initialTab
+        self.isRootTab = isRootTab
         _tab = State(initialValue: initialTab)
     }
 
@@ -174,8 +178,9 @@ struct UnifiedLibraryView: View {
                 label: { $0.title },
                 idPrefix: "library.tab"
             )
-            .padding(.horizontal, layout.pagePadding)
-            .padding(.vertical, 10)
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, DS.Space.pageTop)
+            .padding(.bottom, DS.Space.sm)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if tab == .favorites {
@@ -199,7 +204,7 @@ struct UnifiedLibraryView: View {
                     }
                 }
                 .padding(.top, 4)
-                .padding(.bottom, 32)
+                .padding(.bottom, DS.Space.pageBottom)
             }
             .scrollIndicators(.hidden)
             .refreshable {
@@ -207,7 +212,7 @@ struct UnifiedLibraryView: View {
                 await model.refresh()
             }
         }
-        .dsNavigation("片库")
+        .modifier(LibraryChrome(isRootTab: isRootTab))
         .task {
             model.startIfNeeded()
             await PluginAccountManager.shared.syncAllLoggedIn(force: false)
@@ -429,7 +434,7 @@ struct UnifiedLibraryView: View {
                             HStack(spacing: 12) {
                                 CoverView(url: track.coverURL, corner: DS.Radius.sm,
                                           maxPixelSize: CoverPixels.thumb)
-                                    .frame(width: 46, height: 46)
+                                    .dsPosterFrame(DS.Poster.Square.denseRow)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
                                         Text(track.title)
@@ -663,5 +668,20 @@ struct UnifiedLibraryView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+    }
+}
+
+/// 片库 chrome：push 形态带返回栏；侧栏根形态只留分段顶行 + 页面边距。
+private struct LibraryChrome: ViewModifier {
+    let isRootTab: Bool
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isRootTab {
+            content
+                .background(STVTheme.bg.ignoresSafeArea())
+                .toolbar(.hidden, for: .navigationBar)
+        } else {
+            content.dsNavigation("片库")
+        }
     }
 }

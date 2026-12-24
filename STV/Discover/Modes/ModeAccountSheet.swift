@@ -2,8 +2,9 @@ import SwiftUI
 
 /// 模式账号页：登录态 + 多账号入口，全部复用内核 auth
 /// （`GET/POST/DELETE /api/v1/auth/{mode}/accounts…`、`logout`）。
-/// 登录复用现有 `CoreLoginSheet`（网页登录 / 粘贴 Cookie 导入内核）；
-/// 免登录模式只说明本机/云同步语义，不提供假登录入口。
+/// 登录复用 `CoreLoginSheet`（扫码 / 网页 / 粘贴导入，方式按内核能力）。
+/// 免登录平台（红果/人人）同样给可选登录入口：不登录本机可用，
+/// 登录后收藏/历史与云端双向同步；不再只有一行说明点了无反应。
 struct ModeAccountSheet: View {
     @Environment(\.stvCardOpacity) private var cardOpacity
     let platform: DiscoverPlatform
@@ -45,21 +46,22 @@ struct ModeAccountSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 statusCard
                 if spec.loginOptional {
-                    Text("\(platform.name)免登录即可使用；「\(spec.collectLabel)」与观看进度保存在本机，登录后可云同步。")
+                    Text(signedIn
+                         ? "已登录：\(spec.collectLabel)与观看历史会与\(platform.name)账号云端双向同步，本机记录已合并。"
+                         : "\(platform.name)免登录即可使用，\(spec.collectLabel)与观看进度保存在本机；可选登录后与云端双向同步，本机已有记录会合并上去。")
                         .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    accountsSection
-                    loginButton
-                    if !platform.supportsCookieLogin {
-                        Text("\(platform.name)没有内置网页登录页：点上方按钮粘贴浏览器登录后的 Cookie 导入，或在插件内登录后回来刷新。")
-                            .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if signedIn { logoutButton }
-                    Text("登录信息只保存在本机内核里，不上传。再次登录会新增一个账号，可在上方切换。")
-                        .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 }
+                accountsSection
+                loginButton
+                if !platform.supportsCookieLogin, !spec.loginOptional {
+                    Text("\(platform.name)没有内置网页登录页：点上方按钮扫码或粘贴导入登录，或在插件内登录后回来刷新。")
+                        .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if signedIn { logoutButton }
+                Text("登录信息只保存在本机内核里，不上传。")
+                    .font(.stv(11)).foregroundStyle(STVTheme.tertiary)
                 if let message {
                     Text(message)
                         .font(.stv(12)).foregroundStyle(STVTheme.accentWarm)
@@ -161,7 +163,7 @@ struct ModeAccountSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("已保存账号")
                     .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary)
-                Text(accountsUnsupportedMessage ?? "当前内核不支持多账号，更新内核后这里会列出已保存的账号。")
+                Text(accountsUnsupportedMessage ?? "这个平台是单账号登录，没有已保存账号列表。")
                     .font(.stv(12.5)).foregroundStyle(STVTheme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -248,7 +250,9 @@ struct ModeAccountSheet: View {
             DS.tick()
             showLogin = true
         } label: {
-            Text(signedIn ? "添加另一个账号" : "登录\(platform.name)")
+            Text(signedIn ? "添加另一个账号"
+                 : spec.loginOptional ? "可选登录\(platform.name)（同步收藏/历史）"
+                 : "登录\(platform.name)")
                 .font(.stv(15, weight: .semibold))
                 .foregroundStyle(STVTheme.onAccent)
                 .frame(maxWidth: .infinity).frame(height: 46)
@@ -297,13 +301,13 @@ struct ModeAccountSheet: View {
             if let apiError = error as? CoreAPIError, apiError.isUnsupported {
                 accounts = []
                 accountsUnsupported = true
-                accountsUnsupportedMessage = "当前内核不支持多账号，更新内核后这里会列出已保存的账号。"
+                accountsUnsupportedMessage = "这个平台是单账号登录，没有已保存账号列表；当前登录状态见上方。"
                 accountsError = nil
             } else if let apiError = error as? CoreAPIError, apiError.status == 404 {
                 // 旧内核没有 accounts 路由：明确说不支持多账号、请更新。
                 accounts = []
                 accountsUnsupported = true
-                accountsUnsupportedMessage = "当前内核不支持多账号（没有账号列表接口），请更新内核后再试。"
+                accountsUnsupportedMessage = "这个平台没有账号列表接口（单账号登录）；当前登录状态见上方。"
                 accountsError = nil
             } else {
                 // 其他错误显形并保留旧列表，不装作没账号。

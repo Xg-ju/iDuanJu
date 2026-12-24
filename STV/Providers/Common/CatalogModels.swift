@@ -96,7 +96,7 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .xhs: "小红书"
         case .weread: "微信读书"
         case .zhihu: "知乎"
-        case .tvbox: "影视 TVBox"
+        case .tvbox: "TVBox"
         case .live: "聚合直播"
         case .iptv: "电视直播"
         case .ximalaya: "喜马拉雅"

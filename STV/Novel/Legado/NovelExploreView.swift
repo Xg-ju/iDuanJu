@@ -336,7 +336,7 @@ struct NovelExploreView: View {
                     Text("已显示全部").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(20)
                 }
             }
-            .padding(.bottom, 32)
+            .padding(.bottom, DS.Space.pageBottom)
         }
         .id(categoryID)
         .transition(.opacity)
@@ -352,7 +352,7 @@ struct NovelExploreView: View {
                 NavigationLink(value: item) {
                     VStack(alignment: .leading, spacing: 0) {
                         WebCover(url: item.cover, title: item.name, author: item.author, corner: DS.Radius.sm, rank: index + 1)
-                            .aspectRatio(0.71, contentMode: .fit)
+                            .aspectRatio(DS.Poster.Book.aspect, contentMode: .fit)
                         Text(item.name)
                             .font(.stv(DS.FontSize.chip, weight: .bold))
                             .foregroundStyle(STVTheme.text)
@@ -396,7 +396,7 @@ struct NovelExploreView: View {
                 .lineLimit(1)
                 .frame(width: 24)
             WebCover(url: item.cover, title: item.name, author: item.author, corner: DS.Radius.sm)
-                .frame(width: 56, height: 79)
+                .dsPosterFrame(DS.Poster.Book.thumb)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Text(item.name)
@@ -456,11 +456,11 @@ struct NovelExploreView: View {
                         Button { Task { await adoptCloudRow(row, pluginID: pluginID) } } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 WebCover(url: row.cover, title: row.title, author: row.author, corner: DS.Radius.sm)
-                                    .frame(width: 74, height: 104)
+                                    .dsPosterFrame(DS.Poster.Book.small)
                                 Text(row.title).font(.stv(12, weight: .semibold))
-                                    .foregroundStyle(STVTheme.text).lineLimit(1).frame(width: 74, alignment: .leading)
+                                    .foregroundStyle(STVTheme.text).lineLimit(1).frame(width: DS.Poster.Book.small.width, alignment: .leading)
                                 Text(row.chapterIndex != nil ? "第 \((row.chapterIndex ?? 0) + 1) 章" : "未开始")
-                                    .font(.stv(10.5)).foregroundStyle(STVTheme.tertiary).frame(width: 74, alignment: .leading)
+                                    .font(.stv(10.5)).foregroundStyle(STVTheme.tertiary).frame(width: DS.Poster.Book.small.width, alignment: .leading)
                             }
                             .opacity(adoptingID == row.id ? 0.5 : 1)
                         }

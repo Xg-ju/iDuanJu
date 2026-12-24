@@ -29,7 +29,7 @@ enum HomeFmt {
 struct HomeSectionHeader<Trailing: View>: View {
     let title: String
     var note: String? = nil
-    var inset: CGFloat = 16
+    var inset: CGFloat = DS.Space.page
     @ViewBuilder var trailing: Trailing
     var body: some View {
         DSSectionHeader(title: title, note: note, inset: inset) { trailing }
@@ -37,7 +37,7 @@ struct HomeSectionHeader<Trailing: View>: View {
 }
 
 extension HomeSectionHeader where Trailing == EmptyView {
-    init(title: String, note: String? = nil, inset: CGFloat = 16) {
+    init(title: String, note: String? = nil, inset: CGFloat = DS.Space.page) {
         self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView()
     }
 }
@@ -361,7 +361,7 @@ struct HomeFolderEditorSheet: View {
                         .buttonStyle(PressScale())
                     }
                 }
-                .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 24)
+                .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
             }
         } footer: {
             DSSheetFooter {
@@ -946,7 +946,7 @@ struct BoardListView: View {
                     NumberedGrid(items: pager.items, numbered: board.isRank, hasMore: pager.hasMore, loading: pager.isLoading) { pager.loadMore() }
                     if let e = pager.error { PagerErrorFooter(error: e) { pager.retry() } }
                 }
-            }.padding(.vertical, 8)
+            }.padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
         }
         .accessibilityIdentifier("screen.board")
         .dsNavigation(board.title)

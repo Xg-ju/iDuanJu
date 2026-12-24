@@ -70,6 +70,14 @@ struct LiveHubHomeView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                grid
+            }
+            .padding(.bottom, 120)
+        }
+        .scrollIndicators(.hidden)
+        // 悬浮顶栏：搜索胶囊 + 频道 tab 浮在内容之上，内容从渐变遮罩下穿过。
+        .floatingTopBar(estimatedHeight: 96) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     LiveAudioSearchField(
                         placeholder: "搜直播间 / 主播（粘贴链接点右上角 +）",
@@ -92,7 +100,7 @@ struct LiveHubHomeView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("粘贴链接加关注")
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 4)
 
                 if searchTerm == nil {
@@ -116,14 +124,12 @@ struct LiveHubHomeView: View {
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DS.Space.page)
                 }
-
-                grid
             }
-            .padding(.bottom, 120)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.hidden)
         .refreshable { await reload() }
     }
 
@@ -205,10 +211,10 @@ struct LiveHubHomeView: View {
                             ModeLiveCard(card: card)
                         }
                         .buttonStyle(PressScale(scale: 0.975))
-                        .frame(width: width >= 600 ? 304 : min(268, width * 0.70))
+                        .frame(width: DS.Poster.Shelf.wideWidth(wide: width >= 600, container: width))
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
             }

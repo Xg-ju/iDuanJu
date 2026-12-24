@@ -296,7 +296,7 @@ struct YueqianSheetView: View {
                     }
 
                     YMCoverImage(url: coverURL, corner: DS.Radius.lg)
-                        .frame(width: 210, height: 210)
+                        .dsPosterFrame(DS.Poster.Square.hero)
                         .codaConcentricClip(fallback: 16)
                         .shadow(color: .black.opacity(0.36), radius: 22, y: 12)
 

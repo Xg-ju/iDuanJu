@@ -205,10 +205,10 @@ final class MusicModuleTests: XCTestCase {
         XCTAssertTrue(HomeSource.defaultAll.contains(.manga))
 
         gate.setShowMusicTab(false)
-        XCTAssertEqual(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).count, 3)
+        XCTAssertEqual(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).count, 5)
         XCTAssertFalse(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).contains { $0.id == RootTabView.musicTabId })
         gate.setShowMusicTab(true)
-        XCTAssertEqual(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).count, 4)
+        XCTAssertEqual(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).count, 6)
         XCTAssertTrue(RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: false).contains { $0.id == RootTabView.musicTabId })
 
         // Verify direct no-proxy configuration (zero HTTP/HTTPS/SOCKS system proxy).
@@ -231,9 +231,9 @@ final class MusicModuleTests: XCTestCase {
 
         // 1. Default glyph mapping (regression check for YMTabGlyph rawValue mismatch).
         let defaults = RootTabView.visibleItems(showMusic: true, showNovel: true, order: [], labels: [:])
-        XCTAssertEqual(defaults.map(\.key), ["home", "discover", "music", "novel", "profile"])
-        XCTAssertEqual(defaults.map(\.id), [0, 2, RootTabView.musicTabId, RootTabView.novelTabId, RootTabView.profileTabId])
-        XCTAssertEqual(defaults.map(\.glyph), [.home, .discover, .music, nil, .profile])
+        XCTAssertEqual(defaults.map(\.key), ["home", "platforms", "discover", "search", "music", "novel", "profile"])
+        XCTAssertEqual(defaults.map(\.id), [0, RootTabView.platformsTabId, 2, RootTabView.searchTabId, RootTabView.musicTabId, RootTabView.novelTabId, RootTabView.profileTabId])
+        XCTAssertEqual(defaults.map(\.glyph), [.home, nil, .discover, .search, .music, nil, .profile])
 
         // 2. Custom ordering + foreign desktop keys ("comic", "telegram") preservation.
         UserDefaults.standard.set(["home", "comic", "discover", "telegram", "profile"], forKey: SourceGate.bottomTabOrderKey)
@@ -252,7 +252,7 @@ final class MusicModuleTests: XCTestCase {
         XCTAssertNil(gate.bottomTabLabels["music"])
 
         let customItems = RootTabView.visibleItems(showMusic: true, showNovel: false)
-        XCTAssertEqual(customItems.map(\.key), ["discover", "home", "music", "profile"])
+        XCTAssertEqual(customItems.map(\.key), ["discover", "home", "music", "profile", "platforms", "search"])
         XCTAssertEqual(customItems[0].glyph, .discover)
         XCTAssertEqual(customItems[1].title, "追剧中心")
         XCTAssertEqual(customItems[1].glyph, .home)
@@ -265,8 +265,8 @@ final class MusicModuleTests: XCTestCase {
         XCTAssertEqual(gate.bottomTabOrder, [])
         XCTAssertEqual(gate.bottomTabLabels, [:])
         let restored = RootTabView.visibleItems(showMusic: true, showNovel: true)
-        XCTAssertEqual(restored.map(\.key), ["home", "discover", "music", "novel", "profile"])
-        XCTAssertEqual(restored.map(\.title), ["首页", "找剧", "音乐", "小说", "我的"])
+        XCTAssertEqual(restored.map(\.key), ["home", "platforms", "discover", "search", "music", "novel", "profile"])
+        XCTAssertEqual(restored.map(\.title), ["首页", "发现", "找剧", "搜索", "音乐", "小说", "我的"])
     }
 
     @MainActor

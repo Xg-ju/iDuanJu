@@ -646,8 +646,11 @@ struct CoreAccountGuard {
             mode = parts[3]
             if parts[2] == "auth" {
                 // switch/remove/logout/import 是账号变更；accounts 列表/verified 是普通请求。
+                // qr/poll 确认时内核已完成登录，同样是账号变更（waiting
+                // 轮询由调用方传 accountChanged=false，不递增代次）。
                 isChange = parts.last == "switch" || parts.last == "logout"
                     || parts.last == "import"
+                    || (parts.last == "poll" && parts.contains("qr"))
                     || (method == "DELETE" && parts.count >= 6 && parts[4] == "accounts")
             }
         }

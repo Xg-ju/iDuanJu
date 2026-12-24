@@ -96,12 +96,6 @@ struct NovelHomeView: View {
         let shelf = store.shelf, books = filtered(shelf)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // 侧边栏模式与左侧导航同名则不渲染（连 padding 一起塌缩）；底部导航保留。
-                if !embedded && !sideNavigationTitles.contains("小说") {
-                    DSPageTitle(title: "小说")
-                        .padding(.horizontal, DS.Space.page)
-                        .padding(.top, 8)
-                }
                 if let b = shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first {
                     continueHero(b).padding(.top, 8).transition(.opacity)
                 }
@@ -137,10 +131,21 @@ struct NovelHomeView: View {
                     .padding(.horizontal, layout.pagePadding).padding(.top, 14)
                 }
             }
-            .padding(.bottom, 108)
+            .padding(.bottom, editingShelf ? 108 : DS.Space.pageBottom)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
+        // 悬浮顶栏：大标题浮在书架之上；embedded（首页内）已有首页顶栏，
+        // 不叠第二层。侧边栏同名时标题隐藏、占位塌缩。
+        .floatingTopBar(estimatedHeight: 64, enabled: !embedded) {
+            if !embedded && !sideNavigationTitles.contains("小说") {
+                DSPageTitle(title: "小说")
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.top, DS.Space.pageTop)
+                    .padding(.bottom, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
         .overlay(alignment: .bottom) { editBar(books) }
         .homePageInset()
         .dsDialog("部分文件导入失败", isPresented: Binding(get: { !errors.isEmpty }, set: { if !$0 { errors = [] } }), message: errors.joined(separator: "\n")) {
@@ -222,7 +227,7 @@ struct NovelHomeView: View {
                 }
                 .padding(6)
                 .dsBar(30)
-                .padding(.horizontal, DS.Space.xl).padding(.bottom, 10)
+                .padding(.horizontal, DS.Space.page).padding(.bottom, 10)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -255,7 +260,7 @@ struct NovelHomeView: View {
         }
 
         return HStack(spacing: 15) {
-            NovelCover(book: b, corner: DS.Radius.sm).frame(width: 82, height: 82 / 0.71)
+            NovelCover(book: b, corner: DS.Radius.sm).dsPosterFrame(DS.Poster.Book.hero)
             VStack(alignment: .leading, spacing: 0) {
                 // 融合：官方按音/视频/阅读分文案的 eyebrowTitle + AidenK 自定义字体
                 Text(eyebrowTitle)
@@ -437,7 +442,7 @@ struct NovelHomeView: View {
         }()
         return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                NovelCover(book: b, corner: DS.Radius.sm, badge: badge, progress: f).aspectRatio(0.71, contentMode: .fit)
+                NovelCover(book: b, corner: DS.Radius.sm, badge: badge, progress: f).aspectRatio(DS.Poster.Book.aspect, contentMode: .fit)
                 if editingShelf {
                     let checked = selectedBookIDs.contains(b.id)
                     Image(systemName: checked ? "checkmark.circle.fill" : "circle")

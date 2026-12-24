@@ -202,7 +202,7 @@ struct DouyinCommentsView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "person.crop.circle.badge.exclamationmark")
                         .font(.stv(13, weight: .semibold))
-                    Text("当前账号暂时不能发评论，登录或完成验证后再试。")
+                    Text("这条暂时不能发评论，稍后再试。")
                         .font(.stv(12.5, weight: .medium))
                         .lineLimit(2)
                     Spacer(minLength: 0)
@@ -432,8 +432,13 @@ struct DouyinCommentsView: View {
                 }
             } catch {
                 if error.isStaleAccount { return }
-                // 不清空草稿、不假装成功：风控/登录给出可恢复引导。
-                store.riskPrompt = DouyinRiskPrompt.from(error, actionName: "发评论")
+                // 不清空草稿、不假装成功：真过期/风控弹窗引导，
+                // 其余失败小提示说清类别，不误报需要登录。
+                switch await DouyinRiskPrompt.resolve(
+                    error, actionName: "发评论", mode: mode) {
+                case .prompt(let prompt): store.riskPrompt = prompt
+                case .notice(let text): flashNotice(text)
+                }
             }
         }
     }
@@ -471,6 +476,7 @@ struct DouyinCommentsView: View {
 // MARK: - 单条评论（含楼中楼）
 
 private struct DouyinCommentRow: View {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let mode: String
     let videoId: String
     let comment: CoreComment
@@ -608,13 +614,12 @@ private struct DouyinCommentRow: View {
                 if error.isStaleAccount { return }
                 liked = !target
                 likeCount = max(0, likeCount + (target ? -1 : 1))
-                // 签名失败静默回滚+人话小提示，不弹原始内核错误；
-                // 登录/验证类仍走弹窗引导。
-                if DouyinRiskPrompt.isSignatureFailure(error)
-                    || !DouyinRiskPrompt.needsUserAction(error) {
-                    onNotice(DouyinRiskPrompt.signatureNotice(actionName: "评论点赞"))
-                } else {
-                    onRisk(DouyinRiskPrompt.from(error, actionName: "评论点赞"))
+                // 先分类：真过期/风控才弹窗；签名/网络/普通失败（含已登录
+                // 时撞的弱 need_login）静默回滚+人话小提示，不误报需要登录。
+                switch await DouyinRiskPrompt.resolve(
+                    error, actionName: "评论点赞", mode: mode) {
+                case .prompt(let prompt): onRisk(prompt)
+                case .notice(let text): onNotice(text)
                 }
             }
         }
@@ -799,7 +804,7 @@ private struct DouyinCommentRow: View {
             ForEach(Array(images.prefix(9).enumerated()), id: \.offset) { pair in
                 DouyinRemoteImage(rawURL: pair.element, contentMode: .fill,
                                   maxPixelSize: CoverPixels.poster) {
-                    Rectangle().fill(STVTheme.card)
+                    Rectangle().fill(STVTheme.card(opacity: cardOpacity))
                 }
                 .frame(width: 84, height: 84)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

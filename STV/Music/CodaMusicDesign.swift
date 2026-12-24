@@ -52,20 +52,20 @@ enum CodaTheme {
         STVTheme.bgClearButHittable
     }
 
-    static func groupedCanvas(_ s: ColorScheme) -> Color {
+    static func groupedCanvas(_ s: ColorScheme, opacity: Double) -> Color {
         // 自定义背景开启时走全站次级面 token（由卡片透明度派生），不再不透明盖死背景图。
-        if STVTheme.backgroundActive { return STVTheme.elevated }
+        if STVTheme.backgroundActive { return STVTheme.elevated(opacity: opacity) }
         return s == .dark ? Color(red: 0.055, green: 0.055, blue: 0.068) : Color(red: 0.942, green: 0.938, blue: 0.920)
     }
 
-    static func surface(_ s: ColorScheme) -> Color {
+    static func surface(_ s: ColorScheme, opacity: Double) -> Color {
         // 同上：开启背景时与全站 surface 同档（卡片透明度 -0.08），此前恒不透明。
-        if STVTheme.backgroundActive { return STVTheme.surface }
+        if STVTheme.backgroundActive { return STVTheme.surface(opacity: opacity) }
         return s == .dark ? Color(red: 0.078, green: 0.078, blue: 0.094) : .white
     }
 
-    static func sidebarSurface(_ s: ColorScheme) -> Color {
-        if STVTheme.backgroundActive { return STVTheme.surface }
+    static func sidebarSurface(_ s: ColorScheme, opacity: Double) -> Color {
+        if STVTheme.backgroundActive { return STVTheme.surface(opacity: opacity) }
         return s == .dark ? Color(red: 0.078, green: 0.078, blue: 0.094) : Color(red: 0.948, green: 0.944, blue: 0.926)
     }
 
@@ -83,10 +83,10 @@ enum CodaTheme {
         s == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.055)
     }
 
-    static func subtleFill(_ s: ColorScheme) -> Color {
+    static func subtleFill(_ s: ColorScheme, opacity: Double) -> Color {
         // 音乐页大块面板/货架卡底走这里：开启背景时改全站次级面 token，
         // 此前恒 ~0.05 alpha，与首页卡片 0.72 完全不在一档、滑杆也调不动它。
-        if STVTheme.backgroundActive { return STVTheme.elevated }
+        if STVTheme.backgroundActive { return STVTheme.elevated(opacity: opacity) }
         return s == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.032)
     }
 
@@ -247,6 +247,7 @@ extension View {
 // MARK: - Native Liquid Glass / Clean Frosted Chrome for Coda Surfaces
 
 private struct CodaGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
+    @Environment(\.stvCardOpacity) private var cardOpacity
     let shape: S
     let interactive: Bool
     let onMedia: Bool
@@ -259,7 +260,7 @@ private struct CodaGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
             content
                 .background(
                     shape
-                        .fill(onMedia ? Color.black.opacity(0.82) : CodaTheme.surface(scheme))
+                        .fill(onMedia ? Color.black.opacity(0.82) : CodaTheme.surface(scheme, opacity: cardOpacity))
                         .overlay(shape.strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.7))
                         .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.12), radius: 14, y: 6)
                 )

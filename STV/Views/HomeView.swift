@@ -33,7 +33,7 @@ struct HomeView: View {
     @State private var safeSpan: VSpan?
     @State private var showChannels = false
     @State private var novelSearching = false
-    /// 随便看看（任务 B）：骰子点按=加权 / 长按=纯随机 / 首页摇一摇=加权。
+    /// 随便看看：顶栏骰子入口已移除，首页摇一摇=加权触发（纯随机模式暂无入口）。
     @State private var serendipityMode: SerendipityMode?
     @State private var reorderingSources = false
     @State private var draggingSourceRow = false
@@ -373,79 +373,71 @@ struct HomeView: View {
         manageableSources.count > sources.count || manageableSources.count > 7
     }
 
+    /// 首页顶栏一行（DSTopBar）：分类横滑与「频道」图标同在一个胶囊里，
+    /// 窄屏胶囊右侧是片源内搜索图标；「随便看看」骰子入口已移除（摇一摇仍可触发）。
     private var header: some View {
         VStack(spacing: 0) {
-            if layout.useRail {
-                HStack(spacing: 12) {
-                    topChannelBar()
-                    SerendipityDiceButton(
-                        onTap: { serendipityMode = .weighted },
-                        onLongPress: { serendipityMode = .pure }
-                    )
-                    Button { showChannels = true } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "line.3.horizontal.decrease").font(.stv(DS.FontSize.chipSmall, weight: .semibold))
-                                .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
-                            Text(channelButtonLabel).font(.stv(DS.FontSize.chip, weight: .semibold))
-                        }
-                        .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
-                        .ymControlSurface(Capsule(style: .continuous), floating: true)
-                    }
-                    .buttonStyle(GlassPress()).accessibilityLabel("筛选与全部频道").accessibilityIdentifier("home.filter")
-                    .padding(.trailing, layout.pagePadding)
-                }
-                .padding(.top, 6)
-                if let activeFolderEntry {
-                    folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
-                        .padding(.top, 6)
-                }
-            } else {
-                // 顶部层级压缩：原「整行搜索框 + 频道 tab」两行并为一行——频道 tab 占满剩余宽，
-                // 片源内搜索收为图标入口（全局搜索在底栏已有独立按钮，避免双搜索同屏），频道按钮同高 40。
-                HStack(alignment: .center, spacing: 10) {
-                    topChannelBar(horizontalPadding: 0)
+            DSTopBar(verticalPadding: 0) {
+                HStack(spacing: 2) {
+                    topChannelBar(horizontalPadding: 14)
                         .frame(maxWidth: .infinity)
-                    SerendipityDiceButton(
-                        onTap: { serendipityMode = .weighted },
-                        onLongPress: { serendipityMode = .pure }
-                    )
-                    searchIconButton
-                    Button { showChannels = true } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "line.3.horizontal.decrease").font(.stv(13, weight: .semibold))
-                                .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
-                            Text(channelButtonLabel).font(.stv(DS.FontSize.chip, weight: .semibold))
-                        }
-                        .foregroundStyle(STVTheme.text)
-                        .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
-                        .ymControlSurface(Capsule(style: .continuous), floating: true)
-                    }
-                    .buttonStyle(GlassPress()).accessibilityLabel("筛选与全部频道").accessibilityIdentifier("home.filter")
-                    .contextMenu {
-                        Button {
-                            creatingFolderSeedKey = nil
-                            showNewFolderSheet = true
-                        } label: { Label("新建文件夹", systemImage: "folder.badge.plus") }
-                        Button {
-                            autoCreateTypeFolders()
-                        } label: { Label("按类型一键归组", systemImage: "sparkles.rectangle.stack") }
-                        Button {
-                            reorderingSources = true
-                            showChannels = true
-                        } label: { Label("调整顶栏顺序", systemImage: "arrow.up.arrow.down") }
-                    }
+                    Rectangle()
+                        .fill(STVTheme.hairline)
+                        .frame(width: 1, height: 20)
+                    channelIconButton
                 }
-                .padding(.horizontal, layout.pagePadding)
-                if let activeFolderEntry {
-                    folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
-                        .padding(.top, 6)
+                .padding(.trailing, 4)
+                .frame(height: DS.Metric.menuHeight)
+                .ymControlSurface(Capsule(style: .continuous), floating: true)
+                .clipShape(Capsule(style: .continuous))
+            } trailing: {
+                if !layout.useRail {
+                    searchIconButton
                 }
             }
+            if let activeFolderEntry {
+                folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
+                    .padding(.top, 6)
+            }
         }
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background { LiquidEdgeFade(visible: pinned) }
+        .padding(.top, DS.Space.pageTop)
+        .padding(.bottom, DS.Space.sm)
+        .background {
+            // 抖音式渐变遮罩常驻（透明→渐变，无实底条）；内容滚入栏下
+            // 再叠霜面保频道文字可读。折叠滑走行为不变。
+            ZStack {
+                FloatingTopBarScrim()
+                LiquidEdgeFade(visible: pinned)
+            }
+        }
+    }
+
+    /// 「频道」只显示图标（与分类同胶囊）：筛选/全部频道管理入口，
+    /// 有自定义收起/文件夹时图标转强调色；长按菜单与旧频道按钮一致。
+    private var channelIconButton: some View {
+        Button { showChannels = true } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.stv(15, weight: .semibold))
+                .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
+                .frame(width: 38, height: 38)
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassPress())
+        .accessibilityLabel("筛选与全部频道，\(channelButtonLabel)")
+        .accessibilityIdentifier("home.filter")
+        .contextMenu {
+            Button {
+                creatingFolderSeedKey = nil
+                showNewFolderSheet = true
+            } label: { Label("新建文件夹", systemImage: "folder.badge.plus") }
+            Button {
+                autoCreateTypeFolders()
+            } label: { Label("按类型一键归组", systemImage: "sparkles.rectangle.stack") }
+            Button {
+                reorderingSources = true
+                showChannels = true
+            } label: { Label("调整顶栏顺序", systemImage: "arrow.up.arrow.down") }
+        }
     }
 
     /// 片源内搜索图标入口：小说搜书 / 文件夹内搜 / 当前片源搜，路由与原整行搜索框一致。
@@ -1438,7 +1430,7 @@ struct HomeView: View {
                 }
                 .dsFont(15, .medium).foregroundStyle(STVTheme.secondary)
             }
-            .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, 12)
+            .padding(.horizontal, DS.Space.page).padding(.top, 18).padding(.bottom, 12)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
@@ -1523,7 +1515,7 @@ struct HomeView: View {
                     }
                     .padding(.top, 4)
                 }
-                .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
+                .padding(.horizontal, DS.Space.page).padding(.bottom, 28)
             }
         }
         .dsSheetChrome([.large])

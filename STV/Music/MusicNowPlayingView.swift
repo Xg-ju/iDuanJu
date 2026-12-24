@@ -806,7 +806,7 @@ struct MusicNowPlayingView: View {
                         }
                     } label: {
                         YMCoverImage(url: track.coverURL, corner: DS.Radius.md)
-                            .frame(width: 60, height: 60)
+                            .dsPosterFrame(DS.Poster.Square.row)
                             .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
                             .musicContinuityMatch("music.cover", in: playerNS)
                     }

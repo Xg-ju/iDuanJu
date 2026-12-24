@@ -288,8 +288,9 @@ enum AppBackup {
             var fontColorDark: String? = nil
             /// 自定义背景卡片透明度（1.0.50 起）。
             var cardOpacity: Double? = nil
-            /// 主页显示开关（1.0.50 起）：继续观看 / 观看历史 / 我的收藏。
+            /// 页面显示开关（1.0.50 起）：首页/我的页继续观看（后拆分，旧备份无后者）/ 观看历史 / 我的收藏。
             var showHomeContinue: Bool? = nil
+            var showProfileContinue: Bool? = nil
             var showHomeHistory: Bool? = nil
             var showHomeFavorites: Bool? = nil
         }
@@ -1271,6 +1272,7 @@ enum AppBackup {
             fontColorDark: AppTextStore.shared.fontColorDarkHex ?? "",
             cardOpacity: AppBackgroundStore.shared.cardOpacity,
             showHomeContinue: AppThemeStore.shared.showHomeContinue,
+            showProfileContinue: AppThemeStore.shared.showProfileContinue,
             showHomeHistory: AppThemeStore.shared.showHomeHistory,
             showHomeFavorites: AppThemeStore.shared.showHomeFavorites
         )
@@ -1755,10 +1757,15 @@ enum AppBackup {
                AppFontStore.shared.families.contains(where: { $0.id == selected }) {
                 AppFontStore.shared.select(selected)
             }
-            // 主页显示开关：同上，缺字段保持本机现值。
+            // 页面显示开关：同上，缺字段保持本机现值。旧备份的继续观看是首页+我的页共用值，
+            // 无我的页字段时同步到我的页，还原旧版两处一致的显示。
             if let value = ap.showHomeContinue,
                d.object(forKey: AppThemeStore.showContinueKey) as? Bool != value {
                 d.set(value, forKey: AppThemeStore.showContinueKey)
+            }
+            if let value = ap.showProfileContinue ?? ap.showHomeContinue,
+               d.object(forKey: AppThemeStore.showProfileContinueKey) as? Bool != value {
+                d.set(value, forKey: AppThemeStore.showProfileContinueKey)
             }
             if let value = ap.showHomeHistory,
                d.object(forKey: AppThemeStore.showHistoryKey) as? Bool != value {

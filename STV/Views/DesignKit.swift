@@ -35,8 +35,19 @@ enum DS {
         static let toastMiniPlayerBottom: CGFloat = 78
     }
 
-    /// Spacing ladder. `page` is the page horizontal inset; component-internal
-    /// optical gaps (5/6/10) stay literal where they are tuned to a glyph.
+    /// Spacing ladder. 页面边距以「我的」页（ProfileView）实际值为准定版：
+    /// 左右 16（大标题 / 账号卡 / 设置卡 / 横滑首卡左缘）、上 8、下 24
+    /// （ProfileView 外层 `.padding(.top, 8).padding(.bottom, 24)`）。
+    /// `page`/`pageLeading`/`pageTrailing` 是左右边距，`pageTop`/`pageBottom`
+    /// 是上下边距——四边不同值，不许再假设四边同值；手机/平板/分屏、根页/
+    /// 二级页一律这组 token（或 `dsPagePadding()`），不许再写 20/24/28/32
+    /// 等散落页边距。口径：左右 = 内容/卡片边缘到屏幕（或侧栏）边缘；
+    /// 上 = 滚动内容上 inset（根页安全区下到首个标题/顶栏、二级页导航栏下
+    /// 到首个内容）；下 = 安全区/底栏预留之外的滚动内容下 inset。
+    /// 例外不吃这组 token：横向滚动容器（内容 inset 由容器自己管）、
+    /// 浮动栏/迷你播放器/CTA overlay 的避让 clearance、卡片/行内边距、
+    /// 分区间距、空状态居中留白、sheet 内部、阅读器正文版心。
+    /// component-internal optical gaps (5/6/10) stay literal where tuned to a glyph.
     enum Space {
         static let xxs: CGFloat = 2
         static let xs: CGFloat = 4
@@ -46,7 +57,12 @@ enum DS {
         static let xl: CGFloat = 20
         static let xxl: CGFloat = 24
         static let xxxl: CGFloat = 32
+        /// 统一页面边距（「我的」页实际值）：左右 16、上 8、下 24。
         static let page: CGFloat = 16
+        static let pageTop: CGFloat = 8
+        static let pageBottom: CGFloat = 24
+        static let pageLeading: CGFloat = page
+        static let pageTrailing: CGFloat = page
     }
 
     /// Corner-radius ladder (audit: 8/12/16/20, plus tag/sheet ends).
@@ -73,35 +89,54 @@ enum DS {
     }
 
     /// 全站海报尺寸 token（竖版 3:4 / 横版 16:9 各自统一，不再各页写死宽高）。
-    /// 规格依据 git 历史原始尺寸：standard 112×150 是 feb30f7 起的货架/继续观看/
-    /// 详情海报宽（e465592 首页 hero 同宽），small 76×102 是 3a266f3 我的页三行
-    /// 紧凑化定下的小卡，large 按 tier 取原 hero 海报宽 112/132/168，横版
-    /// standard 176×99 是原 hero 横封面、large 取原平板 hero 230/320。
-    /// 网格列数由 LayoutMetrics 按 standard 目标宽反推（扣侧边栏与页边距），
-    /// 所以网格海报与货架 standard 同宽，不再随窗口/侧边栏展开被拉大。
+    /// 用户定版（2026-12-24）：除顶部横向 hero 大图（Wide.large）外，竖版
+    /// 海报统一按直播网格档——standard 132 宽为网格目标宽，列数由
+    /// `gridColumns` 按容器宽反推：手机 3 列、iPad 竖屏约 4 列、iPad 横屏
+    /// 约 6 列；网格/货架/继续观看/收藏同为这一档，不再各场景大小不一。
+    /// 列表行 thumb、紧凑小卡 small、详情 large 属不同场景保留层级但靠拢。
+    /// 横版 standard 176×99、large 取原平板 hero 230/320。
     enum Poster {
         /// 竖版海报宽高比（宽/高），全站唯一。
         static let aspect: CGFloat = 3 / 4
-        /// 横版封面宽高比（宽/高），全站唯一（原 16:10 与 16:9 混用统一到 16:9）。
+        /// 长竖海报（人人 2:3）：模式网格专用档，不与 3:4 混排同列。
+        static let tallAspect: CGFloat = 2 / 3
+        /// 竖屏视频封面（9:16，抖音类卡片）。
+        static let verticalAspect: CGFloat = 9 / 16
+        /// 横版封面宽高比（宽/高），全站唯一（原 16:10 与 16:9 混用统一到 16:9，
+        /// 含 B站横版卡与聚合直播卡；上游 MyDouyin tile 是 16:10，这里按全站
+        /// 场景统一收敛，直播/横版同为 16:9）。
         static let wideAspect: CGFloat = 16 / 9
+        /// 方形封面（音乐/音频/图文九宫格）。
+        static let squareAspect: CGFloat = 1
         /// 列表行缩略图（榜单行/历史行/搜索行等）。
         static let thumb = CGSize(width: 54, height: 72)
         /// 小卡横滑行（我的页继续观看/观看历史/收藏等）。
         static let small = CGSize(width: 76, height: 76 / aspect)
-        /// 标准海报：网格、首页各分区货架、继续观看、详情（手机）。
-        static let standard = CGSize(width: 112, height: 112 / aspect)
-        /// 大海报：hero / 平板详情。手机与 standard 同宽，平板才放大一档。
+        /// 标准海报（直播网格档）：竖版网格目标宽、货架、继续观看、收藏、详情（手机）。
+        static let standard = CGSize(width: 132, height: 132 / aspect)
+        /// 大海报：详情 / hero 竖版。手机与 standard 同宽，平板才放大一档。
         static func large(_ tier: SizeTier) -> CGSize {
             let w: CGFloat = switch tier {
-            case .compact: 112
-            case .medium: 132
+            case .compact: 132
+            case .medium: 148
             case .expanded: 168
             }
             return CGSize(width: w, height: w / aspect)
         }
 
+        /// 竖版网格列数（全站唯一公式）：按 standard 目标宽反推并四舍五入，
+        /// 手机 3 列、iPad 竖屏约 4 列、iPad 横屏约 6 列；minCols 保底窄窗。
+        static func gridColumns(containerWidth: CGFloat, spacing: CGFloat = 10,
+                                minCols: Int = 3) -> Int {
+            max(minCols, Int(((containerWidth + spacing) / (standard.width + spacing)).rounded()))
+        }
+
         /// 横版封面（16:9）档位，与竖版分开但同样全站统一。
         enum Wide {
+            /// 频道台标框（IPTV 列表行，台标本身比例不一，只定框）。
+            static let logo = CGSize(width: 40, height: 28)
+            /// 小横缩略图（消息/附件列表行）。
+            static let small = CGSize(width: 80, height: 80 / Poster.wideAspect)
             /// 列表行横缩略图（详情嵌套列表等）。
             static let thumb = CGSize(width: 128, height: 72)
             /// 标准横封面：横版网格、横版货架（手机）、hero（手机）。
@@ -114,6 +149,68 @@ enum DS {
                 case .expanded: 320
                 }
                 return CGSize(width: w, height: w / Poster.wideAspect)
+            }
+        }
+
+        /// 方形封面档位（音乐专辑/歌单、音频专辑、图文缩略图）。
+        /// 同场景同规格：列表行一律 row，详情 hero 一律 hero，
+        /// 不再出现 56/60、188/196、210/224 这类同场景双规格。
+        enum Square {
+            /// 小方缩略图（消息行图片）。
+            static let thumb = CGSize(width: 54, height: 54)
+            /// 紧凑列表行封面（统一资料库音乐行）。
+            static let denseRow = CGSize(width: 46, height: 46)
+            /// 列表行封面（歌单行/喜欢行/播放头）。
+            static let row = CGSize(width: 56, height: 56)
+            /// 音频行封面（喜马拉雅专辑行，上游 AudioRowCell 64）与拼贴小图。
+            static let audioRow = CGSize(width: 64, height: 64)
+            /// 卡片封面（榜单卡/拼贴容器）。
+            static let card = CGSize(width: 96, height: 96)
+            /// 黑胶唱片封面（正在播放装饰盘）。
+            static let vinyl = CGSize(width: 112, height: 112)
+            /// 歌手详情圆形头像封面（手机/平板同规格）。
+            static let artistHero = CGSize(width: 192, height: 192)
+            /// 专辑详情 / 乐签 hero 封面（手机/平板同规格）。
+            static let hero = CGSize(width: 210, height: 210)
+        }
+
+        /// 书封档位（小说 0.71 宽高比，与海报 3:4 分开但全站统一）。
+        enum Book {
+            static let aspect: CGFloat = 0.71
+            /// 列表行书封（书架行/探索行/阅读信息面板）。
+            static let thumb = CGSize(width: 54, height: 54 / aspect)
+            /// 小卡书封（探索领奖台）。
+            static let small = CGSize(width: 76, height: 76 / aspect)
+            /// 继续阅读 hero 书封。
+            static let hero = CGSize(width: 82, height: 82 / aspect)
+            /// 详情头书封（书源详情/插件小说详情同规格）。
+            static let standard = CGSize(width: 108, height: 108 / aspect)
+            /// 阅读启动大书封。
+            static let large = CGSize(width: 168, height: 168 / aspect)
+        }
+
+        /// Top 10 榜单卡（Netflix 风格，照 MyDouyin RankedPosterCardCell）：
+        /// 卡宽手机 154 / 宽屏 168，海报左移 34 给描边数字让位，
+        /// 数字右缘压进海报 5、底缘低于海报底 7，标题与海报左对齐 +2。
+        enum Ranked {
+            static func cardWidth(wide: Bool) -> CGFloat { wide ? 168 : 154 }
+            /// 海报左移量（数字占位）。
+            static let posterLeading: CGFloat = 34
+            /// 数字框宽 = 左移量 + 压海报量。
+            static let numeralWidth: CGFloat = 39
+            /// 数字底缘低于海报底的量。
+            static let numeralBottomDrop: CGFloat = 7
+            /// 描边数字字号（monospacedDigit heavy）。
+            static let numeralFontSize: CGFloat = 58
+        }
+
+        /// 横滑货架卡宽：竖版与网格同档（standard），不再单独一档；
+        /// 方/横版照上游 shelf layout，宽屏放大一档。
+        enum Shelf {
+            static func posterWidth(wide: Bool) -> CGFloat { Poster.standard.width }
+            static func squareWidth(wide: Bool) -> CGFloat { wide ? 156 : 138 }
+            static func wideWidth(wide: Bool, container: CGFloat) -> CGFloat {
+                wide ? 304 : min(268, container * 0.70)
             }
         }
     }
@@ -948,7 +1045,7 @@ struct DSSearchBarLabel: View {
 struct DSSectionHeader<Trailing: View>: View {
     let title: String
     var note: String? = nil
-    var inset: CGFloat = 16
+    var inset: CGFloat = DS.Space.page
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(alignment: .center, spacing: DS.Space.sm) {
@@ -974,7 +1071,7 @@ struct DSSectionHeader<Trailing: View>: View {
 }
 
 extension DSSectionHeader where Trailing == EmptyView {
-    init(title: String, note: String? = nil, inset: CGFloat = 16) { self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView() }
+    init(title: String, note: String? = nil, inset: CGFloat = DS.Space.page) { self.title = title; self.note = note; self.inset = inset; self.trailing = EmptyView() }
 }
 
 /// 各 tab 页大标题唯一实现（「我的」旧样式）：32pt heavy + 右上四角星 + 粉色波浪线。
@@ -985,6 +1082,9 @@ extension DSSectionHeader where Trailing == EmptyView {
 struct DSPageTitle: View {
     let title: String
     var ink: Color = STVTheme.text
+    /// 默认 32 = tab 页大标题；页内一级分区（如「我的」的「资料卡」）传 25：
+    /// 高于 DSSectionHeader 的 19pt 分区标题、低于页大标题，星星与波浪线随字号等比缩放。
+    var fontSize: CGFloat = 32
     @Environment(\.sideNavigationTitles) private var sideNavigationTitles
     @ViewBuilder var body: some View {
         if sideNavigationTitles.contains(title) {
@@ -992,16 +1092,16 @@ struct DSPageTitle: View {
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
-                    Text(title).dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(ink)
+                    Text(title).dsFont(fontSize, .heavy, relativeTo: fontSize >= 32 ? .largeTitle : .title2).foregroundStyle(ink)
                         .accessibilityAddTraits(.isHeader)
                     YMDoodleSparkle()
                         .fill(STVTheme.accent)
-                        .frame(width: 15, height: 15)
+                        .frame(width: fontSize * 0.47, height: fontSize * 0.47)
                         .rotationEffect(.degrees(12))
                         .accessibilityHidden(true)
                 }
                 YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
-                    .frame(width: 62, height: 8)
+                    .frame(width: fontSize * 1.94, height: 8)
                     .accessibilityHidden(true)
             }
         }

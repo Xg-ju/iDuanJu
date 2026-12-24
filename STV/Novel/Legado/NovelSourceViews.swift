@@ -141,7 +141,7 @@ struct NovelSourcesView: View {
                         .accessibilityIdentifier("sources.manage")
                     }
                 }
-                .padding(.horizontal, DS.Space.xl).padding(.top, 4)
+                .padding(.horizontal, DS.Space.page).padding(.top, 4)
                 if !store.sources.isEmpty || !allNovelPlugins.isEmpty {
                     DSTextField("搜索书源名 / 分组 / 域名", text: $query, icon: "magnifyingglass")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -182,12 +182,12 @@ struct NovelSourcesView: View {
             if !store.sources.isEmpty {
                 Text(managing ? "点击列表项勾选，可结合上方筛选/搜索/分组一键全选或反选后批量启停、删除。" : "长按书源可调试、编辑源码或导出 JSON；右上角「批量管理」支持数千条书源批量清理。")
                     .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                    .padding(.horizontal, DS.Space.xxxl).padding(.top, 14).padding(.bottom, managing ? 110 : 40)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 14).padding(.bottom, managing ? 110 : DS.Space.pageBottom)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             } else if !allNovelPlugins.isEmpty {
                 Text("小说插件已自动接入「搜书」与「排行榜」；如需卸载或更新，请前往「我的 → 插件」。")
                     .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                    .padding(.horizontal, DS.Space.xxxl).padding(.top, 14).padding(.bottom, 40)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 14).padding(.bottom, DS.Space.pageBottom)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
         }
@@ -680,7 +680,7 @@ struct NovelSearchView: View {
                         empty("搜索你的下一本书", "输入书名或作者，同时搜索已启用的插件与书源。")
                     }
                 }
-                .padding(.bottom, 40)
+                .padding(.bottom, DS.Space.pageBottom)
             }
             .scrollDismissesKeyboard(.immediately)
             .liquidTopBar { topBar }
@@ -1090,7 +1090,7 @@ struct NovelWebDetailView: View {
                 metricsStrip.padding(.top, 4)
                 readButton(height: 52)
                     .accessibilityIdentifier("detail.read")
-                    .padding(.horizontal, DS.Space.xl)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 16)
                     .compatOnFrameMaxYBelow(100, in: .named("novelDetail")) { out in
                         if actionsOut != out { actionsOut = out }
@@ -1105,7 +1105,7 @@ struct NovelWebDetailView: View {
                                     .background(Capsule().fill(STVTheme.glass))
                             }
                         }
-                        .padding(.horizontal, DS.Space.xl)
+                        .padding(.horizontal, DS.Space.page)
                     }
                     .compatScrollBounceBasedOnSize(axes: .horizontal)
                     .padding(.top, 16)
@@ -1127,7 +1127,7 @@ struct NovelWebDetailView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, DS.Space.xl)
+                    .padding(.horizontal, DS.Space.page)
                     .padding(.top, 14)
                 }
 
@@ -1175,7 +1175,7 @@ struct NovelWebDetailView: View {
 
                     Hairline()
                 }
-                .padding(.horizontal, DS.Space.xl)
+                .padding(.horizontal, DS.Space.page)
                 .padding(.top, 18)
 
                 // Open hairline Preview Chapters (0 cards)
@@ -1207,7 +1207,7 @@ struct NovelWebDetailView: View {
                             .buttonStyle(PressScale(scale: 0.99))
                         }
                     }
-                    .padding(.horizontal, DS.Space.xl)
+                    .padding(.horizontal, DS.Space.page)
                 }
 
                 if let error {
@@ -1215,7 +1215,7 @@ struct NovelWebDetailView: View {
                         Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm)
                         Button { Task { await load() } } label: { MiniButtonLabel(title: "重试") }.buttonStyle(PressScale())
                     }
-                    .padding(.horizontal, DS.Space.xl).padding(.top, 14)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 14)
                 }
             }
             .padding(.bottom, 108)
@@ -1368,7 +1368,7 @@ struct NovelWebDetailView: View {
                         if barCompact { Spacer(minLength: 0) }
                     }
                 }
-                .padding(.horizontal, DS.Space.xl).padding(.bottom, 2)
+                .padding(.horizontal, DS.Space.page).padding(.bottom, 2)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -1401,7 +1401,7 @@ struct NovelWebDetailView: View {
 
             HStack(alignment: .bottom, spacing: 16) {
                 WebCover(url: coverURL, title: title, author: author, corner: DS.Radius.md)
-                    .frame(width: 108, height: 152)
+                    .dsPosterFrame(DS.Poster.Book.standard)
                 VStack(alignment: .leading, spacing: 0) {
                     Button { choosingSource = true } label: {
                         DSHeroTag(text: allItems.count > 1 ? "\(item.sourceName) · \(allItems.count) 源" : item.sourceName, trailingIcon: "chevron.down")
@@ -1422,7 +1422,7 @@ struct NovelWebDetailView: View {
                 .padding(.bottom, 2)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, DS.Space.xl).padding(.bottom, 12)
+            .padding(.horizontal, DS.Space.page).padding(.bottom, 12)
         }
         .frame(height: 304)
     }
@@ -1441,7 +1441,7 @@ struct NovelWebDetailView: View {
         }
         .padding(.vertical, 13)
         .dsCard(DS.Radius.xl)
-        .padding(.horizontal, DS.Space.xl)
+        .padding(.horizontal, DS.Space.page)
     }
 
     private func metricCell(value: String, unit: String, label: String) -> some View {
