@@ -158,7 +158,10 @@ final class LocalProfileStore: ObservableObject {
 
     static let shapeKey = "avatarShape"
 
-    /// 头像框（无边框 / 彩虹，入口在自定义外观页），持久化在 UserDefaults；跟随任意形状轮廓。
+    /// 用户上传的自定义头像框（透明 PNG，存独立目录，删头像不误删框）。
+    @Published private(set) var customFrameImage: UIImage?
+
+    /// 头像框（无边框 / 彩虹 / 自定义，入口在自定义外观页），持久化在 UserDefaults；跟随任意形状轮廓。
     @Published var avatarFrame: AvatarFrame {
         didSet {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
@@ -171,6 +174,7 @@ final class LocalProfileStore: ObservableObject {
     }
 
     static let frameKey = "stv.profile.avatarFrame"
+    private static let customFrameFileKey = "stv.profile.customFrameFile"
     private static let cropScaleKey = "stv.profile.avatarCropScale"
     private static let cropXKey = "stv.profile.avatarCropX"
     private static let cropYKey = "stv.profile.avatarCropY"
@@ -283,6 +287,10 @@ final class LocalProfileStore: ObservableObject {
     private static var avatarDirectory: URL? {
         directoryURL?.appendingPathComponent("Avatars", isDirectory: true)
     }
+    /// 自定义头像框目录：与头像成品图分开，「恢复默认头像」清 Avatars 时不连带删框。
+    private static var customFrameDirectory: URL? {
+        directoryURL?.appendingPathComponent("CustomAvatarFrame", isDirectory: true)
+    }
     /// 编辑源图（压缩后原图），沿用旧文件名，老用户的源图可以继续编辑。
     private static var sourceURL: URL? { directoryURL?.appendingPathComponent("STVAvatarSource.jpg") }
     /// 旧版成品图（裁好的透明 PNG / JPG）：只用于首次迁移。
@@ -294,7 +302,18 @@ final class LocalProfileStore: ObservableObject {
         signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
         let shape = AvatarShape.sanitized(UserDefaults.standard.string(forKey: Self.shapeKey))
         avatarShape = shape
-        avatarFrame = AvatarFrame.sanitized(UserDefaults.standard.string(forKey: Self.frameKey), shape: shape)
+        // 先载自定义框图：选了自定义但图已丢（清数据/换机无备份）时回落彩虹/无边框，不留空框。
+        var loadedCustomFrame: UIImage?
+        if let name = UserDefaults.standard.string(forKey: Self.customFrameFileKey),
+           let dir = Self.customFrameDirectory,
+           let data = try? Data(contentsOf: dir.appendingPathComponent(name)) {
+            loadedCustomFrame = UIImage(data: data)
+        }
+        customFrameImage = loadedCustomFrame
+        let savedFrame = AvatarFrame.sanitized(UserDefaults.standard.string(forKey: Self.frameKey), shape: shape)
+        avatarFrame = (savedFrame == .custom && loadedCustomFrame == nil)
+            ? (shape == .circle ? .gradient : .none)
+            : savedFrame
         let defaults = UserDefaults.standard
         if let scale = defaults.object(forKey: Self.cropScaleKey) as? Double {
             avatarCrop = AvatarCropParams(
@@ -477,6 +496,62 @@ final class LocalProfileStore: ObservableObject {
         let thumb = AvatarImagePipeline.render(source, params: avatarCrop, shape: shape,
                                                pixel: AvatarImagePipeline.thumbPixel)
         publish(full: full, thumb: thumb)
+    }
+
+    /// 上传自定义头像框：校验 PNG 透明图后落盘（时间戳命名防缓存）并自动选中。
+    /// 返回错误文案，nil = 成功。
+    @discardableResult
+    func setCustomFrame(data: Data) -> String? {
+        let result = AvatarImagePipeline.customFrameImage(from: data)
+        guard let image = result.image, let png = image.pngData() else {
+            return result.error ?? "头像框导入失败，换一张试试。"
+        }
+        guard let dir = Self.customFrameDirectory else { return "存不下头像框，稍后再试。" }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = "Frame-\(Int(Date().timeIntervalSince1970 * 1000)).png"
+        do {
+            try png.write(to: dir.appendingPathComponent(name), options: .atomic)
+        } catch {
+            return "存不下头像框，稍后再试。"
+        }
+        // 只保留最新一张，旧框文件清掉。
+        if let files = try? FileManager.default.contentsOfDirectory(atPath: dir.path) {
+            for file in files where file != name {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(file))
+            }
+        }
+        UserDefaults.standard.set(name, forKey: Self.customFrameFileKey)
+        customFrameImage = UIImage(data: png) ?? image
+        avatarFrame = .custom
+        return nil
+    }
+
+    /// 删除自定义头像框：清文件与选择，当前正用自定义时回落无边框。
+    func removeCustomFrame() {
+        customFrameImage = nil
+        UserDefaults.standard.removeObject(forKey: Self.customFrameFileKey)
+        if let dir = Self.customFrameDirectory {
+            try? FileManager.default.removeItem(at: dir)
+        }
+        if avatarFrame == .custom { avatarFrame = .none }
+    }
+
+    /// 备份用自定义框 PNG：优先读已落盘文件。
+    var customFrameBackupData: Data? {
+        if let name = UserDefaults.standard.string(forKey: Self.customFrameFileKey),
+           let dir = Self.customFrameDirectory,
+           let data = try? Data(contentsOf: dir.appendingPathComponent(name)), !data.isEmpty {
+            return data
+        }
+        return customFrameImage?.pngData()
+    }
+
+    /// 备份还原自定义框：只恢复图本身，是否选中由备份里的 avatarFrame 决定
+    /// （调用方须先调本方法、再设 avatarFrame，避免未选中也被自动切过去）。
+    func restoreCustomFrame(data: Data) {
+        let keepSelection = avatarFrame
+        _ = setCustomFrame(data: data)
+        if keepSelection != .custom { avatarFrame = keepSelection }
     }
 
     /// 「恢复默认头像」：清掉源图、裁剪参数与成品图；形状 / 头像框保持不变。

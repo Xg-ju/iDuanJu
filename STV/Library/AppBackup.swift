@@ -341,6 +341,8 @@ enum AppBackup {
             var signature: String? = nil
             var avatarShape: String? = nil
             var avatarFrame: String? = nil
+            /// 自定义头像框 PNG（透明图，Codable 以 base64 落盘）；nil = 旧备份无此字段，保持本机现值。
+            var avatarFrameCustomPNG: Data? = nil
             /// 压缩后的头像源图（JPEG，Codable 以 base64 落盘）。
             var avatarSourceJPEG: Data? = nil
             /// 归一化裁剪参数：框边长 / 图片短边、框中心 / 图片宽高。
@@ -1349,6 +1351,7 @@ enum AppBackup {
                 signature: LocalProfileStore.shared.signature,
                 avatarShape: LocalProfileStore.shared.avatarShape.rawValue,
                 avatarFrame: LocalProfileStore.shared.avatarFrame.rawValue,
+                avatarFrameCustomPNG: LocalProfileStore.shared.customFrameBackupData,
                 avatarSourceJPEG: LocalProfileStore.shared.avatarSourceBackupData,
                 avatarCropScale: Double(LocalProfileStore.shared.avatarCrop.scale),
                 avatarCropX: Double(LocalProfileStore.shared.avatarCrop.centerX),
@@ -1386,9 +1389,16 @@ enum AppBackup {
                 // setAvatarShape 顺带按新形状重渲染本机头像（备份无源图时也不缺角）。
                 LocalProfileStore.shared.setAvatarShape(AvatarShape.sanitized(profile.avatarShape))
             }
+            // 自定义框图先恢复、再设选择：备份选了自定义才选中，只带了图不强切。
+            if let frameData = profile.avatarFrameCustomPNG, !frameData.isEmpty {
+                LocalProfileStore.shared.restoreCustomFrame(data: frameData)
+            }
             if profile.avatarFrame != nil {
-                LocalProfileStore.shared.avatarFrame = AvatarFrame.sanitized(
+                let restored = AvatarFrame.sanitized(
                     profile.avatarFrame, shape: LocalProfileStore.shared.avatarShape)
+                // 备份选自定义但图没跟过来（旧备份/图损坏）时回落无边框，不留空框。
+                LocalProfileStore.shared.avatarFrame =
+                    (restored == .custom && LocalProfileStore.shared.customFrameImage == nil) ? .none : restored
             }
             // 生日 / MBTI / 显示开关：旧备份没有这些字段时保持本机现值。
             if let birthday = profile.birthday {

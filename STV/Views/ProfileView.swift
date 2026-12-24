@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct ProfileView: View {
     @State private var message: String?
@@ -624,6 +626,11 @@ private struct CustomAppearanceSheet: View {
         var id: Self { self }
     }
     @State private var activeSheet: AppearanceSheet?
+    @State private var framePickerItem: PhotosPickerItem?
+    @State private var showFrameImporter = false
+    @State private var confirmDeleteFrame = false
+    @State private var frameMessage: String?
+    @State private var frameIsError = false
 
     var body: some View {
         AppModalContainer(
@@ -675,9 +682,9 @@ private struct CustomAppearanceSheet: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    // 头像框只剩无边框 / 彩虹。
+                    // 头像框：无边框 / 彩虹 / 自定义（上传过才出现自定义选项）。
                     HStack(spacing: 10) {
-                        ForEach(AvatarFrame.allCases) { item in
+                        ForEach(AvatarFrame.allCases.filter { $0 != .custom || profile.customFrameImage != nil }) { item in
                             avatarChoice(title: item.title, selected: profile.avatarFrame == item) {
                                 AvatarTile(image: profile.avatarThumb ?? profile.avatar,
                                            shape: profile.avatarShape, frame: item, size: 44)
@@ -688,6 +695,7 @@ private struct CustomAppearanceSheet: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    customFrameBlock
                 }
 
                 group("自定义", inset: false) {
@@ -828,6 +836,136 @@ private struct CustomAppearanceSheet: View {
                 .presentationDetents([.height(430), .large])
                 .presentationDragIndicator(.hidden)
             }
+        }
+    }
+
+    /// 自定义头像框：大预览 + 上传（相册/文件）+ 删除。PNG 透明图，头像居中约占 80%。
+    private var customFrameBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                // 预览用真实头像 + 当前形状；没上传时按当前框展示，上传后切自定义实时看效果。
+                AvatarView(size: 72,
+                           shapeOverride: profile.avatarShape,
+                           frameOverride: profile.customFrameImage == nil ? profile.avatarFrame : .custom)
+                    .frame(width: 80, height: 80)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(profile.customFrameImage == nil ? "自定义头像框" : "自定义头像框 · 已上传")
+                        .font(.stv(14, weight: .semibold))
+                        .foregroundStyle(STVTheme.text)
+                    Text("上传透明底 PNG，中间镂空；头像居中约占 80%，框图会按圆形 / 圆角方形自动适配裁切。")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                PhotosPicker(selection: $framePickerItem, matching: .images, photoLibrary: .shared()) {
+                    Label(profile.customFrameImage == nil ? "从相册上传" : "更换头像框",
+                          systemImage: "photo.on.rectangle.angled")
+                        .font(.stv(13, weight: .medium))
+                        .foregroundStyle(STVTheme.onAccent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(STVTheme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("appearance.customFrame.photos")
+
+                Button {
+                    DS.tick()
+                    showFrameImporter = true
+                } label: {
+                    Label("从文件导入", systemImage: "folder")
+                        .font(.stv(13, weight: .medium))
+                        .foregroundStyle(STVTheme.text)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(STVTheme.glass, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("appearance.customFrame.files")
+
+                if profile.customFrameImage != nil {
+                    Button(role: .destructive) {
+                        DS.tick()
+                        confirmDeleteFrame = true
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                            .font(.stv(13, weight: .medium))
+                            .foregroundStyle(STVTheme.accentWarm)
+                            .frame(width: 84)
+                            .frame(height: 40)
+                            .background(STVTheme.glass, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("appearance.customFrame.delete")
+                }
+            }
+            if let frameMessage {
+                Text(frameMessage)
+                    .font(.stv(11))
+                    .foregroundStyle(frameIsError ? STVTheme.accentWarm : STVTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+            .stroke(STVTheme.glassBorderLine, lineWidth: 0.7))
+        .onChange(of: framePickerItem) { item in
+            guard let item else { return }
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                await MainActor.run {
+                    framePickerItem = nil
+                    if let data {
+                        applyCustomFrame(data: data)
+                    } else {
+                        frameMessage = "这张图读不出来，换一张试试。"
+                        frameIsError = true
+                    }
+                }
+            }
+        }
+        .fileImporter(isPresented: $showFrameImporter,
+                      allowedContentTypes: [.png],
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    applyCustomFrame(data: data)
+                } else {
+                    frameMessage = "这个文件读不出来，换一个试试。"
+                    frameIsError = true
+                }
+            case .failure(let error):
+                frameMessage = "打开文件失败：\(error.localizedDescription)"
+                frameIsError = true
+            }
+        }
+        .confirmationDialog("删除自定义头像框？", isPresented: $confirmDeleteFrame, titleVisibility: .visible) {
+            Button("删除头像框", role: .destructive) {
+                profile.removeCustomFrame()
+                frameMessage = "已删除自定义头像框。"
+                frameIsError = false
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删掉后头像恢复无边框，之后可以重新上传。")
+        }
+    }
+
+    private func applyCustomFrame(data: Data) {
+        if let error = profile.setCustomFrame(data: data) {
+            frameMessage = error
+            frameIsError = true
+        } else {
+            frameMessage = "已应用自定义头像框。"
+            frameIsError = false
         }
     }
 

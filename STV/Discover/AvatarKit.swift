@@ -61,12 +61,13 @@ struct AvatarMaskShape: Shape {
     }
 }
 
-// MARK: - 头像框（只保留无边框 / 彩虹，选择入口在自定义外观页）
+// MARK: - 头像框（无边框 / 彩虹 / 自定义上传 PNG，选择入口在自定义外观页）
 //
-// 彩虹框沿当前形状轮廓描边（AvatarFrameLayer 按 shape 的 AvatarMaskShape 画）。
+// 彩虹框沿当前形状轮廓描边（AvatarFrameLayer 按 shape 的 AvatarMaskShape 画）；
+// 自定义框是用户上传的透明 PNG，整图叠在头像上方，头像内缩到中间约 80%。
 
 enum AvatarFrame: String, CaseIterable, Identifiable {
-    case none, gradient
+    case none, gradient, custom
 
     var id: String { rawValue }
 
@@ -74,6 +75,7 @@ enum AvatarFrame: String, CaseIterable, Identifiable {
         switch self {
         case .none: return "无边框"
         case .gradient: return "彩虹"
+        case .custom: return "自定义"
         }
     }
 
@@ -91,6 +93,9 @@ enum AvatarFrame: String, CaseIterable, Identifiable {
             return .none
         case "gradient":
             return .gradient
+        case "custom":
+            // 自定义框图缺失时由 store 在启动/还原时回落，这里先保留选择。
+            return .custom
         case .some(let value) where !value.isEmpty:
             return .gradient
         default:
@@ -98,8 +103,15 @@ enum AvatarFrame: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 向外预留的画框空间（相对 size 的比例），彩虹描边不会被父视图裁掉。
-    var overflow: CGFloat { self == .gradient ? 0.035 : 0 }
+    /// 向外预留的画框空间（相对 size 的比例），彩虹描边不会被父视图裁掉；
+    /// 自定义 PNG 占满外框、头像内缩到中间约 80%，装饰件才有地方放。
+    var overflow: CGFloat {
+        switch self {
+        case .none: return 0
+        case .gradient: return 0.035
+        case .custom: return 0.10
+        }
+    }
 
     /// 内容安全区（相对 size 的比例）。
     var contentInset: CGFloat { self == .gradient ? 0.012 : 0 }
@@ -118,8 +130,10 @@ struct AvatarMaskInRect: Shape {
     }
 }
 
-/// 画在头像上方的框：无边框什么都不画；彩虹沿形状轮廓做渐变描边。
+/// 画在头像上方的框：无边框什么都不画；彩虹沿形状轮廓做渐变描边；
+/// 自定义把用户上传的透明 PNG 整图叠上（观察 store，上传/删除后全站头像即时跟随）。
 struct AvatarFrameLayer: View {
+    @ObservedObject private var store = LocalProfileStore.shared
     let frame: AvatarFrame
     let shape: AvatarShape
     let size: CGFloat
@@ -138,10 +152,32 @@ struct AvatarFrameLayer: View {
                                             center: .center),
                             lineWidth: line * 1.4)
             }
+            if frame == .custom, let image = store.customFrameImage {
+                // 按头像形状适配裁切：蒙版是外扩 6% 的当前形状轮廓，
+                // 方形 PNG 的四角按圆形/圆角方形切掉，边缘装饰（皇冠等）不被削。
+                // 改形状时这里自动跟随，同一张框图两种形状都贴合。
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(AvatarFrameClipShape(kind: kind))
+            }
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// 自定义框的形状适配蒙版：当前形状轮廓外扩 6% 后裁切。
+/// 圆形头像时方形框图的四角被圆切掉，圆角方形时按圆角切，装饰件在边缘中段不受影响。
+struct AvatarFrameClipShape: Shape {
+    let kind: AvatarShape
+
+    func path(in rect: CGRect) -> Path {
+        let expand = min(rect.width, rect.height) * 0.06
+        return AvatarMaskShape(kind: kind)
+            .path(in: rect.insetBy(dx: -expand, dy: -expand))
     }
 }
 
@@ -275,6 +311,67 @@ enum AvatarImagePipeline {
             ctx.cgContext.clip()
             square.draw(in: target)
         }
+    }
+
+    /// 自定义头像框校验 + 归一化：必须是 PNG、带透明通道、中心透明（否则会把头像整个盖住），
+    /// 最长边压到 1024。返回 (图, 错误文案)，二选一。
+    static func customFrameImage(from data: Data) -> (image: UIImage?, error: String?) {
+        let pngMagic: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        guard data.count > pngMagic.count, Array(data.prefix(pngMagic.count)) == pngMagic else {
+            return (nil, "只支持 PNG 图片，请选一张透明底的 PNG 头像框。")
+        }
+        guard let raw = UIImage(data: data), raw.size.width >= 64, raw.size.height >= 64 else {
+            return (nil, "这张图读不出来或太小（至少 64×64），换一张试试。")
+        }
+        let upright = raw.orientedUp()
+        guard let cg = upright.cgImage,
+              [.first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly].contains(cg.alphaInfo) else {
+            return (nil, "这张 PNG 没有透明通道，叠上去会盖住头像。请用透明底的头像框图。")
+        }
+        // 采样 alpha：中心必须透明、整体要有足够透明区，才是合格的「框」。
+        let side = 64
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: side, height: side,
+                                      bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        if drawn {
+            let centerAlpha = pixels[((side / 2) * side + side / 2) * 4 + 3]
+            var transparent = 0
+            for i in stride(from: 3, to: pixels.count, by: 4) where pixels[i] < 128 { transparent += 1 }
+            if centerAlpha > 200 || transparent < side * side / 20 {
+                return (nil, "这张图中间不透明，叠上去会盖住头像。请用中间镂空的透明 PNG 头像框。")
+            }
+        }
+        // 归一化：先居中裁成正方形（框图与头像同为方形坐标系，非方形图不拉伸变形），
+        // 再把边长压到 1024，透明底保留。
+        let squareSide = min(upright.size.width, upright.size.height)
+        let squareRect = CGRect(x: (upright.size.width - squareSide) / 2,
+                                y: (upright.size.height - squareSide) / 2,
+                                width: squareSide, height: squareSide)
+        let square: UIImage
+        let pixelRect = squareRect.integral.intersection(
+            CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        if pixelRect.width >= 1, pixelRect.height >= 1, let cropped = cg.cropping(to: pixelRect) {
+            square = UIImage(cgImage: cropped, scale: 1, orientation: .up)
+        } else {
+            square = upright
+        }
+        guard squareSide > 1024 else { return (square, nil) }
+        let ratio = 1024 / squareSide
+        let target = CGSize(width: max(floor(square.size.width * ratio), 1),
+                            height: max(floor(square.size.height * ratio), 1))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let scaled = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            square.draw(in: CGRect(origin: .zero, size: target))
+        }
+        return (scaled, nil)
     }
 
     /// 顺时针旋转 90° 并烘焙进像素（宽高交换）。
