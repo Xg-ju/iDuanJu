@@ -17,7 +17,7 @@ struct NovelImportSheet: View {
     struct Result: Equatable { var ok: Bool; var title: String; var detail: String? }
 
     var body: some View {
-        DSSheet("导入", closeID: "import.close") {
+        AppModalContainer("导入", closeID: "import.close") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if showBooks {
@@ -29,7 +29,7 @@ struct NovelImportSheet: View {
                         }
                     }
                     label("书源（阅读 / Legado 格式）")
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         DSTextField("https://example.invalid/src.json", text: $url, icon: "link", id: "import.url")
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .submitLabel(.go).onSubmit(importURL)
@@ -106,8 +106,8 @@ struct NovelImportSheet: View {
     }
 
     private func group<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        VStack(spacing: 0) { c() }.padding(.horizontal, 14)
-            .dsCard(DS.Radius.xl)
+        VStack(spacing: 0) { c() }.padding(.horizontal, DS.Space.page)
+            .dsCard(DS.Radius.lg)
     }
 
     private func row(_ icon: String, _ title: String, _ sub: String, id: String, action: @escaping () -> Void) -> some View {
@@ -115,7 +115,7 @@ struct NovelImportSheet: View {
             HStack(spacing: 12) {
                 IconWell(systemName: icon, size: 40, corner: DS.Radius.md)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text)
+                    Text(title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text)
                     Text(sub).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -128,8 +128,8 @@ struct NovelImportSheet: View {
     }
 
     private func banner(_ r: Result) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: r.ok ? "checkmark.circle" : "exclamationmark.circle").font(.stv(18, weight: .medium))
+        HStack(spacing: DS.Space.s10) {
+            Image(systemName: r.ok ? "checkmark.circle" : "exclamationmark.circle").font(.stv(17, weight: .medium))
             VStack(alignment: .leading, spacing: 1) {
                 Text(r.title).font(.stv(14, weight: .semibold))
                 if let d = r.detail { Text(d).font(.stv(12)).foregroundStyle(STVTheme.secondary) }
@@ -137,7 +137,7 @@ struct NovelImportSheet: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(r.ok ? STVTheme.ok : STVTheme.accentWarm)
-        .padding(.horizontal, 14).padding(.vertical, 11)
+        .padding(.horizontal, DS.Space.page).padding(.vertical, 11)
         .background(r.ok ? STVTheme.okSoft : STVTheme.warmSoft, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
         .accessibilityIdentifier("import.result")
     }
@@ -168,7 +168,7 @@ struct NovelImportSheet: View {
         DS.endEditing(); busy = true
         Task {
             do { let r = try await store.importURL(u); report { r } }
-            catch { result = Result(ok: false, title: "导入失败", detail: error.localizedDescription) }
+            catch { result = Result(ok: false, title: "导入失败", detail: userMessage(error)) }
             busy = false
         }
     }

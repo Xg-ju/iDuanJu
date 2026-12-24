@@ -80,7 +80,7 @@ struct CoreDownloadItem: Decodable, Hashable {
         case "youtube": return "YouTube"
         case "live": return "聚合直播"
         case "tvbox": return "TVBox"
-        default: return source ?? "内核"
+        default: return source ?? "平台"
         }
     }
 
@@ -268,11 +268,7 @@ final class CoreDownloadsStore: ObservableObject {
     }
 
     static func message(for error: Error) -> String {
-        if let api = error as? CoreAPIError { return api.message }
-        if error is CoreRuntimeError {
-            return (error as? LocalizedError)?.errorDescription ?? "抖音内核不可用，下载暂时用不了"
-        }
-        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        return userMessage(error)
     }
 
     private func upsert(_ item: CoreDownloadItem) {

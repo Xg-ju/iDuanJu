@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - 插件市场 / 内核设置 wire models
+// MARK: - 平台插件 / 内核设置 wire models
 //
 // 字段对齐上游 `internal/core/plugin_market.go`（MarketPlugin）、
 // `internal/core/mode_plugin.go`（PluginInfo）与 `internal/core/settings.go`
@@ -72,7 +72,7 @@ extension CoreModeClient {
         return response.modes ?? []
     }
 
-    /// 插件市场列表（官方种子包 + 订阅索引合并，含已装但市场没有的插件）。
+    /// 平台插件列表（官方种子包 + 订阅索引合并，含已装但市场没有的插件）。
     func marketPlugins() async throws -> [CoreMarketPlugin] {
         let response: CoreMarketResponse = try await get("/api/v1/plugins/market")
         return response.plugins ?? []

@@ -9,7 +9,7 @@ import Foundation
 //   - 本地代理源（127.0.0.1 loopback，HLS 预缓冲/解密/TDLib 都走它）：
 //     接收端在局域网里连不到手机的 loopback 地址，投过去必然黑屏。
 //   - 自定义 header 源（Referer/UA/Cookie 鉴权）：接收端自己拉流时不会带
-//     这些 header，源站会 403。
+//     这些 header，片源会 403。
 //   - 本地改写播放列表（resource loader 自定义 scheme / 带外密钥解密）：
 //     接收端不认识本机 scheme 与密钥。
 // 以上情况按钮不打开 RoutePicker 假装能投，而是明确说明原因；能投的源
@@ -48,7 +48,7 @@ enum AirPlayBlocker: Equatable {
         case .localProxy:
             return "这个源经手机本地代理播放（预缓冲/解密），播放地址是手机自己的 127.0.0.1，电视连不到这个地址，投过去会黑屏。换一条直连线路或已下载的本地文件可以投屏；也可以用系统屏幕镜像。"
         case .customHeaders:
-            return "这个源靠自定义请求头（Referer / UA / Cookie）鉴权，电视自己拉流时不会带这些头，源站会拒绝。换一条无需鉴权的线路可以投屏；也可以用系统屏幕镜像。"
+            return "这个源靠自定义请求头（Referer / UA / Cookie）鉴权，电视自己拉流时不会带这些头，片源会拒绝。换一条无需鉴权的线路可以投屏；也可以用系统屏幕镜像。"
         case .localScheme:
             return "这个源的播放列表/密钥由 App 在本机改写解密，电视不认识这种地址。换一条直连线路或已下载的本地文件可以投屏；也可以用系统屏幕镜像。"
         }

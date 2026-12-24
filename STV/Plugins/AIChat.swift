@@ -5,7 +5,7 @@ import Speech
 
 /// AI 聊天：可命名人格 + 长期记忆 + 多会话 + 图片理解 + 工具调用（找剧/记事/观影记录）
 /// + 语音说话（系统 TTS）+ 语音输入（系统语音识别）。
-/// 与 AI 插件工厂 / AI 全套共用用户自备 key（OpenAI 兼容，只存钥匙串）。
+/// 与 AI 插件工厂 / AI 工具共用用户自备 key（OpenAI 兼容，只存钥匙串）。
 /// 会话与记忆只存本机 ApplicationSupport；图片单独存文件，不进备份。
 /// 工具只读（找剧走既有全局搜索、观影记录只读本地），唯一写操作是记一条记忆，
 /// 且记忆在设置里可见可删；不执行模型给的任何代码/链接。
@@ -296,7 +296,7 @@ final class AIChatStore: ObservableObject {
         let config = AIPluginFactory.Config.load()
         guard !config.apiKey.trimmingCharacters(in: .whitespaces).isEmpty,
               !config.model.trimmingCharacters(in: .whitespaces).isEmpty else {
-            appendNote("先在下方设置里填你自己的 API key 和模型名（与 AI 全套共用，只存本机钥匙串）", sessionID: sessionID, turnID: turnID)
+            appendNote("先在下方设置里填你自己的 API key 和模型名（与 AI 工具共用，只存本机钥匙串）", sessionID: sessionID, turnID: turnID)
             return
         }
         var wire = wireMessages(sessionID: sessionID)
@@ -439,7 +439,7 @@ final class AIChatStore: ObservableObject {
             }
             keyword = kw
             if lines.isEmpty {
-                return "站内没搜到「\(kw)」的结果（可能片源未装或内核未连接）。如实告诉用户，不要编造剧名。"
+                return "站内没搜到「\(kw)」的结果（可能片源未装或平台未连接）。如实告诉用户，不要编造剧名。"
             }
             return "站内搜索「\(kw)」结果（只推荐这些真实存在的，不要编造）：\n" + lines.prefix(16).joined(separator: "\n")
         case "remember_fact":
@@ -555,7 +555,7 @@ final class AIChatStore: ObservableObject {
     }
 
     static func describe(_ error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        userMessage(error)
     }
 
     // MARK: 持久化
@@ -774,7 +774,7 @@ final class AIChatDictation: ObservableObject {
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
-            errorText = "麦克风启动失败：\(error.localizedDescription)"
+            errorText = "麦克风启动失败：\(userMessage(error))"
             return
         }
         let req = SFSpeechAudioBufferRecognitionRequest()
@@ -791,7 +791,7 @@ final class AIChatDictation: ObservableObject {
         }
         engine.prepare()
         do { try engine.start() } catch {
-            errorText = "麦克风启动失败：\(error.localizedDescription)"
+            errorText = "麦克风启动失败：\(userMessage(error))"
             return
         }
         listening = true

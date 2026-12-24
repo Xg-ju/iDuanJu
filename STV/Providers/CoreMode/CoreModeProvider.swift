@@ -1,6 +1,6 @@
 import Foundation
 
-/// 把一个 MyDouyin 内核模式（`douyin` / `renren`）接成 i短剧的 `SiteProvider`，
+/// 把一个 MyDouyin 内核模式（`douyin` / `renren`）接成 AidenK 的 `SiteProvider`，
 /// 这样详情页、竖屏播放器、选集、追剧全都复用现有管线，不再另写一套 UI。
 struct CoreModeProvider: SiteProvider {
     let source: DramaSource
@@ -42,7 +42,7 @@ struct CoreModeProvider: SiteProvider {
         ],
         "renren": [
             SiteCategory(id: "home", title: "精选", path: "home"),
-            SiteCategory(id: "filter", title: "片库", path: "filter"),
+            SiteCategory(id: "filter", title: "分类", path: "filter"),
             SiteCategory(id: "rank", title: "榜单", path: "rank")
         ]
     ]

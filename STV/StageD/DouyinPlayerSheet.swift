@@ -28,6 +28,7 @@ struct DouyinPlayerSheet: View {
     @State private var liveCard: CoreMediaCard?
     @State private var showLogin = false
     @State private var searchKeyword: String?
+    @State private var dismissChain = DismissChain()
 
     private struct AuthorTarget: Identifiable {
         var authorId: String
@@ -57,7 +58,7 @@ struct DouyinPlayerSheet: View {
                 if items.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "play.rectangle")
-                            .font(.stv(30, weight: .light))
+                            .font(.stv(28, weight: .light))
                             .foregroundStyle(.white.opacity(0.5))
                         Text("这条作品暂时打不开")
                             .font(.stv(15, weight: .semibold))
@@ -74,7 +75,7 @@ struct DouyinPlayerSheet: View {
                     Text(toast)
                         .font(.stv(12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .padding(.vertical, 9)
                         .background(.black.opacity(0.62), in: Capsule())
                         .padding(.bottom, bottomPad + 72)
@@ -99,13 +100,13 @@ struct DouyinPlayerSheet: View {
         .compatOnChange(of: playbackAllowed) { allowed in
             if allowed { syncPlayback() } else { pool.pauseAll() }
         }
-        .sheet(item: $commentsCard) { card in
+        .sheet(item: $commentsCard, onDismiss: { dismissChain.runPending() }) { card in
             DouyinCommentsView(mode: "douyin", card: card, store: store) {
+                dismissChain.schedule { showLogin = true }
                 commentsCard = nil
-                presentAfterDismiss { showLogin = true }
             }
         }
-        .sheet(item: $authorTarget) { target in
+        .sheet(item: $authorTarget, onDismiss: { dismissChain.runPending() }) { target in
             DouyinAuthorView(
                 mode: "douyin",
                 authorId: target.authorId,
@@ -113,27 +114,27 @@ struct DouyinPlayerSheet: View {
                 authorAvatar: target.avatar,
                 store: store,
                 onPick: { card, works in
-                    authorTarget = nil
                     if card.isLiveCard {
-                        presentAfterDismiss { liveCard = card }
+                        dismissChain.schedule { liveCard = card }
                     } else {
-                        presentAfterDismiss { openWorks(works, startAt: card) }
+                        dismissChain.schedule { openWorks(works, startAt: card) }
                     }
+                    authorTarget = nil
                 },
                 onLogin: {
+                    dismissChain.schedule { showLogin = true }
                     authorTarget = nil
-                    presentAfterDismiss { showLogin = true }
                 }
             )
         }
-        .fullScreenCover(item: $liveCard) { card in
+        .fullScreenCover(item: $liveCard, onDismiss: { dismissChain.runPending() }) { card in
             DouyinLiveRoomView(
                 mode: "douyin",
                 card: card,
                 authStore: authStore,
                 onLogin: {
+                    dismissChain.schedule { showLogin = true }
                     liveCard = nil
-                    presentAfterDismiss { showLogin = true }
                 },
                 onClose: { liveCard = nil }
             )
@@ -157,7 +158,7 @@ struct DouyinPlayerSheet: View {
                 GlobalSearchView(initialQuery: box.keyword)
                     .routes()
             }
-            .dsSheetChrome([.large])
+            .dsSheetChrome([.fraction(0.8), .large])
         }
         .alert(item: $store.riskPrompt) { prompt in
             Alert(
@@ -175,7 +176,7 @@ struct DouyinPlayerSheet: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.Space.s10) {
             Button {
                 DS.tick()
                 dismiss()
@@ -388,8 +389,4 @@ struct DouyinPlayerSheet: View {
         }
     }
 
-    /// sheet 退场后再呈现下一个，避免两个 sheet 同帧抢呈现。
-    private func presentAfterDismiss(_ action: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
-    }
 }

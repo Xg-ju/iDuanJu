@@ -2,7 +2,7 @@ import Foundation
 
 // Multi-source long-video sites (MissAV / Jable / SupJav / Hanime1).
 // Site parsing is ported from UAV-Downloader (Apache-2.0, https://github.com/Alos21750/UAV-Downloader);
-// see 我的 → 片源管理 → 开源许可.
+// see 我的 → 开源许可.
 
 extension DramaSource {
     /// Long-form single-video sites and live TV channels: landscape cover & player, "播放源"/"直播线路" instead of "选集".
@@ -153,7 +153,7 @@ enum SiteError: LocalizedError {
     case parse(String)
     var errorDescription: String? {
         switch self {
-        case .needsVerification(let s, _): "\(s.label) 需要站点验证（Cloudflare）。点「去验证」在内置浏览器里完成一次验证后重试。"
+        case .needsVerification(let s, _): "\(s.label) 需要网页验证（Cloudflare）。点「去验证」在内置浏览器里完成一次验证后重试。"
         case .parse(let m): "解析失败：\(m)"
         }
     }
@@ -211,7 +211,7 @@ actor SiteHTTP {
             do {
                 let (text, status, hdrs) = try await raw(url, referer: base + "/", headers: headers)
                 if Self.looksLikeChallenge(status: status, headers: hdrs, body: text) {
-                    SiteLog.add("[\(source.label)] CF \(status) \(url) · UA \(SiteLog.shortUA(headers["User-Agent"] ?? "")) · cookies \(CFCookies.names(for: url).joined(separator: ","))")
+                    SiteLog.add("[\(source.label)] CF \(status) \(url) · UA \(SiteLog.shortUA(headers["User-Agent"] ?? "")) · Cookie \(CFCookies.names(for: url).joined(separator: ","))")
                     challenge = challenge ?? url
                     last = SiteError.needsVerification(source, url)
                     continue

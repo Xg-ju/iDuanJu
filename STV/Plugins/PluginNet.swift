@@ -405,7 +405,7 @@ final class PluginNet: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             let ns = e as NSError
             let code = ns.code == NSURLErrorTimedOut ? "E_TIMEOUT" : "E_NETWORK"
             log("✕ \(req.httpMethod ?? "GET") \(url.host ?? "")\(url.path) · \(ns.localizedDescription)")
-            throw PluginError.runtime(code: code, message: "\(url.host ?? "")：\(ns.localizedDescription)")
+            throw PluginError.runtime(code: code, message: "\(url.host ?? "")：\(userMessage(ns))")
         case .success(let (data, http)):
             let final = http.url ?? url
             jar.store(http.allHeaderFields, for: final)
@@ -698,7 +698,7 @@ final class PluginDomainAuthorizer {
         return await withCheckedContinuation { cont in
             let alert = UIAlertController(
                 title: "允许插件访问新域名？",
-                message: "插件「\(pluginName)」请求访问未声明的域名：\n\(host)\n\n部分站点会定期更换域名或使用独立接口/图床域名，确认信任后可加入该插件的域名权限。",
+                message: "插件「\(pluginName)」请求访问未声明的域名：\n\(host)\n\n部分片源会定期更换域名或使用独立接口/图床域名，确认信任后可加入该插件的域名权限。",
                 preferredStyle: .alert
             )
             var resumed = false

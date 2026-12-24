@@ -73,7 +73,7 @@ actor HuangguoClient {
         let http = resp as? HTTPURLResponse
         let code = http?.statusCode ?? 0
         if let e = Self.challengeError(url: u, status: code, headers: http?.allHeaderFields ?? [:], body: d) {
-            SiteLog.add("[黄果] Cloudflare \(code) \(url) · UA \(SiteLog.shortUA(Self.userAgent(for: u))) · cookies \(CFCookies.names(for: url).joined(separator: ","))")
+            SiteLog.add("[黄果] Cloudflare \(code) \(url) · UA \(SiteLog.shortUA(Self.userAgent(for: u))) · Cookie \(CFCookies.names(for: url).joined(separator: ","))")
             throw e
         }
         guard (200..<300).contains(code) else { throw ProviderError.upstream("HTTP \(code)") }
@@ -268,7 +268,7 @@ actor HuangguoClient {
         // Same rule as Android HuangguoClient.blocked: never return minors / non-consent titles.
         let hits = groups.joined().filter { !Self.blocked($0) && seen.insert($0.id).inserted }
         if hits.isEmpty, let v = errors.first(where: { $0.verifyTarget != nil }) { throw v }
-        if hits.isEmpty, errors.count == groups.count, let e = errors.first { throw ProviderError.upstream(e.localizedDescription) }
+        if hits.isEmpty, errors.count == groups.count, let e = errors.first { throw ProviderError.upstream(userMessage(e)) }
         return hits
     }
 

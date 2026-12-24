@@ -66,8 +66,8 @@ enum LegadoRSS {
         return(result,next)
     }
     static func list(_ s:LegadoSource,url:String?,key:String,page:Int)throws->[LegadoSearchItem] {
-        if !key.isEmpty && (s.searchUrl ?? "").isEmpty {throw LegadoError.rule("此订阅源没有搜索规则")}
-        guard let raw=try url ?? categories(s).first?.url else{throw LegadoError.rule("此订阅源没有分类")}
+        if !key.isEmpty && (s.searchUrl ?? "").isEmpty {throw LegadoError.rule("此 RSS 订阅源没有搜索规则")}
+        guard let raw=try url ?? categories(s).first?.url else{throw LegadoError.rule("此 RSS 订阅源没有分类")}
         var c=cache(s)
         guard page==1 || !(c.next[raw] ?? "").isEmpty else{return []}
         let address=page==1 ? raw : (c.next[raw] ?? raw)
@@ -81,7 +81,7 @@ enum LegadoRSS {
         return rows.filter{seen.insert($0.link).inserted}.map{LegadoSearchItem(name:$0.title,author:$0.pubDate,kind:"RSS",intro:$0.description ?? "",cover:$0.image,latest:"",bookURL:$0.link,sourceURL:s.id,sourceName:s.bookSourceName)}
     }
     private static func article(_ s:LegadoSource,_ url:String)throws->Article {
-        guard let a=cache(s).articles[url] else{throw LegadoError.rule("文章缓存不存在，请先刷新该订阅分类")};return a
+        guard let a=cache(s).articles[url] else{throw LegadoError.rule("文章缓存不存在，请先刷新该 RSS 订阅分类")};return a
     }
     static func info(_ s:LegadoSource,url:String)throws->LegadoBookInfo {
         let a=try article(s,url);return .init(name:a.title,author:a.pubDate,intro:LegadoContent.clean(a.description ?? ""),cover:a.image,kind:"RSS",latest:"",tocURL:url)

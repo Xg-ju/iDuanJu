@@ -169,7 +169,7 @@ struct NextDramaOverlayCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack(spacing: 14) {
+            HStack(spacing: DS.Space.s14) {
                 CoverView(url: pick.series.cover, corner: DS.Radius.md)
                     .dsPosterFrame(DS.Poster.small)
                     .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
@@ -204,7 +204,7 @@ struct NextDramaOverlayCard: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: DS.Space.s10) {
                 Button(action: onPlayNow) {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.20))

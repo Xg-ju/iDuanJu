@@ -76,7 +76,7 @@ struct NovelHomeView: View {
     @ObservedObject private var pluginStore = PluginStore.shared
 
     @Environment(\.layoutMetrics) private var layout
-    @Environment(\.sideNavigationTitles) private var sideNavigationTitles
+    @Environment(\.sideNavigationTabIDs) private var sideNavigationTabIDs
     private var cols: [GridItem] { layout.posterGridItems(spacing: 12, alignment: .top) }
 
     private func filtered(_ shelf: [NovelBook]) -> [NovelBook] {
@@ -86,7 +86,7 @@ struct NovelHomeView: View {
         } ?? shelf
         return switch filter {
         case .all: grouped
-        case .reading: grouped.filter { store.fraction($0) != nil }
+        case .reading: grouped.filter { store.isReading($0) }
         case .local: grouped.filter { !$0.isWeb }
         }
     }
@@ -95,8 +95,9 @@ struct NovelHomeView: View {
         // Sorted once per render; the shelf used to be re-sorted by every sub-view that mentioned it.
         let shelf = store.shelf, books = filtered(shelf)
         // 顶部继续阅读 hero 与网格去重（编辑模式保留全部以便勾选 hero 书）。
+        // hero = 最近阅读的未读完书（NovelStore.continueBook）；没有在读书时退回书架首本作开始阅读。
         let heroBook = (filter == .all && shelfGroup == nil)
-            ? shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first : nil
+            ? store.continueBook ?? shelf.first : nil
         let gridBooks = editingShelf ? books : books.filter { $0.id != heroBook?.id }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -108,9 +109,9 @@ struct NovelHomeView: View {
                 shelfHeader.padding(.top, 18)
                 if store.shelfGroups.count > 1 && !editingShelf { shelfGroupBar.padding(.top, 10) }
                 if shelf.isEmpty {
-                    DSEmptyState("书架是空的", systemImage: "books.vertical", message: "「导入」本地 TXT / EPUB，或通过插件/书源在「搜书」「排行榜」找书。", actionTitle: "导入") { importSheet = true }
+                    DSEmptyState("还没有书", systemImage: "books.vertical", message: "「导入」本地 TXT / EPUB，或通过插件/书源在「搜书」「排行榜」找书。", actionTitle: "导入") { importSheet = true }
                 } else if gridBooks.isEmpty && heroBook == nil {
-                    DSEmptyState(filter == .local ? "暂无本地书籍" : "暂无阅读记录", systemImage: "books.vertical",
+                    DSEmptyState(filter == .local ? "还没有本地书籍" : "还没有阅读历史", systemImage: "books.vertical",
                                  message: filter == .local ? "点击上方「导入」选择本地 TXT / EPUB 文件。" : "打开书架里的任意书籍开始阅读，进度会自动同步到这里。")
                 } else {
                     LazyVGrid(columns: cols, spacing: 18) {
@@ -119,14 +120,23 @@ struct NovelHomeView: View {
                                 if editingShelf {
                                     DS.tick()
                                     if selectedBookIDs.contains(b.id) { selectedBookIDs.remove(b.id) } else { selectedBookIDs.insert(b.id) }
-                                } else if b.isWeb {
-                                    detailBook = b
                                 } else {
-                                    reading = b
+                                    // 书架点按直进阅读器（与 hero 继续阅读同口径）；
+                                    // 详情入口保留在长按菜单。
+                                    switch b.continueTarget {
+                                    case .reader: reading = b
+                                    case let .media(source): mediaLaunch = MediaLaunch(book: b, source: source)
+                                    case .detail: detailBook = b
+                                    }
                                 }
                             } label: { bookCell(b) }
                                 .buttonStyle(PressScale(scale: 0.97))
-                                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { deleting = b } }
+                                .contextMenu {
+                                    if b.isWeb {
+                                        Button("详情", systemImage: "info.circle") { detailBook = b }
+                                    }
+                                    Button("删除", systemImage: "trash", role: .destructive) { deleting = b }
+                                }
                                 .accessibilityIdentifier("novel.book.\(b.title)")
                         }
                     }
@@ -142,8 +152,8 @@ struct NovelHomeView: View {
         .floatingTopBar(estimatedHeight: 56, enabled: !embedded) {
             // 照音乐页顶栏一行：最左边标题 + 四入口胶囊同行（侧栏同名时标题隐藏、胶囊独占）。
             HStack(spacing: 12) {
-                if !sideNavigationTitles.contains("小说") {
-                    DSPageTitle(title: "小说", fontSize: 28)
+                if !sideNavigationTabIDs.contains(RootTabView.novelTabId) {
+                    DSPageTitle(title: "小说", tabID: RootTabView.novelTabId)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 quickStrip
@@ -275,7 +285,7 @@ struct NovelHomeView: View {
                     .font(.stv(DS.FontSize.footnote, weight: .bold))
                     .foregroundStyle(Color(red: 0.949, green: 0.710, blue: 0.361))
                 Text(b.title)
-                    .font(.stv(19, weight: .heavy))
+                    .font(.stv(20, weight: .heavy))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .padding(.top, 4)
@@ -331,45 +341,53 @@ struct NovelHomeView: View {
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         .background { RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).fill(colors.1.shadow(.drop(color: STVTheme.barShadow, radius: 14, y: 10))).padding(1) }
+        // iPad 不拉满：继续阅读 hero 限宽 640 左对齐（收敛批4）。
+        .frame(maxWidth: 640, alignment: .leading)
         .padding(.horizontal, DS.Space.page)
     }
 
-    /// 四入口做成音乐页顶栏胶囊一行样式：一条胶囊轨道（总高 40 = item 34
-    /// + padding 3×2，与音乐 Coda 分段胶囊同规格），四项图标+文字同行均分，
-    /// 各保留一色图标点缀，不再是四块独立大图标。
-    private var quickStrip: some View {
-        HStack(spacing: 4) {
-            quickOpen("搜书", "text.magnifyingglass", tint: Color(red: 0.98, green: 0.45, blue: 0.62), id: "novel.search") { searching = true }
-            quickOpen("排行榜", "trophy.fill", tint: Color(red: 0.98, green: 0.72, blue: 0.25), id: "novel.rank") { exploring = true }
-            quickOpen("书源", "books.vertical.fill", tint: Color(red: 0.45, green: 0.65, blue: 0.98), id: "novel.sources") { managing = true }
-            quickOpen("导入", "tray.and.arrow.down.fill", tint: Color(red: 0.35, green: 0.82, blue: 0.62), id: "novel.import") { importSheet = true }
+    /// 四入口胶囊：与音乐子 tab 合并为 DSCapsuleTabs 一个组件
+    /// （轨道高 40、图标单色，删四图标写死色，收敛批4）。
+    private enum QuickAction: String, CaseIterable, Hashable {
+        case search = "搜书"
+        case rank = "排行榜"
+        case sources = "书源"
+        case importBook = "导入"
+        var icon: String {
+            switch self {
+            case .search: return "text.magnifyingglass"
+            case .rank: return "trophy.fill"
+            case .sources: return "books.vertical.fill"
+            case .importBook: return "tray.and.arrow.down.fill"
+            }
         }
-        .padding(3)
-        .background(
-            Capsule()
-                .fill(STVTheme.glass)
-                .overlay(Capsule().strokeBorder(STVTheme.hairline, lineWidth: 0.5))
-        )
-        .frame(maxWidth: 640)
+        var idSuffix: String {
+            switch self {
+            case .search: return "search"
+            case .rank: return "rank"
+            case .sources: return "sources"
+            case .importBook: return "import"
+            }
+        }
     }
 
-    private func quickOpen(_ title: String, _ icon: String, tint: Color, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.stv(12, weight: .semibold))
-                    .foregroundStyle(tint)
-                Text(title)
-                    .font(.stv(DS.FontSize.chip, weight: .semibold))
-                    .foregroundStyle(STVTheme.text)
-                    .lineLimit(1)
+    private var quickStrip: some View {
+        DSCapsuleTabs(
+            items: QuickAction.allCases,
+            selection: .constant(nil),
+            label: \.rawValue,
+            icon: { $0.icon },
+            idSuffix: \.idSuffix,
+            idPrefix: "novel"
+        ) { action in
+            switch action {
+            case .search: searching = true
+            case .rank: exploring = true
+            case .sources: managing = true
+            case .importBook: importSheet = true
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 34)
-            .contentShape(Capsule())
         }
-        .buttonStyle(PressScale(scale: 0.95))
-        .accessibilityIdentifier(id)
+        .frame(maxWidth: 640)
     }
 
     /// 插件书架分组：「全部」+ 各分组（「书架」为未分组本地/书源书，其余为插件 `groupName`）。

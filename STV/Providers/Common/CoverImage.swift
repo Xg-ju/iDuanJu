@@ -70,7 +70,7 @@ enum CoverPixels {
 /// 以前只有抖音区补 `//`、音乐区补 `//`，其余 `//cdn…`、`&amp;`、空格/中文、
 /// `https:\/\/`、引号包裹、data: 等一律在下载层被判 invalid → 某些作品封面空白。
 /// 现在 CoverStore 所有入口（缓存查/下载/预取/背景）先过这里，缓存键也统一。
-/// 相对路径（无 host）无从补全（不知道源站），返回 nil 让上层直接画失败占位，
+/// 相对路径（无 host）无从补全（不知道片源地址），返回 nil 让上层直接画失败占位，
 /// 不再发注定失败的请求；相对路径应在各源解析时用其 base 补全。
 enum CoverURL {
     /// 不经网络、原样透传的内部 scheme（插件图/本地文件/Telegram/DEBUG fixture）。
@@ -438,7 +438,7 @@ actor CoverStore {
         let payload = try await body(url: url, headers: headers, direct: direct)
         switch payload {
         case .data(let data):
-            // SVG（IPTV 台标/部分站点 logo 极常见）：ImageIO 解不了，以前
+            // SVG（IPTV 台标/部分片源 logo 极常见）：ImageIO 解不了，以前
             // 直接判失败走占位。现在光栅化成位图，落盘存 PNG 而非原文。
             if Self.isSVG(data) {
                 let img = try await Self.rasterizeSVG(data, px: px)
@@ -900,6 +900,13 @@ actor CoverStore {
         }
     }
 
+    /// 磁盘封面缓存大小（缓存管理页分项列大小用）。
+    nonisolated static func diskBytes() -> Int64 {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: diskDir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        return files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
+
     func clear() {
         memory.removeAllObjects()
         try? FileManager.default.removeItem(at: Self.diskDir)
@@ -1077,7 +1084,7 @@ struct CoverView: View {
                 ZStack {
                     STVTheme.elevated(opacity: 1)
                     Image(systemName: phase == .failed ? "film" : "photo")
-                        .font(.stv(22)).foregroundStyle(STVTheme.tertiary)
+                        .font(.stv(20)).foregroundStyle(STVTheme.tertiary)
                 }
             }
         }
@@ -1205,18 +1212,50 @@ struct CoverBackdrop: View {
 }
 
 /// Skeleton block. Opacity pulse only (no moving gradient, no mask): composited without re-rendering.
+/// 大块骨架（hero/筛选面板/行卡）必须 `structured: true` 带内部结构线
+/// （标题行/副行/按钮位），禁止只给高度整宽一块假装加载（收敛批4）；
+/// 小块（封面/文字行本身）不带线，结构由组合方画。
 struct ShimmerBlock: View {
     var corner: CGFloat = 12
+    var structured: Bool = false
     @State private var dim = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         RoundedRectangle(cornerRadius: corner, style: .continuous)
             // 骨架恒近实底：elevated 随卡片透明度派生，背景开启+低透明度时骨架会透成空框。
             .fill(STVTheme.elevated(opacity: 1))
+            .overlay {
+                if structured { structureLines }
+            }
             .opacity(dim ? 0.55 : 0.95)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
             .onAppear { dim = true }
             .accessibilityHidden(true)
+    }
+
+    /// 内部结构线：左上标题粗线 + 两行副线 + 左下按钮位，
+    /// 与真实卡的文字区同位置，加载完成不跳版。
+    private var structureLines: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            VStack(alignment: .leading, spacing: 8) {
+                line(width: min(w * 0.42, 220), height: 16)
+                line(width: min(w * 0.62, 320), height: 11)
+                line(width: min(w * 0.50, 260), height: 11)
+                Spacer(minLength: 0)
+                Capsule().fill(STVTheme.tertiary.opacity(0.35))
+                    .frame(width: 108, height: 32)
+            }
+            .padding(16)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func line(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+            .fill(STVTheme.tertiary.opacity(0.35))
+            .frame(width: max(24, width), height: height)
     }
 }
 

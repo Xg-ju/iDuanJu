@@ -405,7 +405,7 @@ extension PlaybackCoordinator {
                 }
                 thumbnails.attach(Self.thumbnailAsset(src, stream: chosen[i]))
                 var start: Double?
-                if !channelList, let p = LibraryStore.shared.progress(for: series), p.episodeIndex == i, p.seconds > 3,
+                if !channelList, let p = LibraryStore.shared.progress(for: series), EpisodeResume.matches(p, in: episodes, at: i), p.seconds > 3,
                    p.duration <= 0 || p.seconds < p.duration - 5 { start = p.seconds }
                 if !isLive, let c = carryPosition, c.index == i, c.seconds > 0.05 { start = c.seconds }
                 carryPosition = nil
@@ -454,7 +454,7 @@ extension PlaybackCoordinator {
                 guard activation == token, !(error is CancellationError) else { return }
                 // Resolving failed (dead line, parser down): the same episode on another line may be fine.
                 if error.verifyTarget == nil, switchLine(after: i) { return }
-                errors[i] = (error as NSError).domain == NSURLErrorDomain ? Self.failureText(error) : error.localizedDescription
+                errors[i] = (error as NSError).domain == NSURLErrorDomain ? Self.failureText(error) : userMessage(error)
                 verifyTargets[i] = error.verifyTarget
                 cancelPiPHandover()
             }

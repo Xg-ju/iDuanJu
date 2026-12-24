@@ -229,7 +229,7 @@ extension CoreModeClient {
         do {
             let (data, response) = try await CoreLoopbackNet.perform(session: liveAudioURLSession) { info in
                 guard var components = URLComponents(string: info.apiBaseURL + path) else {
-                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                    throw ProviderError.invalid("平台服务地址无效：\(info.apiBaseURL)")
                 }
                 if !query.isEmpty { components.queryItems = query }
                 guard let url = components.url else { throw ProviderError.invalid("请求地址无效：\(path)") }
@@ -251,7 +251,7 @@ extension CoreModeClient {
             do {
                 decoded = try JSONDecoder().decode(T.self, from: data)
             } catch {
-                throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+                throw ProviderError.upstream("平台返回无法解析：\(userMessage(error))")
             }
             try await accountGuard.verifySuccess()
             return decoded
@@ -275,7 +275,7 @@ extension CoreModeClient {
         let raw = String(decoding: data.prefix(200), as: UTF8.self)
         return CoreAPIError(
             code: body?.code ?? "http_\(status)",
-            message: body?.message ?? (raw.isEmpty ? "内核 HTTP \(status)" : "内核 HTTP \(status) · \(raw)"),
+            message: body?.message ?? (raw.isEmpty ? "平台服务 HTTP \(status)" : "平台服务 HTTP \(status) · \(raw)"),
             action: body?.action,
             status: status,
             verifyPageURL: body?.verify?.pageUrl

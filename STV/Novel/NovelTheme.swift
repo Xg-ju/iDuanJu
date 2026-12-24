@@ -15,7 +15,7 @@ struct NovelBookRow: View {
     var subtitle = ""
     var rank: Int? = nil
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: DS.Space.s14) {
             WebCover(url: cover, title: title).dsPosterFrame(DS.Poster.Book.thumb)
             VStack(alignment: .leading, spacing: 7) {
                 Text(rank.map { "\($0). \(title)" } ?? title).font(NovelStyle.title).foregroundStyle(STVTheme.text).lineLimit(2)

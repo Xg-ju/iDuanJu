@@ -160,7 +160,7 @@ struct NovelSourcesView: View {
                 ForEach(Array(visiblePlugins.enumerated()), id: \.element.id) { i, p in
                     pluginSourceRow(p)
                         .overlay(alignment: .top) { if i > 0 { Hairline() } }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, DS.Space.page)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: i == visiblePlugins.count - 1 && !list.isEmpty ? 12 : 0, trailing: 16))
                         .listRowSeparator(.hidden)
                         .listRowBackground(CardSlice(first: i == 0, last: i == visiblePlugins.count - 1).padding(.horizontal, DS.Space.page))
@@ -173,7 +173,7 @@ struct NovelSourcesView: View {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                 row(s)
                     .overlay(alignment: .top) { if i > 0 { Hairline() } }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, DS.Space.page)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(CardSlice(first: i == 0, last: i == list.count - 1).padding(.horizontal, DS.Space.page))
@@ -185,7 +185,7 @@ struct NovelSourcesView: View {
                     .padding(.horizontal, DS.Space.xl).padding(.top, 14).padding(.bottom, managing ? 110 : DS.Space.pageBottom)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             } else if !allNovelPlugins.isEmpty {
-                Text("小说插件已自动接入「搜书」与「排行榜」；如需卸载或更新，请前往「我的 → 插件」。")
+                Text("小说插件已自动接入「搜书」与「排行榜」；如需卸载或更新，请前往「我的 → 插件管理」。")
                     .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                     .padding(.horizontal, DS.Space.xl).padding(.top, 14).padding(.bottom, DS.Space.pageBottom)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -214,7 +214,7 @@ struct NovelSourcesView: View {
                             withAnimation(DS.select) { managing = false; selectedIDs = [] }
                         } label: {
                             Text("完成").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                                .padding(.horizontal, 14).frame(height: 36)
+                                .padding(.horizontal, DS.Space.page).frame(height: 36)
                                 .background(Capsule().fill(STVTheme.accentSoft))
                         }
                         .buttonStyle(PressScale())
@@ -477,12 +477,12 @@ struct NovelSourcesView: View {
         return HStack(spacing: 12) {
             if managing {
                 Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                    .font(.stv(21, weight: .semibold))
+                    .font(.stv(20, weight: .semibold))
                     .foregroundStyle(checked ? STVTheme.accent : STVTheme.tertiary)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(s.bookSourceName).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(s.bookSourceName).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                         .opacity(dim ? 0.5 : 1)
                     if let badge = typeBadge(s) { DSStatus(text: badge, tone: .accent) }
                     if !s.supported { DSStatus(text: "暂不支持", tone: .muted) }
@@ -764,7 +764,7 @@ struct NovelSearchView: View {
                     query = item.title
                     run()
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Image(systemName: "magnifyingglass").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
                         Text(item.title).font(.stv(15)).foregroundStyle(STVTheme.text).lineLimit(1)
                         if !item.author.isEmpty {
@@ -1017,9 +1017,12 @@ struct WebCover: View {
 /// Aligned with DramaDetailView: blurred cover hero, single 3-column metrics strip, ink CTA + round buttons, open hairline sections.
 struct NovelWebDetailView: View {
     let items: [LegadoSearchItem]
-    var onRead: ((NovelBook) -> Void)? = nil
+    /// (书, 试读起始章, 是否试读预览)
+    var onRead: ((NovelBook, Int?, Bool) -> Void)? = nil
     @State private var reading: NovelBook?
     @State private var readingOpensToc = false
+    @State private var readingStartChapter: Int?
+    @State private var readingPreview = false
     var resumeFrom: NovelBook? = nil
     @State private var pick = 0
     @State private var info: LegadoBookInfo?
@@ -1040,6 +1043,7 @@ struct NovelWebDetailView: View {
     @State private var choosingSource = false
     @State private var introOpen = false
     @State private var cachedChapters = 0
+    @State private var confirmRemoveShelf = false
     private final class ScrollTrack { var turn: CGFloat = 0 }
 
     private var allItems: [LegadoSearchItem] { items + alternatives.filter { candidate in !items.contains { $0.id == candidate.id } } }
@@ -1136,9 +1140,9 @@ struct NovelWebDetailView: View {
                     Hairline()
                     // 目录行：进阅读器并打开目录面板，停在原进度处；绝不跳最后一章覆盖进度。
                     Button { read(open: true, openToc: true) } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: DS.Space.s10) {
                             Text("目录").dsFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
-                            Text(!latest.isEmpty ? "最新：" + latest : (toc?.last?.title ?? onShelf?.chapters.last?.title ?? "暂无章节信息"))
+                            Text(!latest.isEmpty ? "最新：" + latest : (toc?.last?.title ?? onShelf?.chapters.last?.title ?? "还没有章节信息"))
                                 .dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if loading && chapterCount == 0 { DSSpinner(size: 15) }
@@ -1156,7 +1160,7 @@ struct NovelWebDetailView: View {
                     Hairline()
 
                     Button { choosingSource = true } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: DS.Space.s10) {
                             Text("书源").dsFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
                             HStack(spacing: 6) {
                                 Circle().fill(STVTheme.ok).frame(width: 6, height: 6)
@@ -1182,7 +1186,7 @@ struct NovelWebDetailView: View {
                 if !isMedia, chapterCount > 0 {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("试读章节").dsFont(18, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
+                            Text("试读章节").dsFont(17, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
                             Spacer()
                             Text("点击直接阅读").dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary)
                         }
@@ -1191,7 +1195,7 @@ struct NovelWebDetailView: View {
                         ForEach(0..<min(3, chapterCount), id: \.self) { index in
                             if index > 0 { Hairline() }
                             Button { read(open: true, chapter: index) } label: {
-                                HStack(spacing: 10) {
+                                HStack(spacing: DS.Space.s10) {
                                     Text(String(format: "%02d", index + 1))
                                         .font(.stv(12, weight: .semibold).monospacedDigit()).foregroundStyle(STVTheme.tertiary)
                                         .frame(width: 20, alignment: .leading)
@@ -1211,7 +1215,7 @@ struct NovelWebDetailView: View {
                 }
 
                 if let error {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
                         Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm)
                         Button { Task { await load() } } label: { MiniButtonLabel(title: "重试") }.buttonStyle(PressScale())
                     }
@@ -1245,7 +1249,11 @@ struct NovelWebDetailView: View {
             if !Task.isCancelled { cachedChapters = count }
         }
         .onDisappear { sourceTask?.cancel() }
-        .fullScreenCover(item: $reading) { NovelReaderView(book: $0, openToc: readingOpensToc) }
+        .fullScreenCover(item: $reading) { NovelReaderView(book: $0, openToc: readingOpensToc, startChapter: readingStartChapter, preview: readingPreview) }
+        .dsConfirm("移出书架？", isPresented: $confirmRemoveShelf,
+                   message: "会同时删除阅读进度和本机保存的文件。", confirm: "移出书架") {
+            if let book = onShelf { store.remove(book) }
+        }
         .sheet(item: $downloadBook) { book in NovelDownloadView(book: book) }
         .sheet(isPresented: $choosingSource) { sourceSheet }
         .fullScreenCover(isPresented: $showingMedia) {
@@ -1277,16 +1285,16 @@ struct NovelWebDetailView: View {
 
     /// 换源: every known source of this book, plus the search for more.
     private var sourceSheet: some View {
-        DSSheet("换源", subtitle: "共 \(allItems.count) 个可用书源") {
+        AppModalContainer("换源", subtitle: "共 \(allItems.count) 个可用书源") {
             DSOptionList(options: Array(allItems.indices), selected: pick, label: { allItems.indices.contains($0) ? allItems[$0].sourceName : "" },
                          note: { allItems.indices.contains($0) ? (allItems[$0].latest.isEmpty ? nil : "最新：" + allItems[$0].latest) : nil }) { i in
                 pick = i
                 choosingSource = false
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 if findingSources {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         DSSpinner(size: 16)
                         Text("正在查找其他书源…").dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary)
                         Spacer(minLength: 0)
@@ -1313,8 +1321,11 @@ struct NovelWebDetailView: View {
                     DSBackButton(tone: pinned ? .glass : .overlay) { dismiss() }
                     Spacer(minLength: 0)
                     HStack(spacing: 0) {
-                        barIcon(onShelf == nil ? "bookmark" : "bookmark.fill", active: onShelf != nil, enabled: canOpen && onShelf == nil && !isMedia) { read(open: false) }
-                            .accessibilityLabel(onShelf == nil ? "加入书架" : "已在书架")
+                        barIcon(onShelf == nil ? "bookmark" : "bookmark.fill", active: onShelf != nil,
+                                enabled: !isMedia && (onShelf != nil || canOpen)) {
+                            if onShelf != nil { confirmRemoveShelf = true } else { read(open: false) }
+                        }
+                            .accessibilityLabel(onShelf == nil ? "加入书架" : "移出书架")
                             .accessibilityIdentifier("detail.add")
                         barIcon("arrow.down.to.line", active: false, enabled: canOpen && !isMedia) { downloadBook = onShelf ?? store.addWeb(item, info: info, toc: toc ?? []) }
                             .accessibilityLabel("下载")
@@ -1355,16 +1366,10 @@ struct NovelWebDetailView: View {
     private var floatingBar: some View {
         ZStack(alignment: .bottom) {
             if canOpen, actionsOut {
-                LiquidGlassGroup(spacing: 14) {
-                    HStack(spacing: 10) {
+                LiquidGlassGroup(spacing: DS.Space.s14) {
+                    HStack(spacing: DS.Space.s10) {
+                        // 下载只留顶栏一处，底栏只放阅读主按钮。
                         readButton(height: 54, expand: !barCompact)
-                        if !isMedia {
-                            Button { downloadBook = onShelf ?? store.addWeb(item, info: info, toc: toc ?? []) } label: {
-                                Image(systemName: "arrow.down.to.line").font(.stv(19, weight: .medium)).foregroundStyle(STVTheme.text)
-                                    .frame(width: 54, height: 54).liquidGlass(Circle(), interactive: true).contentShape(Circle())
-                            }
-                            .buttonStyle(GlassPress()).accessibilityLabel("下载")
-                        }
                         if barCompact { Spacer(minLength: 0) }
                     }
                 }
@@ -1409,7 +1414,7 @@ struct NovelWebDetailView: View {
                     }
                     .buttonStyle(PressScale())
                     Text(title)
-                        .dsFont(23, .heavy, relativeTo: .title2)
+                        .dsFont(24, .heavy, relativeTo: .title2)
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(2)
                         .padding(.top, 8)
@@ -1440,7 +1445,7 @@ struct NovelWebDetailView: View {
             )
         }
         .padding(.vertical, 13)
-        .dsCard(DS.Radius.xl)
+        .dsCard(DS.Radius.lg)
         .padding(.horizontal, DS.Space.page)
     }
 
@@ -1475,7 +1480,7 @@ struct NovelWebDetailView: View {
                 enqueue()
             }
         }
-        if !Task.isCancelled, alternatives.isEmpty { error = "暂未找到可用的同名书籍来源，可在书源管理中启用更多源后重试" }
+        if !Task.isCancelled, alternatives.isEmpty { error = "没有找到可用的同名书籍来源，可在书源管理中启用更多源后重试" }
     }
 
     private func load() async {
@@ -1492,27 +1497,50 @@ struct NovelWebDetailView: View {
             guard token == loadGeneration, !Task.isCancelled else { return }
             if t.isEmpty { error = "这本书没有可读目录，可能已下架、受限或书源失效。可换一本书或切换书源后重试。" } else { toc = t }
         } catch {
-            if token == loadGeneration, !Task.isCancelled { self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+            if token == loadGeneration, !Task.isCancelled { self.error = userMessage(error) }
         }
         if token == loadGeneration { loading = false }
+    }
+
+    /// 换源旧书：阅读器换源明确传入的 resumeFrom；详情页内换源则认书架上同名同作者的网文书。
+    /// 本地导入书不参与（同名可能是用户自己的文件，绝不自动删）。
+    private func switchCandidate(excluding b: NovelBook) -> NovelBook? {
+        if let old = resumeFrom, old.id != b.id, store.book(old.id) != nil { return old }
+        func norm(_ s: String) -> String {
+            s.components(separatedBy: .whitespacesAndNewlines).joined().lowercased()
+        }
+        let title = norm(b.title)
+        guard !title.isEmpty else { return nil }
+        let author = norm(b.author ?? "")
+        let candidates = store.books.filter { other in
+            guard other.id != b.id, other.isWeb, norm(other.title) == title else { return false }
+            let otherAuthor = norm(other.author ?? "")
+            return author.isEmpty || otherAuthor.isEmpty || otherAuthor == author
+        }
+        return candidates.max {
+            (store.progress[$0.id]?.updatedAt ?? $0.addedAt) < (store.progress[$1.id]?.updatedAt ?? $1.addedAt)
+        }
     }
 
     private func read(open: Bool, chapter: Int? = nil, openToc: Bool = false) {
         if let saved = onShelf, let toc, !toc.isEmpty, saved.chapterURLs != toc.map(\.url) { store.updateToc(saved, toc) }
         let b = onShelf ?? store.addWeb(item, info: info, toc: toc ?? [])
+        // 只有主阅读按钮算确认换源：试读/目录只是看看，不迁移、不写进度。
+        let commitSwitch = open && chapter == nil && !openToc
         if source?.isMedia == true {
             if open {
-                if let old = resumeFrom, old.id != b.id { store.transferProgress(from: old, to: b) }
+                if commitSwitch, let old = switchCandidate(excluding: b) { store.transferProgress(from: old, to: b) }
                 mediaChapter = chapter ?? (store.progress[b.id]?.chapter ?? 0)
                 showingMedia = true
             }
             return
         }
         if open {
-            if let old = resumeFrom, old.id != b.id { store.transferProgress(from: old, to: b) }
-            if let chapter, b.chapters.indices.contains(chapter) { store.record(b, chapter: chapter, offset: 0) }
+            if commitSwitch, let old = switchCandidate(excluding: b) { store.transferProgress(from: old, to: b) }
             readingOpensToc = openToc
-            if let onRead { onRead(b) } else { reading = b }
+            readingStartChapter = chapter
+            readingPreview = chapter != nil
+            if let onRead { onRead(b, chapter, chapter != nil) } else { reading = b }
         }
     }
 }

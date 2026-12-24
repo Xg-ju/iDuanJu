@@ -150,7 +150,7 @@ extension HongguoClient {
             return web
         }
         if lastErr is PlayerEmptyBody {
-            throw ProviderError.upstream("取流被上游空包拒绝，请稍后重试或在「我的」重置红果设备")
+            throw ProviderError.upstream("取流被上游空包拒绝，已自动重置红果设备注册，请稍后重试")
         }
         throw lastErr
     }

@@ -4,7 +4,7 @@ import UIKit
 // MARK: - Yimeng Original Design System Tokens (1:1 with yimeng/ios/Yimeng/Theme.swift & Doodle.swift)
 
 enum YMTheme {
-    /// 高亮色统一走全局强调色（未自定义时即原来的荧光绿 / 橄榄绿）。
+    /// 高亮色统一走全局强调色（默认晴空青）。
     static var lime: Color { STVTheme.accentPrimary }
     static var limeLight: Color { STVTheme.accentPrimary }
     static let heart = Color(red: 1.0, green: 0.373, blue: 0.659)        // #FF5FA8
@@ -24,10 +24,19 @@ enum YMTheme {
     static func secondary(_ s: ColorScheme) -> Color { STVTheme.secondary }
     static func fill(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06) }
     static func divider(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.08) }
-    static func dashBorder(_ s: ColorScheme) -> Color { s == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.12) }
 }
 
-/// Deterministic PRNG (SplitMix64) so every track gets its own reproducible hand-drawn doodle ornament.
+
+// MARK: - Hand-Drawn Procedural Shapes（收敛批4.5 手绘预算恢复）
+//
+// 批3「装饰清零」删掉的手绘形状按预算取回：星星 / 蜡笔波浪 / 涂鸦下划线 /
+// 涂鸦圈。预算（见 DesignKit DSHandDrawn）：默认主题只在页面大标题、选中态
+// tab 下划线、空状态点睛，一屏最多两处；分区标题 / 设置行 / 侧栏未选中 /
+// 卡片上不出现。手绘金主题在此基础上全站虚线描边连贯切换。
+// 不恢复：YMWobblyFrame / YMCrownScribble（卡片与海报角标装饰，预算外）、
+// YMAnimatedWave（持续动画无必要，大标题用静态双描波浪）。
+
+/// Deterministic PRNG (SplitMix64)，涂鸦圈的可复现抖动种子。
 struct YMSeededRNG {
     private var state: UInt64
     init(_ seed: UInt64) { self.state = seed == 0 ? 0x9E3779B97F4A7C15 : seed }
@@ -43,80 +52,24 @@ struct YMSeededRNG {
     }
 }
 
-// MARK: - Hand-Drawn Procedural Shapes (WobblyFrame, ScribbleCircle, ScribbleUnderline, Crown, Wave, Ticket)
-
-struct YMWobblyFrame: Shape {
-    var seed: UInt64 = 7
-    var inset: CGFloat = 4
+/// 四角星（大标题 / 空状态点睛）。
+struct YMDoodleSparkle: Shape {
     func path(in r: CGRect) -> Path {
-        var rng = YMSeededRNG(seed)
-        let rr = r.insetBy(dx: inset, dy: inset)
-        let pts = [
-            CGPoint(x: rr.minX, y: rr.minY),
-            CGPoint(x: rr.maxX, y: rr.minY),
-            CGPoint(x: rr.maxX, y: rr.maxY),
-            CGPoint(x: rr.minX, y: rr.maxY)
-        ]
         var p = Path()
-        for pass in 0..<2 {
-            let amp = min(3.2, max(1.2, r.width / 42))
-            let j: (CGFloat) -> CGFloat = { v in
-                v + CGFloat(rng.range(-Double(amp), Double(amp))) * (pass == 0 ? 1.0 : 1.55)
-            }
-            p.move(to: CGPoint(x: j(pts[0].x), y: j(pts[0].y)))
-            for i in 1...4 {
-                let a = pts[(i - 1) % 4], b = pts[i % 4]
-                let mid = CGPoint(x: j((a.x + b.x) / 2), y: j((a.y + b.y) / 2))
-                p.addQuadCurve(to: CGPoint(x: j(b.x), y: j(b.y)), control: mid)
-            }
-        }
-        return p
-    }
-}
-
-struct YMScribbleCircle: Shape {
-    var seed: UInt64 = 19
-    func path(in r: CGRect) -> Path {
-        var rng = YMSeededRNG(seed)
         let cx = r.midX, cy = r.midY
-        let rx = r.width * 0.48, ry = r.height * 0.45
-        var p = Path()
-        let steps = 42
-        for i in 0...steps {
-            let t = Double(i) / Double(steps)
-            let a = t * 2 * .pi * 1.08 - 0.35
-            let wob = 1.0 + 0.05 * sin(a * 3) + rng.range(-0.025, 0.025)
-            let pt = CGPoint(x: cx + CGFloat(cos(a) * wob) * rx, y: cy + CGFloat(sin(a) * wob) * ry)
-            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-        }
-        return p
-    }
-}
-
-struct YMScribbleUnderline: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + 2, y: r.midY + 1.5))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - 2, y: r.midY - 0.8), control: CGPoint(x: r.midX, y: r.minY + 1))
-        return p
-    }
-}
-
-struct YMCrownScribble: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + 1, y: r.maxY - 1))
-        p.addLine(to: CGPoint(x: r.minX + r.width * 0.14, y: r.minY + r.height * 0.25))
-        p.addLine(to: CGPoint(x: r.minX + r.width * 0.36, y: r.maxY * 0.62))
-        p.addLine(to: CGPoint(x: r.midX, y: r.minY + 0.5))
-        p.addLine(to: CGPoint(x: r.minX + r.width * 0.64, y: r.maxY * 0.62))
-        p.addLine(to: CGPoint(x: r.maxX - r.width * 0.14, y: r.minY + r.height * 0.25))
-        p.addLine(to: CGPoint(x: r.maxX - 1, y: r.maxY - 1))
+        let rx = r.width * 0.48, ry = r.height * 0.48
+        p.move(to: CGPoint(x: cx, y: cy - ry))
+        p.addQuadCurve(to: CGPoint(x: cx + rx, y: cy), control: CGPoint(x: cx + rx * 0.14, y: cy - ry * 0.14))
+        p.addQuadCurve(to: CGPoint(x: cx, y: cy + ry), control: CGPoint(x: cx + rx * 0.14, y: cy + ry * 0.14))
+        p.addQuadCurve(to: CGPoint(x: cx - rx, y: cy), control: CGPoint(x: cx - rx * 0.14, y: cy + ry * 0.14))
+        p.addQuadCurve(to: CGPoint(x: cx, y: cy - ry), control: CGPoint(x: cx - rx * 0.14, y: cy - ry * 0.14))
         p.closeSubpath()
         return p
     }
 }
 
+/// 蜡笔波浪线（选中态 tab 下划线 / 大标题下波浪）。phase 供动画插值，
+/// 静态使用恒 0。
 struct YMCrayonWave: Shape {
     var waves: Int = 4
     var phase: CGFloat = 0
@@ -137,52 +90,37 @@ struct YMCrayonWave: Shape {
     }
 }
 
-/// Continuously flowing double-pass hand-drawn crayon wave (pauses automatically under Reduce Motion).
-struct YMAnimatedWave: View {
-    var waves: Int = 4
-    var color: Color
-    var lineWidth: CGFloat = 2.0
-    var speed: Double = 2.2
-    var active: Bool = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.rootTabActive) private var rootTabActive
-    @State private var phase: CGFloat = 0
-
-    private var shouldAnimate: Bool { active && rootTabActive && scenePhase == .active && !reduceMotion }
-
-    var body: some View {
-        ZStack {
-            YMCrayonWave(waves: waves, phase: phase)
-                .stroke(color.opacity(0.32), style: StrokeStyle(lineWidth: lineWidth * 0.85, lineCap: .round, lineJoin: .round))
-                .offset(x: 0.7, y: 0.8)
-            YMCrayonWave(waves: waves, phase: phase)
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-        }
-        .onAppear { restartWave() }
-        .onDisappear { stopWave() }
-        .compatOnChange(of: speed) { _ in restartWave() }
-        .compatOnChange(of: shouldAnimate) { _ in restartWave() }
-    }
-
-    private func stopWave() {
-        var tx = Transaction()
-        tx.disablesAnimations = true
-        withTransaction(tx) { phase = 0 }
-    }
-
-    private func restartWave() {
-        stopWave()
-        guard shouldAnimate else { return }
-        let period = max(0.8, (Double.pi * 2.0) / max(speed, 0.25))
-        DispatchQueue.main.async {
-            guard shouldAnimate else { return }
-            withAnimation(.linear(duration: period).repeatForever(autoreverses: false)) {
-                phase = .pi * 2
-            }
-        }
+/// 涂鸦下划线（单段弧线；大标题波浪的轻量变体，保留供点睛位选用）。
+struct YMScribbleUnderline: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + 2, y: r.midY + 1.5))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - 2, y: r.midY - 0.8), control: CGPoint(x: r.midX, y: r.minY + 1))
+        return p
     }
 }
+
+/// 涂鸦圈（空状态图标盘外圈，一屏一处）。
+struct YMScribbleCircle: Shape {
+    var seed: UInt64 = 19
+    func path(in r: CGRect) -> Path {
+        var rng = YMSeededRNG(seed)
+        let cx = r.midX, cy = r.midY
+        let rx = r.width * 0.48, ry = r.height * 0.45
+        var p = Path()
+        let steps = 42
+        for i in 0...steps {
+            let t = Double(i) / Double(steps)
+            let a = t * 2 * .pi * 1.08 - 0.35
+            let wob = 1.0 + 0.05 * sin(a * 3) + rng.range(-0.025, 0.025)
+            let pt = CGPoint(x: cx + CGFloat(cos(a) * wob) * rx, y: cy + CGFloat(sin(a) * wob) * ry)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        return p
+    }
+}
+
+
 
 /// Unified Yimeng hand-drawn double-pass crayon tab glyphs (1:1 with YMIcons.swift).
 enum YMTabGlyph: Int {
@@ -241,7 +179,7 @@ enum YMTabGlyph: Int {
     }
 }
 
-/// Double-pass crayon stroke icon with animated stroke draw-in when activated (1:1 with Yimeng `YMIcon`).
+/// Tab glyph icon, single stroke（双描涂鸦已清零，收敛批3）, draw-in when activated.
 struct YMTabIcon: View {
     let glyph: YMTabGlyph
     var size: CGFloat = 21
@@ -253,15 +191,9 @@ struct YMTabIcon: View {
         let ink = active ? YMTheme.accent(scheme) : YMTheme.fg(scheme).opacity(0.68)
         let path = glyph.path(in: size)
         let lw: CGFloat = active ? 1.85 : 1.55
-        ZStack {
-            path
-                .trim(from: 0, to: drawn)
-                .stroke(ink.opacity(0.32), style: StrokeStyle(lineWidth: lw * 0.82, lineCap: .round, lineJoin: .round))
-                .offset(x: 0.65, y: 0.7)
-            path
-                .trim(from: 0, to: drawn)
-                .stroke(ink, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
-        }
+        path
+            .trim(from: 0, to: drawn)
+            .stroke(ink, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
         .frame(width: size, height: size)
         .scaleEffect(active ? 1.04 : 1.0)
         .animation(.spring(response: 0.30, dampingFraction: 0.68), value: active)
@@ -279,29 +211,29 @@ struct YMDockSurface<S: InsettableShape>: View {
     let shape: S
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.appVisualTheme) private var visualTheme
 
     var body: some View {
+        // 手绘金：暖金底 + 金色虚线描边，与卡片/胶囊同一手绘语言；
+        // 默认档保持曜石灰/暖纸实线（批4.5 前 dock 在手绘金下仍是素面灰）。
+        let gold = visualTheme == .doodleGold
         ZStack {
             if !reduceTransparency {
                 shape.fill(.ultraThinMaterial)
                     .environment(\.colorScheme, scheme)
             }
             shape.fill(
-                scheme == .dark
-                    ? Color(red: 0.055, green: 0.055, blue: 0.068).opacity(reduceTransparency ? 0.94 : 0.74)
-                    : Color(red: 0.985, green: 0.980, blue: 0.968).opacity(reduceTransparency ? 0.96 : 0.84)
+                gold
+                    ? STVTheme.bar
+                    : (scheme == .dark
+                        ? Color(red: 0.055, green: 0.055, blue: 0.068).opacity(reduceTransparency ? 0.94 : 0.74)
+                        : Color(red: 0.985, green: 0.980, blue: 0.968).opacity(reduceTransparency ? 0.96 : 0.84))
             )
-            if S.self == Circle.self {
-                shape.strokeBorder(
-                    scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.09),
-                    lineWidth: 0.9
-                )
-            } else {
-                shape.strokeBorder(
-                    scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.09),
-                    style: StrokeStyle(lineWidth: 1.0, lineCap: .round, dash: [6, 4])
-                )
-            }
+            shape.strokeBorder(
+                gold ? STVTheme.cardBorder
+                     : (scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.09)),
+                style: DSHandDrawn.rimStyle(gold: gold, lineWidth: 0.8)
+            )
         }
         .shadow(color: .black.opacity(scheme == .dark ? 0.42 : 0.10), radius: 14, y: 6)
         .allowsHitTesting(false)
@@ -334,9 +266,12 @@ struct YMControlSurface<S: InsettableShape>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.stvCardOpacity) private var cardOpacity
+    @Environment(\.appVisualTheme) private var visualTheme
 
     private var isDark: Bool { onMedia || scheme == .dark }
-    private var isCircle: Bool { S.self == Circle.self }
+    /// 手绘金描边只切非媒体面：压在视频/海报上的控件保持白描边，
+    /// 不随主题变金（媒体 chrome 与页面主题解耦）。
+    private var gold: Bool { visualTheme == .doodleGold && !onMedia }
 
     var body: some View {
         ZStack {
@@ -352,25 +287,21 @@ struct YMControlSurface<S: InsettableShape>: View {
                         .environment(\.colorScheme, isDark ? .dark : .light)
                 }
                 shape.fill(
-                    isDark
-                        ? Color(red: 0.072, green: 0.072, blue: 0.088).opacity(reduceTransparency ? 0.94 : 0.80)
-                        : Color(red: 0.996, green: 0.993, blue: 0.986).opacity(reduceTransparency ? 0.96 : 0.86)
+                    gold
+                        ? STVTheme.bar
+                        : (isDark
+                            ? Color(red: 0.072, green: 0.072, blue: 0.088).opacity(reduceTransparency ? 0.94 : 0.80)
+                            : Color(red: 0.996, green: 0.993, blue: 0.986).opacity(reduceTransparency ? 0.96 : 0.86))
                 )
             } else {
                 shape.fill(STVTheme.card(opacity: cardOpacity))
             }
             let rimColor = onMedia
                 ? Color.white.opacity(0.22)
-                : (isDark ? Color.white.opacity(floating ? 0.13 : 0.14) : Color.black.opacity(floating ? 0.09 : 0.10))
-            if isCircle || onMedia {
-                // Continuous refined rim on small circular/overlay buttons prevents serrated sawtooth edges.
-                shape.strokeBorder(rimColor, lineWidth: 0.9)
-            } else {
-                shape.strokeBorder(
-                    rimColor,
-                    style: StrokeStyle(lineWidth: 0.95, lineCap: .round, dash: [5.5, 3.8])
-                )
-            }
+                : gold
+                    ? STVTheme.cardBorder
+                    : (isDark ? Color.white.opacity(floating ? 0.13 : 0.14) : Color.black.opacity(floating ? 0.09 : 0.10))
+            shape.strokeBorder(rimColor, style: DSHandDrawn.rimStyle(gold: gold, lineWidth: 0.8))
         }
         .shadow(
             color: onMedia
@@ -412,21 +343,6 @@ extension View {
     }
 }
 
-/// Delicate 4-point hand-drawn sparkle accent used next to editorial section titles.
-struct YMDoodleSparkle: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        let cx = r.midX, cy = r.midY
-        let rx = r.width * 0.48, ry = r.height * 0.48
-        p.move(to: CGPoint(x: cx, y: cy - ry))
-        p.addQuadCurve(to: CGPoint(x: cx + rx, y: cy), control: CGPoint(x: cx + rx * 0.14, y: cy - ry * 0.14))
-        p.addQuadCurve(to: CGPoint(x: cx, y: cy + ry), control: CGPoint(x: cx + rx * 0.14, y: cy + ry * 0.14))
-        p.addQuadCurve(to: CGPoint(x: cx - rx, y: cy), control: CGPoint(x: cx - rx * 0.14, y: cy + ry * 0.14))
-        p.addQuadCurve(to: CGPoint(x: cx, y: cy - ry), control: CGPoint(x: cx - rx * 0.14, y: cy - ry * 0.14))
-        p.closeSubpath()
-        return p
-    }
-}
 
 /// Physical perforated ticket stub (`今日乐签`) with semicircular top/bottom punch notches at `notchX`.
 struct YMTicketShape: Shape {
@@ -455,37 +371,14 @@ struct YMTicketShape: Shape {
     }
 }
 
-// MARK: - Signature Yimeng Components (YMCard, DoodleTabs, RankBadge, ChartCollage, YMToggle, DreamField)
+// MARK: - Yimeng Components (ChartCollage, YMToggle)
 
-struct YMCardModifier: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    /// 同 DSCardGround：读 environment 才能随卡片透明度滑杆失效重绘。
-    @Environment(\.stvCardOpacity) private var cardOpacity
-    var radius: CGFloat = 20
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .background(
-                // 自定义背景开启时与全站卡片同一档（STVTheme.card）；
-                // 此前写死浅 0.92 / 深 0.08，滑杆对音乐卡完全不起作用。
-                // 未开背景保持音乐页原观感。
-                shape.fill(STVTheme.backgroundActive
-                    ? STVTheme.card(opacity: cardOpacity)
-                    : (scheme == .light ? Color.white.opacity(0.92) : YMTheme.fill(scheme)))
-            )
-            .overlay(
-                shape.strokeBorder(YMTheme.dashBorder(scheme), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-            )
-    }
-}
 
-extension View {
-    func ymCard(radius: CGFloat = 20) -> some View { modifier(YMCardModifier(radius: radius)) }
-}
 
-/// Hand-drawn lime crayon-wave toggle (`YMToggleStyle` from yimeng).
+/// Music toggle: accent capsule when on（手绘金关态虚线描边，与 DSSwitch 同口径）。
 struct YMToggleStyle: ToggleStyle {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appVisualTheme) private var visualTheme
     func makeBody(configuration: Configuration) -> some View {
         HStack {
             configuration.label
@@ -501,15 +394,10 @@ struct YMToggleStyle: ToggleStyle {
                         .overlay(
                             Capsule().strokeBorder(
                                 configuration.isOn ? Color.clear : YMTheme.fg(scheme).opacity(0.24),
-                                style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                                style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !configuration.isOn,
+                                                            lineWidth: 0.8, dash: [4.5, 3.5])
                             )
                         )
-                    if configuration.isOn {
-                        YMCrayonWave(waves: 3)
-                            .stroke(Color.black.opacity(0.32), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                            .frame(width: 24, height: 10)
-                            .padding(.trailing, 24)
-                    }
                     Circle()
                         .fill(Color.white)
                         .frame(width: 22, height: 22)
@@ -523,38 +411,6 @@ struct YMToggleStyle: ToggleStyle {
     }
 }
 
-/// Gold / Silver / Bronze hand-drawn circle rank badge with tiny crown on #1.
-struct YMRankBadge: View {
-    let rank: Int
-    private var tint: Color {
-        switch rank {
-        case 1: YMTheme.gold
-        case 2: YMTheme.silver
-        case 3: YMTheme.bronze
-        default: .secondary
-        }
-    }
-    var body: some View {
-        ZStack(alignment: .top) {
-            if rank == 1 {
-                YMCrownScribble()
-                    .stroke(YMTheme.gold, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 11, height: 7)
-                    .offset(y: -8)
-            }
-            ZStack {
-                YMScribbleCircle(seed: UInt64(rank * 31 + 5))
-                    .fill(tint.opacity(0.18))
-                YMScribbleCircle(seed: UInt64(rank * 31 + 5))
-                    .stroke(tint, lineWidth: 1.3)
-                Text("\(rank)")
-                    .font(.stv(11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(tint)
-            }
-            .frame(width: 20, height: 20)
-        }
-    }
-}
 
 /// Three fanned Polaroid covers for chart rows (`ChartCollage`).
 struct YMChartCollage: View {
@@ -691,7 +547,7 @@ struct YMCoverImage: View {
         )
         .overlay {
             Image(systemName: "music.note")
-                .font(.stv(16, weight: .semibold))
+                .font(.stv(15, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.35))
         }
     }
@@ -703,163 +559,5 @@ private struct YMClipShapeModifier: ViewModifier {
     func body(content: Content) -> some View {
         if isCircle { content.clipShape(Circle()) }
         else { content.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)) }
-    }
-}
-
-/// Cover-derived breathing DreamField backdrop for Now Playing & iPad Vinyl Stage.
-struct YMDreamField: View, Equatable {
-    let seed: UInt64
-    var dimForLyrics: Bool = false
-
-    private var palette: [Color] {
-        var rng = YMSeededRNG(seed)
-        let h1 = rng.range(0.0, 1.0)
-        let h2 = (h1 + rng.range(0.08, 0.22)).truncatingRemainder(dividingBy: 1.0)
-        let h3 = (h1 + rng.range(0.32, 0.55)).truncatingRemainder(dividingBy: 1.0)
-        return [
-            Color(hue: h1, saturation: 0.62, brightness: 0.34),
-            Color(hue: h2, saturation: 0.58, brightness: 0.28),
-            Color(hue: h3, saturation: 0.52, brightness: 0.24),
-            Color(red: 0.05, green: 0.05, blue: 0.07)
-        ]
-    }
-
-    var body: some View {
-        let cols = palette
-        ZStack {
-            ZStack {
-                Color(red: 0.04, green: 0.04, blue: 0.055)
-                RadialGradient(
-                    colors: [cols[0].opacity(0.92), cols[0].opacity(0.28), .clear],
-                    center: UnitPoint(x: 0.18, y: 0.16),
-                    startRadius: 10,
-                    endRadius: 340
-                )
-                RadialGradient(
-                    colors: [cols[1].opacity(0.88), cols[1].opacity(0.24), .clear],
-                    center: UnitPoint(x: 0.86, y: 0.34),
-                    startRadius: 10,
-                    endRadius: 310
-                )
-                RadialGradient(
-                    colors: [cols[2].opacity(0.86), cols[2].opacity(0.22), .clear],
-                    center: UnitPoint(x: 0.25, y: 0.78),
-                    startRadius: 10,
-                    endRadius: 330
-                )
-                LinearGradient(
-                    colors: [.black.opacity(0.16), .clear, .black.opacity(0.42)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .drawingGroup()
-
-            Color(red: 0.047, green: 0.039, blue: 0.055)
-                .opacity(dimForLyrics ? 0.54 : 0)
-                .animation(.easeOut(duration: 0.18), value: dimForLyrics)
-        }
-        .ignoresSafeArea()
-    }
-}
-
-/// Deterministic hand-drawn doodle halo around Now Playing album cover (`DoodleLayer`).
-struct YMDoodleCoverHalo: View {
-    let seed: UInt64
-    var body: some View {
-        ZStack {
-            YMWobblyFrame(seed: seed, inset: -10)
-                .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            YMWobblyFrame(seed: seed ^ 0x55, inset: -14)
-                .stroke(YMTheme.lime.opacity(0.32), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, dash: [10, 8]))
-            Image(systemName: "sparkle")
-                .font(.stv(14, weight: .light))
-                .foregroundStyle(YMTheme.lime.opacity(0.85))
-                .offset(x: 138, y: -124)
-            Image(systemName: "moon.stars")
-                .font(.stv(13, weight: .light))
-                .foregroundStyle(Color.white.opacity(0.65))
-                .offset(x: -136, y: -116)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// Spinning 33⅓ rpm vinyl record + hand-drawn spring tonearm for iPad Landscape Now Playing.
-struct YMVinylTurntable: View {
-    let coverURL: String
-    let isPlaying: Bool
-    let seed: UInt64
-    @State private var spinAngle: Double = 0
-
-    var body: some View {
-        ZStack {
-            // 保留字面量：媒体浮层大圆角（>DS.Radius.xxl），吸附会超 ±2pt。
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color.black.opacity(0.36))
-                .overlay(
-                    YMWobblyFrame(seed: seed, inset: 6)
-                        .stroke(Color.white.opacity(0.32), lineWidth: 1.4)
-                )
-
-            ZStack {
-                // Grooved black vinyl disc
-                Circle()
-                    .fill(RadialGradient(colors: [Color(white: 0.14), Color(white: 0.05), Color(white: 0.08)], center: .center, startRadius: 48, endRadius: 145))
-                    .frame(width: 268, height: 268)
-                    .overlay {
-                        ForEach(0..<8, id: \.self) { i in
-                            Circle()
-                                .stroke(Color.white.opacity(0.06), lineWidth: 0.8)
-                                .frame(width: CGFloat(130 + i * 18), height: CGFloat(130 + i * 18))
-                        }
-                    }
-                    .overlay(
-                        AngularGradient(
-                            colors: [.clear, .white.opacity(0.14), .clear, .white.opacity(0.10), .clear],
-                            center: .center
-                        )
-                        .clipShape(Circle())
-                    )
-                    .overlay {
-                        YMCoverImage(url: coverURL, isCircle: true)
-                            .dsPosterFrame(DS.Poster.Square.vinyl)
-                            .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1.5))
-                    }
-                    .overlay {
-                        Circle().fill(Color.black).frame(width: 14, height: 14)
-                            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                    }
-                    .rotationEffect(.degrees(spinAngle))
-
-                // Hand-drawn pivoting tonearm
-                VStack(spacing: 0) {
-                    Circle().fill(Color.white.opacity(0.22)).frame(width: 24, height: 24)
-                        .overlay(Circle().stroke(Color.white.opacity(0.65), lineWidth: 1.5))
-                    Rectangle().fill(Color.white.opacity(0.82)).frame(width: 3, height: 126)
-                    RoundedRectangle(cornerRadius: 3).fill(YMTheme.lime).frame(width: 11, height: 18)
-                }
-                .rotationEffect(.degrees(isPlaying ? 18 : -4), anchor: .top)
-                .offset(x: 112, y: -38)
-                .animation(.spring(response: 0.55, dampingFraction: 0.72), value: isPlaying)
-            }
-        }
-        .frame(width: 340, height: 340)
-        .onAppear { syncSpin(playing: isPlaying) }
-        .onChange(of: isPlaying) { playing in syncSpin(playing: playing) }
-    }
-
-    private func syncSpin(playing: Bool) {
-        if playing {
-            withAnimation(.linear(duration: 18).repeatForever(autoreverses: false)) {
-                spinAngle = 360
-            }
-        } else {
-            var tx = Transaction()
-            tx.disablesAnimations = true
-            withTransaction(tx) {
-                spinAngle = 0
-            }
-        }
     }
 }

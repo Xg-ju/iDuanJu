@@ -349,7 +349,7 @@ final class PluginHostContext: @unchecked Sendable {
                 return pack(r, text)
             }
             let host = r.url.host ?? url.host ?? ""
-            PluginLog.add(id, "☁︎ \(host) 触发站点验证，等待用户完成验证")
+            PluginLog.add(id, "☁︎ \(host) 触发网页验证，等待用户完成验证")
             if PluginVerifyHost.requestUserVerificationBlocking(self, url: r.url) {
                 req.setValue(learnedUA ?? Self.defaultUA, forHTTPHeaderField: "User-Agent")
                 if let again = try? net.perform(req, follow: follow, timeout: timeout, direct: direct, extraCookies: extraCookies) {

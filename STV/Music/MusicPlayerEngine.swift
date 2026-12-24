@@ -83,9 +83,15 @@ final class MusicPlayerEngine: ObservableObject {
     @Published private(set) var activeQualityLabel: String = ""
     @Published private(set) var activeEntitlement: MusicEntitlement = .full
     @Published private(set) var statusMessage: String?
-    @Published var playMode: MusicPlayMode = .loopAll
+    /// 播放模式/倍速持久化（收敛批6）：init 读回，didSet 落盘。
+    @Published var playMode: MusicPlayMode = .loopAll {
+        didSet { UserDefaults.standard.set(playMode.rawValue, forKey: "stv.music.playMode") }
+    }
     @Published var playbackRate: Float = 1.0 {
-        didSet { if isPlaying { player.rate = playbackRate } }
+        didSet {
+            UserDefaults.standard.set(playbackRate, forKey: "stv.music.playbackRate")
+            if isPlaying { player.rate = playbackRate }
+        }
     }
     @Published var showFullPlayer: Bool = false {
         didSet { if showFullPlayer { updateActiveLyric(at: clock.currentTime) } }
@@ -108,7 +114,7 @@ final class MusicPlayerEngine: ObservableObject {
     func debugPlaybackState() -> String {
         let item = player.currentItem
         let st = item?.status.rawValue ?? -1
-        let err = item?.error?.localizedDescription ?? "nil"
+        let err = item?.error?.localizedDescription ?? "nil" // 诊断串保留原文
         let errCode = (item?.error as NSError?)?.code ?? 0
         let errDom = (item?.error as NSError?)?.domain ?? ""
         let evs = item?.errorLog()?.events.map { "\($0.errorStatusCode):\($0.errorDomain):\($0.errorComment ?? "")" }.joined(separator: "|") ?? "none"
@@ -136,6 +142,9 @@ final class MusicPlayerEngine: ObservableObject {
     /// 覆盖新流。解析、播放项、预解析、淡入淡出、睡眠定时各用自己的代次，
     /// 异步结果回来先对代次再改状态。
     private var resolveGeneration = 0
+    /// 待记最近播放的代次：真正出声（timeControlStatus == .playing）才记，
+    /// 解析失败/试听未出声不进最近播放；同一代次只记一次。
+    private var pendingRecordGeneration: Int?
     private var itemGeneration = 0
     private var preResolveGeneration = 0
     private var fadeGeneration = 0
@@ -144,6 +153,14 @@ final class MusicPlayerEngine: ObservableObject {
     private var cachedArtwork: (url: String, image: UIImage)?
 
     private init() {
+        if let raw = UserDefaults.standard.string(forKey: "stv.music.playMode"),
+           let mode = MusicPlayMode(rawValue: raw) {
+            playMode = mode
+        }
+        let savedRate = UserDefaults.standard.float(forKey: "stv.music.playbackRate")
+        if savedRate.isFinite, savedRate >= 0.5, savedRate <= 2.0 {
+            playbackRate = savedRate
+        }
         player.automaticallyWaitsToMinimizeStalling = true
         installObservers()
         AppAudioArbiter.shared.musicHooks = AppAudioArbiter.MusicHooks(
@@ -190,17 +207,34 @@ final class MusicPlayerEngine: ObservableObject {
 
     func play(track: MusicTrack, in list: [MusicTrack]? = nil, openFull: Bool = false) {
         if let list, !list.isEmpty {
-            queue = list
-            currentIndex = list.firstIndex(where: { $0.id == track.id }) ?? 0
-        } else if !queue.contains(where: { $0.id == track.id }) {
-            queue.insert(track, at: 0)
-            currentIndex = 0
-        } else if let idx = queue.firstIndex(where: { $0.id == track.id }) {
+            if let idx = list.firstIndex(where: { MusicTrack.isSameSong($0, track) }) {
+                queue = list
+                currentIndex = idx
+            } else {
+                // track 不在给定列表：插到列表头播放，列表其余顺序保留。
+                queue = [track] + list
+                currentIndex = 0
+            }
+        } else if let idx = queue.firstIndex(where: { MusicTrack.isSameSong($0, track) }) {
             currentIndex = idx
+        } else {
+            // 不在队列：插入当前位置（原当前曲顺延为下一首），不打乱队列。
+            let insertAt = queue.isEmpty ? 0 : min(max(currentIndex, 0), queue.count)
+            queue.insert(track, at: insertAt)
+            currentIndex = insertAt
         }
         miniBarDismissed = false
         if openFull { showFullPlayer = true }
         startTrack(track)
+    }
+
+    /// 随机播放：只设模式 + 随机挑一首起播，队列顺序原样保留不洗牌
+    /// （后续 nextTrack 按 shuffle 模式随机选曲）。
+    func playShuffled(_ list: [MusicTrack], openFull: Bool = false) {
+        guard !list.isEmpty else { return }
+        playMode = .shuffle
+        let pick = list[Int.random(in: 0..<list.count)]
+        play(track: pick, in: list, openFull: openFull)
     }
 
     func togglePlayPause() {
@@ -345,7 +379,7 @@ final class MusicPlayerEngine: ObservableObject {
                 self.statusMessage = "已切至优先音源「\(cfg.name)」（\(resolved.qualityLabel)）"
             } else {
                 self.isLoading = false
-                self.statusMessage = "「\(cfg.name)」暂无法解析此曲，已置顶供后续优先使用"
+                self.statusMessage = "「\(cfg.name)」还没有法解析此曲，已置顶供后续优先使用"
             }
         }
     }
@@ -511,7 +545,7 @@ final class MusicPlayerEngine: ObservableObject {
         statusMessage = nil
 
         AppAudioArbiter.shared.claim(.music)
-        MusicStore.shared.recordPlay(track)
+        pendingRecordGeneration = generation
 
         let lease = PlaybackBackgroundLease()
         let store = MusicStore.shared
@@ -558,7 +592,7 @@ final class MusicPlayerEngine: ObservableObject {
             } else {
                 self.isLoading = false
                 self.isPlaying = false
-                self.statusMessage = "当前源暂不可播，请点「换源」或导入音乐插件"
+                self.statusMessage = "当前音源暂不可播，请点「换源」或导入音乐插件"
             }
 
             let fetchedLyrics = await lyricsTask
@@ -708,13 +742,17 @@ final class MusicPlayerEngine: ObservableObject {
             }
         }
 
-        timeControlObs = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
+        timeControlObs = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] p, _ in
             Task { @MainActor [weak self] in
                 guard let self, itemGen == self.itemGeneration else { return }
                 switch p.timeControlStatus {
                 case .playing:
                     self.isLoading = false
                     self.isPlaying = true
+                    if self.pendingRecordGeneration == generation, let track = self.currentTrack {
+                        self.pendingRecordGeneration = nil
+                        MusicStore.shared.recordPlay(track)
+                    }
                 case .waitingToPlayAtSpecifiedRate:
                     if self.isPlaying { self.isLoading = true }
                 case .paused:
@@ -812,13 +850,13 @@ final class MusicPlayerEngine: ObservableObject {
                           self.currentTrack?.id == track.id {
                     self.isLoading = false
                     self.isPlaying = false
-                    self.statusMessage = "播放失败（\(error?.localizedDescription ?? "流不可用")），请点「换源」"
+                    self.statusMessage = "播放失败（\(error.map(userMessage) ?? "流不可用")），请点「换源」"
                 }
             }
         } else {
             isLoading = false
             isPlaying = false
-            statusMessage = "当前源不可播，请点「换源」或在「我的 → 音乐与音源管理」登录音源"
+            statusMessage = "当前音源不可播，请点「换源」或在「我的 → 音乐与音源」登录音源"
         }
     }
 

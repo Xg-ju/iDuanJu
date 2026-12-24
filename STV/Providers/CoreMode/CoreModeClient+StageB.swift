@@ -126,7 +126,7 @@ extension CoreModeClient {
         let response: CoreLiveCommentResponse = try await stageBSend(
             "/api/v1/live/comment", method: "POST", body: body)
         guard let item = response.item else {
-            throw ProviderError.upstream("内核没有返回直播评论结果")
+            throw ProviderError.upstream("没有拿到直播评论")
         }
         return item
     }
@@ -214,7 +214,7 @@ extension CoreModeClient {
             // 此前用 URLSession.shared，VPN 系统代理会劫持 127.0.0.1 请求。
             let (data, response) = try await CoreLoopbackNet.perform { info in
                 guard let url = URL(string: info.apiBaseURL + path) else {
-                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                    throw ProviderError.invalid("平台服务地址无效：\(info.apiBaseURL)")
                 }
                 var request = URLRequest(url: url)
                 request.httpMethod = method
@@ -234,7 +234,7 @@ extension CoreModeClient {
                 let raw = String(decoding: data.prefix(200), as: UTF8.self)
                 throw CoreAPIError(
                     code: errorBody?.code ?? "http_\(status)",
-                    message: errorBody?.message ?? (raw.isEmpty ? "内核 HTTP \(status)" : "内核 HTTP \(status) · \(raw)"),
+                    message: errorBody?.message ?? (raw.isEmpty ? "平台服务 HTTP \(status)" : "平台服务 HTTP \(status) · \(raw)"),
                     action: errorBody?.action,
                     status: status,
                     verifyPageURL: errorBody?.verify?.pageUrl
@@ -244,7 +244,7 @@ extension CoreModeClient {
             do {
                 decoded = try JSONDecoder().decode(T.self, from: data)
             } catch {
-                throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+                throw ProviderError.upstream("平台返回无法解析：\(userMessage(error))")
             }
             try await accountGuard.verifySuccess(
                 accountChanged: accountChangedWhen?(decoded) ?? true)

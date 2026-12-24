@@ -13,6 +13,9 @@ struct NovelExploreView: View {
     @State private var pluginNextOffset: String? = nil
     @State private var pluginSessionID: String? = nil
     @State private var hasMore = true
+    /// 整页重复自动续拉计数（上限 3，与 CursorPager 同语义；本页是
+    /// page+offset/session 混合分页，不硬套 cursor 状态机）。
+    @State private var duplicatePages = 0
     @State private var busy = false
     @State private var error: String?
     @State private var managing = false
@@ -175,17 +178,8 @@ struct NovelExploreView: View {
             LiquidGlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     DSBackButton { dismiss() }
-                    HStack(spacing: 6) {
-                        Text("排行榜").dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1).minimumScaleFactor(0.8)
-                            .accessibilityAddTraits(.isHeader)
-                            .overlay(alignment: .bottomLeading) {
-                                YMCrayonWave(waves: 3)
-                                    .stroke(STVTheme.accent.opacity(0.75), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                                    .frame(width: 56, height: 5).offset(y: 4)
-                            }
-                        YMDoodleSparkle().fill(STVTheme.accent).frame(width: 12, height: 12)
-                            .rotationEffect(.degrees(12)).accessibilityHidden(true)
-                    }
+                    Text("排行榜").dsFont(20, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1).minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 4)
                     if !sources.isEmpty {
                         Button { choosingSource = true } label: {
@@ -319,11 +313,11 @@ struct NovelExploreView: View {
 
                 if busy { DSLoading() }
                 else if let error {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("这个栏目暂时不可用", systemImage: "wifi.exclamationmark").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text)
+                    VStack(alignment: .leading, spacing: DS.Space.s10) {
+                        Label(items.isEmpty ? "排行榜加载失败" : "加载更多失败", systemImage: "wifi.exclamationmark").font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text)
                         Text(error).font(.stv(12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                         HStack(spacing: 8) {
-                            Button { Task { await load(generation) } } label: { MiniButtonLabel(title: "重试") }
+                            Button { Task { await retry() } } label: { MiniButtonLabel(title: "重试") }
                             Button { choosingSource = true } label: { MiniButtonLabel(title: "换个书源") }
                         }
                         .buttonStyle(PressScale())
@@ -333,7 +327,7 @@ struct NovelExploreView: View {
                         .font(.stv(13)).foregroundStyle(STVTheme.secondary)
                         .frame(maxWidth: .infinity).padding(32)
                 } else if !hasMore {
-                    Text("已显示全部").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(20)
+                    Text("没有更多了").font(.stv(12)).foregroundStyle(STVTheme.tertiary).frame(maxWidth: .infinity).padding(20)
                 }
             }
             .padding(.bottom, DS.Space.pageBottom)
@@ -390,7 +384,7 @@ struct NovelExploreView: View {
         let meta = [item.author, item.latest].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: 12) {
             Text("\(rank)")
-                .font(.stv(19, weight: .heavy).italic())
+                .font(.stv(20, weight: .heavy).italic())
                 .foregroundStyle(STVTheme.rankColor(rank))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
@@ -400,7 +394,7 @@ struct NovelExploreView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Text(item.name)
-                        .font(.stv(15.5, weight: .bold))
+                        .font(.stv(15, weight: .bold))
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(1)
                     Spacer(minLength: 4)
@@ -432,7 +426,7 @@ struct NovelExploreView: View {
 
     private var sourceSheet: some View {
         let list = sources
-        return DSSheet("切换榜单来源", subtitle: "共 \(list.count) 个书源") {
+        return AppModalContainer("切换榜单来源", subtitle: "共 \(list.count) 个书源") {
             DSOptionList(options: list.map(\.id), selected: sourceID, label: { id in list.first { $0.id == id }?.name ?? id },
                          note: { id in list.first { $0.id == id }?.note }) { id in
                 sourceID = id
@@ -460,7 +454,7 @@ struct NovelExploreView: View {
                                 Text(row.title).font(.stv(12, weight: .semibold))
                                     .foregroundStyle(STVTheme.text).lineLimit(1).frame(width: DS.Poster.Book.small.width, alignment: .leading)
                                 Text(row.chapterIndex != nil ? "第 \((row.chapterIndex ?? 0) + 1) 章" : "未开始")
-                                    .font(.stv(10.5)).foregroundStyle(STVTheme.tertiary).frame(width: DS.Poster.Book.small.width, alignment: .leading)
+                                    .font(.stv(11)).foregroundStyle(STVTheme.tertiary).frame(width: DS.Poster.Book.small.width, alignment: .leading)
                             }
                             .opacity(adoptingID == row.id ? 0.5 : 1)
                         }
@@ -497,7 +491,7 @@ struct NovelExploreView: View {
             }
             PluginAccountManager.shared.syncNovelShelfItemAsync(pluginID: pluginID, bookID: row.id, inShelf: true, groupID: row.groupID)
         } catch {
-            self.error = error.localizedDescription
+            self.error = userMessage(error)
         }
     }
 
@@ -548,7 +542,7 @@ struct NovelExploreView: View {
                 try await LegadoClient.run { try LegadoClient.exploreAction(source, category: category, value: value) }
                 guard token == generation, sourceID == source.id, !Task.isCancelled else { return }
                 await refreshCategories(previous: previous)
-            } catch { if token == generation { self.error = error.localizedDescription; busy = false } }
+            } catch { if token == generation { self.error = userMessage(error); busy = false } }
         }
     }
     private func refreshCategories(previous: LegadoClient.ExploreCategory? = nil) async {
@@ -588,39 +582,83 @@ struct NovelExploreView: View {
                 if result.isEmpty { error = "书源没有可用的发现配置" }
                 await resetAndLoad()
             }
-        } catch { if token == generation { self.error = error.localizedDescription; busy = false } }
+        } catch { if token == generation { self.error = userMessage(error); busy = false } }
     }
     private func resetAndLoad() async {
         guard !categoryID.isEmpty else { items = []; hasMore = false; busy = false; return }
-        generation = UUID(); items = []; page = 1; pluginNextOffset = nil; pluginSessionID = nil; hasMore = true; busy = false; error = nil
+        generation = UUID(); items = []; page = 1; pluginNextOffset = nil; pluginSessionID = nil; hasMore = true; busy = false; error = nil; duplicatePages = 0
         await load(generation)
     }
+    /// 错误区重试（收敛批6 修假重试）：分类没拉到就重拉分类，首屏没书就
+    /// 整页重拉，分页失败才续拉当前页——此前一律 load()，前两种情况
+    /// guard 直接 return，点重试毫无反应。
+    private func retry() async {
+        guard !busy else { return }
+        if categories.isEmpty || categoryID.isEmpty {
+            await refreshCategories()
+        } else if items.isEmpty {
+            await resetAndLoad()
+        } else {
+            error = nil
+            await load(generation)
+        }
+    }
+
     private func load(_ token: UUID) async {
-        guard token == generation, !busy, hasMore, let source = activeSource, let category = categories.first(where: { $0.id == categoryID }), !category.url.isEmpty else { return }
-        let requestedPage = page; busy = true; error = nil
-        do {
-            switch source {
-            case .plugin(let plugin):
-                let res = try await JSNovelProvider(pluginID: plugin.id).category(
-                    id: category.url, page: requestedPage, offset: pluginNextOffset, sessionID: pluginSessionID
-                )
-                guard token == generation, !Task.isCancelled else { return }
-                var seen = Set(items.map(\.id))
-                let fresh = res.items.map { ExploreItem(kind: .plugin(pluginID: plugin.id, item: $0)) }.filter { seen.insert($0.id).inserted }
-                items += fresh
-                pluginNextOffset = res.nextOffset
-                if let sid = res.sessionID { pluginSessionID = sid }
-                hasMore = res.hasMore && !fresh.isEmpty
-                page += 1
-            case .legado(let legado):
-                let result = try await LegadoClient.run { try LegadoClient.explore(legado, category: category, page: requestedPage) }
-                guard token == generation, !Task.isCancelled else { return }
-                var seen = Set(items.map(\.id))
-                let fresh = result.map { ExploreItem(kind: .legado($0)) }.filter { seen.insert($0.id).inserted }
-                items += fresh; hasMore = !fresh.isEmpty; page += 1
+        guard token == generation, !busy, hasMore, let source = activeSource,
+              let category = categories.first(where: { $0.id == categoryID }), !category.url.isEmpty else { return }
+        busy = true; error = nil
+        defer { if token == generation { busy = false } }
+        while token == generation, hasMore {
+            let requestedPage = page
+            do {
+                switch source {
+                case .plugin(let plugin):
+                    let res = try await JSNovelProvider(pluginID: plugin.id).category(
+                        id: category.url, page: requestedPage, offset: pluginNextOffset, sessionID: pluginSessionID
+                    )
+                    guard token == generation, !Task.isCancelled else { return }
+                    var seen = Set(items.map(\.id))
+                    let fresh = res.items.map { ExploreItem(kind: .plugin(pluginID: plugin.id, item: $0)) }.filter { seen.insert($0.id).inserted }
+                    items += fresh
+                    pluginNextOffset = res.nextOffset
+                    if let sid = res.sessionID { pluginSessionID = sid }
+                    page += 1
+                    if fresh.isEmpty, res.hasMore {
+                        duplicatePages += 1
+                        if duplicatePages > 3 {
+                            error = "加载更多失败：书源一直返回重复内容"
+                            return
+                        }
+                        continue
+                    }
+                    duplicatePages = 0
+                    hasMore = res.hasMore && !fresh.isEmpty
+                    return
+                case .legado(let legado):
+                    let result = try await LegadoClient.run { try LegadoClient.explore(legado, category: category, page: requestedPage) }
+                    guard token == generation, !Task.isCancelled else { return }
+                    var seen = Set(items.map(\.id))
+                    let fresh = result.map { ExploreItem(kind: .legado($0)) }.filter { seen.insert($0.id).inserted }
+                    items += fresh
+                    page += 1
+                    if fresh.isEmpty, !result.isEmpty {
+                        duplicatePages += 1
+                        if duplicatePages > 3 {
+                            error = "加载更多失败：书源一直返回重复内容"
+                            return
+                        }
+                        continue
+                    }
+                    duplicatePages = 0
+                    hasMore = !fresh.isEmpty
+                    return
+                }
+            } catch {
+                if token == generation { self.error = userMessage(error) }
+                return
             }
-        } catch { if token == generation { self.error = error.localizedDescription } }
-        if token == generation { busy = false }
+        }
     }
 }
 
@@ -673,7 +711,7 @@ private struct ControlChip: View {
     var body: some View {
         Text(title).font(.stv(DS.FontSize.chip, weight: on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-            .padding(.horizontal, 14).frame(minHeight: DS.Metric.chipHeight).frame(maxWidth: .infinity)
+            .padding(.horizontal, DS.Space.page).frame(minHeight: DS.Metric.chipHeight).frame(maxWidth: .infinity)
             .background(Capsule().fill(on ? STVTheme.accentSoft : STVTheme.glass))
             .overlay(Capsule().strokeBorder(on ? STVTheme.accentLine : STVTheme.hairline, lineWidth: on ? 1.0 : 0.8))
             .contentShape(Capsule())

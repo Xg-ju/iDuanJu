@@ -18,9 +18,9 @@ struct NovelSourceDebugView: View {
     }
 
     var body: some View {
-        DSSheet("调试 · \(source.bookSourceName)", subtitle: "单源全链路调试") {
+        AppModalContainer("调试 · \(source.bookSourceName)", subtitle: "单源全链路调试") {
             VStack(spacing: 12) {
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     DSTextField("关键词或详情页 URL", text: $query, icon: "magnifyingglass")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .submitLabel(.go).onSubmit { startDebug() }
@@ -76,7 +76,7 @@ struct NovelSourceDebugView: View {
                 }
             }
         }
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
     }
 
     private func startDebug() {
@@ -127,9 +127,9 @@ struct NovelSourceCheckView: View {
     }
 
     var body: some View {
-        DSSheet("批量校验书源", subtitle: "\(sources.count) 个书源") {
+        AppModalContainer("批量校验书源", subtitle: "\(sources.count) 个书源") {
             VStack(spacing: 12) {
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Space.s10) {
                     DSTextField("测试关键词", text: $keyword, icon: "magnifyingglass")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button {
@@ -163,7 +163,7 @@ struct NovelSourceCheckView: View {
                 }
 
                 if !running && !failedIDs.isEmpty {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.Space.s10) {
                         Button { onDisableFailed(failedIDs) } label: { MiniButtonLabel(title: "禁用异常(\(failedIDs.count))") }
                             .buttonStyle(PressScale())
                         Button { onDeleteFailed(failedIDs) } label: { MiniButtonLabel(title: "删除异常", tint: DSTone.danger, ground: DSTone.dangerSoft) }
@@ -193,7 +193,7 @@ struct NovelSourceCheckView: View {
                 }
             }
         }
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
         .onDisappear { checkTask?.cancel() }
     }
 
@@ -249,8 +249,8 @@ struct NovelReplaceRulesView: View {
     @State private var banner: String?
 
     var body: some View {
-        DSSheet("替换净化规则", subtitle: "兼容 Legado ReplaceRule JSON") {
-            VStack(spacing: 10) {
+        AppModalContainer("替换净化规则", subtitle: "兼容 Legado ReplaceRule JSON") {
+            VStack(spacing: DS.Space.s10) {
                 HStack(spacing: 8) {
                     Button {
                         editing = LegadoReplaceRule(id: Int64(Date().timeIntervalSince1970 * 1000))
@@ -262,7 +262,7 @@ struct NovelReplaceRulesView: View {
                             let n = try store.importJSON(raw)
                             banner = n > 0 ? "已导入 \(n) 条净化规则" : "剪贴板中没有有效规则"
                         } catch {
-                            banner = "导入失败：\(error.localizedDescription)"
+                            banner = "导入失败：\(userMessage(error))"
                         }
                     } label: { MiniButtonLabel(title: "导入剪贴板") }
                         .buttonStyle(PressScale())
@@ -314,7 +314,7 @@ struct NovelReplaceRulesView: View {
                 }
             }
         }
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
         .sheet(item: $editing) { rule in
             NovelReplaceRuleEditorSheet(initial: rule) { updated in
                 store.upsert(updated)
@@ -335,7 +335,7 @@ private struct NovelReplaceRuleEditorSheet: View {
     }
 
     var body: some View {
-        DSSheet("编辑净化规则") {
+        AppModalContainer("编辑净化规则") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     DSTextField("规则名称（如：去除分页提示）", text: $rule.name, icon: "tag")
@@ -371,7 +371,7 @@ private struct NovelReplaceRuleEditorSheet: View {
                 .padding(.horizontal, DS.Space.page).padding(.bottom, 24)
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button {
                     guard !rule.pattern.isEmpty else { return }
                     if rule.name.isEmpty { rule.name = rule.pattern }
@@ -382,7 +382,7 @@ private struct NovelReplaceRuleEditorSheet: View {
                 .disabled(rule.pattern.isEmpty)
             }
         }
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
     }
 }
 
@@ -403,8 +403,8 @@ struct NovelSourceEditorView: View {
     }
 
     var body: some View {
-        DSSheet(source.isJsSource ? "编辑 JS 书源" : "编辑书源 JSON", subtitle: source.bookSourceName) {
-            VStack(spacing: 10) {
+        AppModalContainer(source.isJsSource ? "编辑 JS 书源" : "编辑书源 JSON", subtitle: source.bookSourceName) {
+            VStack(spacing: DS.Space.s10) {
                 TextEditor(text: $text)
                     .font(.stv(12, design: .monospaced))
                     .textInputAutocapitalization(.never)
@@ -418,7 +418,7 @@ struct NovelSourceEditorView: View {
                 }
             }
         } footer: {
-            DSSheetFooter {
+            AppModalFooter {
                 Button {
                     do {
                         let parsed: LegadoSource
@@ -432,13 +432,13 @@ struct NovelSourceEditorView: View {
                         onSave(parsed)
                         dismiss()
                     } catch {
-                        errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                        errorText = userMessage(error)
                     }
                 } label: { PillButtonLabel(title: "校验并保存", tone: .accent, expand: true) }
                 .buttonStyle(PressScale(scale: 0.98))
             }
         }
-        .dsSheetChrome([.large])
+        .dsSheetChrome([.fraction(0.8), .large])
     }
 }
 
@@ -457,8 +457,8 @@ struct NovelReviewSheet: View {
     @State private var errorText: String?
 
     var body: some View {
-        DSSheet("段评 · \(chapter.title)", subtitle: source.bookSourceName) {
-            VStack(spacing: 10) {
+        AppModalContainer("段评 · \(chapter.title)", subtitle: source.bookSourceName) {
+            VStack(spacing: DS.Space.s10) {
                 let sortedParas = summary.counts.keys.sorted()
                 if !sortedParas.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -479,10 +479,10 @@ struct NovelReviewSheet: View {
                 } else if let errorText {
                     DSEmptyState("段评加载失败", systemImage: "bubble.left.and.exclamationmark.bubble.right", message: errorText)
                 } else if comments.isEmpty {
-                    DSEmptyState("暂无段评", systemImage: "text.bubble", message: "这一段还没有书友留下评论。")
+                    DSEmptyState("还没有段评", systemImage: "text.bubble", message: "这一段还没有书友留下评论。")
                 } else {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: DS.Space.s10) {
                             ForEach(comments) { c in
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack(spacing: 6) {
@@ -511,7 +511,7 @@ struct NovelReviewSheet: View {
                 }
             }
         }
-        .dsSheetChrome([.fraction(0.46), .large])
+        .dsSheetChrome([.fraction(0.64), .large])
         .task { await loadInitial() }
     }
 
@@ -542,7 +542,7 @@ struct NovelReviewSheet: View {
             selectedPara = firstPara
             await loadDetail(para: firstPara)
         } catch {
-            errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorText = userMessage(error)
             loading = false
         }
     }
@@ -557,7 +557,7 @@ struct NovelReviewSheet: View {
             }
             comments = page.items
         } catch {
-            errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorText = userMessage(error)
         }
         loading = false
     }

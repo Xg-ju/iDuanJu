@@ -120,7 +120,7 @@ final class NovelWebLoader: ObservableObject {
             } catch {
                 if error is CancellationError || Task.isCancelled { failed[k] = nil; failedAt[k] = nil }
                 else {
-                    failed[k] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    failed[k] = userMessage(error)
                     failedAt[k] = Date()
                 }
                 throw error
@@ -228,7 +228,7 @@ final class NovelWebLoader: ObservableObject {
                                 downloadStates[book.id]?.completed += 1
                             } catch {
                                 downloadStates[book.id]?.failures += 1
-                                downloadStates[book.id]?.message = error.localizedDescription
+                                downloadStates[book.id]?.message = userMessage(error)
                                 return
                             }
                         }
@@ -241,7 +241,7 @@ final class NovelWebLoader: ObservableObject {
                     downloadStates[book.id]?.completed += 1
                     downloadStates[book.id]?.message = ""
                 } catch {
-                    let desc = error.localizedDescription
+                    let desc = userMessage(error)
                     if (desc.contains("频繁") || desc.contains("最多") || desc.contains("RATE_LIMIT")), !Task.isCancelled {
                         try? await Task.sleep(nanoseconds: 1_800_000_000)
                         failed[key(book, i)] = nil
@@ -289,7 +289,7 @@ final class NovelWebLoader: ObservableObject {
             } catch {
                 if error is CancellationError || Task.isCancelled { failed[k] = nil; failedAt[k] = nil }
                 else {
-                    failed[k] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    failed[k] = userMessage(error)
                     failedAt[k] = Date()
                 }
                 throw error

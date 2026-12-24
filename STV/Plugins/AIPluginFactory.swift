@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// AI 插件工厂 MVP：用户自备 OpenAI 兼容接口的 key，给一个站点网址，
+/// AI 插件工厂 MVP：用户自备 OpenAI 兼容接口的 key，给一个网址，
 /// 工厂抓取页面 → 脱敏成结构样本 → 让模型按 idj1 规范生成插件 →
 /// 沙箱锁定权限 → 冒烟测试（真跑 home/search/detail）→ 失败把错误喂回模型自修（最多 3 轮）→
 /// 通过后交给用户确认安装（走既有 PluginStore.commit，不绕过任何安装校验）。
@@ -131,7 +131,7 @@ enum AIPluginFactory {
                 await note("冒烟通过，等待确认安装")
                 return Result(pending: pending, rounds: round, log: log)
             } catch {
-                let msg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                let msg = userMessage(error)
                 await note("第 \(round) 轮未通过：\(msg)")
                 feedback = msg
                 if let (_, src) = try? parseBundle(reply) { previousSource = src }
@@ -236,7 +236,7 @@ enum AIPluginFactory {
 
     private static func systemPrompt(type: PluginType) -> String {
         """
-        你是 i短剧 idj1 插件作者。只输出一个 JSON 对象，不要解释、不要代码围栏：
+        你是 AidenK idj1 插件作者。只输出一个 JSON 对象，不要解释、不要代码围栏：
         {"manifest": {...}, "source": "<main.js 全文>"}
 
         manifest 字段：schema=1, id(反向域名小写), name, version="1.0.0",

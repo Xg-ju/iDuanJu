@@ -212,6 +212,60 @@ struct MusicTrack: Identifiable, Codable, Hashable {
         artist.components(separatedBy: "/").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? artist
     }
 
+    /// 同一首歌唯一身份：规范化标题 + 主歌手。收藏/最近/歌单/克隆/同步合并共用这一处，
+    /// 跨源同一首歌（id 不同、歌手写法不同）只算一首。标题或歌手为空/未知时退回 id，
+    /// 不把同名未知歌手的歌误并。
+    var identityKey: String {
+        let t = Self.normalizedIdentityTitle(title)
+        let a = Self.normalizedIdentityArtist(artist)
+        guard !t.isEmpty, !a.isEmpty else { return "id|" + id }
+        return "song|" + t + "|" + a
+    }
+
+    static func isSameSong(_ a: MusicTrack, _ b: MusicTrack) -> Bool {
+        a.id == b.id || a.identityKey == b.identityKey
+    }
+
+    /// 标题规范化：去 feat. 尾巴、全半角/大小写/音标折叠、去空白与标点。
+    private static func normalizedIdentityTitle(_ raw: String) -> String {
+        var s = raw.lowercased()
+        for marker in ["(feat", "（feat", "[feat", "(ft.", "（ft.", " feat. ", " featuring "] {
+            if let r = s.range(of: marker) {
+                s = String(s[..<r.lowerBound])
+                break
+            }
+        }
+        return normalizedIdentityText(s)
+    }
+
+    /// 主歌手：取第一个歌手（/、,，& feat 等分隔之前），未知/群星视为空。
+    private static func normalizedIdentityArtist(_ raw: String) -> String {
+        var s = raw.lowercased()
+        var cut = s.endIndex
+        for marker in ["/", "、", ",", "，", "&", " feat", " ft.", " featuring", " with "] {
+            if let r = s.range(of: marker), r.lowerBound < cut {
+                cut = r.lowerBound
+            }
+        }
+        s = String(s[..<cut])
+        let normalized = normalizedIdentityText(s)
+        if ["未知", "未知歌手", "群星", "variousartists", "unknown", "unknownartist"].contains(normalized) {
+            return ""
+        }
+        return normalized
+    }
+
+    private static func normalizedIdentityText(_ raw: String) -> String {
+        let folded = raw.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        var out = ""
+        for scalar in folded.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
     var seed: UInt64 {
         var h: UInt64 = 1469598103934665603
         for b in (id + title + artist).utf8 {
@@ -565,12 +619,29 @@ struct MusicSyncMeta: Codable, Equatable {
     var favAdded: [String: Int64] = [:]
     var favDeleted: [String: Int64] = [:]
     var recentsPlayedAt: [String: Int64] = [:]
+    /// 最近播放删除墓碑（收敛批6）：删/清空后同步不复活。
+    var recentsDeleted: [String: Int64] = [:]
     var deletedPlaylists: [String: Int64] = [:]
     var deletedNas: [String: Int64] = [:]
     /// MusicSourceKind.rawValue -> latest cookie/login update epoch ms.
     var sourceUpdatedAt: [String: Int64] = [:]
     /// MusicSourceKind.rawValue -> latest explicit logout epoch ms.
     var sourceLoggedOutAt: [String: Int64] = [:]
+
+    /// 容错解码：旧备份/旧 defaults 缺新字段时按空表读，不整份解码失败。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        favAdded = try c.decodeIfPresent([String: Int64].self, forKey: .favAdded) ?? [:]
+        favDeleted = try c.decodeIfPresent([String: Int64].self, forKey: .favDeleted) ?? [:]
+        recentsPlayedAt = try c.decodeIfPresent([String: Int64].self, forKey: .recentsPlayedAt) ?? [:]
+        recentsDeleted = try c.decodeIfPresent([String: Int64].self, forKey: .recentsDeleted) ?? [:]
+        deletedPlaylists = try c.decodeIfPresent([String: Int64].self, forKey: .deletedPlaylists) ?? [:]
+        deletedNas = try c.decodeIfPresent([String: Int64].self, forKey: .deletedNas) ?? [:]
+        sourceUpdatedAt = try c.decodeIfPresent([String: Int64].self, forKey: .sourceUpdatedAt) ?? [:]
+        sourceLoggedOutAt = try c.decodeIfPresent([String: Int64].self, forKey: .sourceLoggedOutAt) ?? [:]
+    }
+
+    init() {}
 }
 
 @MainActor
@@ -588,37 +659,31 @@ final class MusicStore: ObservableObject {
 
     struct Settings: Codable, Equatable {
         var lrclibEnabled: Bool = true
-        var musicBrainzEnabled: Bool = true
-        var wifiOnlyCache: Bool = true
         var maxCacheMB: Int = 2048
         var autoFallback: Bool = true
         var preferredQuality: MusicAudioQuality = .hires
 
         init(
             lrclibEnabled: Bool = true,
-            musicBrainzEnabled: Bool = true,
-            wifiOnlyCache: Bool = true,
             maxCacheMB: Int = 2048,
             autoFallback: Bool = true,
             preferredQuality: MusicAudioQuality = .hires
         ) {
             self.lrclibEnabled = lrclibEnabled
-            self.musicBrainzEnabled = musicBrainzEnabled
-            self.wifiOnlyCache = wifiOnlyCache
             self.maxCacheMB = maxCacheMB
             self.autoFallback = autoFallback
             self.preferredQuality = preferredQuality
         }
 
         enum CodingKeys: String, CodingKey {
-            case lrclibEnabled, musicBrainzEnabled, wifiOnlyCache, maxCacheMB, autoFallback, preferredQuality
+            case lrclibEnabled, maxCacheMB, autoFallback, preferredQuality
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             lrclibEnabled = try c.decodeIfPresent(Bool.self, forKey: .lrclibEnabled) ?? true
-            musicBrainzEnabled = try c.decodeIfPresent(Bool.self, forKey: .musicBrainzEnabled) ?? true
-            wifiOnlyCache = try c.decodeIfPresent(Bool.self, forKey: .wifiOnlyCache) ?? true
+            // 旧版 musicBrainzEnabled / wifiOnlyCache 从无消费端（收敛批7 删除）：
+            // 存量 JSON 里的旧键解码时直接忽略，不影响其余设置。
             maxCacheMB = try c.decodeIfPresent(Int.self, forKey: .maxCacheMB) ?? 2048
             autoFallback = try c.decodeIfPresent(Bool.self, forKey: .autoFallback) ?? true
             preferredQuality = try c.decodeIfPresent(MusicAudioQuality.self, forKey: .preferredQuality) ?? .hires
@@ -695,18 +760,25 @@ final class MusicStore: ObservableObject {
     }
 
     func isFavorite(_ track: MusicTrack) -> Bool {
-        favorites.contains { $0.id == track.id || ($0.title == track.title && $0.artist == track.artist) }
+        favorites.contains { MusicTrack.isSameSong($0, track) }
     }
 
     func toggleFavorite(_ track: MusicTrack) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
-        if let idx = favorites.firstIndex(where: { $0.id == track.id || ($0.title == track.title && $0.artist == track.artist) }) {
-            let removed = favorites.remove(at: idx)
-            let prevAdd = max(syncMeta.favAdded[removed.id] ?? 0, syncMeta.favAdded[track.id] ?? 0)
-            syncMeta.favAdded.removeValue(forKey: removed.id)
+        let matched = favorites.filter { MusicTrack.isSameSong($0, track) }
+        if !matched.isEmpty {
+            // 取消收藏删全部同身份匹配（跨源重复收藏一次清干净），每个 id 都写墓碑防同步复活。
+            var prevAdd = syncMeta.favAdded[track.id] ?? 0
+            for removed in matched {
+                prevAdd = max(prevAdd, syncMeta.favAdded[removed.id] ?? 0)
+            }
+            favorites.removeAll { MusicTrack.isSameSong($0, track) }
+            for removed in matched {
+                syncMeta.favAdded.removeValue(forKey: removed.id)
+                syncMeta.favDeleted[removed.id] = max(nowMs, prevAdd + 1, (syncMeta.favDeleted[removed.id] ?? 0) + 1)
+            }
             syncMeta.favAdded.removeValue(forKey: track.id)
-            syncMeta.favDeleted[removed.id] = max(nowMs, prevAdd + 1)
-            syncMeta.favDeleted[track.id] = max(nowMs, prevAdd + 1)
+            syncMeta.favDeleted[track.id] = max(nowMs, prevAdd + 1, (syncMeta.favDeleted[track.id] ?? 0) + 1)
         } else {
             let prevDel = syncMeta.favDeleted[track.id] ?? 0
             favorites.insert(track, at: 0)
@@ -719,12 +791,44 @@ final class MusicStore: ObservableObject {
 
     func recordPlay(_ track: MusicTrack) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
-        recents.removeAll { $0.id == track.id }
+        let sameSongIds = recents.filter { MusicTrack.isSameSong($0, track) }.map(\.id)
+        recents.removeAll { MusicTrack.isSameSong($0, track) }
         recents.insert(track, at: 0)
         if recents.count > 80 { recents = Array(recents.prefix(80)) }
         syncMeta.recentsPlayedAt[track.id] = max(nowMs, (syncMeta.recentsPlayedAt[track.id] ?? 0) + 1)
+        // 重新播放即复活：清掉这首歌的删除墓碑。
+        for id in sameSongIds + [track.id] { syncMeta.recentsDeleted.removeValue(forKey: id) }
         let activeRecents = Set(recents.map(\.id))
         syncMeta.recentsPlayedAt = syncMeta.recentsPlayedAt.filter { activeRecents.contains($0.key) }
+        save(recents, key: Self.recentsKey)
+        save(syncMeta, key: Self.syncMetaKey)
+    }
+
+    /// 从最近播放删除一首（写墓碑，同步不复活）。
+    func removeRecent(_ track: MusicTrack) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+        let removed = recents.filter { MusicTrack.isSameSong($0, track) }
+        guard !removed.isEmpty else { return }
+        for item in removed {
+            syncMeta.recentsDeleted[item.id] = max(nowMs, (syncMeta.recentsPlayedAt[item.id] ?? 0) + 1,
+                                                   (syncMeta.recentsDeleted[item.id] ?? 0) + 1)
+            syncMeta.recentsPlayedAt.removeValue(forKey: item.id)
+        }
+        recents.removeAll { MusicTrack.isSameSong($0, track) }
+        save(recents, key: Self.recentsKey)
+        save(syncMeta, key: Self.syncMetaKey)
+    }
+
+    /// 清空最近播放（全部写墓碑）。
+    func clearRecents() {
+        guard !recents.isEmpty else { return }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+        for item in recents {
+            syncMeta.recentsDeleted[item.id] = max(nowMs, (syncMeta.recentsPlayedAt[item.id] ?? 0) + 1,
+                                                   (syncMeta.recentsDeleted[item.id] ?? 0) + 1)
+        }
+        recents = []
+        syncMeta.recentsPlayedAt = [:]
         save(recents, key: Self.recentsKey)
         save(syncMeta, key: Self.syncMetaKey)
     }
@@ -733,12 +837,12 @@ final class MusicStore: ObservableObject {
     func cloneChartAsPlaylist(name: String, tracks: [MusicTrack]) -> (added: Int, skipped: Int) {
         if let idx = playlists.firstIndex(where: { $0.name == name }) {
             var existing = playlists[idx]
-            let existingKeys = Set(existing.tracks.map { "\($0.title.lowercased())|\($0.artist.lowercased())" })
+            var existingKeys = Set(existing.tracks.map(\.identityKey))
             var added = 0, skipped = 0
             for t in tracks {
-                let k = "\(t.title.lowercased())|\(t.artist.lowercased())"
-                if existingKeys.contains(k) { skipped += 1 }
-                else { existing.tracks.append(t); added += 1 }
+                if existingKeys.insert(t.identityKey).inserted {
+                    existing.tracks.append(t); added += 1
+                } else { skipped += 1 }
             }
             playlists[idx] = existing
             save(playlists, key: Self.playlistsKey)
@@ -748,8 +852,7 @@ final class MusicStore: ObservableObject {
         var unique: [MusicTrack] = []
         var skipped = 0
         for t in tracks {
-            let k = "\(t.title.lowercased())|\(t.artist.lowercased())"
-            if seen.insert(k).inserted { unique.append(t) } else { skipped += 1 }
+            if seen.insert(t.identityKey).inserted { unique.append(t) } else { skipped += 1 }
         }
         let pl = MusicPlaylist(
             id: UUID().uuidString,
@@ -765,7 +868,7 @@ final class MusicStore: ObservableObject {
 
     func addTrack(_ track: MusicTrack, toPlaylistId pid: String) {
         guard let idx = playlists.firstIndex(where: { $0.id == pid }) else { return }
-        if !playlists[idx].tracks.contains(where: { $0.id == track.id }) {
+        if !playlists[idx].tracks.contains(where: { MusicTrack.isSameSong($0, track) }) {
             playlists[idx].tracks.insert(track, at: 0)
             playlists[idx].subtitle = "本地歌单 · \(playlists[idx].tracks.count) 首"
             save(playlists, key: Self.playlistsKey)
@@ -792,7 +895,12 @@ final class MusicStore: ObservableObject {
     func removeTrack(trackId: String, fromPlaylistId pid: String) {
         guard let idx = playlists.firstIndex(where: { $0.id == pid }) else { return }
         let beforeCount = playlists[idx].tracks.count
-        playlists[idx].tracks.removeAll { $0.id == trackId }
+        // 同一首歌只算一首：删该行时把歌单里同身份的重复一并删掉。
+        if let target = playlists[idx].tracks.first(where: { $0.id == trackId }) {
+            playlists[idx].tracks.removeAll { MusicTrack.isSameSong($0, target) }
+        } else {
+            playlists[idx].tracks.removeAll { $0.id == trackId }
+        }
         guard playlists[idx].tracks.count != beforeCount else { return }
         playlists[idx].subtitle = "本地歌单 · \(playlists[idx].tracks.count) 首"
         save(playlists, key: Self.playlistsKey)
@@ -804,19 +912,6 @@ final class MusicStore: ObservableObject {
         syncMeta.deletedPlaylists[id] = max(nowMs, (syncMeta.deletedPlaylists[id] ?? 0) + 1)
         save(playlists, key: Self.playlistsKey)
         save(syncMeta, key: Self.syncMetaKey)
-    }
-
-    func toggleSource(_ id: String) {
-        guard let idx = sourcePrefs.firstIndex(where: { $0.id == id }) else { return }
-        sourcePrefs[idx].enabled.toggle()
-        save(sourcePrefs, key: Self.sourcesKey)
-    }
-
-    func promoteSource(_ id: String) {
-        guard let idx = sourcePrefs.firstIndex(where: { $0.id == id }), idx > 0 else { return }
-        let item = sourcePrefs.remove(at: idx)
-        sourcePrefs.insert(item, at: 0)
-        save(sourcePrefs, key: Self.sourcesKey)
     }
 
     private func ensureSourcePrefIndex(for id: String) -> Int? {
@@ -978,36 +1073,59 @@ final class MusicStore: ObservableObject {
         for (k, v) in incomingMeta.favAdded where v > (meta.favAdded[k] ?? 0) { meta.favAdded[k] = v }
         for (k, v) in incomingMeta.favDeleted where v > (meta.favDeleted[k] ?? 0) { meta.favDeleted[k] = v }
         for (k, v) in incomingMeta.recentsPlayedAt where v > (meta.recentsPlayedAt[k] ?? 0) { meta.recentsPlayedAt[k] = v }
+        for (k, v) in incomingMeta.recentsDeleted where v > (meta.recentsDeleted[k] ?? 0) { meta.recentsDeleted[k] = v }
         for (k, v) in incomingMeta.deletedPlaylists where v > (meta.deletedPlaylists[k] ?? 0) { meta.deletedPlaylists[k] = v }
         for (k, v) in incomingMeta.deletedNas where v > (meta.deletedNas[k] ?? 0) { meta.deletedNas[k] = v }
 
-        // 1. Favorites with LWW tombstones
-        var favById: [String: MusicTrack] = [:]
+        // 1. Favorites with LWW tombstones, grouped by song identity
+        // （跨源同一首歌只留一份；任一 id 的删除墓碑晚于全部收藏时间则整组删）。
+        var favGroups: [String: [MusicTrack]] = [:]
         var favOrder: [String] = []
         for t in incomingFavs + localFavs {
-            if favById[t.id] == nil { favById[t.id] = t; favOrder.append(t.id) }
+            let key = t.identityKey
+            if favGroups[key] == nil { favGroups[key] = []; favOrder.append(key) }
+            if !(favGroups[key]?.contains { $0.id == t.id } ?? false) {
+                favGroups[key]?.append(t)
+            }
         }
-        var aliveFavIds: [String] = []
-        for id in favOrder {
-            let a = meta.favAdded[id] ?? 0
-            let d = meta.favDeleted[id] ?? 0
-            if d > 0 && a <= d { continue }
-            if d > 0 && a > d { meta.favDeleted.removeValue(forKey: id) }
-            aliveFavIds.append(id)
+        var aliveFavs: [MusicTrack] = []
+        for key in favOrder {
+            let group = favGroups[key] ?? []
+            let added = group.map { meta.favAdded[$0.id] ?? 0 }.max() ?? 0
+            let deleted = group.map { meta.favDeleted[$0.id] ?? 0 }.max() ?? 0
+            if deleted > 0 && added <= deleted { continue }
+            guard let kept = group.max(by: { (meta.favAdded[$0.id] ?? 0) < (meta.favAdded[$1.id] ?? 0) }) else { continue }
+            if deleted > 0 && added > deleted { meta.favDeleted.removeValue(forKey: kept.id) }
+            aliveFavs.append(kept)
         }
-        aliveFavIds.sort { (meta.favAdded[$0] ?? 0) > (meta.favAdded[$1] ?? 0) }
-        let mergedFavs = aliveFavIds.compactMap { favById[$0] }
-        let aliveFavSet = Set(aliveFavIds)
+        aliveFavs.sort { (meta.favAdded[$0.id] ?? 0) > (meta.favAdded[$1.id] ?? 0) }
+        let mergedFavs = aliveFavs
+        let aliveFavSet = Set(aliveFavs.map(\.id))
         meta.favAdded = meta.favAdded.filter { aliveFavSet.contains($0.key) }
 
-        // 2. Recents merged by playedAt (preserving newest-first order)
-        var recById: [String: MusicTrack] = [:]
+        // 2. Recents merged by playedAt (preserving newest-first order), one per song identity
+        var recGroups: [String: [MusicTrack]] = [:]
         var recOrder: [String] = []
         for t in localRecents + incomingRecents {
-            if recById[t.id] == nil { recById[t.id] = t; recOrder.append(t.id) }
+            let key = t.identityKey
+            if recGroups[key] == nil { recGroups[key] = []; recOrder.append(key) }
+            if !(recGroups[key]?.contains { $0.id == t.id } ?? false) {
+                recGroups[key]?.append(t)
+            }
         }
-        let sortedRecIds = recOrder.sorted { (meta.recentsPlayedAt[$0] ?? 0) > (meta.recentsPlayedAt[$1] ?? 0) }
-        let mergedRecents = Array(sortedRecIds.prefix(120)).compactMap { recById[$0] }
+        var mergedRecents: [MusicTrack] = []
+        for key in recOrder {
+            let group = recGroups[key] ?? []
+            let played = group.map { meta.recentsPlayedAt[$0.id] ?? 0 }.max() ?? 0
+            let deleted = group.map { meta.recentsDeleted[$0.id] ?? 0 }.max() ?? 0
+            if deleted > 0 && played <= deleted { continue }
+            if let kept = group.max(by: { (meta.recentsPlayedAt[$0.id] ?? 0) < (meta.recentsPlayedAt[$1.id] ?? 0) }) {
+                if deleted > 0 { meta.recentsDeleted.removeValue(forKey: kept.id) }
+                mergedRecents.append(kept)
+            }
+        }
+        mergedRecents.sort { (meta.recentsPlayedAt[$0.id] ?? 0) > (meta.recentsPlayedAt[$1.id] ?? 0) }
+        mergedRecents = Array(mergedRecents.prefix(120))
 
         // 3. Local playlists merged by id (union tracks, honoring playlist deletions)
         var plById: [String: MusicPlaylist] = [:]
@@ -1017,13 +1135,24 @@ final class MusicStore: ObservableObject {
         }
         for pl in incomingPlaylists {
             if var cur = plById[pl.id] {
-                var seen = Set(cur.tracks.map(\.id))
-                for t in pl.tracks where seen.insert(t.id).inserted { cur.tracks.append(t) }
+                var seen = Set(cur.tracks.map(\.identityKey))
+                for t in pl.tracks where seen.insert(t.identityKey).inserted { cur.tracks.append(t) }
                 cur.subtitle = "自建歌单 · \(cur.tracks.count) 首"
                 plById[pl.id] = cur
             } else {
                 plById[pl.id] = pl
                 plOrder.append(pl.id)
+            }
+        }
+        // 歌单内同身份只留首个（本地/ incoming 自带重复也在合并时收敛）。
+        for id in plOrder {
+            guard var pl = plById[id] else { continue }
+            var seen = Set<String>()
+            let deduped = pl.tracks.filter { seen.insert($0.identityKey).inserted }
+            if deduped.count != pl.tracks.count {
+                pl.tracks = deduped
+                pl.subtitle = "本地歌单 · \(deduped.count) 首"
+                plById[id] = pl
             }
         }
         let mergedPlaylists = plOrder.compactMap { id -> MusicPlaylist? in

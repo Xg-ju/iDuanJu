@@ -335,7 +335,7 @@ final class PluginStore: ObservableObject {
         ActorRankStore.shared.invalidate()
         Task { await PluginCF.removeStore(id) }
         PluginAccountManager.shared.onPluginDataCleared(id)
-        PluginLog.add(id, "已清除 cookie / 存储 / 浏览器数据")
+        PluginLog.add(id, "已清除 Cookie / 存储 / 浏览器数据")
     }
 
     func setLearnedUA(_ id: String, _ ua: String) {
@@ -377,7 +377,7 @@ final class PluginStore: ObservableObject {
         let cookies = PluginCF.filterAllowedCookies(await store.httpCookieStore.allCookies(), domains: domains)
         PluginRuntime.jar(id).add(cookies)
         PluginVerifyHost.shared.clearCooldown(for: id)
-        PluginLog.add(id, "从验证页同步 \(cookies.count) 个 cookie")
+        PluginLog.add(id, "从验证页同步 \(cookies.count) 个 Cookie")
     }
 
     /// Parses raw `k1=v1; k2=v2` header text or Cookie-Editor JSON array and injects into the plugin's
@@ -470,7 +470,7 @@ final class PluginStore: ObservableObject {
 
     func addSubscription(_ url: String) async throws {
         let u = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard URL(string: u)?.scheme == "https" || URL(string: u)?.scheme == "http" else { throw PluginError.install("订阅地址必须是 http(s) 链接") }
+        guard URL(string: u)?.scheme == "https" || URL(string: u)?.scheme == "http" else { throw PluginError.install("插件订阅地址必须是 http(s) 链接") }
         var sub = PluginSubscription(url: u)
         try await refresh(&sub)
         subscriptions.removeAll { $0.url == u }
@@ -501,7 +501,7 @@ final class PluginStore: ObservableObject {
                         let data = try await PluginInstaller.download(s.url, limit: 1 << 20)
                         try PluginInstaller.applySubscription(data, to: &s)
                     } catch {
-                        s.error = error.localizedDescription
+                        s.error = userMessage(error)
                     }
                     return s
                 }
@@ -541,7 +541,7 @@ final class PluginStore: ObservableObject {
     func refreshSubscription(_ url: String) async -> String? {
         guard let idx = subscriptions.firstIndex(where: { $0.url == url }) else { return nil }
         var s = subscriptions[idx]
-        do { try await refresh(&s) } catch { s.error = error.localizedDescription }
+        do { try await refresh(&s) } catch { s.error = userMessage(error) }
         if let currentIdx = subscriptions.firstIndex(where: { $0.url == url }) {
             subscriptions[currentIdx] = s
             saveSubs()
@@ -622,11 +622,11 @@ enum PluginInstaller {
     }
     static func checkedDownloadURL(_ value:String) throws -> URL {
         guard let url=URL(string:value), let scheme=url.scheme?.lowercased(), scheme=="https" || scheme=="http", let host=url.host, !host.isEmpty else {
-            throw PluginError.install("插件/订阅地址无效")
+            throw PluginError.install("插件/插件订阅地址无效")
         }
         if !allowInsecureURLs {
             guard url.scheme=="https", url.user==nil, url.password==nil, url.port==nil || url.port==443, !NetGuard.isIPLiteral(host) else {
-                throw PluginError.install("插件/订阅地址只支持无凭证的 HTTPS 公网域名和443端口")
+                throw PluginError.install("插件/插件订阅地址只支持无凭证的 HTTPS 公网域名和443端口")
             }
         }
         return url
@@ -658,7 +658,7 @@ enum PluginInstaller {
                 response=HTTPURLResponse(url:u,statusCode:fixture.status,httpVersion:nil,headerFields:fixture.headers)!
             } else {
                 if !allowInsecureURLs {
-                    if await Task.detached(operation:{NetGuard.resolvesToBlocked(u.host!)}).value { throw PluginError.install("插件/订阅地址解析到本机或内网，已拒绝") }
+                    if await Task.detached(operation:{NetGuard.resolvesToBlocked(u.host!)}).value { throw PluginError.install("插件/插件订阅地址解析到本机或内网，已拒绝") }
                 }
                 let (body,resp)=try await session.data(for:req)
                 guard let http=resp as? HTTPURLResponse else { throw PluginError.install("插件下载响应无效") }
@@ -690,7 +690,7 @@ enum PluginInstaller {
                 if o["manifest"] != nil { return .plugin(try prepare(bundle: data, origin: t)) }
                 if o["schema"] != nil { return .plugin(try await prepare(manifestData: data, manifestURL: t, origin: t)) }
             }
-            throw PluginError.install("这个链接不是插件 manifest / .idjplugin / 订阅列表 / M3U")
+            throw PluginError.install("这个链接不是插件 manifest / .idjplugin / 插件订阅 / m3u")
         }
         guard let data = t.data(using: .utf8) else { throw PluginError.install("无法识别") }
         return .plugin(try prepare(bundle: data, origin: "粘贴"))
@@ -700,10 +700,10 @@ enum PluginInstaller {
     static func prepareM3U(_ text: String, url: String?, name: String?, origin: String) throws -> PendingInstall {
         let channels: [M3UImport.Channel]
         do { channels = try M3UImport.parse(text, base: url) }
-        catch let e as M3UImport.Rejected { throw PluginError.install("M3U 导入失败：" + e.message) }
+        catch let e as M3UImport.Rejected { throw PluginError.install("m3u 导入失败：" + e.message) }
         let given = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let title = !given.isEmpty ? given : (url.flatMap { M3UImport.name(fromURL: $0) } ?? "M3U 频道列表")
-        let data = try M3UImport.bundle(channels, name: title, id: M3UImport.importID(url ?? text), author: "M3U 导入")
+        let title = !given.isEmpty ? given : (url.flatMap { M3UImport.name(fromURL: $0) } ?? "m3u 频道列表")
+        let data = try M3UImport.bundle(channels, name: title, id: M3UImport.importID(url ?? text), author: "m3u 导入")
         return try prepare(bundle: data, origin: origin)
     }
 
@@ -761,7 +761,7 @@ enum PluginInstaller {
                 if (err as? CocoaError)?.code == .fileReadTooLarge {
                     return .failed(["文件过大（超过 64 MB）"])
                 }
-                return .failed([err.localizedDescription])
+                return .failed([userMessage(err)])
             case .success(let d):
                 if AppBackup.isBackupData(d) { return .backup(d) }
                 do {
@@ -771,7 +771,7 @@ enum PluginInstaller {
                     }
                     return .single(try prepare(bundle: d, origin: "文件：" + f.name))
                 } catch {
-                    return .failed([error.localizedDescription])
+                    return .failed([userMessage(error)])
                 }
             }
         }
@@ -784,7 +784,7 @@ enum PluginInstaller {
             let d: Data
             switch f.result {
             case .failure(let err):
-                let reason = (err as? CocoaError)?.code == .fileReadTooLarge ? "文件过大（超过 64 MB）" : err.localizedDescription
+                let reason = (err as? CocoaError)?.code == .fileReadTooLarge ? "文件过大（超过 64 MB）" : userMessage(err)
                 failures.append("\(f.name)：\(reason)")
                 continue
             case .success(let loaded):
@@ -818,7 +818,7 @@ enum PluginInstaller {
                     prepared.append(p)
                 }
             } catch {
-                failures.append("\(f.name)：\(error.localizedDescription)")
+                failures.append("\(f.name)：\(userMessage(error))")
             }
         }
 
@@ -852,13 +852,13 @@ enum PluginInstaller {
     }
 
     static func applySubscription(_ data: Data, to sub: inout PluginSubscription) throws {
-        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw PluginError.install("订阅不是 JSON 对象") }
+        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw PluginError.install("插件订阅不是 JSON 对象") }
         // Reject foreign formats before mutating a saved subscription.
         if o["sites"] != nil || o["spider"] != nil || o["lives"] != nil {
             throw PluginError.install("不支持 TVBox 配置格式，请使用 idj1 插件订阅")
         }
         guard let rawPlugins = o["plugins"] as? [Any] else {
-            throw PluginError.install("不是 idj1 订阅（需要 plugins 数组）；阅读 RSS 规则不能直接导入")
+            throw PluginError.install("不是 idj1 插件订阅（需要 plugins 数组）；阅读 RSS 规则不能直接导入")
         }
         let entries = (o["plugins"] as? [[String: Any]] ?? []).compactMap { e -> PluginSubscription.Entry? in
             guard let id = e["id"] as? String, let m = e["manifest"] as? String, let base = URL(string: sub.url),
@@ -872,12 +872,12 @@ enum PluginInstaller {
         // stays, marked 失效, with its previous plugins intact. (A brand-new
         // subscription with an explicitly empty list is still accepted.)
         if entries.isEmpty, !rawPlugins.isEmpty {
-            throw PluginError.install("订阅目录无法识别（\(rawPlugins.count) 条均缺少 id/manifest），已保留上次目录")
+            throw PluginError.install("插件订阅目录无法识别（\(rawPlugins.count) 条均缺少 id/manifest），已保留上次目录")
         }
         if entries.isEmpty, !sub.plugins.isEmpty {
-            throw PluginError.install("订阅目录为空，疑似源站已失效，已保留上次目录")
+            throw PluginError.install("插件订阅目录为空，疑似已失效，已保留上次目录")
         }
-        sub.name = o["name"] as? String ?? URL(string: sub.url)?.host ?? "订阅"
+        sub.name = o["name"] as? String ?? URL(string: sub.url)?.host ?? "插件订阅"
         sub.plugins = entries
         sub.fetchedAt = Date()
         sub.error = nil

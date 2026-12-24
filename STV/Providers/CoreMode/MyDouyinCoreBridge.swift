@@ -39,9 +39,9 @@ enum CoreRuntimeError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notLinked:
-            return "抖音内核未内置：先跑一遍「Build core + IPA」把 MyDouyinCore.xcframework 编出来再打包。"
+            return "此版本暂不支持抖音。"
         case .start(let message):
-            return "抖音内核启动失败：\(message)"
+            return "抖音平台服务启动失败：\(message)"
         }
     }
 }
@@ -55,16 +55,16 @@ struct CoreConnectionError: LocalizedError {
     var recoveryAttempted: Bool
 
     var errorDescription: String? {
-        let base = "连不上本机抖音内核（127.0.0.1 本地服务）"
+        let base = "连不上本机平台服务"
         switch code {
         case .cannotConnectToHost, .cannotFindHost:
             return recoveryAttempted
-                ? "\(base)，已自动尝试恢复内核仍失败。若开着 VPN/代理，请确认它没有拦截本机回环连接，或先关掉 VPN 再重试；仍不行请杀掉 App 重开。"
+                ? "\(base)，已自动尝试恢复仍失败。若开着 VPN/代理，请确认它没有拦截本机回环连接，或先关掉 VPN 再重试；仍不行请杀掉 App 重开。"
                 : "\(base)。若开着 VPN/代理，请确认它没有拦截本机回环连接，或先关掉 VPN 再重试。"
         case .timedOut:
-            return "\(base)，请求超时。内核可能正忙或已被系统挂起，稍后再试；若开着 VPN/代理可先关掉再试。"
+            return "\(base)，请求超时。平台服务可能正忙或已被系统挂起，稍后再试；若开着 VPN/代理可先关掉再试。"
         case .networkConnectionLost:
-            return "\(base)，连接中途断开（常见于 App 切后台后内核监听被系统回收）。请重试，仍失败就杀掉 App 重开。"
+            return "\(base)，连接中途断开（常见于 App 切后台后本机服务被系统回收）。请重试，仍失败就杀掉 App 重开。"
         case .notConnectedToInternet:
             return "当前没有网络连接，抖音内容加载不了。连上网络后重试。"
         default:
@@ -266,7 +266,7 @@ actor MyDouyinCoreRuntime {
 
     private static func startCore() async throws -> CoreRuntimeInfo {
         guard MyDouyinCoreBuiltin.isLinked else { throw CoreRuntimeError.notLinked }
-        guard #available(iOS 17.0, *) else { throw CoreRuntimeError.start("该内核要求 iOS 17 及以上") }
+        guard #available(iOS 17.0, *) else { throw CoreRuntimeError.start("该平台要求 iOS 17 及以上") }
 
         // 内核在 iOS 上要求 dataDir 就是 App 的 Application Support（它会和
         // os.UserConfigDir() 做 SameFile 比较），cacheDir 用 Caches，别自己再套子目录。
@@ -282,7 +282,7 @@ actor MyDouyinCoreRuntime {
 
         #if canImport(MyDouyinCore)
         guard let raw = MyDouyinCoreStart(dataDir.path, cacheDir.path, "{}") else {
-            throw CoreRuntimeError.start("内核没有返回启动信息")
+            throw CoreRuntimeError.start("平台服务没有返回启动信息")
         }
         defer { MyDouyinCoreFreeString(raw) }
         let json = String(cString: raw)
@@ -294,7 +294,7 @@ actor MyDouyinCoreRuntime {
             throw CoreRuntimeError.start(message)
         }
         guard let api = decoded.apiBaseUrl, let url = URL(string: api), !api.isEmpty else {
-            throw CoreRuntimeError.start("内核没有返回本地 API 地址")
+            throw CoreRuntimeError.start("平台服务没有返回本地地址")
         }
         _ = url
         return CoreRuntimeInfo(apiBaseURL: api, mediaBaseURL: decoded.mediaBaseUrl ?? "", token: decoded.token ?? "")

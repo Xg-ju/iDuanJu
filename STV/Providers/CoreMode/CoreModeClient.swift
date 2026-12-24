@@ -899,7 +899,7 @@ actor CoreModeClient {
         do {
             let (data, response) = try await CoreLoopbackNet.perform(session: session) { info in
                 guard let url = URL(string: info.apiBaseURL + "/api/v1/auth/\(mode)/import") else {
-                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                    throw ProviderError.invalid("平台服务地址无效：\(info.apiBaseURL)")
                 }
                 var request = URLRequest(url: url)
                 request.httpMethod = "POST"
@@ -914,7 +914,7 @@ actor CoreModeClient {
                 throw Self.apiError(data: data, status: status, fallback: "导入登录失败（HTTP \(status)）")
             }
             guard let state = try? JSONDecoder().decode(CoreAuthState.self, from: data) else {
-                throw ProviderError.upstream("内核返回的登录状态无法解析")
+                throw ProviderError.upstream("登录状态无法解析")
             }
             try await accountGuard.verifySuccess(accountChanged: state.signedIn ?? false)
             return state
@@ -947,7 +947,7 @@ actor CoreModeClient {
             // 能用新地址重试，而不是重打死端口。
             let (data, response) = try await CoreLoopbackNet.perform(session: session) { info in
                 guard var components = URLComponents(string: info.apiBaseURL + path) else {
-                    throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+                    throw ProviderError.invalid("平台服务地址无效：\(info.apiBaseURL)")
                 }
                 if !query.isEmpty { components.queryItems = query }
                 guard let url = components.url else { throw ProviderError.invalid("请求地址无效：\(path)") }
@@ -962,13 +962,13 @@ actor CoreModeClient {
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else {
-                throw Self.apiError(data: data, status: status, fallback: "内核 HTTP \(status)")
+                throw Self.apiError(data: data, status: status, fallback: "平台服务 HTTP \(status)")
             }
             let decoded: T
             do {
                 decoded = try JSONDecoder().decode(T.self, from: data)
             } catch {
-                throw ProviderError.upstream("内核返回无法解析：\(error.localizedDescription)")
+                throw ProviderError.upstream("平台返回无法解析：\(userMessage(error))")
             }
             try await accountGuard.verifySuccess()
             return decoded

@@ -80,7 +80,7 @@ extension PlaybackCoordinator {
         restoringPiP = false
         engine.setPiPActive(false)
         continuePiP = false
-        if !backgrounded { pipError = error.localizedDescription }
+        if !backgrounded { pipError = userMessage(error) }
     }
 
     func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) {

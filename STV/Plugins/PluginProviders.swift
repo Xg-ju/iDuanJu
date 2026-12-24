@@ -1255,7 +1255,8 @@ final class PluginAccountManager: ObservableObject {
         let fields = accountFields(pluginID)
         guard !fields.isEmpty else { return "这个插件没有账号表单" }
         for f in fields {
-            if let v = values[f.key], !v.isEmpty { PluginStore.shared.setSetting(pluginID, f.key, v) }
+            // 草稿里明确清空的字段也要落盘，不让旧账号密码残留。
+            if let v = values[f.key] { PluginStore.shared.setSetting(pluginID, f.key, v) }
         }
         guard PluginRuntime.supportsCapability(pluginID, "accountProfile") || PluginRuntime.supportsCapability(pluginID, "account") else {
             return "插件没有实现 accountProfile，无法确认登录结果"
@@ -1282,7 +1283,7 @@ final class PluginAccountManager: ObservableObject {
             let msg = PluginOut.s(o["message"], max: 200)
             return msg.isEmpty ? "登录没有成功，检查账号和密码" : msg
         } catch {
-            return error.localizedDescription
+            return userMessage(error)
         }
     }
 
@@ -1364,7 +1365,7 @@ final class PluginAccountManager: ObservableObject {
             default: return .failed(msg.isEmpty ? "登录状态异常" : msg)
             }
         } catch {
-            return .failed(error.localizedDescription)
+            return .failed(userMessage(error))
         }
     }
 
@@ -1444,7 +1445,7 @@ final class PluginAccountManager: ObservableObject {
                     syncedHist = LibraryStore.shared.mergeCloudWatchHistory(cloudProgress, restoreCleared: force)
                 }
             } catch {
-                firstErr = error.localizedDescription
+                firstErr = userMessage(error)
                 PluginLog.add(pluginID, "拉取观看历史失败：\(error.localizedDescription)")
             }
         }
@@ -1470,7 +1471,7 @@ final class PluginAccountManager: ObservableObject {
                     syncedFav = LibraryStore.shared.mergeCloudFavorites(cloudFavs, restoreCleared: force)
                 }
             } catch {
-                if firstErr == nil { firstErr = error.localizedDescription }
+                if firstErr == nil { firstErr = userMessage(error) }
                 PluginLog.add(pluginID, "拉取云端收藏失败：\(error.localizedDescription)")
             }
         }
@@ -1606,7 +1607,7 @@ final class PluginAccountManager: ObservableObject {
             return applied
         } catch {
             // Never swallow: the shelf UI shows this note so a weak Web session is visible.
-            lastSyncNote[pluginID] = "同步未生效：\(error.localizedDescription)"
+            lastSyncNote[pluginID] = "同步未生效：\(userMessage(error))"
             PluginLog.add(pluginID, "拉取云端书架失败：\(error.localizedDescription)")
             return 0
         }
@@ -1623,7 +1624,7 @@ final class PluginAccountManager: ObservableObject {
                     if !msg.isEmpty { self?.lastSyncNote[pluginID] = msg }
                 }
             } catch {
-                await MainActor.run { self?.lastSyncNote[pluginID] = "云端书架未同步：\(error.localizedDescription)" }
+                await MainActor.run { self?.lastSyncNote[pluginID] = "云端书架未同步：\(userMessage(error))" }
                 PluginLog.add(pluginID, "同步书架失败：\(error.localizedDescription)")
             }
         }
@@ -1648,7 +1649,7 @@ final class PluginAccountManager: ObservableObject {
                     self?.lastSyncNote[pluginID] = msg.isEmpty ? "已同步第 \(chapterIndex + 1) 章" : msg
                 }
             } catch {
-                await MainActor.run { self?.lastSyncNote[pluginID] = "同步未生效（\(error.localizedDescription)）" }
+                await MainActor.run { self?.lastSyncNote[pluginID] = "同步未生效（\(userMessage(error))）" }
                 PluginLog.add(pluginID, "上报阅读进度失败：\(error.localizedDescription)")
             }
         }
