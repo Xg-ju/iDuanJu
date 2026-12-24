@@ -364,9 +364,9 @@ struct CoreLoginSheet: View {
                 }
             } catch let apiError as CoreAPIError where apiError.isUnsupported || apiError.status == 404 {
                 // 旧内核没有多账号接口：import 已确认登录，按成功处理。
-            } catch {
+            } catch let verifyError {
                 busy = false
-                error = "已导入登录，但确认账号保存时失败：\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)。可关闭后到账号管理确认。"
+                error = "已导入登录，但确认账号保存时失败：\((verifyError as? LocalizedError)?.errorDescription ?? verifyError.localizedDescription)。可关闭后到账号管理确认。"
                 return
             }
             busy = false
