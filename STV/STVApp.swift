@@ -9,7 +9,6 @@ struct STVApp: App {
     /// （静态 token 本身不会让 SwiftUI 重算未变输入的子视图 body）。
     @ObservedObject private var background = AppBackgroundStore.shared
     init() {
-        CrashDiagnostics.install()
         CFSolver.install()
         // Load plugin indexes & theme before anything reads `Sites.all`, `SourceGate`, or `STVTheme`.
         MainActor.assumeIsolated { _ = AppThemeStore.shared; _ = PluginStore.shared }
@@ -52,7 +51,6 @@ struct STVApp: App {
                         RootTabView()
                     }
                 }
-                .documentImportHost()
                 .tint(STVTheme.accent)
                 .environment(\.appVisualTheme, theme.visualTheme)
                 .environment(\.stvCardOpacity, background.cardOpacity)
@@ -63,14 +61,14 @@ struct STVApp: App {
                     await PluginStore.shared.autoRefreshSubscriptionsIfNeeded()
                     #if DEBUG
                     // `STV_CF_SELFTEST=<url>`: run the silent solver against a public CF JS-challenge page and
-                    // re-request it with URLSession (synced cookie + learned UA); results go to 片源诊断日志.
+                    // re-request it with URLSession (synced cookie + learned UA); results go to 站点诊断日志.
                     if let u = ProcessInfo.processInfo.environment["STV_CF_SELFTEST"], !u.isEmpty {
                         SiteUA.clear(.hanime1)
                         let before = try? await SiteHTTP.shared.raw(u, referer: nil, headers: ["User-Agent": DramaSource.hanime1.userAgent])
                         SiteLog.add("自测 前：HTTP \(before?.1 ?? -1) challenge=\(before.map { CFDetect.isChallenge(status: $0.1, headers: $0.2, body: $0.0) } ?? true)")
                         let ok = await CFSolver.shared.solve(.hanime1, u)
                         let after = try? await SiteHTTP.shared.raw(u, referer: nil, headers: ["User-Agent": DramaSource.hanime1.userAgent])
-                        SiteLog.add("自测 后：solver=\(ok) HTTP \(after?.1 ?? -1) challenge=\(after.map { CFDetect.isChallenge(status: $0.1, headers: $0.2, body: $0.0) } ?? true) title=\(after.map { CFDetect.title($0.0) } ?? "-") Cookie=\(CFCookies.names(for: u).joined(separator: ","))")
+                        SiteLog.add("自测 后：solver=\(ok) HTTP \(after?.1 ?? -1) challenge=\(after.map { CFDetect.isChallenge(status: $0.1, headers: $0.2, body: $0.0) } ?? true) title=\(after.map { CFDetect.title($0.0) } ?? "-") cookies=\(CFCookies.names(for: u).joined(separator: ","))")
                         if !(after.map { !CFDetect.isChallenge(status: $0.1, headers: $0.2, body: $0.0) } ?? false) {
                             let viaWeb = await CFSolver.shared.fetch(.hanime1, u)
                             SiteLog.add("自测 WebView fetch：\(viaWeb.map { "len \($0.count) title=\(CFDetect.title($0)) challenge=\(CFDetect.isChallenge(status: 200, headers: [:], body: $0))" } ?? "nil")")
@@ -182,8 +180,8 @@ struct DebugRouteHost: View {
             #else
             NavigationStack { DramaDetailView(series: HGSeries(seriesId: sid, title: "", cover: "")).routes() }
             #endif
-        case .search(let q): NavigationStack { GlobalSearchView(initialQuery: q.isEmpty ? nil : q).routes() }
-        case .searchEdit: NavigationStack { GlobalSearchView().routes() }
+        case .search(let q): NavigationStack { SearchView(initialQuery: q).routes() }
+        case .searchEdit: NavigationStack { SearchView(startEditingHistory: true).routes() }
         case .actorRank: NavigationStack { ActorRankView().routes() }
         case .profile: NavigationStack { ProfileView().routes() }
         case .sources: NavigationStack { SourcesView().routes() }
@@ -239,7 +237,7 @@ struct TGPlayRouteHost: View {
                 guard let post = try await TGClient.shared.post(p[0], id), let s = TGVideoProvider.series(post, media: i, channel: nil) else { error = "帖子无视频"; return }
                 NSLog("%@", "[STV] tgplay \(ref) page=\(s.page?.prefix(60) ?? "-")")
                 series = s
-            } catch { self.error = userMessage(error) }
+            } catch { self.error = error.localizedDescription }
         }
     }
 }

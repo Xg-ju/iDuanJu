@@ -104,7 +104,6 @@ final class TGActions {
 
 /// One post in the 朋友圈-style feed: avatar · name · time, text, media grid, buttons, link preview.
 struct TGPostCard: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     let post: TGPost
     let channel: TGChannel?
     var verdict: TGVerdict = .pass
@@ -131,7 +130,7 @@ struct TGPostCard: View {
                 Text("展开").font(.stv(12))
             }
             .foregroundStyle(STVTheme.secondary)
-            .padding(.horizontal, DS.Space.page).frame(minHeight: 44)
+            .padding(.horizontal, 14).frame(minHeight: 44)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -140,7 +139,7 @@ struct TGPostCard: View {
     }
 
     private var card: some View {
-        HStack(alignment: .top, spacing: DS.Space.s10) {
+        HStack(alignment: .top, spacing: 10) {
             avatar
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -170,7 +169,7 @@ struct TGPostCard: View {
         Group {
             if let a = channel?.avatar, !a.isEmpty { CoverView(url: a, corner: DS.Radius.xl, maxPixelSize: CoverPixels.thumb) }
             else {
-                Circle().fill(STVTheme.elevated(opacity: cardOpacity))
+                Circle().fill(STVTheme.elevated)
                     .overlay(Text(String((channel?.displayName ?? post.channel).prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
             }
         }
@@ -203,7 +202,7 @@ struct TGPostCard: View {
                     if !p.desc.isEmpty { Text(p.desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(3) }
                 }
                 Spacer(minLength: 0)
-                if !p.image.isEmpty { CoverView(url: p.image, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.Square.thumb) }
+                if !p.image.isEmpty { CoverView(url: p.image, corner: DS.Radius.sm, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 54) }
             }
             .padding(10)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
@@ -229,7 +228,7 @@ struct TGPostCard: View {
 
     private var footer: some View {
         let tdReady = TDLibService.shared.state.isReady
-        return HStack(spacing: DS.Space.s14) {
+        return HStack(spacing: 14) {
             Text(TGFmt.date(post.date)).font(.stv(12)).foregroundStyle(STVTheme.secondary)
             if !post.views.isEmpty { Label(post.views, systemImage: "eye").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
             Spacer()
@@ -276,7 +275,7 @@ struct TGMediaGrid: View {
                     HStack(spacing: 4) {
                         ForEach(0..<cols, id: \.self) { c in
                             let i = r * cols + c
-                            if i < m.count { cell(i).aspectRatio(DS.Poster.squareAspect, contentMode: .fit) } else { Color.clear.aspectRatio(DS.Poster.squareAspect, contentMode: .fit) }
+                            if i < m.count { cell(i).aspectRatio(1, contentMode: .fit) } else { Color.clear.aspectRatio(1, contentMode: .fit) }
                         }
                     }
                 }

@@ -23,7 +23,7 @@ struct HGDanmakuResult: Hashable {
     var notice: String {
         if !error.isEmpty { return error }
         if truncated { return "弹幕较多，仅载入前 \(items.count) 条" }
-        if items.isEmpty { return "本集还没有弹幕" }
+        if items.isEmpty { return "本集暂无弹幕" }
         return ""
     }
 }

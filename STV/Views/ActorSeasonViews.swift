@@ -29,14 +29,14 @@ struct SeasonPickerSheet: View {
     let onPick: (HGSeries) -> Void
 
     var body: some View {
-        AppModalContainer("系列全季", subtitle: "共 \(seasons.count) 季") {
+        DSSheet("系列全季", subtitle: "共 \(seasons.count) 季") {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(seasons) { s in
                         let on = s.seriesId == currentId
                         Button { if !on { onPick(s) } } label: {
                             HStack(spacing: 12) {
-                                CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).dsPosterFrame(DS.Poster.thumb)
+                                CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb).frame(width: 54, height: 72)
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         if let l = SeasonStore.label(s, in: seasons) { DSStatus(text: l, tone: on ? .accent : .muted) }
@@ -52,7 +52,7 @@ struct SeasonPickerSheet: View {
                                 Image(systemName: on ? "play.circle.fill" : "chevron.right")
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                             }
-                            .padding(.horizontal, DS.Space.page).padding(.vertical, 10)
+                            .padding(.horizontal, DS.Space.xl).padding(.vertical, 10)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(DSRowPress())
@@ -99,20 +99,20 @@ struct ActorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                VStack(spacing: DS.Space.s10) {
+                VStack(spacing: 10) {
                     ActorAvatar(url: profile?.actor.avatar.isEmpty == false ? profile!.actor.avatar : actor.avatar, size: 104)
                     Text(displayName)
                         .font(.stv(28, weight: .bold)).foregroundStyle(STVTheme.text)
                         .contextMenu { Button("复制名字", systemImage: "doc.on.doc") { UIPasteboard.general.string = displayName } }
                     if !actor.role.isEmpty { Text(actor.role).font(.stv(15)).foregroundStyle(STVTheme.secondary) }
                     if !displayName.isEmpty {
-                        NavigationLink(value: Route.globalSearch(displayName, source: preferredSearchSource)) {
+                        NavigationLink(value: Route.searchFor(displayName, source: preferredSearchSource)) {
                             HStack(spacing: 5) {
                                 Image(systemName: "magnifyingglass").font(.stv(12, weight: .semibold))
                                 Text("搜索全站作品").dsFont(13, .semibold, relativeTo: .footnote)
                             }
                             .foregroundStyle(STVTheme.accent)
-                            .padding(.horizontal, DS.Space.page).frame(height: 32)
+                            .padding(.horizontal, 14).frame(height: 32)
                             .background(STVTheme.accentSoft, in: Capsule())
                             .overlay(Capsule().strokeBorder(STVTheme.accentLine.opacity(0.45), lineWidth: 0.8))
                         }
@@ -120,18 +120,18 @@ struct ActorView: View {
                         .padding(.top, 2)
                     }
                 }
-                .frame(maxWidth: .infinity).padding(.top, DS.Space.pageTop)
+                .frame(maxWidth: .infinity).padding(.top, 12)
 
                 if let intro = profile?.actor.intro, !intro.isEmpty {
                     Text(intro).font(.stv(15)).foregroundStyle(STVTheme.secondary)
-                        .textSelection(.enabled).padding(.horizontal, DS.Space.page)
+                        .textSelection(.enabled).padding(.horizontal, DS.Space.xl)
                 }
 
                 if let rel = profile?.related, !rel.isEmpty {
-                    VStack(alignment: .leading, spacing: DS.Space.s10) {
+                    VStack(alignment: .leading, spacing: 10) {
                         SectionHeader(title: "合作演员")
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: DS.Space.s14) {
+                            HStack(alignment: .top, spacing: 14) {
                                 ForEach(rel) { c in
                                     NavigationLink(value: Route.actor(c)) {
                                         VStack(spacing: 6) {
@@ -148,17 +148,12 @@ struct ActorView: View {
 
                 SectionHeader(title: total > 0 ? "参演作品 · \(total)" : "参演作品")
                 if loading && works.isEmpty {
-                    VStack(alignment: .leading, spacing: DS.Space.s10) {
-                        ForEach(0..<3, id: \.self) { i in
-                            ShimmerBlock(corner: DS.Radius.xs).frame(height: 14)
-                                .frame(maxWidth: i == 2 ? 160 : .infinity)
-                        }
-                    }.padding(.horizontal, DS.Space.page)
+                    VStack(spacing: 10) { ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 16) } }.padding(.horizontal, DS.Space.xl)
                 } else if let error, works.isEmpty {
                     VStack(spacing: 12) {
                         ErrorStateView(error: error) { Task { await load() } }
                         if !displayName.isEmpty {
-                            NavigationLink(value: Route.globalSearch(displayName, source: preferredSearchSource)) {
+                            NavigationLink(value: Route.searchFor(displayName, source: preferredSearchSource)) {
                                 PillButtonLabel(title: "改为搜索「\(displayName)」", small: true)
                             }.buttonStyle(PressScale())
                         }
@@ -167,18 +162,17 @@ struct ActorView: View {
                     VStack(spacing: 12) {
                         DSEmptyState.empty(subject: "作品", systemImage: "film.stack")
                         if !displayName.isEmpty {
-                            NavigationLink(value: Route.globalSearch(displayName, source: preferredSearchSource)) {
+                            NavigationLink(value: Route.searchFor(displayName, source: preferredSearchSource)) {
                                 PillButtonLabel(title: "去搜索「\(displayName)」", small: true)
                             }.buttonStyle(PressScale())
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, DS.Space.xl)
                 } else {
-                    NumberedGrid(items: works, numbered: false)
+                    NumberedGrid(items: works, numbered: false).padding(.bottom, 30)
                 }
             }
-            .padding(.bottom, DS.Space.pageBottom)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
         .dsNavigation(displayName)
@@ -191,7 +185,7 @@ struct ActorView: View {
         let candidatePID = actor.pluginID.flatMap { PluginRuntime.supportsCapability($0, "person") ? $0 : nil }
         let pid = candidatePID ?? PluginStore.videoPlugins(capability: "person").first?.id
         guard let pid else {
-            error = ProviderError.unsupported("还没有安装支持演员详情的插件")
+            error = ProviderError.unsupported("暂未安装支持演员详情的插件")
             loading = false
             return
         }

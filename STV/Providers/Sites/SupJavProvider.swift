@@ -130,7 +130,7 @@ struct SupJavProvider: SiteProvider {
             for await (i, res) in g {
                 switch res {
                 case .success(let st): results[i] = st
-                case .failure(let e): errors.append("\(servers[i].name): \(userMessage(e))")
+                case .failure(let e): errors.append("\(servers[i].name): \(e.localizedDescription)")
                 }
             }
         }

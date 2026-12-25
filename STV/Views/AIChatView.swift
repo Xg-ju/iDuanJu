@@ -55,7 +55,7 @@ struct AIChatView: View {
             set: { searchSheetKeyword = $0?.keyword }
         )) { box in
             NavigationStack {
-                GlobalSearchView(initialQuery: box.keyword)
+                Text("站内搜索暂时不可用")
                     .routes()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -95,7 +95,7 @@ struct AIChatView: View {
     private var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: DS.Space.s14) {
+                LazyVStack(spacing: 14) {
                     if let cur = store.current, cur.messages.isEmpty {
                         emptyState
                     }
@@ -280,7 +280,7 @@ struct AIChatView: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: DS.Space.s10) {
+            HStack(alignment: .bottom, spacing: 10) {
                 PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                     Image(systemName: "photo.on.rectangle")
                         .font(.system(size: 21)).foregroundStyle(STVTheme.secondary)
@@ -354,12 +354,12 @@ private struct AIChatSessionsView: View {
         }) {
             DSSection {
                 ForEach(store.sessions) { session in
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Button {
                             store.select(session.id)
                             dismiss()
                         } label: {
-                            HStack(spacing: DS.Space.s10) {
+                            HStack(spacing: 10) {
                                 Image(systemName: session.id == store.currentID
                                       ? "checkmark.circle.fill" : "bubble.left")
                                     .foregroundStyle(session.id == store.currentID
@@ -395,7 +395,7 @@ private struct AIChatSessionsView: View {
                         }
                         .accessibilityLabel("会话操作")
                     }
-                    .dsRow(vertical: DS.Space.s10)
+                    .dsRow(vertical: 10)
                 }
             }
         }
@@ -426,7 +426,7 @@ private struct AIChatSettingsView: View {
     var body: some View {
         DSFormPage(title: "\(store.displayName) 设置", onClose: { dismiss() }) {
             DSSection("人格") {
-                HStack(spacing: DS.Space.s10) {
+                HStack(spacing: 10) {
                     Text("名字").font(.stv(15)).foregroundStyle(STVTheme.text)
                     Spacer(minLength: 0)
                     TextField("给它起个名字", text: $store.name)
@@ -445,7 +445,7 @@ private struct AIChatSettingsView: View {
                     .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.sm)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("头像").font(.stv(13)).foregroundStyle(STVTheme.secondary)
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         ForEach(AIChatStore.avatarChoices, id: \.self) { symbol in
                             Button { DS.tick(); store.avatarSymbol = symbol } label: {
                                 ZStack {
@@ -462,7 +462,7 @@ private struct AIChatSettingsView: View {
                         }
                     }
                 }
-                .dsRow(vertical: DS.Space.s14)
+                .dsRow(vertical: 14)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("活泼程度").font(.stv(15)).foregroundStyle(STVTheme.text)
@@ -473,7 +473,7 @@ private struct AIChatSettingsView: View {
                     Slider(value: $store.temperature, in: 0...1.5, step: 0.1)
                         .tint(STVTheme.accent)
                 }
-                .dsRow(vertical: DS.Space.s14)
+                .dsRow(vertical: 14)
             }
 
             DSSection("记忆（\(store.memories.count) 条，只存本机）",
@@ -489,7 +489,7 @@ private struct AIChatSettingsView: View {
                 .disabled(!store.memoryEnabled || store.sending)
                 .opacity(store.memoryEnabled && !store.sending ? 1 : 0.45)
                 ForEach(Array(store.memories.enumerated()), id: \.offset) { index, fact in
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Text(fact).font(.stv(13)).foregroundStyle(STVTheme.text)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
@@ -505,7 +505,7 @@ private struct AIChatSettingsView: View {
                     }
                     .dsRow(vertical: DS.Space.sm)
                 }
-                HStack(spacing: DS.Space.s10) {
+                HStack(spacing: 10) {
                     DSTextField("手动记一条，如：喜欢悬疑剧", text: $newMemory)
                     Button("记下") {
                         store.addMemory(newMemory)
@@ -543,13 +543,13 @@ private struct AIChatSettingsView: View {
                     Slider(value: $store.voiceRate, in: 0.35...0.6)
                         .tint(STVTheme.accent)
                 }
-                .dsRow(vertical: DS.Space.s14)
+                .dsRow(vertical: 14)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("音调").font(.stv(15)).foregroundStyle(STVTheme.text)
                     Slider(value: $store.voicePitch, in: 0.6...1.6)
                         .tint(STVTheme.accent)
                 }
-                .dsRow(vertical: DS.Space.s14)
+                .dsRow(vertical: 14)
                 DSRow(speaker.isSpeaking ? "停止试听" : "试听一句") {
                     if speaker.isSpeaking {
                         speaker.stop()

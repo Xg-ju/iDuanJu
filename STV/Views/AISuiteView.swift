@@ -68,7 +68,7 @@ struct AISuiteView: View {
                     }
                     .padding(.horizontal, DS.Space.page)
                 }
-                .padding(.top, DS.Space.s14)
+                .padding(.top, 14)
                 Text(hint).font(.stv(11)).foregroundStyle(STVTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .dsRow(vertical: DS.Space.sm)
@@ -112,7 +112,7 @@ struct AISuiteView: View {
             set: { searchKeyword = $0?.keyword }
         )) { box in
             NavigationStack {
-                GlobalSearchView(initialQuery: box.keyword)
+                Text("站内搜索暂时不可用")
                     .routes()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -127,7 +127,7 @@ struct AISuiteView: View {
         switch tool {
         case .background: return "生成竖版壁纸并设为背景（深浅共用、自动开启）。"
         case .badge: return "设计会员徽章文案/图标/颜色，应用到资料卡头像旁。"
-        case .theme: return "按氛围配高亮色+深浅色+手绘金，一键应用。"
+        case .theme: return "按氛围配高亮色+深浅色，一键应用。"
         case .danmaku: return "按剧名生成陪看弹幕（时间轴预览，可复制）。"
         case .recommend: return "按口味推荐，点一部直达全局搜索。"
         case .summary: return "剧名+简介（可空）生成剧情总结。"
@@ -182,12 +182,12 @@ struct AISuiteView: View {
         }
         if let badge {
             DSSection("徽章设计") {
-                HStack(spacing: DS.Space.s10) {
+                HStack(spacing: 10) {
                     MemberStatusPill(text: badge.text, icon: badge.icon, color: badge.color)
                     Text(badge.reason).font(.stv(12)).foregroundStyle(STVTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .dsRow(vertical: DS.Space.s14)
+                .dsRow(vertical: 14)
             }
             if !applied {
                 DSActionRow(title: "应用徽章") {
@@ -205,7 +205,6 @@ struct AISuiteView: View {
                 DSRow("名称", value: themeDesign.name)
                 DSRow("高亮色", value: themeDesign.accentHex)
                 DSRow("深浅色", value: themeDesign.appearance.title)
-                DSRow("手绘金", value: themeDesign.doodleGold ? "开" : "关")
                 if !themeDesign.reason.isEmpty {
                     Text(themeDesign.reason).font(.stv(12)).foregroundStyle(STVTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -214,7 +213,6 @@ struct AISuiteView: View {
             }
             if !applied {
                 DSActionRow(title: "应用主题") {
-                    AppThemeStore.shared.setDoodleGold(themeDesign.doodleGold)
                     AppThemeStore.shared.appearance = themeDesign.appearance
                     AppAccentStore.shared.selectCustom(themeDesign.accentHex)
                     applied = true
@@ -225,7 +223,7 @@ struct AISuiteView: View {
         if !danmaku.isEmpty {
             DSSection("陪看弹幕（\(danmaku.count) 条）") {
                 ForEach(danmaku.prefix(30)) { line in
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Text(String(format: "%02d:%02d", line.time / 60, line.time % 60))
                             .font(.stv(11)).foregroundStyle(STVTheme.secondary).monospacedDigit()
                         Text(line.text).font(.stv(13)).foregroundStyle(STVTheme.text)
@@ -253,7 +251,7 @@ struct AISuiteView: View {
                             Text(rec.reason).font(.stv(12)).foregroundStyle(STVTheme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .dsRow(vertical: DS.Space.s10)
+                        .dsRow(vertical: 10)
                     }
                     .buttonStyle(DSRowPress())
                 }
@@ -264,7 +262,7 @@ struct AISuiteView: View {
                 Text(output).font(.stv(13)).foregroundStyle(STVTheme.text)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .dsRow(vertical: DS.Space.s14)
+                    .dsRow(vertical: 14)
             }
             DSActionRow(title: "复制") {
                 UIPasteboard.general.string = output

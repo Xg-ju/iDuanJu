@@ -56,16 +56,13 @@ private struct DSSwitchPress: ButtonStyle {
 
 private struct DSSwitchGlyph: View {
     let isOn: Bool
-    @Environment(\.appVisualTheme) private var visualTheme
     @Environment(\.switchPressed) private var pressed
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     var body: some View {
         Capsule()
             .fill(isOn ? STVTheme.accent : STVTheme.glassBorder)
-            .overlay { Capsule().strokeBorder(isOn ? .clear : STVTheme.hairline,
-                                              style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !isOn,
-                                                                          lineWidth: 1, dash: [4.5, 3.5])) }
+            .overlay { Capsule().strokeBorder(isOn ? .clear : STVTheme.hairline, lineWidth: 1) }
             .frame(width: 54, height: 30)
             .overlay(alignment: .leading) {
                 if differentiate && isOn { Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 10).padding(.leading, 11) }
@@ -83,13 +80,6 @@ private struct DSSwitchGlyph: View {
 // MARK: - Slider
 
 /// Capsule slider: touch anywhere on the track, the thumb turns to clear glass while it is dragged.
-/// 实时性约定（与 ThrottledSlider / 小说 PillSlider 一致）：
-/// - `commitInterval <= 0`：拖动逐帧提交绑定（本地状态/轻量预览用，零延迟）；
-/// - `commitInterval > 0`：前沿 + 尾随节流提交——间隔内未提交的最新草稿会在
-///   间隔到期时自动补提交，手指停住不动预览也不会冻结在旧值（旧实现只有前沿，
-///   拖快后停住要等松手才生效，就是「预览延迟」的主因之一）；
-/// - `onDraft` 每帧回调草稿值（松手后回调 nil），供调用方实时驱动预览/数值标签，
-///   重计算仍走节流提交，互不阻塞。
 struct DSSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = 0...1
@@ -99,19 +89,11 @@ struct DSSlider: View {
     /// Spoken value; percentages by default.
     var valueLabel: ((Double) -> String)? = nil
     var onEditing: (Bool) -> Void = { _ in }
-    /// 草稿节流：拖动中滑块跟草稿，绑定按此间隔提交、松手提交终值。<=0 逐帧提交。
-    var commitInterval: TimeInterval = 0.12
-    /// 草稿实时回调：拖动中每帧给最新草稿，松手提交终值后给 nil。
-    var onDraft: ((Double?) -> Void)? = nil
     @State private var dragging = false
-    @State private var draft: Double?
-    @State private var lastCommit: Date?
-    @State private var trailingWork: DispatchWorkItem?
     @Environment(\.isEnabled) private var enabled
 
     private var span: Double { max(range.upperBound - range.lowerBound, .ulpOfOne) }
-    private var shownValue: Double { draft ?? value }
-    private var fraction: Double { min(max((shownValue - range.lowerBound) / span, 0), 1) }
+    private var fraction: Double { min(max((value - range.lowerBound) / span, 0), 1) }
 
     var body: some View {
         GeometryReader { g in
@@ -128,42 +110,19 @@ struct DSSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    if !dragging { withAnimation(DS.press) { dragging = true }; lastCommit = nil; onEditing(true) }
-                    applyDraft(range.lowerBound + span * min(max((v.location.x - thumb / 2) / room, 0), 1))
+                    if !dragging { withAnimation(DS.press) { dragging = true }; onEditing(true) }
+                    apply(range.lowerBound + span * min(max((v.location.x - thumb / 2) / room, 0), 1))
                 }
-                .onEnded { _ in
-                    withAnimation(DS.press) { dragging = false }
-                    trailingWork?.cancel(); trailingWork = nil
-                    if let draft { apply(draft) }
-                    draft = nil
-                    lastCommit = nil
-                    onDraft?(nil)
-                    onEditing(false)
-                })
+                .onEnded { _ in withAnimation(DS.press) { dragging = false }; onEditing(false) })
         }
         .frame(height: 36)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityElement()
-        .accessibilityValue(valueLabel?(shownValue) ?? "\(Int((fraction * 100).rounded()))%")
+        .accessibilityValue(valueLabel?(value) ?? "\(Int((fraction * 100).rounded()))%")
         .accessibilityAdjustableAction { d in
             let delta = step ?? span / 20
             onEditing(true); apply(min(max(value + (d == .increment ? delta : -delta), range.lowerBound), range.upperBound)); onEditing(false)
         }
-        .onDisappear { finishDisappearing() }
-    }
-
-    /// 拖动中途视图消失（sheet 被关/切页）：尾随提交不能再等，最新草稿
-    /// 立即提交（拖动中已多次提交，终值本就该生效），并把草稿/编辑态
-    /// 通知清掉，调用方不会卡在预览态。
-    private func finishDisappearing() {
-        trailingWork?.cancel(); trailingWork = nil
-        guard dragging || draft != nil else { return }
-        dragging = false
-        if let draft { apply(draft) }
-        draft = nil
-        lastCommit = nil
-        onDraft?(nil)
-        onEditing(false)
     }
 
     @ViewBuilder private var thumbView: some View {
@@ -174,142 +133,9 @@ struct DSSlider: View {
         }
     }
 
-    private func applyDraft(_ raw: Double) {
-        let v = min(max(step.map { (raw / $0).rounded() * $0 } ?? raw,
-                        range.lowerBound), range.upperBound)
-        draft = v
-        onDraft?(v)
-        let now = Date()
-        if commitInterval <= 0 || (lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true) {
-            trailingWork?.cancel(); trailingWork = nil
-            lastCommit = now
-            if v != value { value = v }
-        } else if let lastCommit {
-            // 尾随补提交：到期时刻固定为 lastCommit+interval（不随后续拖动顺延），
-            // 只保留最新草稿；手指停住也能在 ≤interval 内看到终值生效。
-            trailingWork?.cancel()
-            let binding = $value
-            let work = DispatchWorkItem {
-                if binding.wrappedValue != v { binding.wrappedValue = v }
-            }
-            trailingWork = work
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + max(0, commitInterval - now.timeIntervalSince(lastCommit)),
-                execute: work)
-        }
-    }
-
     private func apply(_ raw: Double) {
         let v = step.map { (raw / $0).rounded() * $0 } ?? raw
         if v != value { value = min(max(v, range.lowerBound), range.upperBound) }
-    }
-}
-
-/// 系统 Slider 的草稿节流版：拖动中只更新本地草稿（滑块跟手），按
-/// `commitInterval` 节流提交到绑定，松手提交终值。绑定背后是全局 store /
-/// 落盘 / 音频参数时，逐帧提交会整树重排 + 反复写盘，就是「滑块顿」。
-/// 实时性约定同 DSSlider：`commitInterval <= 0` 逐帧提交；>0 前沿+尾随节流
-/// （停住不动也补提交，不冻结）；`onDraft` 每帧给草稿供预览/标签实时跟随。
-/// `releaseOnly` 用于提交有破坏性副作用（裁剪已佩戴徽章）或 seek 的场景：
-/// 拖动中完全不提交、松手一次应用，但 `onDraft` 仍实时，数值/时间标签不冻结。
-/// 辅助功能步进无拖动过程，值变即提交。
-struct ThrottledSlider: View {
-    @Binding var value: Double
-    var range: ClosedRange<Double>
-    var step: Double? = nil
-    var commitInterval: TimeInterval = 0.12
-    var releaseOnly: Bool = false
-    var onDraft: ((Double?) -> Void)? = nil
-
-    @State private var draft: Double?
-    @State private var editing = false
-    @State private var lastCommit: Date?
-    @State private var trailingWork: DispatchWorkItem?
-
-    var body: some View {
-        Group {
-            if let step {
-                Slider(value: draftBinding, in: range, step: step, onEditingChanged: editingChanged)
-            } else {
-                Slider(value: draftBinding, in: range, onEditingChanged: editingChanged)
-            }
-        }
-        .onDisappear { finishDisappearing() }
-    }
-
-    /// 消失语义：普通节流滑杆提交最新草稿；releaseOnly 的草稿带破坏性
-    /// 副作用（seek/裁剪），没松手就消失等于放弃，不应用。两种都清草稿
-    /// 并回调 onDraft(nil)，预览态不残留。
-    private func finishDisappearing() {
-        trailingWork?.cancel(); trailingWork = nil
-        guard editing || draft != nil else { return }
-        editing = false
-        if !releaseOnly, let draft { commit(draft) }
-        draft = nil
-        lastCommit = nil
-        onDraft?(nil)
-    }
-
-    private var draftBinding: Binding<Double> {
-        Binding(
-            get: { draft ?? value },
-            set: { next in
-                draft = next
-                onDraft?(next)
-                if !editing {
-                    commit(next) // 辅助功能/键盘步进：没有松手事件，立即应用
-                    onDraft?(nil)
-                } else if !releaseOnly {
-                    let now = Date()
-                    if commitInterval <= 0
-                        || (lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true) {
-                        trailingWork?.cancel(); trailingWork = nil
-                        commit(next)
-                        lastCommit = now
-                    } else if let lastCommit {
-                        trailingWork?.cancel()
-                        let binding = $value
-                        let work = DispatchWorkItem {
-                            if binding.wrappedValue != next { binding.wrappedValue = next }
-                        }
-                        trailingWork = work
-                        DispatchQueue.main.asyncAfter(
-                            deadline: .now() + max(0, commitInterval - now.timeIntervalSince(lastCommit)),
-                            execute: work)
-                    }
-                }
-            }
-        )
-    }
-
-    private func editingChanged(_ isEditing: Bool) {
-        editing = isEditing
-        if isEditing {
-            lastCommit = nil
-        } else {
-            trailingWork?.cancel(); trailingWork = nil
-            if let draft { commit(draft) }
-            draft = nil
-            lastCommit = nil
-            onDraft?(nil)
-        }
-    }
-
-    private func commit(_ next: Double) {
-        if value != next { value = next }
-    }
-}
-
-// MARK: - Search bar width
-
-extension View {
-    /// 全站搜索栏限宽：iPad 上不再拉满整行，最宽约 560pt 并按现有布局左对齐
-    /// （调用方在 HStack 里加 Spacer 即可把尾部按钮仍推到右缘）。
-    /// layoutPriority 保证与 Spacer 同行时先满足搜索栏（至 560），
-    /// iPhone 窄屏则占满剩余宽、不被 Spacer 挤小。560 以下宽度为 no-op。
-    func searchBarWidth() -> some View {
-        frame(maxWidth: 560, alignment: .leading)
-            .layoutPriority(1)
     }
 }
 
@@ -326,7 +152,6 @@ struct DSTextField: View {
     var id: String? = nil
     @FocusState private var focused: Bool
     @State private var reveal = false
-    @Environment(\.appVisualTheme) private var visualTheme
 
     init(_ placeholder: String, text: Binding<String>, icon: String? = nil, secure: Bool = false, mono: Bool = false, clearable: Bool = true, id: String? = nil) {
         self.placeholder = placeholder
@@ -339,7 +164,7 @@ struct DSTextField: View {
     }
 
     var body: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             if let icon { Image(systemName: icon).font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
             field
                 .font(mono ? .stv(DS.FontSize.body, design: .monospaced) : .stv(DS.FontSize.headline))
@@ -360,23 +185,13 @@ struct DSTextField: View {
                 .buttonStyle(.plain).accessibilityLabel("清除")
             }
         }
-        .padding(.leading, DS.Space.s14).padding(.trailing, DS.Space.sm)
+        .padding(.leading, 14).padding(.trailing, DS.Space.sm)
         .frame(minHeight: 46)
         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !focused, lineWidth: 1)) }
+        .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .animation(.easeOut(duration: 0.15), value: focused)
-        // 放大镜图标即搜索框（搜插件/片源/书源…）：限宽；登录/URL 等表单字段不设限。
-        .modifier(SearchBarCap(enabled: icon == "magnifyingglass"))
-    }
-
-    private struct SearchBarCap: ViewModifier {
-        let enabled: Bool
-        @ViewBuilder
-        func body(content: Content) -> some View {
-            if enabled { content.searchBarWidth() } else { content }
-        }
     }
 
     @ViewBuilder private var field: some View {
@@ -410,18 +225,17 @@ struct DSSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             if let title {
-                // 分区标题纯文字、与卡片左缘对齐（页边距只 16）。
                 Text(title).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
-                    .padding(.horizontal, DS.Space.page).accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, DS.Space.xl).accessibilityAddTraits(.isHeader)
             }
             _VariadicView.Tree(DSRowStack(inset: separatorInset)) { content }
                 // Press highlights follow the card's corners.
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                .dsCard(DS.Radius.lg)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+                .dsCard(DS.Radius.xl)
                 .padding(.horizontal, DS.Space.page)
             if let footer {
                 Text(footer).dsFont(DS.FontSize.footnote, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3)
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, DS.Space.xl)
             }
         }
     }
@@ -447,15 +261,14 @@ struct DSRowLabel: View {
     var subtitle: String? = nil
     var value: String? = nil
     var tint: Color = STVTheme.text
-    /// 设置行图标中性灰底（强调色预算，收敛批3）；破坏性行显式传 danger。
-    var iconTint: Color = STVTheme.secondary
-    var iconGround: Color = STVTheme.glass
+    var iconTint: Color = STVTheme.accent
+    var iconGround: Color = STVTheme.accentSoft
     var chevron = false
     var body: some View {
         HStack(spacing: DS.Space.md) {
             if let icon { IconWell(systemName: icon, size: 32, corner: DS.Radius.md, tint: iconTint, ground: iconGround) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).dsFont(15, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
+                Text(title).dsFont(16, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).dsFont(DS.FontSize.footnote, relativeTo: .caption, role: .body).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.leading).lineSpacing(2)
                 }
@@ -473,7 +286,7 @@ struct DSRowLabel: View {
 struct DSRowInset: ViewModifier {
     var vertical: CGFloat = 10
     func body(content: Content) -> some View {
-        content.padding(.horizontal, DS.Space.page).padding(.vertical, vertical).frame(minHeight: 52).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        content.padding(.horizontal, 14).padding(.vertical, vertical).frame(minHeight: 52).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
 
@@ -520,9 +333,9 @@ struct DSRow<Accessory: View>: View {
     }
 
     private var row: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             DSRowLabel(title: title, icon: icon, subtitle: subtitle, value: value, tint: destructive ? DSTone.danger : STVTheme.text,
-                       iconTint: destructive ? DSTone.danger : STVTheme.secondary, iconGround: destructive ? DSTone.dangerSoft : STVTheme.glass, chevron: chevron)
+                       iconTint: destructive ? DSTone.danger : STVTheme.accent, iconGround: destructive ? DSTone.dangerSoft : STVTheme.accentSoft, chevron: chevron)
             accessory
         }
         .dsRow()
@@ -647,23 +460,23 @@ struct SearchField: View {
     @FocusState private var focused: Bool
     @Environment(\.onGlass) private var onGlass
     var body: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             HStack(spacing: DS.Space.sm) {
                 Image(systemName: "magnifyingglass").font(.stv(DS.FontSize.body, weight: .medium)).foregroundStyle(STVTheme.secondary).accessibilityHidden(true)
                 TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(STVTheme.tertiary))
                     .focused($focused).submitLabel(.search).onSubmit(onSubmit)
-                    .font(.stv(15)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
+                    .font(.stv(16)).foregroundStyle(STVTheme.text).tint(STVTheme.accent)
                     .accessibilityIdentifier(id ?? "search.input")
                 if !text.isEmpty {
                     Button { text = ""; focused = true } label: {
-                        Image(systemName: "xmark.circle.fill").font(.stv(15)).foregroundStyle(STVTheme.tertiary)
+                        Image(systemName: "xmark.circle.fill").font(.stv(16)).foregroundStyle(STVTheme.tertiary)
                             .frame(width: 32, height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityLabel("清除")
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
-            .padding(.leading, DS.Space.s14).padding(.trailing, 6).frame(height: 44)
+            .padding(.leading, 14).padding(.trailing, 6).frame(height: 44)
             .modifier(SearchGround(glass: floating && !onGlass))
             .animation(DS.press, value: text.isEmpty)
             if let onCancel {
@@ -674,12 +487,10 @@ struct SearchField: View {
                     .buttonStyle(PressScale())
             }
         }
-        .searchBarWidth()
     }
 
     private struct SearchGround: ViewModifier {
         let glass: Bool
-        @Environment(\.appVisualTheme) private var visualTheme
         @ViewBuilder
         func body(content: Content) -> some View {
             if glass {
@@ -687,9 +498,12 @@ struct SearchField: View {
             } else {
                 content
                     .background(STVTheme.glass, in: Capsule())
-                    .overlay(Capsule().strokeBorder(STVTheme.glassBorder,
-                                                    style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold,
-                                                                                lineWidth: 0.8, dash: [5, 3.5])))
+                    .overlay {
+                        Capsule().strokeBorder(
+                            STVTheme.glassBorder,
+                            style: StrokeStyle(lineWidth: 0.95, lineCap: .round, dash: [5.5, 3.8])
+                        )
+                    }
             }
         }
     }
@@ -701,7 +515,6 @@ struct DSTextEditor: View {
     @Binding var text: String
     var mono = false
     @FocusState private var focused: Bool
-    @Environment(\.appVisualTheme) private var visualTheme
     var body: some View {
         TextEditor(text: $text)
             .scrollContentBackground(.hidden)
@@ -713,7 +526,7 @@ struct DSTextEditor: View {
                 if text.isEmpty { Text(placeholder).font(.stv(13)).foregroundStyle(STVTheme.tertiary).padding(.horizontal, 15).padding(.vertical, 16).allowsHitTesting(false) }
             }
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, style: DSHandDrawn.rimStyle(gold: visualTheme == .doodleGold && !focused, lineWidth: 1)) }
+            .overlay { RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(focused ? STVTheme.accentLine : STVTheme.glassBorder, lineWidth: 1) }
     }
 }
 
@@ -733,76 +546,5 @@ struct DSOrderToggle: View {
         .buttonStyle(PressScale())
         .accessibilityLabel("排序").accessibilityValue(ascending ? "正序" : "倒序")
         .accessibilityIdentifier(id ?? "order.toggle")
-    }
-}
-
-// MARK: - DSFormPage（收敛批4：AI 四页删原生 Form 的统一容器）
-
-/// 二级表单页容器：DSNavBar 顶栏（关闭钮 + 可选右侧动作）+ 滚动内容，
-/// 内容用 DSSection / DSRow / DSToggleRow / DSPicker / DSTextField 拼。
-/// 全站不再出现原生 Form/List 皮肤。
-struct DSFormPage<Content: View, Trailing: View>: View {
-    let title: String
-    var onClose: (() -> Void)? = nil
-    @ViewBuilder var trailing: () -> Trailing
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        VStack(spacing: 0) {
-            DSNavBar(title: title, leading: {
-                if let onClose {
-                    DSBarButton(systemName: "xmark") { onClose() }
-                        .accessibilityLabel("关闭")
-                }
-            }, trailing: trailing)
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.s18) {
-                    content()
-                }
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, DS.Space.page)
-                .padding(.top, DS.Space.s14)
-                .padding(.bottom, DS.Space.pageBottom)
-            }
-            .scrollIndicators(.hidden)
-            .compatScrollContent()
-        }
-        .background(STVTheme.bgSolid)
-    }
-}
-
-extension DSFormPage where Trailing == EmptyView {
-    init(title: String, onClose: (() -> Void)? = nil,
-         @ViewBuilder content: @escaping () -> Content) {
-        self.title = title
-        self.onClose = onClose
-        self.trailing = { EmptyView() }
-        self.content = content
-    }
-}
-
-/// 表单主动作行：整宽主按钮，busy 时带转圈并禁用。
-struct DSActionRow: View {
-    let title: String
-    var busy = false
-    var enabled = true
-    let action: () -> Void
-    var body: some View {
-        Button {
-            DS.tick()
-            action()
-        } label: {
-            ZStack {
-                PillButtonLabel(title: title, expand: true)
-                if busy {
-                    DSSpinner(size: 16, tint: STVTheme.onAccent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, DS.Space.s18)
-                }
-            }
-        }
-        .buttonStyle(PressScale())
-        .disabled(busy || !enabled)
-        .opacity(enabled || busy ? 1 : 0.45)
     }
 }

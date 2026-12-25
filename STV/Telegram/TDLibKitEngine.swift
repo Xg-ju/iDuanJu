@@ -72,7 +72,7 @@ final class TDLibKitEngine: TDEngine, @unchecked Sendable {
 
     static func msg(_ e: Swift.Error) -> String {
         if let t = e as? TDLibKit.Error { return "\(t.code) \(t.message)" }
-        return userMessage(e)
+        return e.localizedDescription
     }
 
     private func c() throws -> TDLibClient {

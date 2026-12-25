@@ -131,7 +131,7 @@ enum CFCookies {
     }
 }
 
-/// Ring-buffer log for site/CF events, visible in 我的 → 设置 → 片源诊断日志 (also os_log category "sites").
+/// Ring-buffer log for site/CF events, visible in 我的 → 片源管理 → 站点诊断日志 (also os_log category "sites").
 enum SiteLog {
     private static let lock = NSLock()
     private static var lines: [String] = load()

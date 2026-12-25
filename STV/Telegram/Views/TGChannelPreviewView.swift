@@ -221,7 +221,6 @@ extension View {
 /// In-app browser for `@username` (opened from post links / mentions / buttons), supporting TDLib-first loading,
 /// focused message jump, in-channel search, subscribe toggle, and in-app video/photo/download actions.
 struct TGChannelPreviewView: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     let username: String
     var focusMsgId: Int? = nil
 
@@ -269,7 +268,7 @@ struct TGChannelPreviewView: View {
                         if loading {
                             DSLoading().padding(.top, 40)
                         } else if error == nil {
-                            DSEmptyState("还没有消息", systemImage: "paperplane", message: "下拉刷新或更换搜索词")
+                            DSEmptyState("暂无消息", systemImage: "paperplane", message: "下拉刷新或更换搜索词").padding(.top, 20)
                         }
                     }
 
@@ -328,14 +327,14 @@ struct TGChannelPreviewView: View {
                 if !info.avatar.isEmpty {
                     CoverView(url: info.avatar, corner: DS.Radius.xxl, maxPixelSize: CoverPixels.thumb)
                 } else {
-                    Circle().fill(STVTheme.elevated(opacity: cardOpacity))
+                    Circle().fill(STVTheme.elevated)
                         .overlay(Text(String(info.displayName.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text))
                 }
             }
             .frame(width: 48, height: 48).clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(info.displayName).dsFont(15, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
+                Text(info.displayName).dsFont(16, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
                 HStack(spacing: 6) {
                     Text("@\(info.username)").dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.accent)
                     if !info.subscribers.isEmpty {
@@ -352,7 +351,7 @@ struct TGChannelPreviewView: View {
     }
 
     private func errorBanner(_ msg: String) -> some View {
-        HStack(alignment: .top, spacing: DS.Space.s10) {
+        HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").font(.stv(14)).foregroundStyle(STVTheme.accentWarm)
             VStack(alignment: .leading, spacing: 8) {
                 Text(msg).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)
@@ -423,10 +422,10 @@ struct TGChannelPreviewView: View {
                 succeeded = true
             } catch let e as TDError {
                 if case .restricted = e {
-                    error = userMessage(e); tdRestricted = true; return
+                    error = e.localizedDescription; tdRestricted = true; return
                 }
                 if case .privateChannel = e {
-                    error = userMessage(e); return
+                    error = e.localizedDescription; return
                 }
             } catch {
                 // Non-restriction transient error: fall back to web preview below.
@@ -449,7 +448,7 @@ struct TGChannelPreviewView: View {
                     info.title = l.title; info.avatar = l.avatar; info.subscribers = l.subscribers; info.about = l.about
                 }
                 if !tdReady { needsTDLogin = true }
-                self.error = userMessage(error)
+                self.error = error.localizedDescription
             }
         }
 
@@ -492,7 +491,7 @@ struct TGChannelPreviewView: View {
                 cursor = p.before
             }
         } catch {
-            self.error = userMessage(error)
+            self.error = error.localizedDescription
         }
     }
 
@@ -519,14 +518,14 @@ struct TGInviteSheet: View {
     @State private var error: String?
 
     var body: some View {
-        AppModalContainer("邀请链接", subtitle: link) {
+        DSSheet("邀请链接", subtitle: link) {
             ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.s14) {
+                VStack(alignment: .leading, spacing: 14) {
                     if !td.state.isReady && !td.state.isStarting {
                         Text("私密频道或群组邀请链接需要先登录 TDLib 才能在应用内查看与加入（当前：\(td.state.label)）。")
                             .dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).lineSpacing(3)
                     } else if checking {
-                        HStack(spacing: DS.Space.s10) {
+                        HStack(spacing: 10) {
                             DSSpinner(size: 18)
                             Text("正在检查邀请链接…").dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary)
                         }
@@ -539,7 +538,7 @@ struct TGInviteSheet: View {
                                 .background(STVTheme.glass, in: Circle())
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(info.title.isEmpty ? "Telegram 群组 / 频道" : info.title)
-                                    .dsFont(15, .semibold).foregroundStyle(STVTheme.text)
+                                    .dsFont(16, .semibold).foregroundStyle(STVTheme.text)
                                 HStack(spacing: 6) {
                                     Text(info.isChannel ? "频道" : "群组").dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary)
                                     if info.memberCount > 0 {
@@ -555,7 +554,7 @@ struct TGInviteSheet: View {
                             Spacer(minLength: 0)
                         }
                         .padding(14)
-                        .dsCard(DS.Radius.lg)
+                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     }
                     if let error {
                         Text(error).dsFont(13, relativeTo: .footnote).foregroundStyle(DSTone.danger)
@@ -564,7 +563,7 @@ struct TGInviteSheet: View {
                 .padding(.horizontal, DS.Space.xl).padding(.bottom, 16)
             }
         } footer: {
-            AppModalFooter {
+            DSSheetFooter {
                 Button {
                     TGDeepLink.openExternally(link, using: openURL)
                 } label: {
@@ -605,7 +604,7 @@ struct TGInviteSheet: View {
             }
             .buttonStyle(PressScale(scale: 0.98))
         }
-        .dsSheetChrome([.fraction(0.64), .large])
+        .dsSheetChrome([.medium])
         .task { await check() }
     }
 
@@ -616,7 +615,7 @@ struct TGInviteSheet: View {
         do {
             info = try await td.checkInvite(link)
         } catch {
-            self.error = userMessage(error)
+            self.error = error.localizedDescription
         }
     }
 
@@ -631,7 +630,7 @@ struct TGInviteSheet: View {
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Router.push(.tdChat(chat.id, title)) }
             } catch {
-                self.error = userMessage(error)
+                self.error = error.localizedDescription
             }
         }
     }

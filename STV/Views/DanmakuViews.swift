@@ -181,19 +181,7 @@ final class DanmakuSettings: ObservableObject {
         save()
     }
 
-    private var saveWork: DispatchWorkItem?
-
-    /// 落盘防抖 0.3s：不透明度滑杆逐帧提交时只更新内存值（弹幕层实时跟随），
-    /// 不再每帧整组写 11 个 UserDefaults 键。
     private func save() {
-        guard !suppressSave else { return }
-        saveWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.saveNow() }
-        saveWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
-    }
-
-    private func saveNow() {
         guard !suppressSave else { return }
         d.set(enabled, forKey: "stv.dm.enabled")
         d.set(area.rawValue, forKey: "stv.dm.area")
@@ -1775,7 +1763,7 @@ enum PluginDanmaku {
             }
             return parseAnyPayload(raw)
         } catch {
-            let message = userMessage(error)
+            let message = (error as? PluginError)?.errorDescription ?? error.localizedDescription
             return HGDanmakuResult(items: [], error: "弹幕加载失败：\(message)")
         }
     }
@@ -1808,7 +1796,7 @@ enum PluginDanmaku {
             let all = await Task.detached(priority: .userInitiated) { DanmakuFile.parse(data) }.value
             return HGDanmakuResult(items: Array(all.prefix(maxItems)), truncated: all.count > maxItems)
         } catch {
-            return HGDanmakuResult(items: [], error: "弹幕加载失败：\(userMessage(error))")
+            return HGDanmakuResult(items: [], error: "弹幕加载失败：\(error.localizedDescription)")
         }
     }
 
@@ -1941,20 +1929,40 @@ extension Color {
     }
 }
 
-/// 播放器内弹幕快捷面板（收敛批7）：只留总开关 + 当前摘要，完整设置
-/// （区域/字号/速度/屏蔽词等）只在「我的 → 设置 → 弹幕」一处，点行跳转。
+/// Translucent Liquid Glass danmaku settings panel (synced 1:1 with Android `DanmakuSettingsSheet`).
 struct DanmakuSettingsSheet: View {
     @ObservedObject var settings = DanmakuSettings.shared
     var available = true
     var onDismiss: (() -> Void)? = nil
+    var onReset: (() -> Void)? = nil
+
+    @State private var wordDraft = ""
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
+            // Header
             HStack(spacing: 8) {
-                Text("弹幕")
+                Text("弹幕设置")
                     .font(.stv(17, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    settings.resetDefaults()
+                    wordDraft = ""
+                    onReset?()
+                } label: {
+                    Text("重置")
+                        .font(.stv(12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .padding(.horizontal, DS.Space.md)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8))
+                }
+                .buttonStyle(PressScale())
+
                 if let onDismiss {
                     Button(action: onDismiss) {
                         Image(systemName: "xmark")
@@ -1974,41 +1982,205 @@ struct DanmakuSettingsSheet: View {
                     .foregroundStyle(.white.opacity(0.6))
             }
 
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("开启弹幕").font(.stv(15, weight: .medium)).foregroundStyle(.white)
-                    Text(settings.summary).font(.stv(12)).foregroundStyle(.white.opacity(0.55))
+            // Filter chips
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    filterChip("防挡字幕", selected: settings.avoidSubtitle) {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        settings.avoidSubtitle.toggle()
+                    }
+                    filterChip("合并重复", selected: settings.merge) {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        settings.merge.toggle()
+                    }
+                    filterChip("高赞优先", selected: settings.likesPriority) {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        settings.likesPriority.toggle()
+                    }
+                    filterChip("屏蔽彩色", selected: settings.blockColor) {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        settings.blockColor.toggle()
+                    }
                 }
-                Spacer()
-                Toggle("", isOn: $settings.enabled)
-                    .labelsHidden()
-                    .tint(STVTheme.accent)
-                    .accessibilityLabel("开启弹幕")
             }
-            .padding(.horizontal, DS.Space.md)
-            .frame(height: 52)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
-            Button {
-                UISelectionFeedbackGenerator().selectionChanged()
-                onDismiss?()
-                Router.push(.sources)
-            } label: {
-                HStack(spacing: DS.Space.s10) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.stv(15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
-                    Text("完整弹幕设置").font(.stv(14, weight: .medium)).foregroundStyle(.white)
-                    Spacer()
-                    Text("我的 → 设置 → 弹幕").font(.stv(12)).foregroundStyle(.white.opacity(0.55))
-                    Image(systemName: "chevron.right")
-                        .font(.stv(12, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+            // Display area (5 steps)
+            VStack(alignment: .leading, spacing: 8) {
+                sectionRow("显示区域", value: settings.area.areaLabel, color: STVTheme.accent)
+                HStack(spacing: 6) {
+                    ForEach(DanmakuSettings.Area.allCases) { item in
+                        let on = settings.area == item
+                        Button {
+                            if !on {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                settings.area = item
+                            }
+                        } label: {
+                            Text(item.label)
+                                .font(.stv(12, weight: on ? .semibold : .regular))
+                                .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .background(
+                                    on ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                                        .strokeBorder(on ? STVTheme.accent.opacity(0.58) : Color.white.opacity(0.12), lineWidth: 0.8)
+                                )
+                        }
+                        .buttonStyle(PressScale())
+                    }
                 }
-                .padding(.horizontal, DS.Space.md).frame(height: 46)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(PressScale())
-            .accessibilityIdentifier("player.danmaku.fullSettings")
+
+            // Opacity continuous slider
+            VStack(alignment: .leading, spacing: 6) {
+                sectionRow("不透明度", value: "\(Int((settings.opacity * 100).rounded()))%", color: STVTheme.accent)
+                Slider(value: $settings.opacity, in: 0.20...1.00)
+                    .tint(STVTheme.accent)
+            }
+
+            // Font scale continuous slider + quick presets (up to 240% / 38pt for iPad & TV casting)
+            VStack(alignment: .leading, spacing: 8) {
+                sectionRow(
+                    "弹幕字号",
+                    value: "\(Int((settings.fontScale * 100).rounded()))% · \(Int(settings.fontPoints.rounded()))pt",
+                    color: STVTheme.accent
+                )
+                Slider(value: $settings.fontScale, in: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale)
+                    .tint(STVTheme.accent)
+                HStack(spacing: 6) {
+                    ForEach(DanmakuSettings.fontScalePresets, id: \.label) { preset in
+                        let on = abs(settings.fontScale - preset.scale) < 0.05
+                        Button {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            settings.fontScale = preset.scale
+                        } label: {
+                            Text(preset.label)
+                                .font(.stv(DS.FontSize.footnote, weight: on ? .semibold : .regular))
+                                .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 30)
+                                .background(
+                                    on ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                                        .strokeBorder(on ? STVTheme.accent.opacity(0.58) : Color.white.opacity(0.12), lineWidth: 0.8)
+                                )
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+            }
+
+            // Speed (7 steps: 超慢 16s … 飞速 3.8s)
+            VStack(alignment: .leading, spacing: 8) {
+                sectionRow("弹幕速度", value: "\(settings.speed.label) · \(settings.speed.durationLabel)", color: STVTheme.accent)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 6)], spacing: 6) {
+                    ForEach(DanmakuSettings.Speed.allCases) { item in
+                        let on = settings.speed == item
+                        Button {
+                            if !on {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                settings.speed = item
+                            }
+                        } label: {
+                            Text(item.label)
+                                .font(.stv(12, weight: on ? .semibold : .regular))
+                                .foregroundStyle(on ? STVTheme.accent : .white.opacity(0.84))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 32)
+                                .background(
+                                    on ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                                        .strokeBorder(on ? STVTheme.accent.opacity(0.58) : Color.white.opacity(0.12), lineWidth: 0.8)
+                                )
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+            }
+
+            // Block words
+            VStack(alignment: .leading, spacing: 8) {
+                sectionRow(
+                    "弹幕屏蔽词",
+                    value: settings.blockWords.isEmpty ? "未添加" : "\(settings.blockWords.count) 个",
+                    color: settings.blockWords.isEmpty ? .white.opacity(0.45) : STVTheme.accent
+                )
+                HStack(spacing: 8) {
+                    TextField("", text: $wordDraft, prompt: Text("输入屏蔽关键词…").foregroundColor(.white.opacity(0.40)))
+                        .font(.stv(13))
+                        .foregroundStyle(.white)
+                        .tint(STVTheme.accent)
+                        .focused($inputFocused)
+                        .submitLabel(.done)
+                        .onSubmit { submitWord() }
+                        .padding(.horizontal, DS.Space.md)
+                        .frame(height: 38)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
+
+                    let canAdd = !wordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Button { submitWord() } label: {
+                        Text("添加")
+                            .font(.stv(13, weight: .semibold))
+                            .foregroundStyle(canAdd ? STVTheme.accent : .white.opacity(0.35))
+                            .padding(.horizontal, 14)
+                            .frame(height: 38)
+                            .background(
+                                canAdd ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                                    .strokeBorder(canAdd ? STVTheme.accent.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 0.8)
+                            )
+                    }
+                    .disabled(!canAdd)
+                    .buttonStyle(PressScale())
+                }
+
+                if settings.blockWords.isEmpty {
+                    Text("添加后将自动过滤包含该词的弹幕（不区分大小写）")
+                        .font(.stv(11))
+                        .foregroundStyle(.white.opacity(0.42))
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(settings.blockWords, id: \.self) { word in
+                                Button {
+                                    UISelectionFeedbackGenerator().selectionChanged()
+                                    settings.removeBlockWord(word)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text(word)
+                                            .font(.stv(12))
+                                            .foregroundStyle(.white.opacity(0.90))
+                                            .lineLimit(1)
+                                        Image(systemName: "xmark")
+                                            .font(.stv(10, weight: .bold))
+                                            .foregroundStyle(.white.opacity(0.58))
+                                    }
+                                    .padding(.leading, 11)
+                                    .padding(.trailing, 8)
+                                    .padding(.vertical, 6)
+                                    .background(Color.white.opacity(0.10), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
+                                }
+                                .buttonStyle(PressScale())
+                            }
+                        }
+                    }
+                }
+            }
 
             if !settings.status.isEmpty {
                 Text(settings.status)
@@ -2019,5 +2191,45 @@ struct DanmakuSettingsSheet: View {
         .padding(.horizontal, DS.Space.page)
         .padding(.vertical, 16)
         .environment(\.colorScheme, .dark)
+    }
+
+    private func submitWord() {
+        if settings.addBlockWord(wordDraft) {
+            UISelectionFeedbackGenerator().selectionChanged()
+            wordDraft = ""
+            inputFocused = false
+        }
+    }
+
+    private func sectionRow(_ title: String, value: String, color: Color) -> some View {
+        HStack {
+            Text(title)
+                .font(.stv(13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.72))
+            Spacer()
+            Text(value)
+                .font(.stv(13, weight: .semibold))
+                .foregroundStyle(color)
+        }
+    }
+
+    private func filterChip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.stv(11, weight: .bold))
+                        .foregroundStyle(STVTheme.accent)
+                }
+                Text(label)
+                    .font(.stv(12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? STVTheme.accent : .white.opacity(0.84))
+            }
+            .padding(.horizontal, DS.Space.md)
+            .padding(.vertical, 7)
+            .background(selected ? STVTheme.accent.opacity(0.18) : Color.white.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? STVTheme.accent.opacity(0.55) : Color.white.opacity(0.12), lineWidth: 0.8))
+        }
+        .buttonStyle(PressScale())
     }
 }

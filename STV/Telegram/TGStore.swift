@@ -43,7 +43,7 @@ final class TGStore: ObservableObject {
             try await TGClient.shared.page(channel, before: before, query: query)
         }
 
-        if let c = SafeStoreCodec.decodeArray(TGChannel.self, defaultsKey: "stv.tg.channels", defaults: d) {
+        if let data = d.data(forKey: "stv.tg.channels"), let c = try? JSONDecoder().decode([TGChannel].self, from: data) {
             channels = c
         } else {
             channels = Self.presets
@@ -58,7 +58,8 @@ final class TGStore: ObservableObject {
         loadSettings()
         if cacheDir != nil {
             for c in channels {
-                if let old = SafeStoreCodec.decodeArray(TGPost.self, from: try? Data(contentsOf: file(c.id)), label: "tg.posts.\(c.id)") {
+                if let data = try? Data(contentsOf: file(c.id)),
+                   let old = try? JSONDecoder().decode([TGPost].self, from: data) {
                     posts[c.id] = old
                 }
             }
@@ -70,7 +71,7 @@ final class TGStore: ObservableObject {
         Task {
             let cached = await Task.detached(priority: .userInitiated) {
                 files.compactMap { id, url -> (String, [TGPost])? in
-                    SafeStoreCodec.decodeArray(TGPost.self, from: try? Data(contentsOf: url), label: "tg.posts.\(id)").map { (id, $0) }
+                    (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([TGPost].self, from: $0) }.map { (id, $0) }
                 }
             }.value
             for (id, old) in cached where channel(id) != nil {
@@ -95,14 +96,16 @@ final class TGStore: ObservableObject {
     }
 
     private func loadSettings() {
-        if let r = SafeStoreCodec.decodeArray(TGRule.self, defaultsKey: "stv.tg.rules", defaults: d) { rules = r }
+        if let data = d.data(forKey: "stv.tg.rules"), let r = try? JSONDecoder().decode([TGRule].self, from: data) { rules = r }
         mode = TGFilterMode(rawValue: d.string(forKey: "stv.tg.mode") ?? "") ?? .fold
         heuristics = d.object(forKey: "stv.tg.heuristics") as? Bool ?? true
     }
 
     func reloadFromDefaults() {
-        if let c = SafeStoreCodec.reloadArray(TGChannel.self, defaultsKey: "stv.tg.channels", current: channels, defaults: d) {
+        if let data = d.data(forKey: "stv.tg.channels"), let c = try? JSONDecoder().decode([TGChannel].self, from: data) {
             channels = c
+        } else {
+            channels = Self.presets
         }
         loadSettings()
     }
@@ -211,7 +214,7 @@ final class TGStore: ObservableObject {
                 update(cur)
             }
         } catch {
-            var webError = userMessage(error)
+            var webError = error.localizedDescription
             if case .previewDisabled(_, let why)? = error as? TGError, var cur = channel(c.id) {
                 cur.previewUnavailable = why
                 if let l = try? await TGClient.shared.landing(c.username), !l.title.isEmpty {
@@ -253,20 +256,20 @@ final class TGStore: ObservableObject {
         } catch let e as TDError {
             switch e {
             case .restricted:
-                errors[c.id] = userMessage(e)
+                errors[c.id] = e.localizedDescription
                 tdRestricted.insert(c.id)
                 return .terminalError
             case .privateChannel:
-                errors[c.id] = userMessage(e)
+                errors[c.id] = e.localizedDescription
                 return .terminalError
             case .notLoggedIn:
                 needsTDLogin.insert(c.id)
-                return .transientError(userMessage(e))
+                return .transientError(e.localizedDescription)
             case .notFound:
-                return .transientError(userMessage(e))
+                return .transientError(e.localizedDescription)
             }
         } catch {
-            return .transientError("TDLib：" + userMessage(error))
+            return .transientError("TDLib：" + error.localizedDescription)
         }
     }
 
@@ -369,7 +372,7 @@ final class TGStore: ObservableObject {
             for await (id, r) in g {
                 switch r {
                 case .success(let p): out += p.posts; if let b = p.before { next[id] = b }
-                case .failure(let e): errs.append("@\(id): \(userMessage(e))")
+                case .failure(let e): errs.append("@\(id): \(e.localizedDescription)")
                 }
             }
         }
@@ -417,15 +420,6 @@ final class TGStore: ObservableObject {
     }
     private func saveRules() { if Self.isolated { return }; if let data = try? JSONEncoder().encode(rules) { d.set(data, forKey: "stv.tg.rules") } }
     private func saveSettings() { if Self.isolated { return }; d.set(mode.rawValue, forKey: "stv.tg.mode"); d.set(heuristics, forKey: "stv.tg.heuristics") }
-
-    /// 频道消息缓存大小（缓存管理页分项列大小用）。
-    func cacheBytes() -> Int64 {
-        let fm = FileManager.default
-        return channels.reduce(Int64(0)) { sum, c in
-            let attrs = try? fm.attributesOfItem(atPath: file(c.id).path)
-            return sum + ((attrs?[.size] as? Int64) ?? 0)
-        }
-    }
 
     func clearCache() {
         for c in channels { try? FileManager.default.removeItem(at: file(c.id)) }

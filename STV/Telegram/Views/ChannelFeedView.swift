@@ -92,7 +92,7 @@ struct ChannelFeedView: View {
                     emptySubscriptions
                 } else if entries.isEmpty {
                     if !store.loading.isEmpty || !feed.ready || !store.cacheLoaded { DSLoading().padding(.top, 40) }
-                    else { DSEmptyState("还没有内容", systemImage: "paperplane", message: "下拉刷新，或点右上角 ↻") }
+                    else { DSEmptyState("还没有内容", systemImage: "paperplane", message: "下拉刷新，或点右上角 ↻").padding(.top, 20) }
                 }
                 ForEach(entries) { e in
                     TGPostCard(post: e.post, channel: store.channel(e.post.channel), verdict: e.verdict, actions: coordinator.actions)
@@ -137,7 +137,7 @@ struct ChannelFeedView: View {
     private var tools: some View {
         HStack(spacing: 0) {
             NavigationLink(value: Route.tgSearch(only)) { toolIcon("magnifyingglass") }.accessibilityIdentifier("tg.search").accessibilityLabel("搜索频道")
-            NavigationLink(value: Route.downloads) { toolIcon("arrow.down.circle") }.accessibilityIdentifier("tg.downloads").accessibilityLabel("频道下载")
+            NavigationLink(value: Route.downloads) { toolIcon("arrow.down.circle") }.accessibilityIdentifier("tg.downloads").accessibilityLabel("下载管理")
             NavigationLink(value: Route.tgManage) { toolIcon("slider.horizontal.3") }.accessibilityIdentifier("tg.manage").accessibilityLabel("频道管理")
             Button { Task { await store.refresh(only) } } label: { toolIcon("arrow.clockwise") }
                 .accessibilityIdentifier("tg.refresh").accessibilityLabel("刷新")
@@ -148,7 +148,7 @@ struct ChannelFeedView: View {
     }
 
     private func toolIcon(_ name: String) -> some View {
-        Image(systemName: name).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).frame(width: 38, height: 40).contentShape(Rectangle())
+        Image(systemName: name).font(.stv(16, weight: .medium)).foregroundStyle(STVTheme.text).frame(width: 38, height: 40).contentShape(Rectangle())
     }
 
     private var channelChips: some View {
@@ -171,7 +171,7 @@ struct ChannelFeedView: View {
     @ViewBuilder private var errorBanners: some View {
         let errs = store.visibleChannels.filter { (only == nil || $0.id == only) && store.errors[$0.id] != nil }
         ForEach(errs) { c in
-            HStack(alignment: .top, spacing: DS.Space.s10) {
+            HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.stv(14)).foregroundStyle(STVTheme.accentWarm)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(c.displayName + (c.subscribers.isEmpty ? "" : " · " + c.subscribers)).dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.text)
@@ -203,9 +203,9 @@ struct ChannelFeedView: View {
     }
 
     private var emptySubscriptions: some View {
-        VStack(spacing: DS.Space.s14) {
-            DSEmptyState("还没有订阅频道", systemImage: "paperplane", message: "输入公开频道用户名或链接，例如 telegram、t.me/durov")
-            HStack(spacing: DS.Space.s10) {
+        VStack(spacing: 14) {
+            DSEmptyState("还没有订阅频道", systemImage: "paperplane", message: "输入公开频道用户名或链接，例如 telegram、t.me/durov").padding(.bottom, -14)
+            HStack(spacing: 10) {
                 DSTextField("频道用户名 / 链接", text: $addText, icon: "at", id: "tg.empty.field").textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button {
                     if store.add(addText) != nil { addText = ""; Task { await store.refresh() } } else { coordinator.toast = "无效的频道名" }
@@ -214,7 +214,7 @@ struct ChannelFeedView: View {
             }
             .padding(.horizontal, DS.Space.xxl)
             if !gate.showAdultChannels && store.channels.contains(where: \.isAdult) {
-                Text("预置的成人频道已隐藏：我的 → 设置 → 成人 Telegram 频道").dsFont(11, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary)
+                Text("预置的成人频道已隐藏：我的 → 片源管理 → 成人 Telegram 频道").dsFont(11, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary)
             }
         }
         .frame(maxWidth: .infinity).padding(.top, 20)

@@ -36,7 +36,7 @@ struct AIAvatarFrameView: View {
         ) {
             VStack(alignment: .leading, spacing: 18) {
                 DSSection {
-                    HStack(spacing: DS.Space.s14) {
+                    HStack(spacing: 14) {
                         // 预览：草稿头像居中 80% + 生成框整图叠上（与正式显示同几何）
                         ZStack {
                             if let previewImage {
@@ -67,7 +67,7 @@ struct AIAvatarFrameView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .dsRow(vertical: DS.Space.s14)
+                    .dsRow(vertical: 14)
                 }
 
                 DSSection("想要什么样") {

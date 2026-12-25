@@ -32,7 +32,7 @@ struct ImageViewer: View {
                     else { withAnimation(DS.select) { drag = 0 } }
                 })
             VStack {
-                LiquidGlassGroup(spacing: DS.Space.s10) {
+                LiquidGlassGroup(spacing: 10) {
                     HStack {
                         LiquidGlassIconButton(systemName: "xmark", label: "关闭", size: 44, onMedia: true) { dismiss() }
                             .accessibilityIdentifier("viewer.close")
@@ -45,7 +45,7 @@ struct ImageViewer: View {
                         if let onSave {
                             LiquidGlassIconButton(systemName: "square.and.arrow.down", label: "保存到相册", size: 44, onMedia: true) {
                                 Task {
-                                    do { try await onSave(items[index]); toast = "已保存到相册" } catch { toast = userMessage(error) }
+                                    do { try await onSave(items[index]); toast = "已保存到相册" } catch { toast = error.localizedDescription }
                                 }
                             }
                         } else { Color.clear.frame(width: 44, height: 44) }

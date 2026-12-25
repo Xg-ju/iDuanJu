@@ -53,12 +53,12 @@ struct AppUpdateSheet: View {
                     .padding(14)
                     .dsCard(DS.Radius.lg)
 
-                    Text("下载 IPA 后可通过 TrollStore 或自签工具覆盖安装；不想自动提醒时，可在「我的 → 版本列表」关闭「自动检查更新」，之后手动点「检查更新」。")
+                    Text("下载 IPA 后可通过 TrollStore 或自签工具覆盖安装；开启「自动检测更新」关闭后仅需在「我的 → 检查更新」手动检查。")
                         .dsFont(12, relativeTo: .caption)
                         .foregroundStyle(STVTheme.tertiary)
                         .lineSpacing(3)
 
-                    VStack(spacing: DS.Space.s10) {
+                    VStack(spacing: 10) {
                         Button {
                             if let url = updater.downloadURL(for: release) {
                                 openURL(url)
@@ -68,7 +68,7 @@ struct AppUpdateSheet: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.down.circle.fill")
                                 Text("下载 IPA 安装包")
-                                    .font(.stv(15, weight: .bold))
+                                    .font(.stv(16, weight: .bold))
                             }
                             .foregroundStyle(STVTheme.onAccent)
                             .frame(maxWidth: .infinity)
@@ -117,7 +117,7 @@ struct AppUpdateSheet: View {
                 }
             }
         }
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.hidden)
     }
 }
@@ -179,7 +179,7 @@ struct AppUpdateMirrorSheet: View {
             }
             .onAppear { draft = updater.mirrorPrefix }
         }
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents([.medium])
         .presentationDragIndicator(.hidden)
     }
 
@@ -254,7 +254,7 @@ struct AppReleaseListSheet: View {
             }
         }
         .task { await reload() }
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.hidden)
     }
 
@@ -270,7 +270,7 @@ struct AppReleaseListSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("v\(rel.versionName)")
-                    .dsFont(15, .bold, relativeTo: .headline)
+                    .dsFont(16, .bold, relativeTo: .headline)
                     .foregroundStyle(STVTheme.text)
                 if isCurrent {
                     badge("当前版本")
@@ -294,7 +294,7 @@ struct AppReleaseListSheet: View {
                     .foregroundStyle(STVTheme.secondary)
                     .lineLimit(3)
             }
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 if let pageURL = updater.releasePageURL(for: rel) {
                     Button("发布页") { openURL(pageURL) }
                         .font(.stv(13, weight: .medium))
@@ -309,7 +309,7 @@ struct AppReleaseListSheet: View {
                     Text(isOlder ? "下载旧版 IPA" : (isCurrent ? "重新下载 IPA" : "下载 IPA"))
                         .font(.stv(13, weight: .semibold))
                         .foregroundStyle(STVTheme.onAccent)
-                        .padding(.horizontal, DS.Space.page)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background(STVTheme.accent, in: Capsule())
                 }
@@ -337,7 +337,7 @@ struct AppReleaseListSheet: View {
             releases = try await updater.fetchReleaseList()
         } catch {
             let hint = updater.mirrorPrefix.isEmpty ? "（国内网络可在「下载加速镜像」配置加速前缀）" : ""
-            errorMessage = "获取版本列表失败：\(userMessage(error))\(hint)"
+            errorMessage = "获取版本列表失败：\(error.localizedDescription)\(hint)"
         }
         loading = false
     }

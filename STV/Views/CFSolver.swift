@@ -82,7 +82,7 @@ import WebKit
                 SiteLog.add("  cf_clearance domain=\(c.domain) path=\(c.path) secure=\(c.isSecure) props=\((c.properties ?? [:]).keys.map(\.rawValue).sorted().joined(separator: ",")) 入库=\(stored)")
             }
             SiteUA.set(snap.ua, for: s)
-            SiteLog.add("[\(s.label)] 后台验证通过 \(String(format: "%.1f", elapsed))s · cf_clearance=\(v == .passed ? "有" : "无") · 同步 \(synced.count) 个 Cookie · UA \(SiteLog.shortUA(snap.ua))")
+            SiteLog.add("[\(s.label)] 后台验证通过 \(String(format: "%.1f", elapsed))s · cf_clearance=\(v == .passed ? "有" : "无") · 同步 \(synced.count) 个 cookie · UA \(SiteLog.shortUA(snap.ua))")
             scheduleReap(host)
             return true
         }

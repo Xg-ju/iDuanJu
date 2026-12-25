@@ -92,9 +92,6 @@ struct DramaDetailView: View {
     @State private var lightboxImageURL: String? = nil
     @State private var nestedLoadingMore = false
     @State private var nestedLoadError: String? = nil
-    /// 换源/切线路竞态保护：慢请求回来时若已不是当前一代，直接丢弃。
-    @State private var loadGeneration = 0
-    @State private var sourcesGeneration = 0
     @Environment(\.zoomNS) private var ns
 
     @State private var detailPinned = false
@@ -117,29 +114,12 @@ struct DramaDetailView: View {
     private var pinned: Bool { detailPinned }
     private var title: String { detail?.title ?? series.title }
 
-    private var useTwoPane: Bool { layout.tier == .expanded && layout.isLandscape }
-    private var usePortraitEditorial: Bool { !useTwoPane && !layout.isLandscape && layout.tier != .compact }
+    private var useTwoPane: Bool { layout.tier == .expanded && layout.isLandscape && detail != nil }
+    private var usePortraitEditorial: Bool { !useTwoPane && !layout.isLandscape && layout.tier != .compact && detail != nil }
     private var isTabletLayout: Bool { useTwoPane || usePortraitEditorial }
     /// 选集分段大小：全端 30 集一段（1-30 / 31-60 …），原地展开不再跳层。
     private var epGroupLimit: Int { 30 }
-    /// 详情网格容器宽（扣页边距）：双栏取右栏宽、portrait editorial
-    /// 取限宽 840、手机取内容宽。选集/播放源/嵌套网格列数全按它反推，
-    /// 不再按窗口档位（收敛批4）。
-    private var detailGridWidth: CGFloat {
-        let window = layout.width - (layout.useRail ? layout.railWidth : 0)
-        if useTwoPane {
-            let maxW = min(window, layout.detailMaxWidth ?? 1240)
-            let leftW = min(max(maxW * 0.36, 330), 420)
-            return max(280, maxW - leftW - 34 - DS.Space.page * 2)
-        }
-        if usePortraitEditorial {
-            return max(280, min(window, 840) - DS.Space.page * 2)
-        }
-        return max(280, min(window, layout.detailMaxWidth ?? window) - DS.Space.page * 2)
-    }
-    private var episodeCols: Int {
-        LayoutMetrics.episodeColumns(containerWidth: detailGridWidth, named: namedEpisodes)
-    }
+    private var episodeCols: Int { namedEpisodes ? max(2, layout.episodeCols / 2) : layout.episodeCols }
 
     /// Episodes of the selected line (the default line when there is only one).
     private func episodes(_ d: HGSeriesDetail) -> [HGEpisode] {
@@ -151,21 +131,16 @@ struct DramaDetailView: View {
 
     var body: some View {
         Group {
-            if useTwoPane {
-                if let d = detail { twoPane(d) } else { detailSkeleton(topPad: 70) }
-            } else if usePortraitEditorial {
+            if useTwoPane, let d = detail {
+                twoPane(d)
+            } else if usePortraitEditorial, let d = detail {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        portraitEditorialHero(detail)
-                        if let d = detail { detailBody(d, showActions: false) }
-                        else if let error { ErrorStateView(error: error) { Task { await load() } }.padding(.top, 24) }
-                        else { skeletonRows }
+                        portraitEditorialHero(d)
+                        detailBody(d, showActions: false)
                     }
-                    // portrait editorial 限宽 840 居中，iPad 竖屏不拉满（收敛批4）。
-                    .frame(maxWidth: 840)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 52)
-                    .padding(.bottom, DS.Space.pageBottom)
+                    .padding(.top, 60)
+                    .padding(.bottom, 64)
                     .compatScrollContent()
                 }
                 .compatOnScrolled(threshold: 220) { if detailPinned != $0 { detailPinned = $0 } }
@@ -176,7 +151,7 @@ struct DramaDetailView: View {
         }
         .accessibilityIdentifier("screen.detail")
         .ignoresSafeArea(edges: .top)
-        .pushedPageGround()
+        .background(STVTheme.bg.ignoresSafeArea())
         .overlay(alignment: .top) { navBar }
         .overlay(alignment: .bottom) { if !isTabletLayout { playBar } }
         .toolbar(.hidden, for: .navigationBar)
@@ -253,7 +228,7 @@ struct DramaDetailView: View {
                     switchToSourceSeries(target)
                 }
             )
-            .presentationDetents([.fraction(0.64), .large])
+            .presentationDetents([.medium, .large])
             .presentationDragIndicator(.hidden)
         }
         .task {
@@ -266,8 +241,7 @@ struct DramaDetailView: View {
             if series.source.isLongVideo, d.episodes.count <= 1 {
                 await loadSources(d)
             }
-            let loaded = await SeasonStore.seasons(for: d, series: series)
-            if detail?.seriesId == d.seriesId { seasons = loaded }
+            seasons = await SeasonStore.seasons(for: d, series: series)
         }
     }
 
@@ -277,7 +251,22 @@ struct DramaDetailView: View {
                 hero
                 if let d = detail { detailBody(d) }
                 else if let error { ErrorStateView(error: error) { Task { await load() } }.padding(.top, 24) }
-                else { skeletonRows }
+                else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            ShimmerBlock(corner: DS.Radius.xxl).frame(height: 50)
+                            ShimmerBlock(corner: DS.Radius.xxl).frame(width: 50, height: 50)
+                        }
+                        ForEach(0..<3, id: \.self) { i in
+                            ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: i == 2 ? 190 : .infinity)
+                        }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                            ForEach(0..<12, id: \.self) { _ in ShimmerBlock(corner: DS.Radius.md).frame(height: 44) }
+                        }
+                        .padding(.top, 8)
+                    }
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 18)
+                }
             }
             .frame(maxWidth: layout.detailMaxWidth)
             .frame(maxWidth: .infinity)
@@ -297,58 +286,6 @@ struct DramaDetailView: View {
         }
         .scrollIndicators(.hidden)
         .compatDefaultScrollAnchor(DebugScroll.anchor)
-    }
-
-    /// 骨架即时呈现：进入详情先有结构（海报/标题由列表数据直出），详情到达只填内容不换布局。
-    private var skeletonRows: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
-            HStack(spacing: 12) {
-                ShimmerBlock(corner: DS.Radius.xxl).frame(height: 50)
-                ShimmerBlock(corner: DS.Radius.xxl).frame(width: 50, height: 50)
-            }
-            ForEach(0..<3, id: \.self) { i in
-                ShimmerBlock(corner: DS.Radius.xs).frame(height: 14).frame(maxWidth: i == 2 ? 190 : .infinity)
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: episodeCols), spacing: 8) {
-                ForEach(0..<(episodeCols * 2), id: \.self) { _ in ShimmerBlock(corner: DS.Radius.md).frame(height: 44) }
-            }
-            .padding(.top, 8)
-        }
-        .padding(.horizontal, DS.Space.page).padding(.top, 18)
-    }
-
-    private func detailSkeleton(topPad: CGFloat) -> some View {
-        // 双栏骨架镜像 twoPane：左栏大海报+标题/按钮行，右栏内容行，
-        // 加载完成不换布局（收敛批4；大海报尺寸恢复原样不动）。
-        GeometryReader { geo in
-            let maxW = min(geo.size.width, layout.detailMaxWidth ?? 1240)
-            let leftW = min(max(maxW * 0.36, 330), 420)
-            HStack(alignment: .top, spacing: 34) {
-                VStack(alignment: .leading, spacing: DS.Space.s14) {
-                    CoverView(url: cover, corner: DS.Radius.xl, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
-                        .frame(width: series.isLandscapeCover ? leftW : min(leftW, 322),
-                               height: series.isLandscapeCover ? leftW * 9 / 16 : min(leftW, 322) * 4 / 3)
-                    ShimmerBlock(corner: DS.Radius.xs).frame(width: 72, height: 18)
-                    ShimmerBlock(corner: DS.Radius.xs).frame(height: 24).frame(maxWidth: 240)
-                    ShimmerBlock(corner: DS.Radius.xs).frame(width: 160, height: 13)
-                    HStack(spacing: DS.Space.s10) {
-                        ShimmerBlock(corner: DS.Radius.xxl).frame(width: 180, height: 48)
-                        ShimmerBlock(corner: DS.Radius.xxl).frame(width: 48, height: 48)
-                    }
-                }
-                .frame(width: leftW, alignment: .leading)
-                ScrollView {
-                    if let error { ErrorStateView(error: error) { Task { await load() } }.padding(.top, 24) }
-                    else { skeletonRows }
-                }
-                .scrollIndicators(.hidden)
-                .frame(maxWidth: .infinity)
-            }
-            .padding(.top, topPad)
-            .padding(.horizontal, layout.pagePadding)
-            .frame(maxWidth: layout.detailMaxWidth ?? 1240)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        }
     }
 
     private func twoPane(_ d: HGSeriesDetail) -> some View {
@@ -372,26 +309,24 @@ struct DramaDetailView: View {
 
             GeometryReader { geo in
                 let maxW = min(geo.size.width, layout.detailMaxWidth ?? 1240)
-                // 左栏宽随 DS.Poster.large 定档（旧 330-420 栏把海报拉到 320+ 宽）。
-                // 顶部大海报恢复原样：左栏 330–420、海报约 322×430（海报统一时被压到 168×224）。
                 let leftW = min(max(maxW * 0.36, 330), 420)
                 HStack(alignment: .top, spacing: 34) {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: DS.Space.s14) {
+                        VStack(alignment: .leading, spacing: 14) {
                             CoverView(url: cover, corner: DS.Radius.xl, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
-                                .frame(width: series.isLandscapeCover ? leftW : min(leftW, 322),
-                                       height: series.isLandscapeCover ? leftW * 9 / 16 : min(leftW, 322) * 4 / 3)
+                                .aspectRatio(series.isLandscapeCover ? 16 / 9 : 3 / 4, contentMode: .fit)
+                                .frame(maxHeight: 430)
                                 .modifier(PosterLift(corner: DS.Radius.xl))
-                            DetailSourceBadge(text: series.source.label)
-                            Text(title).dsFont(24, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text)
+                            DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
+                            Text(title).dsFont(26, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text)
                             if !heroMeta.isEmpty { Text(heroMeta).dsFont(DS.FontSize.chip, relativeTo: .footnote).foregroundStyle(STVTheme.secondary) }
                             DetailInlineStats(detail: d)
-                            HStack(spacing: DS.Space.s10) {
+                            HStack(spacing: 10) {
                                 if d.blocks.isEmpty && d.nestedItems.isEmpty {
                                     if d.isUpcoming {
                                         DetailReserveButton(series: series, detail: d, height: 48)
                                     } else {
-                                        DetailPlayButton(series: series, multi: episodes(d).count > 1, episodes: episodes(d), height: 48, id: "detail.play", enabled: !d.episodes.isEmpty)
+                                        DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 48, id: "detail.play", enabled: !d.episodes.isEmpty)
                                     }
                                 }
                                 DetailHeart(series: series, size: 48, id: "detail.favorite")
@@ -401,12 +336,12 @@ struct DramaDetailView: View {
                             }
                             .padding(.top, 4)
                         }
-                        .padding(.bottom, DS.Space.pageBottom)
+                        .padding(.bottom, 36)
                     }
                     .scrollIndicators(.hidden)
                     .frame(width: leftW)
 
-                    ScrollView { detailBody(d, showActions: false).padding(.bottom, DS.Space.pageBottom) }
+                    ScrollView { detailBody(d, showActions: false).padding(.bottom, 52) }
                         .scrollIndicators(.hidden)
                         .frame(maxWidth: .infinity)
                 }
@@ -433,7 +368,7 @@ struct DramaDetailView: View {
                 Spacer(minLength: 0)
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.stv(15, weight: .semibold))
+                        .font(.stv(15.5, weight: .semibold))
                         .foregroundStyle(overArt ? .white : STVTheme.text)
                         .frame(width: 40, height: 40)
                         .ymControlSurface(Circle(), onMedia: overArt, floating: true)
@@ -463,12 +398,12 @@ struct DramaDetailView: View {
     private var playBar: some View {
         ZStack(alignment: .bottom) {
             if let d = detail, d.blocks.isEmpty, d.nestedItems.isEmpty, !d.episodes.isEmpty, actionsOut {
-                HStack(spacing: DS.Space.s10) {
-                    DetailPlayButton(series: series, multi: episodes(d).count > 1, episodes: episodes(d), height: DS.Metric.pillButtonHeight, expand: !barCompact, floating: true, id: "detail.playbar")
-                    DetailHeart(series: series, size: DS.Metric.pillButtonHeight, floating: true, id: "detail.bar.favorite")
+                HStack(spacing: 10) {
+                    DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 50, expand: !barCompact, floating: true, id: "detail.playbar")
+                    DetailHeart(series: series, size: 50, floating: true, id: "detail.bar.favorite")
                     if barCompact { Spacer(minLength: 0) }
                 }
-                .padding(.horizontal, DS.Space.page).padding(.bottom, 4)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 4)
                 .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
             }
         }
@@ -491,9 +426,9 @@ struct DramaDetailView: View {
     private var portraitHero: some View {
         ZStack(alignment: .bottomLeading) {
             CoverBackdrop(url: cover, fallback: series.cover)
-                .frame(maxWidth: .infinity).frame(height: 264)
+                .frame(maxWidth: .infinity).frame(height: 312)
                 .liquidBackgroundExtension()
-                .modifier(StretchyTop(height: 264))
+                .modifier(StretchyTop(height: 312))
                 .overlay(
                     LinearGradient(
                         stops: colorScheme == .light ? [
@@ -516,8 +451,8 @@ struct DramaDetailView: View {
                 .allowsHitTesting(false)
 
             HStack(alignment: .bottom, spacing: 16) {
-                CoverView(url: cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster, fallback: series.cover, a11yID: "detail.poster")
-                    .dsPosterFrame(DS.Poster.standard)
+                CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.poster, fallback: series.cover, a11yID: "detail.poster")
+                    .frame(width: 112, height: 150)
                     .overlay(
                         RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                             .strokeBorder(.white.opacity(0.18), lineWidth: 0.8)
@@ -525,9 +460,9 @@ struct DramaDetailView: View {
                     .modifier(PosterLift(corner: DS.Radius.lg))
 
                 VStack(alignment: .leading, spacing: 7) {
-                    DetailSourceBadge(text: series.source.label)
+                    DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
                     Text(title)
-                        .dsFont(20, .heavy, relativeTo: .title2)
+                        .dsFont(22, .heavy, relativeTo: .title2)
                         .foregroundStyle(STVTheme.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -548,10 +483,10 @@ struct DramaDetailView: View {
                 .padding(.bottom, 2)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.bottom, 2)
         }
-        .frame(height: 264)
+        .frame(height: 312)
     }
 
     private var landscapeHero: some View {
@@ -559,10 +494,10 @@ struct DramaDetailView: View {
             ZStack(alignment: .bottom) {
                 CoverView(url: cover, corner: 0, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster", showPlaceholder: false)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 220)
+                    .frame(height: 248)
                     .clipped()
                     .liquidBackgroundExtension()
-                    .modifier(StretchyTop(height: 220))
+                    .modifier(StretchyTop(height: 248))
                     .overlay(
                         LinearGradient(
                             stops: [
@@ -578,11 +513,11 @@ struct DramaDetailView: View {
                     )
                     .allowsHitTesting(false)
             }
-            .frame(height: 220)
+            .frame(height: 248)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    DetailSourceBadge(text: series.source.label)
+                    DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
                     if !heroMeta.isEmpty {
                         Text(heroMeta)
                             .dsFont(13, relativeTo: .footnote)
@@ -591,7 +526,7 @@ struct DramaDetailView: View {
                     }
                 }
                 Text(title)
-                    .dsFont(20, .heavy, relativeTo: .title2)
+                    .dsFont(22, .heavy, relativeTo: .title2)
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -602,7 +537,7 @@ struct DramaDetailView: View {
                     DetailInlineStats(detail: d)
                 }
             }
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.top, 4)
         }
     }
@@ -618,28 +553,24 @@ struct DramaDetailView: View {
         return [eps, detail?.author].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail?) -> some View {
+    @ViewBuilder private func portraitEditorialHero(_ d: HGSeriesDetail) -> some View {
         HStack(alignment: .center, spacing: 22) {
-            CoverView(url: cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.hero, fallback: series.cover, a11yID: "detail.poster")
-                // 顶部大海报恢复原样 172×230；横版封面按 16:9 分框不裁进竖框。
-                .frame(width: series.isLandscapeCover ? 230 : 172,
-                       height: series.isLandscapeCover ? 230 * 9 / 16 : 230)
+            CoverView(url: cover, corner: DS.Radius.lg, maxPixelSize: CoverPixels.wide, fallback: series.cover, a11yID: "detail.poster")
+                .frame(width: 172, height: 230)
                 .modifier(PosterLift(corner: DS.Radius.lg))
 
-            VStack(alignment: .leading, spacing: DS.Space.s10) {
-                DetailSourceBadge(text: series.source.label)
-                Text(title).dsFont(24, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text).lineLimit(2)
+            VStack(alignment: .leading, spacing: 10) {
+                DetailSourceBadge(text: series.source.label, switchable: canSwitchSource) { showSwitchSource = true }
+                Text(title).dsFont(26, .heavy, relativeTo: .title).foregroundStyle(STVTheme.text).lineLimit(2)
                 if !heroMeta.isEmpty { Text(heroMeta).dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).lineLimit(1) }
-                if let d { DetailInlineStats(detail: d) }
-                HStack(spacing: DS.Space.s10) {
-                    if let d, d.blocks.isEmpty && d.nestedItems.isEmpty {
+                DetailInlineStats(detail: d)
+                HStack(spacing: 10) {
+                    if d.blocks.isEmpty && d.nestedItems.isEmpty {
                         if d.isUpcoming {
                             DetailReserveButton(series: series, detail: d, height: 48)
                         } else {
-                            DetailPlayButton(series: series, multi: episodes(d).count > 1, episodes: episodes(d), height: 48, id: "detail.play", enabled: !d.episodes.isEmpty)
+                            DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 48, id: "detail.play", enabled: !d.episodes.isEmpty)
                         }
-                    } else if d == nil {
-                        ShimmerBlock(corner: DS.Radius.xxl).frame(width: 180, height: 48)
                     }
                     DetailHeart(series: series, size: 48, id: "detail.favorite")
                     if canSwitchSource {
@@ -651,7 +582,7 @@ struct DramaDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, layout.pagePadding)
-        .padding(.vertical, 14)
+        .padding(.vertical, 22)
         .background {
             CoverBackdrop(url: cover, fallback: series.cover).opacity(0.26)
                 .overlay(LinearGradient(stops: [.init(color: STVTheme.bgSolid.opacity(0.18), location: 0), .init(color: STVTheme.bgSolid.opacity(0.76), location: 0.56),
@@ -667,18 +598,18 @@ struct DramaDetailView: View {
             HStack(spacing: 12) {
                 if !hidePlay {
                     if d.isUpcoming {
-                        DetailReserveButton(series: series, detail: d, height: DS.Metric.pillButtonHeight)
+                        DetailReserveButton(series: series, detail: d, height: 50)
                     } else {
-                        DetailPlayButton(series: series, multi: episodes(d).count > 1, episodes: episodes(d), height: DS.Metric.pillButtonHeight, id: "detail.play", enabled: !d.episodes.isEmpty)
+                        DetailPlayButton(series: series, multi: episodes(d).count > 1, height: 50, id: "detail.play", enabled: !d.episodes.isEmpty)
                     }
                 }
-                DetailHeart(series: series, size: DS.Metric.pillButtonHeight, id: "detail.favorite")
+                DetailHeart(series: series, size: 50, id: "detail.favorite")
                 if canSwitchSource {
-                    DetailSwitchSourceButton(size: DS.Metric.pillButtonHeight, id: "detail.switchSource") { showSwitchSource = true }
+                    DetailSwitchSourceButton(size: 50, id: "detail.switchSource") { showSwitchSource = true }
                 }
                 if hidePlay { Spacer(minLength: 0) }
             }
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.top, 16)
             .compatOnFrameMaxYBelow(96, in: .named("detail")) { out in
                 if actionsOut != out { actionsOut = out }
@@ -695,12 +626,12 @@ struct DramaDetailView: View {
                 .filter { !$0.isEmpty && seen.insert($0).inserted }
         }()
         if !d.tags.isEmpty || !actorNames.isEmpty || !d.desc.isEmpty {
-            VStack(alignment: .leading, spacing: DS.Space.s10) {
+            VStack(alignment: .leading, spacing: 10) {
                 if !d.tags.isEmpty || !actorNames.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(d.tags, id: \.self) { t in
-                                NavigationLink(value: Route.globalSearch(t, source: series.source)) {
+                                NavigationLink(value: Route.searchFor(t, source: series.source)) {
                                     HStack(spacing: 3) {
                                         Text("#")
                                             .font(.stv(11, weight: .semibold))
@@ -710,8 +641,8 @@ struct DramaDetailView: View {
                                             .foregroundStyle(STVTheme.secondary)
                                             .lineLimit(1)
                                     }
-                                    .padding(.horizontal, 10)
-                                    .frame(height: DS.Metric.chipSmallHeight)
+                                    .padding(.horizontal, DS.Space.sm)
+                                    .frame(height: 24)
                                     .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous).strokeBorder(STVTheme.hairline, lineWidth: 0.6))
                                     .contentShape(Rectangle().inset(by: -6))
@@ -719,7 +650,7 @@ struct DramaDetailView: View {
                                 .buttonStyle(PressScale())
                             }
                             ForEach(actorNames, id: \.self) { name in
-                                NavigationLink(value: Route.globalSearch(name)) {
+                                NavigationLink(value: Route.searchFor(name)) {
                                     HStack(spacing: 4) {
                                         Image(systemName: "person.fill").font(.stv(9.5)).foregroundStyle(STVTheme.tertiary)
                                         Text(name).font(.stv(DS.FontSize.footnote, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
@@ -734,7 +665,7 @@ struct DramaDetailView: View {
                                 .accessibilityLabel("全站搜索演员 \(name)")
                             }
                         }
-                        .padding(.horizontal, DS.Space.page)
+                        .padding(.horizontal, DS.Space.xl)
                     }
                     .compatScrollBounceBasedOnSize(axes: .horizontal)
                 }
@@ -748,7 +679,6 @@ struct DramaDetailView: View {
 
         if !d.nestedItems.isEmpty {
             RichNestedListView(
-                containerWidth: detailGridWidth,
                 items: d.nestedItems,
                 total: d.nestedTotal,
                 hasMore: d.nestedHasMore,
@@ -828,15 +758,15 @@ struct DramaDetailView: View {
         .onTapGesture { if introClamped { withAnimation(DS.motion(DS.panel, reduce: reduceMotion)) { introOpen.toggle() } } }
         // 简介限宽：宽屏/双栏下行长不超过 640pt，避免整行拉满难读。
         .frame(maxWidth: 640, alignment: .leading)
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, DS.Space.xl)
         .accessibilityIdentifier("detail.intro")
     }
 
     // MARK: - 线路 + 选集分段原地展开
 
-    private func lineSection(_ d: HGSeriesDetail, inset: CGFloat = DS.Space.page) -> some View {
+    private func lineSection(_ d: HGSeriesDetail, inset: CGFloat = 20) -> some View {
         let current = d.lines.contains { $0.id == lineID } ? lineID : d.lines.first?.id
-        return VStack(alignment: .leading, spacing: DS.Space.s10) {
+        return VStack(alignment: .leading, spacing: 10) {
             DSSectionHeader(title: "播放线路", note: "\(d.lines.count) 条可选", inset: inset)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -880,7 +810,7 @@ struct DramaDetailView: View {
     }
 
     /// 选集原地展开：分段 chip（1-30 / 31-60 …）+ 当前段完整网格，不再只给 2 行预览跳半屏抽屉。
-    /// 默认段 = 续播集所在段（selectResumeGroup）；只标当前续播集（EpisodeCells），跳看不把前面全标已看。
+    /// 默认段 = 续播集所在段（selectResumeGroup）；已看集灰、当前集强调色实心（EpisodeCells）。
     @ViewBuilder private func episodeSection(_ d: HGSeriesDetail) -> some View {
         let list = episodes(d)
         let ranges = EpisodeGroups.ranges(total: list.count, groupLimit: epGroupLimit)
@@ -889,7 +819,7 @@ struct DramaDetailView: View {
         let sectionTitle = d.isLive ? "频道" : "选集"
         let sectionNote: String? = totalNote > 1 ? (d.isLive ? "共 \(totalNote) 个频道" : "共 \(totalNote) 集") : nil
 
-        DSSectionHeader(title: sectionTitle, note: sectionNote, inset: DS.Space.page) {
+        DSSectionHeader(title: sectionTitle, note: sectionNote, inset: 20) {
             if list.count > 1 {
                 DSOrderToggle(ascending: $ascending, id: "detail.order")
             }
@@ -913,7 +843,7 @@ struct DramaDetailView: View {
                             .id(i)
                         }
                     }
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, DS.Space.xl)
                     .padding(.vertical, 4)
                 }
                 .compatScrollBounceBasedOnSize(axes: .horizontal)
@@ -923,12 +853,7 @@ struct DramaDetailView: View {
             .padding(.top, 8)
         }
 
-        if list.isEmpty {
-            // 无集数显形 + 可重试，不再只剩一个「选集」标题。
-            DSEmptyState("还没有集数", systemImage: "list.number",
-                         actionTitle: "重试", compact: true) { Task { await load() } }
-                .padding(.horizontal, DS.Space.page)
-        } else if ranges.indices.contains(g) {
+        if !list.isEmpty, ranges.indices.contains(g) {
             DetailEpisodeGrid(
                 series: series,
                 episodes: list,
@@ -937,7 +862,7 @@ struct DramaDetailView: View {
                 named: namedEpisodes,
                 columns: episodeCols
             )
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, DS.Space.xl)
             .padding(.top, 12)
             .id("\(lineID ?? "")-\(g)-\(ascending)")
         }
@@ -947,15 +872,15 @@ struct DramaDetailView: View {
 
     private func castRow(_ cast: [HGCelebrity]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            DSSectionHeader(title: "主演阵容", inset: DS.Space.page)
+            DSSectionHeader(title: "主演阵容", inset: 20)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: DS.Space.s14) {
+                LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(cast) { c in
                         let cell = VStack(spacing: 0) {
                             Group {
                                 if c.avatar.isEmpty {
                                     Text(String(c.name.prefix(1)))
-                                        .font(.stv(20, weight: .semibold)).foregroundStyle(.white)
+                                        .font(.stv(19, weight: .semibold)).foregroundStyle(.white)
                                         .frame(width: 56, height: 56)
                                         .background(LinearGradient(colors: [STVTheme.accent, STVTheme.accentWarm], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
                                 } else {
@@ -977,42 +902,39 @@ struct DramaDetailView: View {
                             }()
                             NavigationLink(value: Route.actor(resolvedActor)) { cell }.buttonStyle(PressScale())
                         } else if !c.name.isEmpty {
-                            NavigationLink(value: Route.globalSearch(c.name)) { cell }.buttonStyle(PressScale())
+                            NavigationLink(value: Route.searchFor(c.name)) { cell }.buttonStyle(PressScale())
                         } else {
                             cell
                         }
                     }
-                }.padding(.horizontal, DS.Space.page)
+                }.padding(.horizontal, DS.Space.xl)
             }
         }
     }
 
     /// 播放源 — 3 columns, clean quality + protocol badge.
     @ViewBuilder private var sourcesSection: some View {
-        DSSectionHeader(title: series.source.streamSectionTitle, inset: DS.Space.page).padding(.bottom, 12)
+        DSSectionHeader(title: series.source.streamSectionTitle, inset: 20).padding(.bottom, 12)
         if sources.isEmpty {
             if let sourcesError {
-                Text(sourcesError).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.page)
-                // 失败一律给重试（此前只有需要验证时才有按钮，普通失败是死胡同）。
-                HStack(spacing: DS.Space.s10) {
-                    if let t = sourcesVerify {
+                Text(sourcesError).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary).padding(.horizontal, DS.Space.xl)
+                if let t = sourcesVerify {
+                    HStack(spacing: 10) {
                         Button { verifySheet = t } label: { PillButtonLabel(title: "去验证", small: true) }
                         Button { retrySources() } label: { MiniButtonLabel(title: "重试") }
-                    } else {
-                        Button { retrySources() } label: { PillButtonLabel(title: "重试", small: true) }
                     }
+                    .buttonStyle(PressScale())
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 10)
+                    .sheet(item: $verifySheet) { t in SiteVerifySheet(target: t, onDone: retrySources) }
                 }
-                .buttonStyle(PressScale())
-                .padding(.horizontal, DS.Space.page).padding(.top, 10)
-                .sheet(item: $verifySheet) { t in SiteVerifySheet(target: t, onDone: retrySources) }
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: sourceCols), spacing: 8) {
-                    ForEach(0..<sourceCols, id: \.self) { _ in ShimmerBlock().frame(height: 52) }
-                }.padding(.horizontal, DS.Space.page)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(0..<3, id: \.self) { _ in ShimmerBlock().frame(height: 52) }
+                }.padding(.horizontal, DS.Space.xl)
             }
         } else {
             let current = SitePrefs.preferredStream[series.id] ?? sources.first?.id
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: sourceCols), spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(sources) { s in
                     let on = s.id == current
                     NavigationLink(value: Route.play(series, 0)) {
@@ -1042,13 +964,8 @@ struct DramaDetailView: View {
                     .simultaneousGesture(TapGesture().onEnded { SitePrefs.preferredStream[series.id] = s.id })
                 }
             }
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, DS.Space.xl)
         }
-    }
-
-    private var sourceCols: Int {
-        LayoutMetrics.columns(containerWidth: detailGridWidth, target: 110,
-                              spacing: 8, minCols: 3, maxCols: 8)
     }
 
     private func retrySources() {
@@ -1061,36 +978,21 @@ struct DramaDetailView: View {
     }
 
     private func loadSources(_ d: HGSeriesDetail) async {
-        sourcesGeneration += 1
-        let gen = sourcesGeneration
-        let target = series
-        let targetLineID = lineID
-        guard let ep = episodes(d).first else {
-            // 无集数不再永久骨架：显形说明 + 重试（retrySources 会重新走这里）。
-            sources = []
-            sourcesError = "还没有集数，无法解析播放源"
-            sourcesVerify = nil
-            return
-        }
+        guard let ep = episodes(d).first else { return }
         do {
-            let r = try await Catalog.resolve(target, ep)
-            guard gen == sourcesGeneration, series.id == target.id, lineID == targetLineID else { return }
+            let r = try await Catalog.resolve(series, ep)
             sources = r.streams
-            sourcesError = r.streams.isEmpty ? (r.err ?? "还没有可用播放源") : nil
+            sourcesError = r.streams.isEmpty ? (r.err ?? "暂无可用播放源") : nil
             sourcesVerify = nil
-        } catch {
-            guard gen == sourcesGeneration, series.id == target.id, lineID == targetLineID else { return }
-            sourcesError = userMessage(error)
-            sourcesVerify = error.verifyTarget
-        }
+        } catch { sourcesError = error.localizedDescription; sourcesVerify = error.verifyTarget }
     }
 
-    /// `系列` shelf: DS.Poster.standard posters, the current season ringed in accent with a 当前 badge.
+    /// `系列` shelf: 104 pt posters, the current season ringed in accent with a 当前 badge.
     @ViewBuilder private func relatedShelf(_ items: [HGSeries], currentId: String, title: String = "同系列剧集", note: String? = nil, searchSeries: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            DSSectionHeader(title: title, note: note ?? "共 \(items.count) 季", inset: DS.Space.page) {
+            DSSectionHeader(title: title, note: note ?? "共 \(items.count) 季", inset: 20) {
                 if searchSeries {
-                    NavigationLink(value: Route.globalSearch(SeasonParser.parse(detail?.title ?? series.title).base, source: series.source)) {
+                    NavigationLink(value: Route.searchFor(SeasonParser.parse(detail?.title ?? series.title).base, source: series.source)) {
                         MoreLabel(title: "搜全系列", icon: "magnifyingglass")
                     }
                     .accessibilityIdentifier("detail.series.search")
@@ -1107,7 +1009,7 @@ struct DramaDetailView: View {
                         }
                     }
                 }
-                .padding(.horizontal, DS.Space.page).padding(.top, 4)
+                .padding(.horizontal, DS.Space.xl).padding(.top, 4)
             }
         }
     }
@@ -1115,11 +1017,11 @@ struct DramaDetailView: View {
     private func relatedPoster(_ s: HGSeries, current: Bool, label: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             CoverView(url: s.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.poster)
-                .dsPosterFrame(DS.Poster.standard)
+                .frame(width: 104, height: 139)
                 .continuityZoomSource(s.id, in: ns)
                 .overlay(alignment: .topLeading) {
                     if current {
-                        Text("当前").font(.stv(11, weight: .bold)).foregroundStyle(STVTheme.onAccent)
+                        Text("当前").font(.stv(10.5, weight: .bold)).foregroundStyle(STVTheme.onAccent)
                             .padding(.horizontal, 6).frame(height: 18)
                             .background(STVTheme.accent, in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
                             .padding(6)
@@ -1134,7 +1036,7 @@ struct DramaDetailView: View {
             Text([label, s.episodeCount > 0 ? "\(s.episodeCount) 集" : nil].compactMap { $0 }.joined(separator: " · "))
                 .font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
         }
-        .frame(width: DS.Poster.standard.width, alignment: .leading)
+        .frame(width: 104, alignment: .leading)
     }
 
     /// Once per loaded detail: remembered line, episode naming, resume group.
@@ -1148,9 +1050,7 @@ struct DramaDetailView: View {
     private func selectResumeGroup() {
         guard let d = detail, let r = LibraryStore.shared.progress(for: series) else { return }
         let ranges = EpisodeGroups.ranges(total: episodes(d).count, groupLimit: epGroupLimit)
-        // 续播段按集号定位（换线路/换源后旧 index 不对应当前集列表）。
-        guard let resume = EpisodeResume.index(in: episodes(d), progress: r) else { return }
-        if let i = ranges.firstIndex(where: { resume >= $0.start && resume <= $0.end }) {
+        if let i = ranges.firstIndex(where: { r.episodeIndex >= $0.start && r.episodeIndex <= $0.end }) {
             group = i
         }
     }
@@ -1165,11 +1065,17 @@ struct DramaDetailView: View {
     }
 
     private func switchToSourceSeries(_ target: HGSeries) {
-        // 换源是迁移不是复制：进度+收藏搬到目标并删旧条目（含墓碑同步），见 LibraryStore.migrate。
-        LibraryStore.shared.migrate(from: series, to: target)
+        if let curProg = LibraryStore.shared.progress(for: series),
+           LibraryStore.shared.progress(for: target) == nil {
+            LibraryStore.shared.record(
+                target,
+                index: max(0, curProg.episodeNumber - 1),
+                ep: max(1, curProg.episodeNumber),
+                seconds: curProg.seconds,
+                duration: curProg.duration
+            )
+        }
         showSwitchSource = false
-        loadGeneration += 1
-        sourcesGeneration += 1
         activeSeriesOverride = target
         detail = nil
         error = nil
@@ -1188,23 +1094,17 @@ struct DramaDetailView: View {
     private func load() async {
         nestedLoadingMore = false
         nestedLoadError = nil
-        loadGeneration += 1
-        let gen = loadGeneration
-        let target = series
         do {
-            let d = try await Catalog.detail(target)
-            guard gen == loadGeneration, series.id == target.id else { return }
+            let d = try await Catalog.detail(series)
             detail = d
             error = nil
             settle()
-            if Catalog.effectiveSource(for: target.source) == .hongguo {
-                let i = EpisodeResume.index(in: d.episodes, progress: LibraryStore.shared.progress(for: target)) ?? 0
+            if Catalog.effectiveSource(for: series.source) == .hongguo {
+                let i = LibraryStore.shared.progress(for: series)?.episodeIndex ?? 0
                 if d.episodes.indices.contains(i) { HongguoClient.shared.prefetch(vids: [d.episodes[i].vid]) }
-                if let e = await Catalog.enriched(target, d), gen == loadGeneration, detail?.seriesId == e.seriesId { detail = e }
+                if let e = await Catalog.enriched(series, d), detail?.seriesId == e.seriesId { detail = e }
             }
-        } catch {
-            if gen == loadGeneration, series.id == target.id { self.error = error }
-        }
+        } catch { self.error = error }
     }
 
     private func loadMoreNested() {
@@ -1221,7 +1121,7 @@ struct DramaDetailView: View {
                 }
             } catch {
                 if detail?.seriesId == sid {
-                    nestedLoadError = userMessage(error)
+                    nestedLoadError = error.localizedDescription
                 }
             }
             if detail?.seriesId == sid {
@@ -1233,21 +1133,39 @@ struct DramaDetailView: View {
 
 // MARK: - Editorial Header Badges & Metrics
 
-/// 纯展示徽章：换源只走操作区的「换源」按钮一处，不再徽章也能点。
 private struct DetailSourceBadge: View {
     let text: String
+    var switchable: Bool = false
+    var onSwitch: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 5) {
+        let label = HStack(spacing: 5) {
             Circle().fill(STVTheme.accent).frame(width: 5, height: 5)
             Text(text).font(.stv(11, weight: .semibold)).lineLimit(1)
+            if switchable {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.stv(9.5, weight: .bold))
+            }
         }
         .foregroundStyle(STVTheme.accent)
         .padding(.horizontal, DS.Space.sm)
         .frame(height: 22)
         .background(STVTheme.accentSoft, in: Capsule())
         .overlay(Capsule().strokeBorder(STVTheme.accentLine.opacity(0.45), lineWidth: 0.6))
-        .accessibilityIdentifier("detail.sourceBadge")
+
+        if switchable, let onSwitch {
+            Button {
+                DS.tick()
+                onSwitch()
+            } label: {
+                label.contentShape(Rectangle().inset(by: -6))
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel("\(text)，点击换源")
+            .accessibilityIdentifier("detail.sourceBadge")
+        } else {
+            label
+        }
     }
 }
 
@@ -1270,7 +1188,7 @@ private struct DetailSwitchSourceButton: View {
                     .lineLimit(1)
             }
             .foregroundStyle(STVTheme.text)
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, 14)
             .frame(height: size)
             .ymControlSurface(Capsule(style: .continuous), floating: floating)
             .contentShape(Capsule())
@@ -1292,7 +1210,6 @@ private struct DetailSourceSwitchSheet: View {
     @State private var candidates: [HGSeries] = []
     @State private var searchedCount = 0
     @State private var totalSources = 0
-    @State private var eligibleSources = 0
 
     private func sourceLabel(_ s: DramaSource) -> String {
         SourceGate.shared.displayLabel(for: "site:" + s.rawValue, fallback: s.label)
@@ -1310,11 +1227,11 @@ private struct DetailSourceSwitchSheet: View {
     }
 
     var body: some View {
-        AppModalContainer(
+        DSSheet(
             "换源",
             subtitle: loading
-                ? "正在搜索其他片源（\(searchedCount)/\(max(totalSources, 1))）…"
-                : "当前：\(sourceLabel(currentSeries.source)) · \(searchedSummary) · 找到 \(candidates.count) 个候选",
+                ? "正在搜索其他已启用片源（\(searchedCount)/\(max(totalSources, 1))）…"
+                : "当前：\(sourceLabel(currentSeries.source)) · 找到 \(candidates.count) 个候选片源",
             onClose: { dismiss() }
         ) {
             Group {
@@ -1324,16 +1241,16 @@ private struct DetailSourceSwitchSheet: View {
                         .padding(.vertical, 48)
                 } else if candidates.isEmpty {
                     DSEmptyState(
-                        "其他片源还没有同名结果",
+                        "其他片源暂无同名结果",
                         systemImage: "arrow.triangle.2.circlepath",
-                        message: "\(searchedSummary)，未找到「\(currentTitle)」的同名结果。"
+                        message: "已搜索 \(totalSources) 个已启用片源，未找到「\(currentTitle)」的其他源。"
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 36)
                 } else {
                     let targetNorm = SearchResultGrouper.normalizeTitle(currentTitle)
                     ScrollView {
-                        LazyVStack(spacing: DS.Space.s10) {
+                        LazyVStack(spacing: 10) {
                             ForEach(candidates, id: \.id) { item in
                                 let tier = matchTier(for: item, targetNorm: targetNorm)
                                 let extraEps = (currentEpisodeCount > 0 && item.episodeCount > currentEpisodeCount)
@@ -1345,7 +1262,7 @@ private struct DetailSourceSwitchSheet: View {
                                 } label: {
                                     HStack(spacing: 12) {
                                         CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.thumb)
-                                            .dsPosterFrame(DS.Poster.thumb)
+                                            .frame(width: 54, height: 72)
                                         VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(sourceLabel(item.source))
@@ -1356,14 +1273,14 @@ private struct DetailSourceSwitchSheet: View {
                                                     .background(STVTheme.accentSoft, in: Capsule())
                                                 if extraEps > 0 {
                                                     Text("多 \(extraEps) 集")
-                                                        .font(.stv(11, weight: .bold))
+                                                        .font(.stv(10.5, weight: .bold))
                                                         .foregroundStyle(STVTheme.onAccent)
                                                         .padding(.horizontal, DS.Space.sm)
                                                         .frame(height: 20)
                                                         .background(STVTheme.accent, in: Capsule())
                                                 } else if tier == 0 {
                                                     Text("同名")
-                                                        .font(.stv(11, weight: .semibold))
+                                                        .font(.stv(10.5, weight: .semibold))
                                                         .foregroundStyle(STVTheme.secondary)
                                                         .padding(.horizontal, 6)
                                                         .frame(height: 20)
@@ -1392,7 +1309,7 @@ private struct DetailSourceSwitchSheet: View {
                                             .foregroundStyle(STVTheme.tertiary)
                                     }
                                     .padding(12)
-                                    .dsCard(DS.Radius.lg)
+                                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                                             .strokeBorder(STVTheme.hairline, lineWidth: 0.7)
@@ -1413,19 +1330,13 @@ private struct DetailSourceSwitchSheet: View {
         }
     }
 
-    /// 实际搜了几个源写清楚：只搜前 12 个时不冒充搜了全部已启用源。
-    private var searchedSummary: String {
-        eligibleSources > totalSources
-            ? "已搜前 \(totalSources) 个（共 \(eligibleSources) 个已启用）"
-            : "已搜 \(totalSources) 个已启用片源"
-    }
-
     private func runSearch() async {
         let kw = currentTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let eligible = SourceGate.shared.vodSwitchSources
-            .filter { $0 != currentSeries.source }
-        let targets = Array(eligible.prefix(12))
-        eligibleSources = eligible.count
+        let targets = Array(
+            SourceGate.shared.vodSwitchSources
+                .filter { $0 != currentSeries.source }
+                .prefix(12)
+        )
         totalSources = targets.count
         searchedCount = 0
         guard !kw.isEmpty, !targets.isEmpty else {
@@ -1460,8 +1371,8 @@ private struct DetailSourceSwitchSheet: View {
                     if a.episodeCount != b.episodeCount { return a.episodeCount > b.episodeCount }
                     return false
                 }
-                // 只留同名/标题包含的候选；无同名就空状态，不拿无关结果凑数。
-                candidates = Array(ranked.filter { matchTier(for: $0, targetNorm: targetNorm) <= 1 }.prefix(24))
+                let exactOrSub = ranked.filter { matchTier(for: $0, targetNorm: targetNorm) <= 1 }
+                candidates = Array((exactOrSub.isEmpty ? ranked : exactOrSub).prefix(24))
             }
         }
         loading = false
@@ -1496,7 +1407,7 @@ private struct DetailInlineStats: View {
     var body: some View {
         let items = metrics
         if !items.isEmpty {
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 ForEach(Array(items.enumerated()), id: \.offset) { idx, m in
                     if idx > 0 {
                         Rectangle().fill(STVTheme.hairline).frame(width: 1, height: 11)
@@ -1521,7 +1432,6 @@ private struct DetailInlineStats: View {
 // Playback writes progress every few seconds; only these leaf views re-render.
 
 private struct RichNestedListView: View {
-    var containerWidth: CGFloat = 358
     let items: [HGSeries]
     var total: Int = 0
     var hasMore: Bool = false
@@ -1581,11 +1491,11 @@ private struct RichNestedListView: View {
 
             if gridMode {
                 let isWide = prefersLandscape
-                // 列数按详情容器宽反推（竖 132 / 横 240），双栏右栏不按窗口算。
-                let colsCount = LayoutMetrics.columns(
-                    containerWidth: containerWidth,
-                    target: isWide ? DS.Poster.Wide.gridTargetWidth : DS.Poster.standard.width,
-                    spacing: 12, minCols: isWide ? 2 : 3)
+                let colsCount: Int = {
+                    if layout.tier == .expanded { return isWide ? 4 : 5 }
+                    if layout.tier == .medium { return isWide ? 3 : 4 }
+                    return isWide ? 2 : 3
+                }()
                 let cols = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: colsCount)
                 LazyVGrid(columns: cols, spacing: 16) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
@@ -1601,11 +1511,11 @@ private struct RichNestedListView: View {
                                         maxPixelSize: CoverPixels.wide,
                                         fallback: item.cover
                                     )
-                                    .aspectRatio(isWide ? DS.Poster.wideAspect : DS.Poster.aspect, contentMode: .fit)
+                                    .aspectRatio(isWide ? 16 / 9 : 3 / 4, contentMode: .fit)
                                     .frame(maxWidth: .infinity)
                                     if !badge.isEmpty && badge.count <= 12 {
                                         Text(badge)
-                                            .font(.stv(11, weight: .semibold, design: .monospaced))
+                                            .font(.stv(10.5, weight: .semibold, design: .monospaced))
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 6).padding(.vertical, 2.5)
                                             .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: DS.Radius.xs, style: .continuous))
@@ -1635,17 +1545,17 @@ private struct RichNestedListView: View {
                     }
                 }
             } else {
-                LazyVStack(spacing: DS.Space.s10) {
+                LazyVStack(spacing: 10) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                         NavigationLink(value: Route.series(item)) {
                             HStack(alignment: .center, spacing: 12) {
                                 if !item.cover.isEmpty {
                                     CoverView(url: item.cover, corner: DS.Radius.md, maxPixelSize: CoverPixels.wide, fallback: item.cover)
-                                        .dsPosterFrame(DS.Poster.Wide.thumb)
+                                        .frame(width: 136, height: 80)
                                 }
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(item.title)
-                                        .dsFont(15, .semibold, relativeTo: .subheadline)
+                                        .dsFont(14.5, .semibold, relativeTo: .subheadline)
                                         .foregroundStyle(STVTheme.text)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
@@ -1661,7 +1571,8 @@ private struct RichNestedListView: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(10)
-                            .dsCard(DS.Radius.lg)
+                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.7))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressScale(scale: 0.985))
@@ -1687,7 +1598,7 @@ private struct RichNestedListView: View {
                     Text("\(loadError) · 点击重试")
                         .dsFont(DS.FontSize.chipSmall, .semibold, relativeTo: .caption)
                         .foregroundStyle(STVTheme.secondary)
-                        .padding(.horizontal, DS.Space.page).padding(.vertical, 8)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(STVTheme.glass, in: Capsule())
                 }
                 .buttonStyle(PressScale())
@@ -1716,7 +1627,7 @@ private struct RichNestedListView: View {
                     .padding(.vertical, 8)
             }
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, DS.Space.xl)
     }
 }
 
@@ -1768,7 +1679,7 @@ private struct RichDetailBlocksView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach(renderItems) { item in
                 switch item {
                 case .videoGroup(let groupID, let variants):
@@ -1830,7 +1741,7 @@ private struct RichDetailBlocksView: View {
                 }
             }
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, DS.Space.xl)
         .onDisappear { activeInlinePlayerID = nil }
     }
 }
@@ -1853,8 +1764,6 @@ private struct InlineBlockVideoPlayer: View {
     @State private var isMuted: Bool = false
     @State private var isBuffering: Bool = false
     @State private var currentSec: Double = 0
-    /// 进度滑杆草稿秒数：时间标签拖动实时跟随，seek 仍松手执行。
-    @State private var scrubSec: Double?
     @State private var durationSec: Double = 0
     @State private var showControls: Bool = true
     @State private var errorMsg: String? = nil
@@ -1866,17 +1775,6 @@ private struct InlineBlockVideoPlayer: View {
             return (u, fmt, p, h, c)
         }
         return ("", "mp4", nil, [:], nil)
-    }
-
-    /// 投屏判定：HLS/直连预览经本地代理（127.0.0.1）播放，电视连不到，
-    /// 明示不可投；直连无 header 源才露真正的 RoutePicker。
-    private var airPlayBlocker: AirPlayBlocker? {
-        if proxyToken != nil { return .localProxy }
-        let meta = currentMeta
-        let isHLS = meta.format.lowercased() == "hls" || meta.url.lowercased().contains(".m3u8")
-        if player == nil, isHLS || prefersDirect { return .localProxy }
-        return AirPlayBlocker.forStream(urlString: meta.url, headers: meta.headers,
-                                        ready: player != nil)
     }
 
     private func lineLabel(for blk: HGDetailBlock, index: Int) -> String {
@@ -1909,7 +1807,7 @@ private struct InlineBlockVideoPlayer: View {
                     if let errorMsg {
                         VStack(spacing: 8) {
                             Text(errorMsg).font(.stv(DS.FontSize.chipSmall)).foregroundStyle(.white).multilineTextAlignment(.center)
-                            HStack(spacing: DS.Space.s10) {
+                            HStack(spacing: 10) {
                                 Button("重试") { startPlayback() }
                                     .font(.stv(12, weight: .semibold))
                                     .foregroundStyle(.black)
@@ -1930,13 +1828,11 @@ private struct InlineBlockVideoPlayer: View {
                         VStack {
                             HStack {
                                 Text(meta.format.uppercased())
-                                    .font(.stv(11, weight: .bold))
+                                    .font(.stv(10.5, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, DS.Space.sm).padding(.vertical, 3)
                                     .background(.black.opacity(0.55), in: Capsule())
                                 Spacer()
-                                StreamAirPlayButton(blocker: airPlayBlocker, circle: true,
-                                                    circleSize: 30, identifier: "detail.preview.airplay")
                                 Button {
                                     isMuted.toggle()
                                     player.isMuted = isMuted
@@ -1962,7 +1858,7 @@ private struct InlineBlockVideoPlayer: View {
 
                             Spacer()
 
-                            HStack(spacing: DS.Space.s10) {
+                            HStack(spacing: 10) {
                                 Button {
                                     if isPlaying {
                                         player.pause()
@@ -1978,11 +1874,11 @@ private struct InlineBlockVideoPlayer: View {
                                         .frame(width: 30, height: 30)
                                 }
 
-                                Text(Fmt.clock(Int(scrubSec ?? currentSec)))
+                                Text(Fmt.clock(Int(currentSec)))
                                     .font(.stv(11, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.9))
 
-                                ThrottledSlider(
+                                Slider(
                                     value: Binding(
                                         get: { durationSec > 0 ? min(currentSec, durationSec) : 0 },
                                         set: { v in
@@ -1990,9 +1886,7 @@ private struct InlineBlockVideoPlayer: View {
                                             player.seek(to: CMTime(seconds: v, preferredTimescale: 600))
                                         }
                                     ),
-                                    range: 0...max(durationSec, 1),
-                                    releaseOnly: true,
-                                    onDraft: { scrubSec = $0 }
+                                    in: 0...max(durationSec, 1)
                                 )
                                 .tint(STVTheme.accent)
 
@@ -2013,12 +1907,12 @@ private struct InlineBlockVideoPlayer: View {
                         startPlayback()
                     } label: {
                         ZStack {
-                            CoverView(url: posterURL, corner: DS.Radius.md, maxPixelSize: CoverPixels.hero)
-                                .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
+                            CoverView(url: posterURL, corner: DS.Radius.lg, maxPixelSize: CoverPixels.hero)
+                                .aspectRatio(16 / 9, contentMode: .fit)
                                 .frame(maxWidth: .infinity)
                             Color.black.opacity(0.28)
                             Image(systemName: "play.fill")
-                                .font(.stv(20, weight: .bold))
+                                .font(.stv(22, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 56, height: 56)
                                 .background(.ultraThinMaterial, in: Circle())
@@ -2027,7 +1921,7 @@ private struct InlineBlockVideoPlayer: View {
                         .overlay(alignment: .topTrailing) {
                             let badge = variants.count > 1 ? "\(meta.format.uppercased()) · \(variants.count) 线路" : meta.format.uppercased()
                             Text(badge)
-                                .font(.stv(11, weight: .bold))
+                                .font(.stv(10.5, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, DS.Space.sm).padding(.vertical, 3.5)
                                 .background(.black.opacity(0.6), in: Capsule())
@@ -2038,13 +1932,12 @@ private struct InlineBlockVideoPlayer: View {
                     .accessibilityLabel(meta.caption ?? "点击播放视频")
                 }
             }
-            .aspectRatio(DS.Poster.wideAspect, contentMode: .fit)
+            .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
 
             if variants.count > 1 {
-                HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(variants.enumerated()), id: \.offset) { idx, blk in
@@ -2065,26 +1958,11 @@ private struct InlineBlockVideoPlayer: View {
                         }
                     }
                 }
-                if !isActive {
-                    StreamAirPlayButton(blocker: airPlayBlocker, circle: true,
-                                        circleSize: 30, identifier: "detail.preview.airplay")
-                }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    if let cap = meta.caption, !cap.isEmpty {
-                        Text(cap)
-                            .dsFont(DS.FontSize.chipSmall, relativeTo: .caption)
-                            .foregroundStyle(STVTheme.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Spacer(minLength: 0)
-                    }
-                    if !isActive {
-                        StreamAirPlayButton(blocker: airPlayBlocker, circle: true,
-                                            circleSize: 30, identifier: "detail.preview.airplay")
-                    }
-                }
+            } else if let cap = meta.caption, !cap.isEmpty {
+                Text(cap)
+                    .dsFont(DS.FontSize.chipSmall, relativeTo: .caption)
+                    .foregroundStyle(STVTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .compatOnChange(of: activePlayerID) { next in
@@ -2120,7 +1998,6 @@ private struct InlineBlockVideoPlayer: View {
         let asset = AVURLAsset(url: playURL, options: assetOptions)
         let item = AVPlayerItem(asset: asset)
         let av = AVPlayer(playerItem: item)
-        av.allowsExternalPlayback = true
         av.isMuted = isMuted
         self.player = av
         self.isBuffering = true
@@ -2133,7 +2010,7 @@ private struct InlineBlockVideoPlayer: View {
             isPlaying = av.timeControlStatus == .playing
             isBuffering = av.timeControlStatus == .waitingToPlayAtSpecifiedRate
             if av.currentItem?.status == .failed {
-                errorMsg = av.currentItem?.error.map(userMessage) ?? "无法播放，可尝试切换线路或全屏播放"
+                errorMsg = av.currentItem?.error?.localizedDescription ?? "无法播放，可尝试切换线路或全屏播放"
                 isBuffering = false
             }
         }
@@ -2194,8 +2071,6 @@ private struct InlineBlockAudioPlayer: View {
     @State private var timeObserver: Any? = nil
     @State private var isPlaying: Bool = false
     @State private var currentSec: Double = 0
-    /// 进度滑杆草稿秒数：时间标签拖动实时跟随，seek 仍松手执行。
-    @State private var scrubSec: Double?
     @State private var durationSec: Double = 0
 
     private var isActive: Bool { activePlayerID == blockID }
@@ -2212,7 +2087,7 @@ private struct InlineBlockAudioPlayer: View {
                 }
             } label: {
                 Image(systemName: (isActive && isPlaying) ? "pause.fill" : "play.fill")
-                    .font(.stv(15, weight: .bold))
+                    .font(.stv(16, weight: .bold))
                     .foregroundStyle(STVTheme.onAccent)
                     .frame(width: 40, height: 40)
                     .background(STVTheme.accent, in: Circle())
@@ -2225,10 +2100,10 @@ private struct InlineBlockAudioPlayer: View {
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
                 HStack(spacing: 8) {
-                    Text(Fmt.clock(Int(scrubSec ?? currentSec)))
+                    Text(Fmt.clock(Int(currentSec)))
                         .font(.stv(11, design: .monospaced))
                         .foregroundStyle(STVTheme.tertiary)
-                    ThrottledSlider(
+                    Slider(
                         value: Binding(
                             get: { durationSec > 0 ? min(currentSec, durationSec) : 0 },
                             set: { v in
@@ -2236,9 +2111,7 @@ private struct InlineBlockAudioPlayer: View {
                                 player?.seek(to: CMTime(seconds: v, preferredTimescale: 600))
                             }
                         ),
-                        range: 0...max(durationSec, 1),
-                        releaseOnly: true,
-                        onDraft: { scrubSec = $0 }
+                        in: 0...max(durationSec, 1)
                     )
                     .tint(STVTheme.accent)
                     Text(Fmt.clock(Int(durationSec)))
@@ -2246,14 +2119,6 @@ private struct InlineBlockAudioPlayer: View {
                         .foregroundStyle(STVTheme.tertiary)
                 }
             }
-
-            StreamAirPlayButton(
-                blocker: proxyToken != nil
-                    ? .localProxy
-                    : AirPlayBlocker.forStream(urlString: url, headers: headers,
-                                               ready: player != nil),
-                circle: true, circleSize: 34, video: false,
-                identifier: "detail.previewAudio.airplay")
         }
         .padding(12)
         .dsCard(DS.Radius.lg)
@@ -2278,7 +2143,6 @@ private struct InlineBlockAudioPlayer: View {
             opts["AVURLAssetHTTPHeaderFieldsKey"] = headers
         }
         let av = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: playURL, options: opts)))
-        av.allowsExternalPlayback = true
         player = av
         timeObserver = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.4, preferredTimescale: 600), queue: .main) { t in
             if t.seconds.isFinite && t.seconds >= 0 { currentSec = t.seconds }
@@ -2350,7 +2214,7 @@ private struct RichBlockLightboxView: View {
                 Spacer()
                 Button { onDismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.stv(15, weight: .bold))
+                        .font(.stv(16, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(.black.opacity(0.6), in: Circle())
@@ -2378,10 +2242,8 @@ private struct DetailReserveButton: View {
     @ObservedObject private var notifier = UpcomingNotifier.shared
     @State private var toastMsg: String? = nil
 
-    /// 预约态只看提醒本身：收藏了不等于预约（旧版收藏显示「已预约」，
-    /// 点它还会把收藏一起取消）。
     private var reserved: Bool {
-        notifier.isReserved(series.id)
+        library.isFavorite(series) || notifier.isReserved(series.id)
     }
 
     private var buttonTitle: String {
@@ -2399,9 +2261,9 @@ private struct DetailReserveButton: View {
             Button {
                 DS.tick()
                 if reserved {
-                    // 只取消提醒，收藏是用户独立状态，不连带删除。
+                    if library.isFavorite(series) { library.toggleFavorite(series) }
                     notifier.cancel(series.id)
-                    showToast("已取消预约上线提醒")
+                    showToast("已取消预约及上线提醒")
                 } else {
                     if !library.isFavorite(series) { library.toggleFavorite(series) }
                     Task {
@@ -2456,8 +2318,6 @@ private struct DetailReserveButton: View {
 private struct DetailPlayButton: View {
     let series: HGSeries
     let multi: Bool
-    /// 当前线路集列表：续播下标按集号定位，不用旧 index（换线路/换源后 index 不对应）。
-    var episodes: [HGEpisode] = []
     var height: CGFloat = 50
     var expand = true
     var floating = false
@@ -2490,12 +2350,12 @@ private struct DetailPlayButton: View {
         let progTrack: Color = Color.white.opacity(0.28)
         let progFill: Color = Color.white
 
-        NavigationLink(value: Route.play(series, EpisodeResume.index(in: episodes, progress: resume))) {
+        NavigationLink(value: Route.play(series, resume?.episodeIndex)) {
             let label = HStack(spacing: 8) {
                 Image(systemName: "play.fill")
                     .font(.stv(13, weight: .bold))
                 Text(title)
-                    .font(.stv(15, weight: .bold))
+                    .font(.stv(16, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if let sub = subLabel {
@@ -2505,7 +2365,7 @@ private struct DetailPlayButton: View {
                 }
             }
             .foregroundStyle(fgColor)
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, DS.Space.xl)
             .frame(maxWidth: expand ? .infinity : nil)
             .frame(height: height)
             .overlay(alignment: .bottomLeading) {
@@ -2562,7 +2422,7 @@ private struct DetailHeart: View {
         } label: {
             if floating {
                 Image(systemName: on ? "heart.fill" : "heart")
-                    .font(.stv(20, weight: .semibold))
+                    .font(.stv(19, weight: .semibold))
                     .foregroundStyle(on ? STVTheme.favorite : STVTheme.text)
                     .compatSymbolReplace()
                     .frame(width: size, height: size)
@@ -2584,7 +2444,7 @@ private struct DetailHeart: View {
                         .lineLimit(1)
                 }
                 .foregroundStyle(on ? STVTheme.favorite : STVTheme.text)
-                .padding(.horizontal, DS.Space.page)
+                .padding(.horizontal, 14)
                 .frame(height: size)
                 .contentShape(Capsule())
                 .background {
@@ -2636,7 +2496,7 @@ private struct DetailEpisodeGrid: View {
             ascending: ascending,
             named: named,
             columns: columns,
-            resume: EpisodeResume.index(in: episodes, progress: library.progress(for: series)),
+            resume: library.progress(for: series)?.episodeIndex,
             onPick: onPick
         )
     }
@@ -2662,34 +2522,34 @@ private struct EpisodeCells: View {
     }
 
     @ViewBuilder private func cell(_ i: Int, _ e: HGEpisode) -> some View {
-        // 只标当前续播集：没有逐集观看历史，跳看一集不能把前面全标成已看。
         let on = resume == i
-        let label = cellLabel(e, on: on)
+        let watched = resume.map { i < $0 } ?? false
+        let label = cellLabel(e, on: on, watched: watched)
         if let onPick {
             Button { onPick(i) } label: { label }
                 .buttonStyle(PressScale(scale: 0.94))
                 .accessibilityLabel(named && !e.title.isEmpty ? e.title : "第 \(e.ep) 集")
-                .accessibilityValue(on ? "上次看到" : "")
+                .accessibilityValue(on ? "上次看到" : (watched ? "已看" : ""))
         } else {
             NavigationLink(value: Route.play(series, i)) { label }
                 .buttonStyle(PressScale(scale: 0.94))
                 .accessibilityLabel(named && !e.title.isEmpty ? e.title : "第 \(e.ep) 集")
-                .accessibilityValue(on ? "上次看到" : "")
+                .accessibilityValue(on ? "上次看到" : (watched ? "已看" : ""))
         }
     }
 
-    private func cellLabel(_ e: HGEpisode, on: Bool) -> some View {
+    private func cellLabel(_ e: HGEpisode, on: Bool, watched: Bool) -> some View {
         Text(named && !e.title.isEmpty ? e.title : "\(e.ep)")
             .dsFont(named ? DS.FontSize.chipSmall : 15, on ? .bold : .semibold, relativeTo: .subheadline)
             .lineLimit(named ? 2 : 1)
             .minimumScaleFactor(0.8)
             .multilineTextAlignment(.center)
-            // 当前续播集强调色实心，其余正常。
-            .foregroundStyle(on ? STVTheme.onAccent : STVTheme.text)
+            // 当前集强调色实心、已看集灰、未看正常。
+            .foregroundStyle(on ? STVTheme.onAccent : (watched ? STVTheme.tertiary : STVTheme.text))
             .padding(.horizontal, named ? 8 : 2)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
-                on ? STVTheme.accent : STVTheme.glass,
+                on ? STVTheme.accent : (watched ? STVTheme.rail : STVTheme.glass),
                 in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
             )
             .overlay {
@@ -2783,7 +2643,7 @@ struct ResolveProbeHost: View {
             out.append("OK streams=\(r.streams.count) err=\(r.err ?? "nil") duration=\(r.duration.map(String.init(describing:)) ?? "nil")")
             NSLog("[HG] probe resolve OK streams=%d", r.streams.count)
         } catch {
-            out.append("FAIL \(userMessage(error))")
+            out.append("FAIL \(error.localizedDescription)")
             NSLog("[HG] probe resolve FAIL %@", error.localizedDescription)
         }
         lines = out

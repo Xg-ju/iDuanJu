@@ -266,14 +266,14 @@ actor MissAVSite {
                 }
                 if isChallenge(text) || SiteHTTP.looksLikeChallenge(status: status, headers: hdrs, body: text) {
                     rep[base] = "Cloudflare \(status)"
-                    SiteLog.add("[MissAV] 探测 \(base) → Cloudflare \(status) · Cookie \(CFCookies.names(for: url).joined(separator: ","))")
+                    SiteLog.add("[MissAV] 探测 \(base) → Cloudflare \(status) · cookies \(CFCookies.names(for: url).joined(separator: ","))")
                     challenged = challenged ?? url
                 } else {
                     rep[base] = "HTTP \(status)"
                 }
             } catch {
                 SiteLog.add("[MissAV] 探测 \(base) → \(error.localizedDescription)")
-                rep[base] = (error as? URLError).map { "网络错误 \($0.code.rawValue)" } ?? userMessage(error)
+                rep[base] = (error as? URLError).map { "网络错误 \($0.code.rawValue)" } ?? error.localizedDescription
             }
         }
         if let challenged {
