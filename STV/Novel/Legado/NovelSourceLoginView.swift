@@ -17,11 +17,11 @@ struct NovelSourceLoginView: View {
     var body: some View {
         let inputs = fields.filter { $0.type != "button" }, buttons = fields.filter { $0.type == "button" }
         let canLogin = !isV2 && LegadoClient.loginJS(source) != nil
-        AppModalContainer(source.bookSourceName, subtitle: isV2 ? "书源登录 · Login UI v2" : "书源登录") {
+        DSSheet(source.bookSourceName, subtitle: isV2 ? "书源登录 · Login UI v2" : "书源登录") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     DSSection {
-                        HStack(spacing: DS.Space.s10) {
+                        HStack(spacing: 10) {
                             Circle().fill(loggedIn ? STVTheme.ok : STVTheme.tertiary).frame(width: 8, height: 8)
                             Text(loggedIn ? "已登录 / 已保存登录信息" : "未登录").dsFont(15, .medium).foregroundStyle(loggedIn ? STVTheme.ok : STVTheme.secondary)
                             Spacer(minLength: 0)
@@ -72,7 +72,7 @@ struct NovelSourceLoginView: View {
             }
         } footer: {
             if canLogin {
-                AppModalFooter {
+                DSSheetFooter {
                     Button { save(); runV1("typeof login === 'function' ? login() : ''") } label: {
                         ZStack {
                             PillButtonLabel(title: busy ? "" : "登录", expand: true)
@@ -153,7 +153,7 @@ struct NovelSourceLoginView: View {
                 let r = try await LegadoClient.run { try LegadoClient.runLogin(s, action) }
                 message = r.isEmpty ? "已执行" : r
             } catch {
-                message = userMessage(error)
+                message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
             busy = false
             refresh()
@@ -173,7 +173,7 @@ struct NovelSourceLoginView: View {
                 if res.close { dismiss(); return }
                 if let next = res.stateJSON { loadFields(stateJSON: next) }
             } catch {
-                message = userMessage(error)
+                message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
             busy = false
         }

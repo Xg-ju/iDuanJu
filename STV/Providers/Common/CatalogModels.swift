@@ -9,7 +9,7 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
                 || Self.platformSources.contains(where: { $0.rawValue == rawValue })
                 || Self.retiredPlatformSources.contains(where: { $0.rawValue == rawValue })
                 || (rawValue.hasPrefix("p.") && rawValue.count > 2)
-                // MyDouyin 内核的动态模式（平台插件装的插件 / tvbox / live …）。
+                // MyDouyin 内核的动态模式（插件市场装的插件 / tvbox / live …）。
                 || (rawValue.hasPrefix("core.") && rawValue.count > 5)
                 // Keep decoding legacy history/favorite entries cleanly without crashing.
                 || (rawValue.hasPrefix("cms.") && rawValue.count > 4)
@@ -49,7 +49,6 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     static let zhihu = DramaSource("zhihu")
     static let tvbox = DramaSource("tvbox")
     static let live = DramaSource("live")
-    /// 电视直播：用户自备 m3u 列表（无内置源），频道在本机解析、直连播放。
     static let iptv = DramaSource("iptv")
     static let ximalaya = DramaSource("ximalaya")
     /// 曾经下线、现已恢复入口的平台（保留集合名兼容旧引用）。
@@ -62,7 +61,7 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     var pluginID: String? { rawValue.hasPrefix("p.") ? String(rawValue.dropFirst(2)) : nil }
     var isDynamic: Bool { pluginID != nil }
 
-    /// MyDouyin 内核模式来源：`core.<mode>`。平台插件装的插件成为 mode 后走这里，
+    /// MyDouyin 内核模式来源：`core.<mode>`。插件市场装的插件成为 mode 后走这里，
     /// 与 JS 插件的 `p.` 前缀分开，两套插件体系互不冒充。
     static func coreMode(_ mode: String) -> DramaSource { DramaSource("core." + mode) }
     var coreModeID: String? { rawValue.hasPrefix("core.") ? String(rawValue.dropFirst(5)) : nil }
@@ -96,7 +95,7 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .xhs: "小红书"
         case .weread: "微信读书"
         case .zhihu: "知乎"
-        case .tvbox: "TVBox"
+        case .tvbox: "影视 TVBox"
         case .live: "聚合直播"
         case .iptv: "电视直播"
         case .ximalaya: "喜马拉雅"

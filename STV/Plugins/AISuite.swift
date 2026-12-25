@@ -73,13 +73,12 @@ enum AISuite {
             reason: obj["reason"] as? String ?? "")
     }
 
-    // MARK: - 主题配色（高亮色 + 深浅色 + 手绘金）
+    // MARK: - 主题配色（高亮色 + 深浅色）
 
     struct ThemeDesign {
         var name: String
         var accentHex: String
         var appearance: AppAppearanceMode
-        var doodleGold: Bool
         var reason: String
     }
 
@@ -87,7 +86,7 @@ enum AISuite {
         let obj = try await chatJSON(config,
             system: """
             你是 App 主题配色师。只输出 JSON：{"name":"主题名","accentHex":"#RRGGBB",\
-            "appearance":"system|light|dark","doodleGold":true/false,"reason":"一句话理由"}。\
+            "appearance":"system|light|dark","reason":"一句话理由"}。\
             accentHex 要在深色底上清晰可读、饱和度适中。
             """,
             user: "想要的氛围：\(mood.isEmpty ? "樱花粉夜晚" : mood)")
@@ -99,7 +98,6 @@ enum AISuite {
             name: obj["name"] as? String ?? "AI 主题",
             accentHex: hex.uppercased(),
             appearance: AppAppearanceMode(rawValue: obj["appearance"] as? String ?? "") ?? .dark,
-            doodleGold: obj["doodleGold"] as? Bool ?? false,
             reason: obj["reason"] as? String ?? "")
     }
 

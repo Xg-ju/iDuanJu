@@ -76,7 +76,6 @@ struct NovelHomeView: View {
     @ObservedObject private var pluginStore = PluginStore.shared
 
     @Environment(\.layoutMetrics) private var layout
-    @Environment(\.sideNavigationTabIDs) private var sideNavigationTabIDs
     private var cols: [GridItem] { layout.posterGridItems(spacing: 12, alignment: .top) }
 
     private func filtered(_ shelf: [NovelBook]) -> [NovelBook] {
@@ -86,7 +85,7 @@ struct NovelHomeView: View {
         } ?? shelf
         return switch filter {
         case .all: grouped
-        case .reading: grouped.filter { store.isReading($0) }
+        case .reading: grouped.filter { store.fraction($0) != nil }
         case .local: grouped.filter { !$0.isWeb }
         }
     }
@@ -94,76 +93,47 @@ struct NovelHomeView: View {
     var body: some View {
         // Sorted once per render; the shelf used to be re-sorted by every sub-view that mentioned it.
         let shelf = store.shelf, books = filtered(shelf)
-        // 顶部继续阅读 hero 与网格去重（编辑模式保留全部以便勾选 hero 书）。
-        // hero = 最近阅读的未读完书（NovelStore.continueBook）；没有在读书时退回书架首本作开始阅读。
-        let heroBook = (filter == .all && shelfGroup == nil)
-            ? store.continueBook ?? shelf.first : nil
-        let gridBooks = editingShelf ? books : books.filter { $0.id != heroBook?.id }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let b = heroBook {
+                if let b = shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first {
                     continueHero(b).padding(.top, 8).transition(.opacity)
                 }
-                // 四入口已上移悬浮顶栏与标题同行；embedded（首页内）无顶栏时留内容区。
-                if embedded { quickStrip.padding(.horizontal, DS.Space.page).padding(.top, 18) }
+                quickStrip.padding(.top, 18)
+                NovelPlatformEntryRow()
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.top, 14)
                 shelfHeader.padding(.top, 18)
                 if store.shelfGroups.count > 1 && !editingShelf { shelfGroupBar.padding(.top, 10) }
                 if shelf.isEmpty {
-                    DSEmptyState("还没有书", systemImage: "books.vertical", message: "「导入」本地 TXT / EPUB，或通过插件/书源在「搜书」「排行榜」找书。", actionTitle: "导入") { importSheet = true }
-                } else if gridBooks.isEmpty && heroBook == nil {
-                    DSEmptyState(filter == .local ? "还没有本地书籍" : "还没有阅读历史", systemImage: "books.vertical",
+                    DSEmptyState("书架是空的", systemImage: "books.vertical", message: "「导入」本地 TXT / EPUB，或通过插件/书源在「搜书」「排行榜」找书。", actionTitle: "导入") { importSheet = true }
+                } else if books.isEmpty {
+                    DSEmptyState(filter == .local ? "暂无本地书籍" : "暂无阅读记录", systemImage: "books.vertical",
                                  message: filter == .local ? "点击上方「导入」选择本地 TXT / EPUB 文件。" : "打开书架里的任意书籍开始阅读，进度会自动同步到这里。")
                 } else {
                     LazyVGrid(columns: cols, spacing: 18) {
-                        ForEach(gridBooks) { b in
+                        ForEach(books) { b in
                             Button {
                                 if editingShelf {
                                     DS.tick()
                                     if selectedBookIDs.contains(b.id) { selectedBookIDs.remove(b.id) } else { selectedBookIDs.insert(b.id) }
+                                } else if b.isWeb {
+                                    detailBook = b
                                 } else {
-                                    // 书架点按直进阅读器（与 hero 继续阅读同口径）；
-                                    // 详情入口保留在长按菜单。
-                                    switch b.continueTarget {
-                                    case .reader: reading = b
-                                    case let .media(source): mediaLaunch = MediaLaunch(book: b, source: source)
-                                    case .detail: detailBook = b
-                                    }
+                                    reading = b
                                 }
                             } label: { bookCell(b) }
                                 .buttonStyle(PressScale(scale: 0.97))
-                                .contextMenu {
-                                    if b.isWeb {
-                                        Button("详情", systemImage: "info.circle") { detailBook = b }
-                                    }
-                                    Button("删除", systemImage: "trash", role: .destructive) { deleting = b }
-                                }
+                                .contextMenu { Button("删除", systemImage: "trash", role: .destructive) { deleting = b } }
                                 .accessibilityIdentifier("novel.book.\(b.title)")
                         }
                     }
-                    .padding(.horizontal, layout.pagePadding).padding(.top, 14)
+                    .padding(.horizontal, DS.Space.page).padding(.top, 14)
                 }
             }
-            .padding(.bottom, editingShelf ? 108 : DS.Space.pageBottom)
+            .padding(.bottom, 108)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
-        // 悬浮顶栏：大标题浮在书架之上；embedded（首页内）已有首页顶栏，
-        // 不叠第二层。侧边栏同名时标题隐藏、占位塌缩。
-        .floatingTopBar(estimatedHeight: 56, enabled: !embedded) {
-            // 照音乐页顶栏一行：最左边标题 + 四入口胶囊同行（侧栏同名时标题隐藏、胶囊独占）。
-            HStack(spacing: 12) {
-                if !sideNavigationTabIDs.contains(RootTabView.novelTabId) {
-                    DSPageTitle(title: "小说", tabID: RootTabView.novelTabId)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                quickStrip
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, DS.Space.page)
-            .padding(.top, DS.Space.pageTop)
-            .padding(.bottom, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
         .overlay(alignment: .bottom) { editBar(books) }
         .homePageInset()
         .dsDialog("部分文件导入失败", isPresented: Binding(get: { !errors.isEmpty }, set: { if !$0 { errors = [] } }), message: errors.joined(separator: "\n")) {
@@ -206,7 +176,7 @@ struct NovelHomeView: View {
         .fullScreenCover(isPresented: $managing) { NovelSourcesView() }
         .fullScreenCover(isPresented: $exploring) { NovelExploreView() }
         .sheet(isPresented: $importSheet) {
-            NovelImportSheet(onBusyChange: { busy = $0 })
+            NovelImportSheet()
         }
         .task {
             seedFixtureIfNeeded()
@@ -245,7 +215,7 @@ struct NovelHomeView: View {
                 }
                 .padding(6)
                 .dsBar(30)
-                .padding(.horizontal, DS.Space.page).padding(.bottom, 10)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 10)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -278,14 +248,14 @@ struct NovelHomeView: View {
         }
 
         return HStack(spacing: 15) {
-            NovelCover(book: b, corner: DS.Radius.sm).dsPosterFrame(DS.Poster.Book.hero)
+            NovelCover(book: b, corner: DS.Radius.sm).frame(width: 82, height: 82 / 0.71)
             VStack(alignment: .leading, spacing: 0) {
                 // 融合：官方按音/视频/阅读分文案的 eyebrowTitle + AidenK 自定义字体
                 Text(eyebrowTitle)
                     .font(.stv(DS.FontSize.footnote, weight: .bold))
                     .foregroundStyle(Color(red: 0.949, green: 0.710, blue: 0.361))
                 Text(b.title)
-                    .font(.stv(20, weight: .heavy))
+                    .font(.stv(19, weight: .heavy))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .padding(.top, 4)
@@ -341,53 +311,34 @@ struct NovelHomeView: View {
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         .background { RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).fill(colors.1.shadow(.drop(color: STVTheme.barShadow, radius: 14, y: 10))).padding(1) }
-        // iPad 不拉满：继续阅读 hero 限宽 640 左对齐（收敛批4）。
-        .frame(maxWidth: 640, alignment: .leading)
         .padding(.horizontal, DS.Space.page)
     }
 
-    /// 四入口胶囊：与音乐子 tab 合并为 DSCapsuleTabs 一个组件
-    /// （轨道高 40、图标单色，删四图标写死色，收敛批4）。
-    private enum QuickAction: String, CaseIterable, Hashable {
-        case search = "搜书"
-        case rank = "排行榜"
-        case sources = "书源"
-        case importBook = "导入"
-        var icon: String {
-            switch self {
-            case .search: return "text.magnifyingglass"
-            case .rank: return "trophy.fill"
-            case .sources: return "books.vertical.fill"
-            case .importBook: return "tray.and.arrow.down.fill"
-            }
+    private var quickStrip: some View {
+        HStack(spacing: 0) {
+            quickOpen("搜书", "magnifyingglass", id: "novel.search") { searching = true }
+            quickOpen("排行榜", "chart.bar.fill", id: "novel.rank") { exploring = true }
+            quickOpen("书源", "books.vertical", id: "novel.sources") { managing = true }
+            quickOpen("导入", "square.and.arrow.down", id: "novel.import") { importSheet = true }
         }
-        var idSuffix: String {
-            switch self {
-            case .search: return "search"
-            case .rank: return "rank"
-            case .sources: return "sources"
-            case .importBook: return "import"
-            }
-        }
+        .padding(.horizontal, DS.Space.page)
     }
 
-    private var quickStrip: some View {
-        DSCapsuleTabs(
-            items: QuickAction.allCases,
-            selection: .constant(nil),
-            label: \.rawValue,
-            icon: { $0.icon },
-            idSuffix: \.idSuffix,
-            idPrefix: "novel"
-        ) { action in
-            switch action {
-            case .search: searching = true
-            case .rank: exploring = true
-            case .sources: managing = true
-            case .importBook: importSheet = true
+    private func quickOpen(_ title: String, _ icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.stv(18, weight: .medium))
+                    .foregroundStyle(STVTheme.accent)
+                    .frame(width: 52, height: 52)
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).fill(STVTheme.accentSoft))
+                Text(title).font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.secondary)
             }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: 640)
+        .buttonStyle(PressScale(scale: 0.95))
+        .accessibilityIdentifier(id)
     }
 
     /// 插件书架分组：「全部」+ 各分组（「书架」为未分组本地/书源书，其余为插件 `groupName`）。
@@ -420,13 +371,13 @@ struct NovelHomeView: View {
 
     private var shelfHeader: some View {
         HStack(alignment: .center, spacing: 8) {
-            DSSectionHeader(title: "我的书架", note: store.books.isEmpty ? nil : "\(store.books.count) 本", inset: 0)
+            Text("我的书架").dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text)
+            if !store.books.isEmpty {
+                Text("\(store.books.count) 本").font(.stv(13)).foregroundStyle(STVTheme.tertiary)
+            }
+            Spacer(minLength: 0)
             if busy {
-                HStack(spacing: 6) {
-                    DSSpinner(size: 16)
-                    Text("导入中…").font(.stv(12)).foregroundStyle(STVTheme.secondary)
-                }
-                .accessibilityIdentifier("novel.shelf.busy")
+                DSSpinner(size: 16)
             } else if !store.books.isEmpty {
                 HStack(spacing: 4) {
                     if !editingShelf {
@@ -436,7 +387,7 @@ struct NovelHomeView: View {
                                 Text(f.rawValue)
                                     .font(.stv(12, weight: on ? .semibold : .regular))
                                     .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
-                                    .padding(.horizontal, DS.Space.sm).frame(height: DS.Metric.chipSmallHeight)
+                                    .padding(.horizontal, DS.Space.sm).frame(height: 26)
                                     .background(Capsule().fill(on ? STVTheme.accentSoft : .clear))
                                     .contentShape(Capsule().inset(by: -8))
                             }
@@ -453,7 +404,7 @@ struct NovelHomeView: View {
                         Text(editingShelf ? "完成" : "管理")
                             .font(.stv(12, weight: .semibold))
                             .foregroundStyle(editingShelf ? STVTheme.accent : STVTheme.text)
-                            .padding(.horizontal, 10).frame(height: DS.Metric.chipSmallHeight)
+                            .padding(.horizontal, 10).frame(height: 26)
                             .background(Capsule().fill(editingShelf ? STVTheme.accentSoft : STVTheme.glass))
                             .contentShape(Capsule().inset(by: -8))
                     }
@@ -477,7 +428,7 @@ struct NovelHomeView: View {
         }()
         return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                NovelCover(book: b, corner: DS.Radius.sm, badge: badge, progress: f).aspectRatio(DS.Poster.Book.aspect, contentMode: .fit)
+                NovelCover(book: b, corner: DS.Radius.sm, badge: badge, progress: f).aspectRatio(0.71, contentMode: .fit)
                 if editingShelf {
                     let checked = selectedBookIDs.contains(b.id)
                     Image(systemName: checked ? "checkmark.circle.fill" : "circle")

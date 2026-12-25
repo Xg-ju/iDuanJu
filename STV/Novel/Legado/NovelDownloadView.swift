@@ -11,10 +11,10 @@ struct NovelDownloadView: View {
     private var state: NovelWebLoader.DownloadState? { loader.downloadStates[book.id] }
 
     var body: some View {
-        AppModalContainer("缓存与下载") {
+        DSSheet("缓存与下载") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: DS.Space.s14) {
+                    VStack(alignment: .leading, spacing: 14) {
                         NovelBookRow(title: book.title, author: book.author ?? "", kind: cached.map { "已缓存 \($0) / \(book.chapters.count) 章" } ?? "共 \(book.chapters.count) 章", cover: book.coverURL)
                         if let state {
                             DSProgressBar(value: Double(state.completed) / Double(max(1, state.total)), height: 5)

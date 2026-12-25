@@ -144,7 +144,7 @@ final class NovelFonts: ObservableObject {
                 if register(e) { revision += 1 } else { errors[e.id] = "字体文件无效"; try? FileManager.default.removeItem(at: dest) }
                 return
             } catch {
-                last = "下载失败：\(userMessage(error))"
+                last = "下载失败：\(error.localizedDescription)"
             }
         }
         progress[e.id] = nil

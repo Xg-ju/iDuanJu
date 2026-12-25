@@ -17,10 +17,8 @@ struct PluginNovelDetailView: View {
     @State private var error: String?
     @State private var reading: NovelBook?
     @State private var showToc = false
-    @State private var introOpen = false
     @State private var showReviews = false
     @State private var listeningBook: NovelBook?
-    @State private var confirmRemoveShelf = false
 
     init(pluginID: String, item: PluginNovelItem) {
         self.pluginID = pluginID
@@ -40,7 +38,7 @@ struct PluginNovelDetailView: View {
                 if loading {
                     DSLoading()
                 } else if let error {
-                    VStack(alignment: .leading, spacing: DS.Space.s10) {
+                    VStack(alignment: .leading, spacing: 10) {
                         Label("目录加载失败", systemImage: "exclamationmark.triangle").dsFont(14, .semibold)
                         Text(error).font(.stv(12)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                         Button { Task { await load() } } label: { MiniButtonLabel(title: "重试") }
@@ -76,17 +74,13 @@ struct PluginNovelDetailView: View {
                 startPositionSec: startPos
             )
         }
-        .dsConfirm("移出书架？", isPresented: $confirmRemoveShelf,
-                   message: "会同时删除阅读进度和本机保存的文件。", confirm: "移出书架") {
-            if let book = onShelf { store.remove(book) }
-        }
         .task { await load() }
     }
 
     private var head: some View {
-        HStack(alignment: .top, spacing: DS.Space.s14) {
+        HStack(alignment: .top, spacing: 14) {
             WebCover(url: detail.cover, title: detail.title, author: detail.author, corner: DS.Radius.md)
-                .dsPosterFrame(DS.Poster.Book.standard)
+                .frame(width: 104, height: 148)
             VStack(alignment: .leading, spacing: 7) {
                 Text(detail.title).dsFont(20, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(2)
                 if !detail.author.isEmpty {
@@ -112,41 +106,23 @@ struct PluginNovelDetailView: View {
         .padding(.top, 56)
     }
 
-    private var hasProgress: Bool {
-        guard let book = onShelf, let p = store.progress[book.id] else { return false }
-        return p.chapter > 0 || p.offset > 0
-    }
-    private var readLabel: String {
-        if onShelf == nil { return "加入并阅读" }
-        return hasProgress ? "继续阅读" : "开始阅读"
-    }
-
     private var introBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("简介").dsFont(15, .semibold)
             Text(intro).font(.stv(13)).foregroundStyle(STVTheme.secondary)
-                .lineLimit(introOpen ? nil : 6)
+                .lineLimit(showToc ? nil : 6)
                 .fixedSize(horizontal: false, vertical: true)
-            if intro.count > 160 {
-                Button { withAnimation(DS.panel) { introOpen.toggle() } } label: {
-                    Text(introOpen ? "收起" : "展开全部")
-                        .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                        .contentShape(Rectangle().inset(by: -8))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("novel.plugin.introToggle")
-            }
         }
         .padding(.horizontal, DS.Space.page)
     }
 
     private var actions: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Button {
                 DS.tick()
                 Task { await addAndRead() }
             } label: {
-                Text(readLabel)
+                Text(onShelf == nil ? "加入书架" : "继续阅读")
                     .font(.stv(15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 46)
@@ -165,7 +141,13 @@ struct PluginNovelDetailView: View {
                     .disabled(loading || chapters.isEmpty)
                     .accessibilityIdentifier("novel.plugin.listen")
             }
-            // 目录只留下方目录区、书评只留下方书评行，操作区不再重复。
+            if provider.supports("reviews") {
+                Button { showReviews = true } label: { MiniButtonLabel(title: "书评") }
+                    .buttonStyle(PressScale())
+            }
+            Button { showToc = true } label: { MiniButtonLabel(title: "目录 \(chapters.count)") }
+                .buttonStyle(PressScale())
+                .accessibilityIdentifier("novel.plugin.toc")
         }
         .padding(.horizontal, DS.Space.page)
     }
@@ -173,7 +155,7 @@ struct PluginNovelDetailView: View {
     private var tocBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("目录").dsFont(15, .bold)
+                Text("目录").dsFont(16, .bold)
                 Text("\(chapters.count) 章").font(.stv(12)).foregroundStyle(STVTheme.tertiary)
                 Spacer(minLength: 0)
             }
@@ -194,7 +176,6 @@ struct PluginNovelDetailView: View {
             if chapters.count > 30 {
                 Button { showToc = true } label: { Text("查看全部 \(chapters.count) 章").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent) }
                     .buttonStyle(PressScale())
-                    .accessibilityIdentifier("novel.plugin.toc")
                     .padding(.horizontal, DS.Space.page).padding(.top, 8)
             }
         }
@@ -216,24 +197,10 @@ struct PluginNovelDetailView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            // 加入书架 toggle（收敛批6）：加入只入架不强制打开，移出要确认。
-            Button {
-                if onShelf != nil {
-                    confirmRemoveShelf = true
-                } else if !chapters.isEmpty {
-                    _ = store.addPluginBook(pluginID: pluginID, item: detail, chapters: chapters)
-                    PluginAccountManager.shared.syncNovelShelfItemAsync(pluginID: pluginID, bookID: detail.id, inShelf: true)
-                }
-            } label: {
-                Label(onShelf == nil ? "加入书架" : "移出书架",
-                      systemImage: onShelf == nil ? "bookmark" : "bookmark.fill")
-                    .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
-            }
-            .buttonStyle(.plain)
-            Text(onShelf == nil ? "还没有加入书架" : "已在书架 · \(chapters.count) 章")
+            Text(onShelf == nil ? "尚未加入书架" : "已在书架 · \(chapters.count) 章")
                 .font(.stv(12)).foregroundStyle(STVTheme.secondary)
             Spacer()
-            Button { Task { await addAndRead() } } label: { MiniButtonLabel(title: readLabel) }
+            Button { Task { await addAndRead() } } label: { MiniButtonLabel(title: onShelf == nil ? "加入并阅读" : "继续阅读") }
                 .buttonStyle(PressScale())
         }
         .padding(.horizontal, DS.Space.page)
@@ -294,7 +261,7 @@ struct PluginNovelDetailView: View {
                 chapters = d.inlineChapters
             }
         } catch {
-            self.error = userMessage(error)
+            self.error = error.localizedDescription
         }
         loading = false
     }
@@ -334,11 +301,9 @@ struct ReviewsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var items: [PluginNovelReview] = []
-    /// cursor+page 混合分页：pager 管 cursor/去重/失败保留，page 仍按
-    /// 已加载条数推导（插件协议语义，不改）。
-    @State private var pager = CursorPager()
-    private var hasMore: Bool { pager.hasMore }
-    private var loading: Bool { pager.isLoadingFirst || pager.isLoadingMore }
+    @State private var cursor: String?
+    @State private var hasMore = false
+    @State private var loading = false
     @State private var error: String?
 
     private var provider: JSNovelProvider { JSNovelProvider(pluginID: pluginID) }
@@ -349,7 +314,7 @@ struct ReviewsSheet: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if loading && items.isEmpty { DSLoading() }
-                    else if let error, items.isEmpty {
+                    else if let error {
                         DSEmptyState.error(subject: title, message: error) {
                             Task { await load(reset: true) }
                         }
@@ -377,20 +342,6 @@ struct ReviewsSheet: View {
                             .onAppear { if index == items.count - 1, hasMore, !loading { Task { await load(reset: false) } } }
                             if index < items.count - 1 { Hairline().padding(.leading, 16) }
                         }
-                        if let failure = pager.loadMoreFailure {
-                            VStack(spacing: 8) {
-                                Text("加载更多失败：\(failure)")
-                                    .font(.stv(12)).foregroundStyle(STVTheme.secondary)
-                                Button("重试") { Task { await load(reset: false) } }
-                                    .font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.accent)
-                                    .buttonStyle(.plain)
-                            }
-                            .frame(maxWidth: .infinity).padding(.vertical, 16)
-                        } else if !hasMore && !items.isEmpty {
-                            Text("没有更多了")
-                                .font(.stv(12)).foregroundStyle(STVTheme.tertiary)
-                                .frame(maxWidth: .infinity).padding(.vertical, 16)
-                        }
                     }
                 }
             }
@@ -409,47 +360,23 @@ struct ReviewsSheet: View {
     }
 
     private func load(reset: Bool) async {
-        let gen: Int
-        if reset {
-            error = nil
-            gen = pager.reset()
-        } else {
-            let start = pager.loadMoreFailure != nil ? pager.beginRetryLoadMore() : pager.beginLoadMore()
-            guard let start else { return }
-            gen = start.generation
-        }
-        var replacing = reset
-        while true {
-            do {
-                let cursor: String? = replacing && reset ? nil : (pager.cursor.isEmpty ? nil : pager.cursor)
-                let page: PluginNovelReviewPage
-                if let chapterID {
-                    page = try await provider.paragraphComments(bookID: bookID, chapterID: chapterID, paraIndex: paraIndex ?? 0, cursor: cursor)
-                } else {
-                    page = try await provider.reviews(bookID: bookID, page: replacing && reset ? 1 : max(2, items.count / 20 + 1), cursor: cursor)
-                }
-                guard gen == pager.generation else { return }
-                let outcome = pager.apply(ids: page.items.map(\.id), nextCursor: page.nextCursor,
-                                          pageHasMore: page.hasMore && !page.items.isEmpty,
-                                          generation: gen, replacing: replacing)
-                switch outcome {
-                case .stale: return
-                case .continueLoading:
-                    replacing = false; continue
-                case .duplicateLimit: return
-                case .applied(let fresh):
-                    let freshSet = Set(fresh)
-                    let freshItems = page.items.filter { freshSet.contains($0.id) }
-                    items = replacing ? freshItems : items + freshItems
-                    error = nil
-                    return
-                }
-            } catch {
-                _ = pager.fail(error, generation: gen, replacing: replacing)
-                if replacing || items.isEmpty { self.error = userMessage(error) }
-                return
+        guard !loading else { return }
+        loading = true
+        error = nil
+        do {
+            let page: PluginNovelReviewPage
+            if let chapterID {
+                page = try await provider.paragraphComments(bookID: bookID, chapterID: chapterID, paraIndex: paraIndex ?? 0, cursor: reset ? nil : cursor)
+            } else {
+                page = try await provider.reviews(bookID: bookID, page: reset ? 1 : max(2, items.count / 20 + 1), cursor: reset ? nil : cursor)
             }
+            items = reset ? page.items : items + page.items.filter { n in !items.contains { $0.id == n.id } }
+            cursor = page.nextCursor
+            hasMore = page.hasMore
+        } catch {
+            self.error = error.localizedDescription
         }
+        loading = false
     }
 }
 
@@ -545,8 +472,8 @@ struct PluginNovelAudioView: View {
             VStack(spacing: 18) {
                 Spacer(minLength: 12)
                 WebCover(url: book.cover, title: book.title, author: book.author, corner: DS.Radius.lg)
-                    .dsPosterFrame(DS.Poster.Book.large)
-                Text(book.title).dsFont(20, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
+                    .frame(width: 168, height: 236)
+                Text(book.title).dsFont(19, .bold, relativeTo: .title3).foregroundStyle(STVTheme.text).lineLimit(1)
                 Text(chapter?.title ?? "—").font(.stv(13)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 if engine.isLoading {
                     DSSpinner(tint: STVTheme.accent)

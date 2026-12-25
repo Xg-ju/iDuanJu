@@ -349,7 +349,7 @@ final class PluginHostContext: @unchecked Sendable {
                 return pack(r, text)
             }
             let host = r.url.host ?? url.host ?? ""
-            PluginLog.add(id, "☁︎ \(host) 触发网页验证，等待用户完成验证")
+            PluginLog.add(id, "☁︎ \(host) 触发站点验证，等待用户完成验证")
             if PluginVerifyHost.requestUserVerificationBlocking(self, url: r.url) {
                 req.setValue(learnedUA ?? Self.defaultUA, forHTTPHeaderField: "User-Agent")
                 if let again = try? net.perform(req, follow: follow, timeout: timeout, direct: direct, extraCookies: extraCookies) {
@@ -539,13 +539,7 @@ enum PluginLog {
     private static let fmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"; return f }()
 
     static func add(_ id: String, _ line: String) {
-        // 落盘/复制前脱敏：插件 console.log 可能带 cookie/token/签名 URL。
-        let redacted = line
-            .replacingOccurrences(of: #"(?i)(cookie|token|authorization|password|secret|session)[=: ]+[^\s;]+"#,
-                                  with: "$1=***", options: .regularExpression)
-            .replacingOccurrences(of: #"(https?://[^\s?]+)\?[^\s]+"#,
-                                  with: "$1?***", options: .regularExpression)
-        let l = fmt.string(from: Date()) + " " + String(redacted.prefix(1000))
+        let l = fmt.string(from: Date()) + " " + line
         lock.lock()
         var r = rings[id] ?? load(id)
         r.append(l)
@@ -553,12 +547,9 @@ enum PluginLog {
         rings[id] = r
         lock.unlock()
         #if DEBUG
-        print("[plugin \(id)] \(redacted)")
+        print("[plugin \(id)] \(line)")
         #endif
         persist(id)
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: Self.changed, object: id)
-        }
     }
 
     static func lines(_ id: String) -> [String] {

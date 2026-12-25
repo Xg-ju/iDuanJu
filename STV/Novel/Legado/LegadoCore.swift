@@ -224,7 +224,7 @@ enum LegadoHTTP {
             activeSession.dataTask(with: req) { d, r, e in out = (d, r, e); sem.signal() }.resume()
             sem.wait()
             tempSession?.finishTasksAndInvalidate()
-            if let e = out.2 { throw LegadoError.network("网络错误：\(userMessage(e))") }
+            if let e = out.2 { throw LegadoError.network("网络错误：\(e.localizedDescription)") }
             guard let r = out.1 as? HTTPURLResponse else { throw LegadoError.network("没有响应") }
             (data, resp) = (out.0 ?? Data(), r)
         }

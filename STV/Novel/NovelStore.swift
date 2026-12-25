@@ -60,8 +60,8 @@ final class NovelStore: ObservableObject {
             (books, progress) = (w.books, w.progress)
             Self.warm = nil
         } else {
-            books = SafeStoreCodec.decodeArray(NovelBook.self, defaultsKey: "stv.novel.books") ?? []
-            progress = SafeStoreCodec.decodeDictionary(NovelProgress.self, defaultsKey: "stv.novel.progress") ?? [:]
+            books = Self.decode("stv.novel.books") ?? []
+            progress = Self.decode("stv.novel.progress") ?? [:]
         }
         shelfMeta = Self.decode("stv.novel.meta") ?? NovelShelfMeta()
         Self.prewarmed = true
@@ -141,39 +141,16 @@ final class NovelStore: ObservableObject {
                     let ext = url.pathExtension.lowercased()
                     return (try NovelImport.parse(data, fileName: name), ext)
                 }.value
-                if existingLocalBook(title: parsed.title, author: parsed.author) != nil {
-                    errors.append("《\(parsed.title)》已在书架，已跳过重复导入")
-                    continue
-                }
                 try add(parsed, format: ext)
             } catch {
-                errors.append("\(fallbackName)：\(userMessage(error))")
+                errors.append("\(fallbackName)：\(error.localizedDescription)")
             }
         }
         return errors
     }
 
-    /// 本地书查重（canonicalKey 口径 + 规范化比较）：同名同作者已在书架
-    /// 就返回已有书，不再导入第二份。canonicalKey 本身不改（墓碑/备份兼容）。
-    func existingLocalBook(title: String, author: String?) -> NovelBook? {
-        func norm(_ text: String?) -> String {
-            (text ?? "").lowercased()
-                .components(separatedBy: .whitespacesAndNewlines).joined()
-        }
-        let probe = NovelBook(id: "", title: title, author: author, format: "txt",
-                              chapters: [], hasCover: false, addedAt: Date())
-        let key = Self.canonicalKey(for: probe)
-        return books.first { book in
-            !book.isWeb && (Self.canonicalKey(for: book) == key
-                || (norm(book.title) == norm(title) && norm(book.author) == norm(author)))
-        }
-    }
-
     @discardableResult
     func add(_ p: NovelParsed, format: String) throws -> NovelBook {
-        if let existing = existingLocalBook(title: p.title, author: p.author) {
-            return existing
-        }
         let id = UUID().uuidString
         let dir = Self.dir(id)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -264,68 +241,13 @@ final class NovelStore: ObservableObject {
         return min(count, book.chapters.count)
     }
 
-    /// 换源迁移：进度（按章节标题映射）+ 阅读时长 + 书架分组搬到新源书，并删旧源书
-    /// （`remove` 写删除墓碑，同步到其他设备删旧条目；插件书同时同步云端书架移除）。
-    /// 目标已有更新的进度时保留目标进度，不反复覆盖；旧书已不在书架（已迁过）直接返回，
-    /// 重复调用不会把新源读出的进度打回旧位置。目标无目录时不迁、保留旧书，宁可不迁也不丢进度。
-    @discardableResult
-    func transferProgress(from old: NovelBook, to new: NovelBook) -> Bool {
-        guard old.id != new.id,
-              let oldBook = book(old.id),
-              var newBook = book(new.id),
-              !newBook.chapters.isEmpty else { return false }
-        let oldProg = progress[oldBook.id]
-        let newProg = progress[newBook.id]
-        // 书架元数据：新源缺的从旧书带过来（分组/置顶/排序/封面/作者）。
-        var metaDirty = false
-        if newBook.pluginGroup == nil, oldBook.pluginGroup != nil { newBook.pluginGroup = oldBook.pluginGroup; metaDirty = true }
-        if newBook.pluginPinned == nil, oldBook.pluginPinned != nil { newBook.pluginPinned = oldBook.pluginPinned; metaDirty = true }
-        if newBook.pluginSortOrder == nil, oldBook.pluginSortOrder != nil { newBook.pluginSortOrder = oldBook.pluginSortOrder; metaDirty = true }
-        if (newBook.coverURL ?? "").isEmpty, let cover = oldBook.coverURL, !cover.isEmpty { newBook.coverURL = cover; metaDirty = true }
-        if (newBook.author ?? "").isEmpty, let author = oldBook.author, !author.isEmpty { newBook.author = author; metaDirty = true }
-        if metaDirty, let idx = books.firstIndex(where: { $0.id == newBook.id }) {
-            books[idx] = newBook
-            save(books, "stv.novel.books")
-        }
-        // 阅读时长取两边较大值（同一本书的累计时长不重复计）。
-        let mergedReadTime = max(readTime[oldBook.id] ?? 0, readTime[newBook.id] ?? 0)
-        if mergedReadTime > 0 {
-            readTime[newBook.id] = mergedReadTime
-            d.set(readTime, forKey: "stv.novel.readTime")
-        }
-        // 进度：旧进度较新才映射搬移；目标进度较新则原样保留。
-        if let oldProg, newProg == nil || oldProg.updatedAt > newProg!.updatedAt {
-            func normal(_ s: String) -> String { s.components(separatedBy: .whitespacesAndNewlines).joined() }
-            let title = oldBook.chapters.indices.contains(oldProg.chapter) ? normal(oldBook.chapters[oldProg.chapter].title) : ""
-            let index = newBook.chapters.firstIndex { !title.isEmpty && normal($0.title) == title }
-                ?? min(max(0, oldProg.chapter), newBook.chapters.count - 1)
-            // Chapter bodies differ between sources: preserve the chapter, start at its beginning.
-            record(newBook, chapter: index, offset: 0)
-        }
-        remove(oldBook)
-        return true
-    }
-
-    /// 已读完口径（hero/在读筛选共用）：进度在最后一章且章内已读到接近章末。
-    /// 本地书按章长 95% 判；网文章长未知，按章内偏移 ≥1200 字判（与 fraction 的
-    /// 章内近似同量级）。只到最后一章开头不算读完。
-    func isFinished(_ b: NovelBook) -> Bool {
-        guard let p = progress[b.id], !b.chapters.isEmpty, p.chapter >= b.chapters.count - 1 else { return false }
-        if b.isWeb { return p.offset >= 1200 }
-        let length = b.chapters[b.chapters.count - 1].length
-        return length > 0 && Double(p.offset) >= Double(length) * 0.95
-    }
-
-    /// 在读：有进度且未读完。
-    func isReading(_ b: NovelBook) -> Bool {
-        progress[b.id] != nil && fraction(b) != nil && !isFinished(b)
-    }
-
-    /// 继续阅读 hero 选书：最近阅读的未读完书（按进度更新时间，不按书架排序）。
-    var continueBook: NovelBook? {
-        books
-            .filter { isReading($0) }
-            .max { (progress[$0.id]?.updatedAt ?? .distantPast) < (progress[$1.id]?.updatedAt ?? .distantPast) }
+    func transferProgress(from old: NovelBook, to new: NovelBook) {
+        guard !new.chapters.isEmpty, let progress = progress[old.id] else { return }
+        func normal(_ s: String) -> String { s.components(separatedBy: .whitespacesAndNewlines).joined() }
+        let title = old.chapters.indices.contains(progress.chapter) ? normal(old.chapters[progress.chapter].title) : ""
+        let index = new.chapters.firstIndex { !title.isEmpty && normal($0.title) == title } ?? min(progress.chapter, new.chapters.count - 1)
+        // Chapter bodies differ between sources: preserve the chapter, start at its beginning.
+        record(new, chapter: index, offset: 0)
     }
 
     /// Adds a book found through a 书源 (or returns the one already on the shelf).
@@ -422,31 +344,9 @@ final class NovelStore: ObservableObject {
     /// A plugin book's TOC replaced in place (cache files follow chapter ids, not row positions).
     func updatePluginToc(_ b: NovelBook, _ chapters: [PluginNovelChapter]) {
         guard let i = books.firstIndex(where: { $0.id == b.id }), !chapters.isEmpty else { return }
-        let oldURLs = books[i].chapterURLs ?? []
         books[i].chapters = chapters.enumerated().map { NovelChapter(title: $1.title, start: $0 * 1000, end: ($0 + 1) * 1000) }
         books[i].chapterURLs = chapters.map(\.id)
         save(books, "stv.novel.books")
-        relocateProgress(bookID: b.id, oldURLs: oldURLs, newURLs: chapters.map(\.id))
-    }
-
-    /// 目录更新后按章节 URL 重定位阅读进度（收敛批6）：目录增删/重排后
-    /// index 会指错章，按旧 URL 在新目录找同章（重复 URL 取离旧 index 最近的）；
-    /// 章节被删则 clamp 到相近位置并回章首，不落在错误章中段。
-    /// updatedAt 不动——目录刷新不伪造最近阅读时间。
-    private func relocateProgress(bookID: String, oldURLs: [String], newURLs: [String]) {
-        guard var prog = progress[bookID], !newURLs.isEmpty,
-              oldURLs.indices.contains(prog.chapter) else { return }
-        let oldURL = oldURLs[prog.chapter]
-        let candidates = newURLs.enumerated().filter { $0.element == oldURL }.map(\.offset)
-        if let nearest = candidates.min(by: { abs($0 - prog.chapter) < abs($1 - prog.chapter) }) {
-            guard nearest != prog.chapter else { return }
-            prog.chapter = nearest
-        } else {
-            prog.chapter = min(prog.chapter, newURLs.count - 1)
-            prog.offset = 0
-        }
-        progress[bookID] = prog
-        save(progress, "stv.novel.progress")
     }
 
     /// Merges `accountBookshelf` rows: books already on the shelf get the newer read position (LWW), the rest are
@@ -536,11 +436,9 @@ final class NovelStore: ObservableObject {
     func updateToc(_ b: NovelBook, _ toc: [LegadoChapter]) {
         guard let i = books.firstIndex(where: { $0.id == b.id }), !toc.isEmpty else { return }
         migrateLegacyCache(books[i])
-        let oldURLs = books[i].chapterURLs ?? []
         books[i].chapters = toc.enumerated().map { NovelChapter(title: $1.title, start: $0 * 1000, end: ($0 + 1) * 1000) }
         books[i].chapterURLs = toc.map(\.url)
         save(books, "stv.novel.books")
-        relocateProgress(bookID: b.id, oldURLs: oldURLs, newURLs: toc.map(\.url))
     }
 
     func book(_ id: String) -> NovelBook? { books.first { $0.id == id } }
@@ -609,20 +507,19 @@ final class NovelStore: ObservableObject {
     /// 0…1 through the whole book (by characters).
     func fraction(_ b: NovelBook) -> Double? {
         guard let p = progress[b.id], let last = b.chapters.last, last.end > 0, b.chapters.indices.contains(p.chapter) else { return nil }
-        // 网文按章：当前章 + 章内近似比例（此前 chapter+1 恒超前一章）。
-        if b.isWeb { return min(1, (Double(p.chapter) + min(0.99, Double(max(0, p.offset)) / 2000.0)) / Double(b.chapters.count)) }
+        if b.isWeb { return Double(p.chapter + 1) / Double(b.chapters.count) }
         return min(1, Double(b.chapters[p.chapter].start + p.offset) / Double(last.end))
     }
 
-    private nonisolated static func decode<T: Decodable>(_ key: String) -> T? { SafeStoreCodec.decode(T.self, defaultsKey: key) }
+    private nonisolated static func decode<T: Decodable>(_ key: String) -> T? { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     private func save<T: Encodable>(_ v: T, _ key: String) { d.set(try? JSONEncoder().encode(v), forKey: key) }
 
     func reloadFromDefaults() {
         textCache.removeAll()
         migratedBooks.removeAll()
-        if let v = SafeStoreCodec.reloadArray(NovelBook.self, defaultsKey: "stv.novel.books", current: books) { books = v }
-        if let v = SafeStoreCodec.reloadDictionary(NovelProgress.self, defaultsKey: "stv.novel.progress", current: progress) { progress = v }
-        shelfMeta = Self.decode("stv.novel.meta") ?? shelfMeta
+        books = Self.decode("stv.novel.books") ?? []
+        progress = Self.decode("stv.novel.progress") ?? [:]
+        shelfMeta = Self.decode("stv.novel.meta") ?? NovelShelfMeta()
         readTime = (d.dictionary(forKey: "stv.novel.readTime") as? [String: Double]) ?? [:]
     }
 

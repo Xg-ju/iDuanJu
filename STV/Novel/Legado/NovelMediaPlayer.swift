@@ -388,7 +388,7 @@ final class NovelAudioEngine: ObservableObject {
                 }
             } catch {
                 if !Task.isCancelled, self.loadToken == token {
-                    self.error = userMessage(error)
+                    self.error = error.localizedDescription
                 }
             }
             if self.loadToken == token {
@@ -459,7 +459,7 @@ final class NovelAudioEngine: ObservableObject {
                 let d = player.currentItem?.duration.seconds ?? 0
                 if d.isFinite, d > 0, d != self.duration { self.duration = d }
                 if let itemErr = player.currentItem?.error {
-                    self.error = userMessage(itemErr)
+                    self.error = itemErr.localizedDescription
                     self.isPlaying = false
                     break
                 } else if player.currentItem?.status == .failed, self.error == nil {
@@ -620,11 +620,11 @@ struct NovelAudioMiniPlayerBar: View {
 
     var body: some View {
         if let session = engine.session, !engine.miniBarDismissed {
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 Button {
                     engine.showFullPlayer = true
                 } label: {
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         ZStack(alignment: .bottomTrailing) {
                             YMCoverImage(url: session.coverURL ?? "", isCircle: true)
                                 .frame(width: 40, height: 40)
@@ -658,7 +658,7 @@ struct NovelAudioMiniPlayerBar: View {
                 } else {
                     Button { engine.togglePlayPause() } label: {
                         Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.stv(15, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(YMTheme.fg(scheme))
                             .frame(width: 34, height: 34)
                     }
@@ -760,11 +760,11 @@ struct NovelMediaPlayer: View {
 
     private var audio: some View {
         VStack(spacing: 16) {
-            LiquidGlassGroup(spacing: DS.Space.s10) {
+            LiquidGlassGroup(spacing: 10) {
                 HStack {
                     LiquidGlassIconButton(systemName: "chevron.down", label: "收起播放页", size: 44, onMedia: true) { dismiss() }
                     Spacer()
-                    Text("有声书").dsFont(15, .semibold, relativeTo: .headline).foregroundStyle(.white)
+                    Text("有声书").dsFont(16, .semibold, relativeTo: .headline).foregroundStyle(.white)
                     Spacer()
                     HStack(spacing: 8) {
                         LiquidGlassIconButton(systemName: "stop.fill", label: "停止播放", size: 40, onMedia: true) {
@@ -800,7 +800,7 @@ struct NovelMediaPlayer: View {
             .ignoresSafeArea()
         }
         .sheet(isPresented: $showQueue) {
-            AppModalContainer("章节列表", subtitle: "共 \(chapters.count) 章") {
+            DSSheet("章节列表", subtitle: "共 \(chapters.count) 章") {
                 DSOptionList(options: Array(chapters.indices), selected: activeIndex, label: { chapters.indices.contains($0) ? chapters[$0].title : "" }) { i in
                     engine.go(to: i)
                     showQueue = false
@@ -835,7 +835,7 @@ struct NovelMediaPlayer: View {
 
     /// Floating glass transport panel.
     private var panel: some View {
-        VStack(spacing: DS.Space.s14) {
+        VStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(chapterName).dsFont(20, .bold, relativeTo: .title3).foregroundStyle(.white).lineLimit(2)
                 Text(title).dsFont(14, relativeTo: .subheadline).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
@@ -902,7 +902,7 @@ private struct AudioTransport: View {
                 ZStack {
                     Circle().fill(.white).frame(width: 66, height: 66)
                     if engine.isLoading { DSSpinner(size: 26, tint: .black) }
-                    else { Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.stv(24, weight: .bold)).foregroundStyle(.black).offset(x: engine.isPlaying ? 0 : 2).compatSymbolReplace() }
+                    else { Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.stv(26, weight: .bold)).foregroundStyle(.black).offset(x: engine.isPlaying ? 0 : 2).compatSymbolReplace() }
                 }
                 .contentShape(Circle())
             }
@@ -913,7 +913,7 @@ private struct AudioTransport: View {
     }
 
     private func step(_ icon: String, _ label: String, _ action: (() -> Void)?) -> some View {
-        Button { action?() } label: { Image(systemName: icon).font(.stv(20, weight: .semibold)).foregroundStyle(.white).frame(width: 56, height: 56).contentShape(Circle()) }
+        Button { action?() } label: { Image(systemName: icon).font(.stv(22, weight: .semibold)).foregroundStyle(.white).frame(width: 56, height: 56).contentShape(Circle()) }
             .buttonStyle(PressScale()).disabled(action == nil).opacity(action == nil ? 0.35 : 1).accessibilityLabel(label)
     }
 }

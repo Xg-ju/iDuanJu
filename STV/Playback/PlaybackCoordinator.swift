@@ -68,7 +68,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency AVPictureInPictureCon
     static func failureText(_ e: Error?) -> String {
         guard let e else { return "播放失败，请重试" }
         if let mpvErr = e as? MPVPlayerEngine.Failure {
-            return userMessage(mpvErr)
+            return mpvErr.localizedDescription
         }
         let ns = e as NSError
         let under = (ns.userInfo[NSUnderlyingErrorKey] as? NSError).map { " / \($0.code)" } ?? ""
@@ -76,9 +76,9 @@ final class PlaybackCoordinator: NSObject, @preconcurrency AVPictureInPictureCon
             return "\(plain)（\(ns.code)\(under)）"
         }
         if ns.code == 0 && under.isEmpty {
-            return userMessage(ns)
+            return ns.localizedDescription
         }
-        return "\(userMessage(ns))（\(ns.code)\(under)）"
+        return "\(ns.localizedDescription)（\(ns.code)\(under)）"
     }
 
     /// The system's wording follows the device language and is often just "The operation couldn't be completed".
@@ -308,12 +308,6 @@ final class PlaybackCoordinator: NSObject, @preconcurrency AVPictureInPictureCon
     @Published var waitingForMedia = false
     var audioObservers: [NSObjectProtocol] = []
     @Published var pipActive = false
-    /// AirPlay 外部播放是否激活（KVO `isExternalPlaybackActive` 同步，见 +AirPlay）。
-    @Published var externalPlaybackActive = false
-    /// 投屏意图/投屏中：引擎选择强制 AVPlayer，不许切回 MPV。
-    var airPlayForcedAVPlayer = false
-    var airPlaySwitchPending = false
-    var externalPlaybackObservation: NSKeyValueObservation?
     @Published var pipError: String?
     @Published var restoringPiP = false
     /// Short post-PiP-stop grace window so a late AVKit `rate = 0` notification right after restore cannot pause playback.
@@ -601,7 +595,7 @@ final class PlaybackCoordinator: NSObject, @preconcurrency AVPictureInPictureCon
         activate(i)
     }
 
-    /// Switches 线路, keeping the episode (by episode number, then title, then position) and the playhead.
+    /// Switches 线路, keeping the episode (by position, or by title when the lists differ) and the playhead.
     func selectLine(_ index: Int, automatic: Bool = false) {
         guard lines.indices.contains(index), index != lineIndex || automatic else { return }
         let old = episodes
@@ -609,15 +603,9 @@ final class PlaybackCoordinator: NSObject, @preconcurrency AVPictureInPictureCon
         save(force: true)
         let target = lines[index].episodes
         guard !target.isEmpty else { return }
-        // 线路集列表顺序/缺集不同：先按集号找同一集，找不到再按标题，最后才按位置夹紧。
         var next = min(i, target.count - 1)
-        if old.indices.contains(i) {
-            if let same = EpisodeResume.index(in: target, episodeNumber: old[i].ep, fallbackIndex: nil) {
-                next = same
-            } else if let same = target.firstIndex(where: { $0.title == old[i].title }) {
-                next = same
-            }
-        }
+        if old.indices.contains(i), target.count != old.count,
+           let same = target.firstIndex(where: { $0.title == old[i].title }) { next = same }
         if !automatic {
             attempts.removeAll()
             PlayLinePrefs.set(lines[index].id, for: series)

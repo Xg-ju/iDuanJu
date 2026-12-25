@@ -114,7 +114,7 @@ enum LegadoTools {
             return DebugReport(events: events, succeeded: true, elapsedMs: elapsed)
         } catch {
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
-            let msg = userMessage(error)
+            let msg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             emit("error", "调试失败：\(msg)", err: true)
             return DebugReport(events: events, succeeded: false, elapsedMs: elapsed)
         }
@@ -182,7 +182,7 @@ enum LegadoTools {
                 }
             }
         } catch {
-            let msg = userMessage(error)
+            let msg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             let status: CheckStatus = msg.contains("超时") ? .timeout
                 : (msg.contains("JS") || msg.contains("规则")) ? .jsError
                 : msg.contains("为空") ? .empty : .httpError

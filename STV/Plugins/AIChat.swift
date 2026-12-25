@@ -417,31 +417,8 @@ final class AIChatStore: ObservableObject {
                          cards: inout [AIChatSearchCard], keyword: inout String?) async -> String {
         switch name {
         case "search_drama":
-            let kw = (args["keyword"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-            guard !kw.isEmpty else { return "关键词为空" }
-            let model = GlobalSearchModel()
-            model.search(kw)
-            // 全局搜索是渐进式聚合；等全部路返回或超时 25 秒，取已有结果
-            let deadline = Date().addingTimeInterval(25)
-            while model.searching, Date() < deadline {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                if Task.isCancelled { break }
-            }
-            model.cancel()
-            var lines: [String] = []
-            for group in GlobalSearchGroup.allCases {
-                for item in (model.items[group] ?? []).prefix(4) {
-                    let meta = [item.meta, item.subtitle].filter { !$0.isEmpty }.joined(separator: " · ")
-                    cards.append(AIChatSearchCard(id: item.id, title: item.title,
-                                                  group: group.title, meta: meta))
-                    lines.append("[\(group.title)] \(item.title)\(meta.isEmpty ? "" : "（\(meta)）")")
-                }
-            }
-            keyword = kw
-            if lines.isEmpty {
-                return "站内没搜到「\(kw)」的结果（可能片源未装或平台未连接）。如实告诉用户，不要编造剧名。"
-            }
-            return "站内搜索「\(kw)」结果（只推荐这些真实存在的，不要编造）：\n" + lines.prefix(16).joined(separator: "\n")
+            // 1.0.59 基线无阶段 D 全局搜索，找剧工具降级：如实告知，不编造。
+            return "站内找剧暂时不可用。如实告诉用户，不要编造剧名。"
         case "remember_fact":
             guard memoryEnabled else { return "用户已关闭记忆，未保存" }
             let fact = args["fact"] as? String ?? ""

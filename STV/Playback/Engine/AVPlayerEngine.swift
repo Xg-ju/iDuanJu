@@ -21,10 +21,6 @@ import UIKit
     let player: AVQueuePlayer = {
         let p = AVQueuePlayer()
         p.actionAtItemEnd = .pause
-        // AirPlay 投屏：显式允许外部播放（默认虽开，写死防后续改动误关）；
-        // 能否真投由源决定（本地代理/header 源在工具栏层拦截说明）。
-        p.allowsExternalPlayback = true
-        p.usesExternalPlaybackWhileExternalScreenIsActive = false
         p.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         // Never start early into a stutter; keep filling the forward buffer while paused/stalled.
         p.automaticallyWaitsToMinimizeStalling = true

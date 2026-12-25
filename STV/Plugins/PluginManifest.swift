@@ -114,7 +114,7 @@ struct PluginManifest: Codable, Hashable {
             let path = c.codingPath.map(\.stringValue).joined(separator: ".")
             throw PluginError.invalidManifest([path.isEmpty ? "manifest 不是合法 JSON" : "manifest 字段取值不对：\(path)"])
         }
-        catch { throw PluginError.invalidManifest(["manifest 解析失败：\(userMessage(error))"]) }
+        catch { throw PluginError.invalidManifest(["manifest 解析失败：\(error.localizedDescription)"]) }
     }
 
     /// All problems at once (empty = valid).
@@ -287,7 +287,7 @@ struct PermissionDiff: Hashable {
         func flag(_ name: String, _ a: Bool, _ b: Bool) { if a != b { flags.append((b ? "新增：" : "取消：") + name) } }
         flag("允许过 Cloudflare 验证", old.allowsCF, new.allowsCF)
         flag("插件私有存储", old.allowsStorage, new.allowsStorage)
-        flag("请你登录该平台", old.allowsLogin, new.allowsLogin)
+        flag("请你登录该站点", old.allowsLogin, new.allowsLogin)
         flag("成人内容", old.adult, new.adult)
         let oldShare = Set(old.cookieShareRules.map { "\($0.from)->\($0.to.sorted().joined(separator: ","))[\($0.names.sorted().joined(separator: ","))]" })
         let newShare = Set(new.cookieShareRules.map { "\($0.from)->\($0.to.sorted().joined(separator: ","))[\($0.names.sorted().joined(separator: ","))]" })
@@ -316,7 +316,7 @@ enum PluginError: LocalizedError, Equatable {
 
     static func describe(_ code: String, _ m: String) -> String {
         switch code {
-        case "E_CF_REQUIRED": "该片源需要 Cloudflare 验证。点「去验证」完成一次后重试。"
+        case "E_CF_REQUIRED": "站点需要 Cloudflare 验证。点「去验证」完成一次后重试。"
         case "E_PERMISSION": "插件访问被拦截：\(m)"
         case "E_TIMEOUT": "插件执行超时（\(m)）"
         case "E_MEMORY": "插件内存超限，已中断"
@@ -324,7 +324,7 @@ enum PluginError: LocalizedError, Equatable {
         case "E_NOT_FOUND": "内容不存在：\(m)"
         case "E_UNSUPPORTED": "这个插件不支持该操作"
         case "E_NETWORK": "网络错误：\(m)"
-        case "E_HTTP": "片源返回错误：\(m)"
+        case "E_HTTP": "站点返回错误：\(m)"
         case "E_RATE_LIMIT": "请求太频繁，稍后再试：\(m)"
         case "E_LOGIN_REQUIRED": "需要登录：\(m)"
         default: "\(m) (\(code))"

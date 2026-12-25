@@ -85,7 +85,7 @@ enum PluginCF {
             PluginStore.shared.setLearnedUA(pluginID, ua)
         }
         PluginVerifyHost.shared.clearCooldown(for: pluginID)
-        PluginLog.add(pluginID, "☁︎ 验证页同步 \(mine.count) 个 Cookie")
+        PluginLog.add(pluginID, "☁︎ 验证页同步 \(mine.count) 个 cookie")
         return mine
     }
 }
@@ -226,7 +226,7 @@ final class PluginVerifyHost {
                     return Outcome(ok: true, ua: ctx.learnedUA, cookies: [], userCancelled: false)
                 } else {
                     self.cancelledUntil[key] = Date().addingTimeInterval(Self.cancelCooldown)
-                    PluginLog.add(pluginID, "☁︎ 用户取消了网页验证（\(host)）")
+                    PluginLog.add(pluginID, "☁︎ 用户取消了站点验证（\(host)）")
                     return Outcome(ok: false, userCancelled: true)
                 }
             }
@@ -245,7 +245,7 @@ final class PluginVerifyHost {
                 self.cancelledUntil.removeValue(forKey: key)
             } else if outcome.userCancelled {
                 self.cancelledUntil[key] = Date().addingTimeInterval(Self.cancelCooldown)
-                PluginLog.add(pluginID, "☁︎ 用户取消了网页验证（\(host)）")
+                PluginLog.add(pluginID, "☁︎ 用户取消了站点验证（\(host)）")
             }
             return outcome
         }
@@ -348,7 +348,6 @@ final class PluginWebViewHandle {
 
 /// Visible verification / login page for one plugin (its own isolated data store; same allow-list rule).
 struct PluginVerifySheet: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     let pluginID: String
     let url: URL
     var allowedDomains: [String]? = nil
@@ -386,8 +385,8 @@ struct PluginVerifySheet: View {
         self.onComplete = onComplete
         self.onDone = onDone
         _status = State(initialValue: autoCloseOnPass
-            ? "请在下方完成网页验证，通过后会自动返回；也可点右上角「完成」"
-            : "请在下方完成登录或网页验证，完成后点右上角「完成」")
+            ? "请在下方完成站点验证，通过后会自动返回；也可点右上角「完成」"
+            : "请在下方完成登录或站点验证，完成后点右上角「完成」")
     }
 
     private var effectiveDomains: [String] {
@@ -399,7 +398,7 @@ struct PluginVerifySheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(alignment: .top, spacing: DS.Space.s10) {
+                HStack(alignment: .top, spacing: 10) {
                     Group {
                         if busy {
                             DSSpinner(size: 16, tint: STVTheme.accent)
@@ -417,7 +416,7 @@ struct PluginVerifySheet: View {
                 }
                 .padding(.horizontal, DS.Space.page)
                 .padding(.vertical, 10)
-                .background(STVTheme.surface(opacity: cardOpacity))
+                .background(STVTheme.surface)
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(STVTheme.hairline).frame(height: 0.5)
                 }

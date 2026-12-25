@@ -27,7 +27,7 @@ enum M3UImport {
     }
 
     private static let messages: [String: String] = [
-        "not_channel_list": "不是扩展 m3u 频道列表（第一行必须是 #EXTM3U）",
+        "not_channel_list": "不是扩展 M3U 频道列表（第一行必须是 #EXTM3U）",
         "hls_playlist": "这是 HLS 播放清单（m3u8），不是频道列表",
         "missing_url": "有频道缺少播放地址",
         "missing_name": "#EXTINF 缺少频道名",
@@ -296,7 +296,7 @@ enum M3UImport {
         " home() { return {categories:Array.from(new Set(channels.map(x=>x.group))).map(x=>({id:x,name:x})),items:channels.slice(0,50)}; },",
         " category({id,page:p}) { return page(channels.filter(x=>!id||x.group===id),p); },",
         " search({keyword,page:p}) { return page(channels.filter(x=>x.title.toLowerCase().includes(String(keyword||'').toLowerCase())),p); },",
-        " detail({id}) { const c=find(id); return {title:c.title,cover:c.cover,desc:'m3u 静态导入；原始内容归其权利人所有。',lines:[{name:c.group,episodes:[{id:c.id,name:c.title}]}]}; },",
+        " detail({id}) { const c=find(id); return {title:c.title,cover:c.cover,desc:'M3U 静态导入；原始内容归其权利人所有。',lines:[{name:c.group,episodes:[{id:c.id,name:c.title}]}]}; },",
         " play({episodeId}) { const c=find(episodeId); return {streams:[{url:c.url,headers:c.headers,format:/\\.m3u8(?:[?#]|$)/i.test(c.url)?'hls':'mp4'}]}; }",
         "};",
         "",

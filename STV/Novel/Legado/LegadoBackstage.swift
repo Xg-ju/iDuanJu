@@ -168,7 +168,7 @@ enum LegadoBackstage {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
         private func failed(_ error: Error) {
             if (error as NSError).code == NSURLErrorCancelled { return }
-            complete(.failure(LegadoError.network("WebView 页面加载失败：\(userMessage(error))")))
+            complete(.failure(LegadoError.network("WebView 页面加载失败：\(error.localizedDescription)")))
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

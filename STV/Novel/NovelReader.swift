@@ -201,19 +201,6 @@ struct NovelReaderView: View {
     @State private var suppressScrollTrackUntil = Date.distantPast
     @State private var lastSavedChapter = -1
     @State private var lastSavedOffset = -1
-    /// 试读模式：整场不写进度/阅读时长，退出后仍停在原进度。
-    @State private var previewMode = false
-    /// 试读/目录跳转的起始章（nil = 按保存进度恢复）。
-    @State private var startChapter: Int?
-    /// 落点（打开/目录跳转到达处）：停在落点附近不写进度，真读过去（换章或章内移动 ≥200 字）才恢复落盘。
-    @State private var landingChapter: Int?
-    @State private var landingOffset = 0
-    /// 滚动模式的章内位置（引用盒，避免每帧滚动都触发整页重算）。
-    /// 此前滚动进度恒写 offset 0，重进阅读器必回章首。
-    private final class ScrollPos { var chapter = -1; var offset = 0 }
-    @State private var scrollPos = ScrollPos()
-    /// 进入/跳章后待恢复的滚动锚点（章内比例 0…1）。
-    @State private var pendingScrollAnchor: Double?
     @Namespace private var glassNS
     @Namespace private var toolNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -231,57 +218,17 @@ struct NovelReaderView: View {
     @State private var commentGen = UUID()
     @State private var showPluginAudio = false
 
-    init(book: NovelBook, openToc: Bool = false, startChapter: Int? = nil, preview: Bool = false) {
+    init(book: NovelBook) {
         _book = State(initialValue: book)
         _paginator = State(initialValue: NovelPaginator(book: book))
-        _startChapter = State(initialValue: startChapter)
-        _previewMode = State(initialValue: preview)
-        if openToc {
-            _menu = State(initialValue: true)
-            _tab = State(initialValue: .toc)
-            _hint = State(initialValue: false)
-        }
     }
 
     private var pal: NovelLayout.Palette { NovelLayout.palette(prefs.theme) }
     private var hMargin: CGFloat { NovelLayout.margin(prefs.margin) }
     private var totalChars: Int { book.chapters.last?.end ?? 0 }
     private var offsetInChapter: Int { paginator.style == nil ? 0 : paginator.range(ref).location }
-    /// 当前章内真实字数偏移（滚动模式取滚动位置，翻页模式取页首）。
-    private var effectiveOffsetInChapter: Int {
-        if isScrollMode { return scrollPos.chapter == ref.chapter ? scrollPos.offset : 0 }
-        return offsetInChapter
-    }
-    /// 当前章真实文本长度。网文章节在书架里是合成的 1000 字槽位，不能拿来算比例。
-    private var currentChapterLength: Int {
-        guard book.chapters.indices.contains(ref.chapter) else { return 1 }
-        // 滚动模式分母必须与 trackScroll 写偏移时用的 scrollChapter 同源，
-        // 否则两边缓存/占位状态不一致时比例会系统性超前或落后。
-        if book.isWeb {
-            return max(1, isScrollMode ? paginator.scrollChapter(ref.chapter).length
-                                       : paginator.chapter(ref.chapter).text.length)
-        }
-        return max(1, book.chapters[ref.chapter].length)
-    }
-    private var withinChapterFraction: Double {
-        min(1, max(0, Double(effectiveOffsetInChapter) / Double(currentChapterLength)))
-    }
-    /// 全书字数位置。必须用 effectiveOffsetInChapter：此前用翻页模式的页首偏移
-    /// offsetInChapter，滚动模式下恒为 0，本地书百分比整章冻结在章首、跳章才跳变
-    /// （剩余时间/当前页码同错）。夹紧到本章槽位长，网文合成 1000 字槽位不越章。
-    private var bookOffset: Int {
-        guard book.chapters.indices.contains(ref.chapter) else { return 0 }
-        let ch = book.chapters[ref.chapter]
-        return ch.start + min(max(0, effectiveOffsetInChapter), max(0, ch.length))
-    }
-    private var fraction: Double {
-        // 网文按章算：(当前章 + 章内比例) / 总章数。此前用真实章内字数叠加合成槽位，
-        // 百分比系统性超前（读到第 10 章中段能显示成第 13 章的位置）。
-        if book.isWeb, !book.chapters.isEmpty {
-            return min(1, max(0, (Double(ref.chapter) + withinChapterFraction) / Double(book.chapters.count)))
-        }
-        return totalChars > 0 ? min(1, Double(bookOffset) / Double(totalChars)) : 0
-    }
+    private var bookOffset: Int { (book.chapters.indices.contains(ref.chapter) ? book.chapters[ref.chapter].start : 0) + offsetInChapter }
+    private var fraction: Double { totalChars > 0 ? Double(bookOffset) / Double(totalChars) : 0 }
     private var highlight: NovelHighlight? { speaker.sentence.map { NovelHighlight(chapter: speaker.chapter, range: $0) } }
     private func title(_ i: Int) -> String { book.chapters.indices.contains(i) ? book.chapters[i].title : "" }
 
@@ -348,7 +295,7 @@ struct NovelReaderView: View {
                 }
                 if book.isWeb, let err = loader.error(book, ref.chapter), !menu {
                     Button { loader.retry(book, ref.chapter) } label: {
-                        Label("重试", systemImage: "arrow.clockwise").font(.stv(14, weight: .medium)).foregroundStyle(pal.ink)
+                        Label("重新加载本章", systemImage: "arrow.clockwise").font(.stv(14, weight: .medium)).foregroundStyle(pal.ink)
                             .padding(.horizontal, DS.Space.page).frame(height: 44)
                             .contentShape(Capsule())
                             .liquidGlassCapsule(tone: glassTone, interactive: true)
@@ -421,16 +368,12 @@ struct NovelReaderView: View {
         .sheet(isPresented: $showSources) {
             if let sourceURL = book.sourceURL, let bookURL = book.bookURL {
                 NavigationStack {
-                    NovelWebDetailView(items: [LegadoSearchItem(name: book.title, author: book.author ?? "", kind: "", intro: "", cover: book.coverURL ?? "", latest: "", bookURL: bookURL, sourceURL: sourceURL, sourceName: LegadoSourceStore.shared.source(sourceURL)?.bookSourceName ?? "当前来源")], onRead: { replacement, chapter, preview in
+                    NovelWebDetailView(items: [LegadoSearchItem(name: book.title, author: book.author ?? "", kind: "", intro: "", cover: book.coverURL ?? "", latest: "", bookURL: bookURL, sourceURL: sourceURL, sourceName: LegadoSourceStore.shared.source(sourceURL)?.bookSourceName ?? "当前来源")], onRead: { replacement in
                         showSources = false
                         speaker.stop()
                         book = replacement
                         paginator = NovelPaginator(book: replacement)
-                        startChapter = chapter
-                        previewMode = preview
-                        landingChapter = chapter ?? store.progress[replacement.id]?.chapter
-                        landingOffset = 0
-                        ref = NovelPageRef(chapter: chapter ?? store.progress[replacement.id]?.chapter ?? 0, index: 0)
+                        ref = NovelPageRef(chapter: store.progress[replacement.id]?.chapter ?? 0, index: 0)
                         ready = false; version += 1
                     }, resumeFrom: book)
                 }
@@ -467,12 +410,10 @@ struct NovelReaderView: View {
         }
         .compatOnChange(of: ref.chapter) { c in if book.isWeb { loader.prefetch(book, around: c) } }
         .onDisappear {
-            // 退出强制落盘（绕过 200 字节流；试读/落点保护仍在 save 内）。
-            save(force: true)
             MusicPlayerEngine.shared.leaveImmersive("novelReader")
             relayoutTask?.cancel()
             loader.cancelPrefetch(book)
-            if !previewMode { store.addReadTime(book, Date().timeIntervalSince(opened)) }
+            store.addReadTime(book, Date().timeIntervalSince(opened))
             speaker.stop()
             if brightnessTouched, let orig = savedBrightness { screen?.brightness = orig }
         }
@@ -615,10 +556,10 @@ struct NovelReaderView: View {
                             }
                             if book.isWeb, let err = loader.error(book, i) {
                                 Button { loader.retry(book, i) } label: {
-                                    Label("重试", systemImage: "arrow.clockwise")
+                                    Label("重新加载本章", systemImage: "arrow.clockwise")
                                         .font(.stv(13, weight: .medium))
                                         .foregroundStyle(pal.ink)
-                                        .padding(.horizontal, DS.Space.page).frame(height: 36)
+                                        .padding(.horizontal, 14).frame(height: 36)
                                         .background(Capsule().fill(fill))
                                 }
                                 .buttonStyle(PressScale())
@@ -635,22 +576,13 @@ struct NovelReaderView: View {
                             }
                         }
                         .compatOnFrame(in: .named("novel.scroll")) { f in
-                            trackScroll(i, f, viewportHeight: geo.size.height)
+                            trackScroll(i, f)
                         }
                     }
                 }
                 .padding(.horizontal, hMargin).padding(.top, 36).padding(.bottom, 80)
             }
             .id(scrollEpoch)
-            .task(id: scrollEpoch) {
-                guard let anchor = pendingScrollAnchor, anchor > 0 else { return }
-                // 等新窗口布局完再定位；定位期间抑制滚动跟踪，避免把恢复动作写成新进度。
-                try? await Task.sleep(nanoseconds: 80_000_000)
-                guard !Task.isCancelled, pendingScrollAnchor == anchor else { return }
-                suppressScrollTrackUntil = Date().addingTimeInterval(0.6)
-                proxy.scrollTo(ref.chapter, anchor: UnitPoint(x: 0, y: anchor))
-                pendingScrollAnchor = nil
-            }
             .coordinateSpace(name: "novel.scroll")
             .scrollIndicators(.hidden)
             .overlay(alignment: .topLeading) {
@@ -683,27 +615,13 @@ struct NovelReaderView: View {
         return m
     }
 
-    private func trackScroll(_ i: Int, _ f: CGRect, viewportHeight: CGFloat) {
-        // 标题线 y=40（章名浮层下方第一行可读文字处）穿过本章时，本章为当前章。
+    private func trackScroll(_ i: Int, _ f: CGRect) {
         guard Date() >= suppressScrollTrackUntil, f.minY <= 40, f.maxY > 40, f.height > 0 else { return }
-        // 章内比例按实际滚动行程算：章首（章顶到标题线）=0，章末（章底进入视口底）=1，
-        // 分母 = 章高 − (视口高 − 标题线)。此前分母用整章高，章末永远到不了 100%
-        // （末章滚到底也只到 (章高−视口高)/章高），且与恢复锚点口径不一致、恢复后回退。
-        // 章高不超过一屏时整章已全部可见，比例直接为 1。
-        let travel = f.height - max(0, viewportHeight - 40)
-        let scrolled = travel > 0
-            ? min(1, max(0, Double(40 - f.minY) / Double(travel)))
-            : 1.0
-        let len = book.isWeb ? max(1, paginator.scrollChapter(i).length)
-                             : (book.chapters.indices.contains(i) ? max(1, book.chapters[i].length) : 1)
-        let offset = Int(scrolled * Double(len))
-        let chapterChanged = i != ref.chapter
-        if chapterChanged { ref = NovelPageRef(chapter: i, index: 0) }
-        // scrollPos 是引用盒、更新不触发重绘：每帧都写最新值，百分比才不滞后；
-        // 落盘节流交给 save() 内部的 200 字阈值（换章强制写）。
-        scrollPos.chapter = i
-        scrollPos.offset = offset
-        save(force: chapterChanged)
+        let r = NovelPageRef(chapter: i, index: 0)
+        if r.chapter != ref.chapter {
+            ref = r
+            save()
+        }
     }
 
     // MARK: Floating glass: top bar, toolbar ↔ panel, 听书
@@ -713,9 +631,9 @@ struct NovelReaderView: View {
 
     private var topBar: some View {
         LiquidGlassGroup(spacing: 12) {
-            HStack(spacing: DS.Space.s10) {
-                Button { save(force: true); dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.stv(17, weight: .semibold)).foregroundStyle(pal.ink)
+            HStack(spacing: 10) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.stv(18, weight: .semibold)).foregroundStyle(pal.ink)
                         .frame(width: 46, height: 46).contentShape(Circle())
                         .liquidGlass(Circle(), tone: glassTone, interactive: true)
                 }
@@ -731,11 +649,8 @@ struct NovelReaderView: View {
                                     .padding(.leading, 14).padding(.trailing, 8).frame(minHeight: 46).contentShape(Rectangle())
                             }
                         }
-                        // 插件书没有 Legado 换源语义，隐藏换源钮（收敛批6）。
-                        if PluginNovelSource.pluginID(from: book.sourceURL) == nil {
-                            Button { save(); showSources = true } label: { Text("换源").font(.stv(15, weight: .medium)).padding(.leading, 14).padding(.trailing, 10).frame(minHeight: 46).contentShape(Rectangle()) }
-                        }
-                        Button { showDownloads = true } label: { Image(systemName: "arrow.down.circle").font(.stv(20, weight: .medium)).padding(.leading, 8).padding(.trailing, 16).frame(minHeight: 46).contentShape(Rectangle()) }
+                        Button { save(); showSources = true } label: { Text("换源").font(.stv(15, weight: .medium)).padding(.leading, 14).padding(.trailing, 10).frame(minHeight: 46).contentShape(Rectangle()) }
+                        Button { showDownloads = true } label: { Image(systemName: "arrow.down.circle").font(.stv(19, weight: .medium)).padding(.leading, 8).padding(.trailing, 16).frame(minHeight: 46).contentShape(Rectangle()) }
                             .accessibilityLabel("缓存与下载")
                     }
                     .foregroundStyle(pal.ink)
@@ -820,7 +735,7 @@ struct NovelReaderView: View {
         let on = tab == t || (t == .font && (tab == .fonts || tab == .turn))
         return Button { DS.tick(); open(on ? nil : t) } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.stv(20, weight: on ? .semibold : .regular)).frame(height: 24)
+                Image(systemName: icon).font(.stv(19, weight: on ? .semibold : .regular)).frame(height: 24)
                 Text(name).font(.stv(10, weight: on ? .semibold : .medium))
             }
             .foregroundStyle(on ? NovelLayout.accent : pal.ink.opacity(0.86))
@@ -882,7 +797,7 @@ struct NovelReaderView: View {
                 Image(systemName: "chevron.left").font(.stv(15, weight: .semibold)).frame(width: 36, height: 36).background(Circle().fill(fill)).contentShape(Circle())
             }
             .buttonStyle(PressScale()).accessibilityLabel("返回设置")
-            Text(t).dsFont(15, .semibold, relativeTo: .headline).accessibilityAddTraits(.isHeader)
+            Text(t).dsFont(16, .semibold, relativeTo: .headline).accessibilityAddTraits(.isHeader)
             Spacer()
         }
         .foregroundStyle(pal.ink)
@@ -906,8 +821,7 @@ struct NovelReaderView: View {
             HStack(spacing: 0) {
                 chapterStep("chevron.left", "上一章", enabled: ref.chapter > 0) { go(ref.chapter - 1) }
                 PillSlider(value: Binding(get: { seekFraction ?? fraction }, set: { seekFraction = $0 }), track: .clear, thumb: pal.thumb, ink: pal.ink,
-                           onEditing: { editing in if !editing, let f = seekFraction { jump(toFraction: f); seekFraction = nil } },
-                           commitInterval: 0)
+                           onEditing: { editing in if !editing, let f = seekFraction { jump(toFraction: f); seekFraction = nil } })
                     .accessibilityLabel("全书进度")
                 chapterStep("chevron.right", "下一章", enabled: ref.chapter + 1 < book.chapters.count) { go(ref.chapter + 1) }
             }
@@ -929,7 +843,7 @@ struct NovelReaderView: View {
     private func stat(_ big: String, _ unit: String, _ sub: String) -> some View {
         VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(big).font(.stv(20, weight: .semibold).monospacedDigit())
+                Text(big).font(.stv(22, weight: .semibold).monospacedDigit())
                 Text(unit).font(.stv(12))
             }
             .foregroundStyle(pal.ink)
@@ -941,10 +855,10 @@ struct NovelReaderView: View {
 
     // 亮度 / 颜色
     private var lightPanel: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             PillSlider(value: Binding(get: { brightness }, set: { brightness = $0; brightnessTouched = true; screen?.brightness = CGFloat($0) }),
                 track: fill, thumb: pal.thumb, ink: pal.ink, leading: AnyView(Image(systemName: "sun.min").font(.stv(14)).foregroundStyle(pal.ink)),
-                trailing: AnyView(Image(systemName: "sun.max").font(.stv(15)).foregroundStyle(pal.ink)), commitInterval: 0)
+                trailing: AnyView(Image(systemName: "sun.max").font(.stv(16)).foregroundStyle(pal.ink)))
                 .accessibilityLabel("亮度")
             Text("颜色").font(.stv(12)).foregroundStyle(pal.secondary)
             HStack(spacing: 12) {
@@ -954,7 +868,7 @@ struct NovelReaderView: View {
                         RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).fill(NovelLayout.palette(t).bg)
                             .overlay {
                                 if t == .night { Image(systemName: "moon.fill").foregroundStyle(Color(hex: 0x4D7CFE)) }
-                                else { Text("文").font(.stv(15, weight: .medium)).foregroundStyle(NovelLayout.palette(t).ink) }
+                                else { Text("文").font(.stv(16, weight: .medium)).foregroundStyle(NovelLayout.palette(t).ink) }
                             }
                             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).strokeBorder(on ? NovelLayout.accent : pal.ink.opacity(0.10), lineWidth: on ? 2 : 1))
                             .frame(height: 48)
@@ -971,23 +885,23 @@ struct NovelReaderView: View {
 
     // 字体
     private var fontPanel: some View {
-        VStack(spacing: DS.Space.s14) {
+        VStack(spacing: 14) {
             PillSlider(value: Binding(get: { (prefs.fontSize - 12) / 18 }, set: { v in let size = (12 + v * 18).rounded(); if size != prefs.fontSize { prefs.fontSize = size; DS.tick() } }),
                 track: fill, thumb: pal.thumb, ink: pal.ink, label: "\(Int(prefs.fontSize))",
                 leading: AnyView(Text("A").font(.stv(12)).foregroundStyle(pal.ink)),
-                trailing: AnyView(Text("A").font(.stv(17)).foregroundStyle(pal.ink)), commitInterval: 0.05)
+                trailing: AnyView(Text("A").font(.stv(17)).foregroundStyle(pal.ink)))
                 .accessibilityLabel("字号")
                 .accessibilityIdentifier("novel.font.size")
             HStack(spacing: 12) {
                 PillSlider(value: stepped($prefs.margin), track: fill, thumb: pal.thumb, ink: pal.ink, label: "边距",
-                    trailing: AnyView(Text("大").font(.stv(13)).foregroundStyle(pal.ink)), commitInterval: 0.05)
+                    trailing: AnyView(Text("大").font(.stv(13)).foregroundStyle(pal.ink)))
                     .accessibilityLabel("边距")
                 PillSlider(value: stepped($prefs.lineSpacing), track: fill, thumb: pal.thumb, ink: pal.ink, label: "行距",
                     leading: AnyView(Text("紧").font(.stv(13)).foregroundStyle(pal.ink)),
-                    trailing: AnyView(Text("松").font(.stv(13)).foregroundStyle(pal.ink)), commitInterval: 0.05)
+                    trailing: AnyView(Text("松").font(.stv(13)).foregroundStyle(pal.ink)))
                     .accessibilityLabel("行距")
             }
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 menuPill(NovelFonts.all.first { $0.id == prefs.fontID }?.name ?? "字体样式", id: "novel.fonts") { open(.fonts) }
                 menuPill(prefs.indent ? "首行缩进" : "不缩进", id: "novel.indent", chevron: false) { DS.tick(); prefs.indent.toggle() }
                 menuPill(prefs.turn.label, id: "novel.turn") { open(.turn) }
@@ -1014,7 +928,7 @@ struct NovelReaderView: View {
 
     // 字体样式
     private func fontsPanel(height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.s10) {
+        VStack(alignment: .leading, spacing: 10) {
             subHeader("字体样式")
             ScrollView {
                 VStack(spacing: 0) {
@@ -1055,9 +969,9 @@ struct NovelReaderView: View {
 
     // 翻页方式
     private var turnPanel: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             subHeader("翻页方式")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DS.Space.s10), count: 3), spacing: DS.Space.s10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                 ForEach(NovelTurnStyle.allCases) { t in
                     chip(t.label, on: prefs.turn == t, id: "novel.turn.\(t.rawValue)") {
                         let c = ref.chapter, o = isScrollMode ? 0 : offsetInChapter
@@ -1090,7 +1004,7 @@ struct NovelReaderView: View {
                             .font(.stv(12))
                             .foregroundStyle(pal.secondary)
                     }
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, 14)
                     .frame(minHeight: 42)
                     .background(Capsule().fill(prefs.tapBothNext ? NovelLayout.accent.opacity(0.14) : fill))
                     .contentShape(Capsule())
@@ -1109,14 +1023,14 @@ struct NovelReaderView: View {
     private var infoPanel: some View {
         let read = store.readTime[book.id] ?? 0
         return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: DS.Space.s14) {
+            HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(book.title).dsFont(17, .bold, relativeTo: .title3).foregroundStyle(pal.ink).lineLimit(2)
+                    Text(book.title).dsFont(18, .bold, relativeTo: .title3).foregroundStyle(pal.ink).lineLimit(2)
                     Text("\(book.author.map { $0 + " · " } ?? "")时长 \(Int(read / 3600))时\(Int(read.truncatingRemainder(dividingBy: 3600) / 60))分")
                         .font(.stv(13)).foregroundStyle(pal.secondary)
                 }
                 Spacer(minLength: 0)
-                NovelCover(book: book).dsPosterFrame(DS.Poster.Book.thumb)
+                NovelCover(book: book).frame(width: 52, height: 72)
             }
             rule
             HStack {
@@ -1147,7 +1061,7 @@ struct NovelReaderView: View {
         let per: Double = isScrollMode
             ? 400
             : max(1, Double(paginator.chapter(ref.chapter).text.length) / Double(max(1, paginator.pageCount(ref.chapter))))
-        return VStack(spacing: DS.Space.s10) {
+        return VStack(spacing: 10) {
             HStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.stv(13))
@@ -1183,7 +1097,7 @@ struct NovelReaderView: View {
                                 .buttonStyle(PressScale(scale: 0.99))
                                 rule
                             }
-                            if hits.isEmpty, !query.isEmpty, !searching { Text(book.isWeb ? "没有找到匹配内容（网文仅搜已缓存章节）" : "没有找到匹配内容").font(.stv(14)).foregroundStyle(pal.secondary).frame(maxWidth: .infinity).padding(.top, 24) }
+                            if hits.isEmpty, !query.isEmpty, !searching { Text("没有找到匹配内容").font(.stv(14)).foregroundStyle(pal.secondary).frame(maxWidth: .infinity).padding(.top, 24) }
                         } else {
                             ForEach(book.chapters.indices, id: \.self) { i in tocRow(i, per) }
                         }
@@ -1200,7 +1114,7 @@ struct NovelReaderView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button { jump(chapter: i, offset: 0) } label: {
                 HStack {
-                    Text(title(i)).font(.stv(15, weight: cur ? .bold : .regular)).foregroundStyle(cur ? NovelLayout.accent : pal.ink).lineLimit(1)
+                    Text(title(i)).font(.stv(16, weight: cur ? .bold : .regular)).foregroundStyle(cur ? NovelLayout.accent : pal.ink).lineLimit(1)
                     Spacer()
                     Text("\(Int(Double(book.chapters[i].start) / per) + 1)").font(.stv(13).monospacedDigit()).foregroundStyle(pal.secondary)
                 }
@@ -1235,7 +1149,7 @@ struct NovelReaderView: View {
 
     /// While reading aloud with the menu closed: state + play / pause, tap to open the 听书 panel.
     private var miniPlayer: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Image(systemName: "waveform").compatSymbolVariableColor(isActive: !speaker.paused)
                 .font(.stv(15)).foregroundStyle(NovelLayout.accent)
             Text(speaker.paused ? "已暂停" : "朗读中").font(.stv(13, weight: .medium)).foregroundStyle(pal.ink)
@@ -1272,7 +1186,7 @@ struct NovelReaderView: View {
                 Text(r.author.isEmpty ? "匿名" : r.author).font(.stv(DS.FontSize.chipSmall, weight: .semibold)).foregroundStyle(pal.ink)
                 if let rating = r.rating { Text(String(format: "%.1f", rating)).font(.stv(11)).foregroundStyle(pal.secondary) }
                 Spacer()
-                if r.likes > 0 { Text("\(r.likes) 赞").font(.stv(11)).foregroundStyle(pal.secondary) }
+                if r.likes > 0 { Text("\(r.likes) 赞").font(.stv(10.5)).foregroundStyle(pal.secondary) }
             }
             Text(r.content).font(.stv(DS.FontSize.chipSmall)).foregroundStyle(pal.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1318,7 +1232,7 @@ struct NovelReaderView: View {
             }
             commentLoadedKey = key
         } catch {
-            if commentGen == token { commentError = userMessage(error) }
+            if commentGen == token { commentError = error.localizedDescription }
         }
         if commentGen == token { commentBusy = false }
     }
@@ -1364,7 +1278,7 @@ struct NovelReaderView: View {
                         }
                     }
                     ScrollView {
-                        VStack(alignment: .leading, spacing: DS.Space.s10) {
+                        VStack(alignment: .leading, spacing: 10) {
                             ForEach(commentItems, id: \.id) { r in commentRow(r) }
                             if commentItems.isEmpty && !commentBusy && commentError == nil {
                                 Text(commentMode == 0 ? "这一段还没有段评" : "还没有书评")
@@ -1390,7 +1304,7 @@ struct NovelReaderView: View {
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title(speaker.chapter)).dsFont(15, .semibold, relativeTo: .headline).foregroundStyle(pal.ink).lineLimit(1)
+                    Text(title(speaker.chapter)).dsFont(16, .semibold, relativeTo: .headline).foregroundStyle(pal.ink).lineLimit(1)
                     Text(!speaker.active ? "未开始" : speaker.paused ? "已暂停" : "正在朗读 · 读到的句子会高亮")
                         .font(.stv(12)).foregroundStyle(pal.secondary)
                         .accessibilityIdentifier("novel.listen.state")
@@ -1404,7 +1318,7 @@ struct NovelReaderView: View {
                 listenControl("backward.end.fill", "上一章", 18) { listenChapter(-1) }
                 listenControl("gobackward", "上一句", 20) { speaker.skip(-1) }
                 Button { speaker.active ? speaker.toggle() : startListening() } label: {
-                    Image(systemName: speaker.active && !speaker.paused ? "pause.fill" : "play.fill").font(.stv(24, weight: .semibold)).compatSymbolReplace()
+                    Image(systemName: speaker.active && !speaker.paused ? "pause.fill" : "play.fill").font(.stv(23, weight: .semibold)).compatSymbolReplace()
                         .foregroundStyle(.white).frame(width: 62, height: 62).background(Circle().fill(NovelLayout.accent)).contentShape(Circle())
                 }
                 .buttonStyle(PressScale()).frame(maxWidth: .infinity)
@@ -1425,12 +1339,12 @@ struct NovelReaderView: View {
             if let until = speaker.sleepUntil {
                 Text("将于 \(until.formatted(date: .omitted, time: .shortened)) 停止").font(.stv(11)).foregroundStyle(pal.secondary)
             }
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 Text("音色").font(.stv(13)).foregroundStyle(pal.secondary).frame(width: 34, alignment: .leading)
                 Button { choosingVoice = true } label: {
                     HStack { Text(current.map(NovelSpeaker.label) ?? "系统默认").lineLimit(1); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.stv(11)) }
                         .font(.stv(14)).foregroundStyle(pal.ink)
-                        .padding(.horizontal, DS.Space.page).frame(minHeight: 40).background(Capsule().fill(fill)).contentShape(Capsule())
+                        .padding(.horizontal, 14).frame(minHeight: 40).background(Capsule().fill(fill)).contentShape(Capsule())
                 }
                 .buttonStyle(PressScale(scale: 0.98)).accessibilityIdentifier("novel.listen.voice")
             }
@@ -1441,13 +1355,13 @@ struct NovelReaderView: View {
                     showPluginAudio = true
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "waveform.circle.fill").font(.stv(15))
+                        Image(systemName: "waveform.circle.fill").font(.stv(16))
                         Text("使用插件有声书 / AI 音色（从当前章）").font(.stv(DS.FontSize.chip, weight: .semibold))
                         Spacer()
                         Image(systemName: "chevron.right").font(.stv(11, weight: .semibold))
                     }
                     .foregroundStyle(NovelLayout.accent)
-                    .padding(.horizontal, DS.Space.page).frame(minHeight: 40)
+                    .padding(.horizontal, 14).frame(minHeight: 40)
                     .background(Capsule().fill(NovelLayout.accent.opacity(0.14)))
                 }
                 .buttonStyle(PressScale(scale: 0.98))
@@ -1467,7 +1381,7 @@ struct NovelReaderView: View {
     }
 
     private func optionRow<C: View>(_ name: String, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Text(name).font(.stv(13)).foregroundStyle(pal.secondary).frame(width: 34, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { content() } }
                 .compatScrollBounceBasedOnSize(axes: .horizontal)
@@ -1485,29 +1399,14 @@ struct NovelReaderView: View {
 
     private func restore() {
         let p = store.progress[book.id]
-        // 试读从指定章开头进，不动保存进度；其余按保存进度恢复。
-        let c = min(max(0, startChapter ?? p?.chapter ?? 0), max(0, book.chapters.count - 1))
-        let startOffset = startChapter != nil ? 0 : max(0, p?.offset ?? 0)
-        landingChapter = c
-        landingOffset = startOffset
+        let c = min(max(0, p?.chapter ?? 0), max(0, book.chapters.count - 1))
         if prefs.turn == .scroll || currentSource?.isImage == true {
             ref = NovelPageRef(chapter: c, index: 0)
-            // 恢复滚动位置到上次的章内偏移，而不是章首。
-            let savedOffset = startOffset
-            scrollPos.chapter = c
-            scrollPos.offset = savedOffset
-            if savedOffset > 0 {
-                let len = book.isWeb ? max(1, paginator.scrollChapter(c).length)
-                                     : (book.chapters.indices.contains(c) ? max(1, book.chapters[c].length) : 1)
-                pendingScrollAnchor = min(1, Double(savedOffset) / Double(len))
-            }
             resetScrollWindow(around: c)
         } else {
-            ref = paginator.ref(chapter: c, offset: startOffset)
+            ref = paginator.ref(chapter: c, offset: p?.offset ?? 0)
             if paginator.hasCachedImages(c) { resetScrollWindow(around: c) }
         }
-        // 落点按实际页首/滚动偏移记，打开本身不触发回写。
-        landingOffset = effectiveOffsetInChapter
         ready = true
     }
 
@@ -1516,20 +1415,11 @@ struct NovelReaderView: View {
         jump(chapter: i, offset: 0, keepMenu: true)
     }
 
-    private func jump(chapter i: Int, offset: Int, keepMenu: Bool = false, recordLanding: Bool = false) {
+    private func jump(chapter i: Int, offset: Int, keepMenu: Bool = false) {
         guard book.chapters.indices.contains(i) else { return }
         if !keepMenu { hideMenu() }
         if prefs.turn == .scroll || currentSource?.isImage == true {
             ref = NovelPageRef(chapter: i, index: 0)
-            scrollPos.chapter = i
-            scrollPos.offset = max(0, offset)
-            if offset > 0 {
-                let len = book.isWeb ? max(1, paginator.scrollChapter(i).length)
-                                     : (book.chapters.indices.contains(i) ? max(1, book.chapters[i].length) : 1)
-                pendingScrollAnchor = min(1, Double(offset) / Double(len))
-            } else {
-                pendingScrollAnchor = nil
-            }
             resetScrollWindow(around: i)
             if book.isWeb { loader.prefetch(book, around: i) }
         } else {
@@ -1540,29 +1430,14 @@ struct NovelReaderView: View {
                 version += 1
             }
         }
-        // 目录/搜索/章节步进跳转本身不写进度：落点记下，真读过去才落盘（见 save）。
-        // 进度滑杆是显式设进度，recordLanding 直接落盘。
-        landingChapter = i
-        landingOffset = effectiveOffsetInChapter
-        if recordLanding { landingChapter = nil; save(force: true) }
+        save(force: true)
         if speaker.active { startListening() }
     }
 
     private func jump(toFraction f: Double) {
-        let clamped = min(1, max(0, f))
-        if book.isWeb, !book.chapters.isEmpty {
-            // 与 fraction 同口径按章落点：整数部是章、小数部是章内比例，
-            // 此前按合成槽位换算，滑杆落点系统性错章。
-            let pos = clamped * Double(book.chapters.count)
-            let i = min(book.chapters.count - 1, Int(pos))
-            let len = max(1, paginator.chapter(i).text.length)
-            jump(chapter: i, offset: Int((pos - Double(i)) * Double(len)), keepMenu: true, recordLanding: true)
-            return
-        }
-        let target = Int(clamped * Double(totalChars))
+        let target = Int(f * Double(totalChars))
         let i = book.chapters.lastIndex { $0.start <= target } ?? 0
-        guard book.chapters.indices.contains(i) else { return }
-        jump(chapter: i, offset: target - book.chapters[i].start, keepMenu: true, recordLanding: true)
+        jump(chapter: i, offset: target - book.chapters[i].start, keepMenu: true)
     }
 
     private func search() {
@@ -1628,14 +1503,7 @@ struct NovelReaderView: View {
     }
 
     private func save(force: Bool = false) {
-        if previewMode { return }
-        let off = effectiveOffsetInChapter
-        if let landing = landingChapter {
-            // 还停在落点（打开/目录跳转到达处）附近：不写进度，避免试读/翻目录覆盖原进度、
-            // 也避免只打开就刷新最近阅读时间。换章或章内读过 200 字才算真读。
-            if ref.chapter == landing, abs(off - landingOffset) < 200 { return }
-            landingChapter = nil
-        }
+        let off = isScrollMode ? 0 : offsetInChapter
         if !force, lastSavedChapter == ref.chapter, abs(lastSavedOffset - off) < 200 { return }
         lastSavedChapter = ref.chapter
         lastSavedOffset = off
@@ -1654,23 +1522,13 @@ struct PillSlider: View {
     var leading: AnyView? = nil
     var trailing: AnyView? = nil
     var onEditing: (Bool) -> Void = { _ in }
-    /// 草稿节流：拖动中圆钮跟草稿，绑定（字号/边距等全局 prefs）
-    /// 按此间隔前沿+尾随提交、松手提交终值，避免逐像素整章重排版；
-    /// <=0 逐帧提交（亮度/进度草稿等轻量绑定，零延迟）。尾随补提交保证
-    /// 手指停住不动时终值也在间隔内生效，不冻结在旧值。
-    var commitInterval: TimeInterval = 0.12
     @State private var dragging = false
-    @State private var draft: Double?
-    @State private var lastCommit: Date?
-    @State private var trailingWork: DispatchWorkItem?
-
-    private var shownValue: Double { draft ?? value }
 
     var body: some View {
         GeometryReader { g in
             let h: CGFloat = g.size.height
             let d: CGFloat = h - 6
-            let x: CGFloat = 3 + (g.size.width - d - 6) * CGFloat(shownValue.clamped)
+            let x: CGFloat = 3 + (g.size.width - d - 6) * CGFloat(value.clamped)
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
                 HStack {
@@ -1686,50 +1544,19 @@ struct PillSlider: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    if !dragging { withAnimation(DS.press) { dragging = true }; lastCommit = nil; onEditing(true) }
-                    let next = ((v.location.x - d / 2 - 3) / (g.size.width - d - 6)).clamped
-                    draft = next
-                    let now = Date()
-                    if commitInterval <= 0
-                        || (lastCommit.map({ now.timeIntervalSince($0) >= commitInterval }) ?? true) {
-                        trailingWork?.cancel(); trailingWork = nil
-                        lastCommit = now
-                        value = next
-                    } else if let lastCommit {
-                        trailingWork?.cancel()
-                        let binding = $value
-                        let work = DispatchWorkItem { binding.wrappedValue = next }
-                        trailingWork = work
-                        DispatchQueue.main.asyncAfter(
-                            deadline: .now() + max(0, commitInterval - now.timeIntervalSince(lastCommit)),
-                            execute: work)
-                    }
+                    if !dragging { withAnimation(DS.press) { dragging = true }; onEditing(true) }
+                    value = ((v.location.x - d / 2 - 3) / (g.size.width - d - 6)).clamped
             }.onEnded { _ in
-                    trailingWork?.cancel(); trailingWork = nil
                     withAnimation(DS.press) { dragging = false }
-                    // 先提交终值再报松手：进度跳转等 onEditing(false) 读到的是终值。
-                    if let draft { value = draft }
-                    draft = nil
-                    lastCommit = nil
                     onEditing(false)
             })
         }
         .frame(height: 46)
         .accessibilityElement()
-        .accessibilityValue("\(Int((shownValue.clamped * 100).rounded()))%")
+        .accessibilityValue("\(Int((value.clamped * 100).rounded()))%")
         .accessibilityAdjustableAction { dir in
             onEditing(true)
             value = (value + (dir == .increment ? 0.05 : -0.05)).clamped
-            onEditing(false)
-        }
-        .onDisappear {
-            // 拖动中途消失：提交最新草稿并报松手，调用方不卡在编辑态。
-            trailingWork?.cancel(); trailingWork = nil
-            guard dragging || draft != nil else { return }
-            dragging = false
-            if let draft { value = draft }
-            draft = nil
-            lastCommit = nil
             onEditing(false)
         }
     }

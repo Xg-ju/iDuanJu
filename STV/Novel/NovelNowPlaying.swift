@@ -99,10 +99,12 @@ final class NovelNowPlaying {
         guard url != loadedArtworkURL else { return }
         loadedArtworkURL = url
         artwork = nil
-        let key = url.hasPrefix("//") ? "https:" + url : url
+        guard let u = URL(string: url) else { return }
+        var request = URLRequest(url: u)
+        for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         Task { [weak self] in
-            guard let image = try? await CoverStore.shared.image(
-                url: key, headers: headers, maxPixelSize: CoverPixels.hero) else { return }
+            guard let (data, _) = try? await URLSession.shared.data(for: request),
+                  let image = UIImage(data: data) else { return }
             await MainActor.run {
                 guard let self, self.loadedArtworkURL == url else { return }
                 self.artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }

@@ -156,7 +156,7 @@ final class ContentFilterStore: ObservableObject {
     static func joined(_ words: [String]) -> String { words.joined(separator: "\n") }
 
     private static func load(_ d: UserDefaults, _ key: String, _ fallback: [String]) -> [String] {
-        guard let v = SafeStoreCodec.decodeArray(String.self, defaultsKey: key, defaults: d) else { return fallback }
+        guard let data = d.data(forKey: key), let v = try? JSONDecoder().decode([String].self, from: data) else { return fallback }
         return v
     }
 }
@@ -186,12 +186,12 @@ struct ContentFilterSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("内容过滤词表")
                         .dsFont(17, .bold, relativeTo: .headline).foregroundStyle(STVTheme.text)
-                    Text("插件与黄果的结果都会按这份词表过滤：标题或标签命中任意一个词，该条结果直接丢弃。点「保存」后立即生效，不需要重启。")
+                    Text("插件、黄果与漫画的结果都会按这份词表过滤：标题或标签命中任意一个词，该条结果直接丢弃。词表随本机保存，改完立即生效，不需要重启。")
                         .dsFont(DS.FontSize.chipSmall, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineSpacing(3)
-                    Text("某一组清空只关闭该组；未成年中文与拉丁两组都清空才等于关闭未成年过滤。词表会随备份与 WebDAV 同步迁移（以更新时间较新的一份为准）。")
+                    Text("清空任意一组即等于关闭该组过滤；离线安装到新设备时本词表不会随备份迁移。")
                         .dsFont(12, relativeTo: .caption2).foregroundStyle(STVTheme.tertiary).lineSpacing(3)
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(DS.Radius.lg)
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(DS.Radius.xl)
 
                 editor(title: "未成年相关 · 中文", note: "命中标题 / 标签的简体、繁体、日文词。每行一个。",
                        text: $cjkText, count: pendingCJK.count, height: 220)
@@ -227,14 +227,14 @@ struct ContentFilterSettingsView: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
+            .padding(.horizontal, DS.Space.page).padding(.top, 6).padding(.bottom, 36)
         }
         .scrollDismissesKeyboard(.interactively)
         .onAppear(perform: reload)
     }
 
     private func editor(title: String, note: String, text: Binding<String>, count: Int, height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.s10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).dsFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.text)
                 Spacer(minLength: 8)
@@ -244,7 +244,7 @@ struct ContentFilterSettingsView: View {
             DSTextEditor(placeholder: "每行一个词", text: text, mono: true)
                 .frame(height: height)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(DS.Radius.lg)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).dsCard(DS.Radius.xl)
     }
 
     private func reload() {

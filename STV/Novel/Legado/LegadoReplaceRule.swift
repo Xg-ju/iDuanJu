@@ -103,7 +103,7 @@ final class LegadoReplaceStore: ObservableObject, @unchecked Sendable {
     }
 
     private static func read() -> [LegadoReplaceRule] {
-        SafeStoreCodec.decodeArray(LegadoReplaceRule.self, from: try? Data(contentsOf: file), label: "legado.replaceRules") ?? []
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([LegadoReplaceRule].self, from: $0) } ?? []
     }
 
     func snapshot() -> [LegadoReplaceRule] {
