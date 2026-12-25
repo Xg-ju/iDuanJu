@@ -75,27 +75,19 @@ final class PlayerAdjuster: ObservableObject {
         let v = min(1, max(0, startValue + fraction))
         switch side {
         case .brightness:
-            // 量化写入：逐像素写亮度 + 发布 HUD 会让播放页逐帧重排。
-            if abs(v - Double(UIScreen.main.brightness)) >= 0.004 || v == 0 || v == 1 {
-                UIScreen.main.brightness = CGFloat(v)
-            }
+            UIScreen.main.brightness = CGFloat(v)
         case .volume:
             if abs(v - lastAppliedVolume) >= 0.008 || v == 0 || v == 1 {
                 lastAppliedVolume = v
                 applySystemVolume(Float(v))
             }
         }
-        if hud?.side != side || abs((hud?.value ?? -1) - v) >= 0.004 {
-            hud = (side, v)
-        }
+        hud = (side, v)
     }
 
     func end() {
         if let current = hud, current.side == .volume {
             applySystemVolume(Float(current.value))
-        }
-        if let current = hud, current.side == .brightness {
-            UIScreen.main.brightness = CGFloat(current.value)
         }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(0.8))
@@ -192,7 +184,7 @@ struct PlayerAdjustHUD: View {
 
     var body: some View {
         let clamped = min(max(value.isFinite ? value : 0, 0), 1)
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.stv(14, weight: .semibold))
                 .foregroundStyle(.white)
@@ -215,7 +207,7 @@ struct PlayerAdjustHUD: View {
                 .frame(width: 34, alignment: .trailing)
                 .modifier(ContinuityDrawerItem(index: 2, visible: appeared))
         }
-        .padding(.horizontal, DS.Space.page).padding(.vertical, 9)
+        .padding(.horizontal, 14).padding(.vertical, 9)
         .liquidGlassCapsule(tone: .clear, onMedia: true)
         .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
         .scaleEffect((appeared || reduceMotion) ? 1 : 0.88, anchor: originAnchor)

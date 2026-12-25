@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// 我的 → 设置（导航 / 播放 / 弹幕 / 片源 / 隐私）. 红果 is always on; 黄果 (18+) and long-video sites are opt-in and can be
+/// 我的 → 片源管理. 红果 is always on; 黄果 (18+) and long-video sites are opt-in and can be
 /// hidden behind Face ID (`SourceGate`).
 struct SourcesView: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var pluginStore = PluginStore.shared
     @ObservedObject private var danmaku = DanmakuSettings.shared
     @State private var message: String?
+    @State private var showHomeOrder = false
     @State private var showBottomTabOrder = false
     @State private var showAdultManage = false
-    @State private var danmakuWordDraft = ""
     @State private var bufferMB = BufferSettings.megabytes
+    @State private var cacheBytes: Int64 = 0
     @State private var adStrip = HLSAdFilter.enabled
     @State private var engineKind = PlayerEngineSettings.preferred
     @State private var defaultRate: Double = {
@@ -26,8 +26,13 @@ struct SourcesView: View {
 
     private static let rateOptions: [Double] = [0.75, 1.0, 1.25, 1.5, 2.0]
 
+    private var homeOrderSummary: String {
+        let labels = HomeSource.all.prefix(4).map(\.label)
+        return labels.joined(separator: " · ") + (HomeSource.all.count > 4 ? "…" : "")
+    }
+
     private var bottomTabSummary: String {
-        RootTabView.visibleItems()
+        RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
             .map(\.title)
             .joined(separator: " · ")
     }
@@ -39,34 +44,33 @@ struct SourcesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                // 锁只锁 18+ 片源内容本身：排序/播放/弹幕/隐私（含关锁开关）始终可达，
-                // 此前一锁整页设置都进不去、连关锁都点不到。
-                let locked = gate.lockEnabled && !gate.unlocked
-                    // 首页来源排序只留首页「频道管理」面板一处；底栏显隐只留排序弹窗
-                    // 里的开关一处（收敛批7 单一真相源），设置页不再重复一份。
-                    DSSection("导航", separatorInset: 58) {
-                        DSRow("底栏排序、命名与显隐", icon: "dock.rectangle", subtitle: bottomTabSummary, value: hasCustomBottomTabs ? "自定义" : "默认", chevron: true) {
+                if gate.lockEnabled && !gate.unlocked {
+                    DSEmptyState("18+ 片源已锁定", systemImage: "lock.fill", message: "验证后才显示隐藏的片源。", actionTitle: "用 Face ID 解锁") { Task { await gate.unlock() } }
+                        .padding(.top, 60)
+                } else {
+                    DSSection("首页展示与排序", separatorInset: 58) {
+                        DSRow("首页来源排序", icon: "arrow.up.arrow.down", subtitle: homeOrderSummary, value: gate.homeOrder.isEmpty ? "默认" : "自定义", chevron: true) {
+                            showHomeOrder = true
+                        }
+                        .accessibilityIdentifier("sources.homeOrder")
+                        DSRow("底栏排序与命名", icon: "dock.rectangle", subtitle: bottomTabSummary, value: hasCustomBottomTabs ? "自定义" : "默认", chevron: true) {
                             showBottomTabOrder = true
                         }
                         .accessibilityIdentifier("sources.bottomTabOrder")
+                        DSToggleRow("显示「频道」标签", isOn: Binding(get: { gate.showChannelsTab }, set: { gate.setShowChannelsTab($0) }), icon: "paperplane")
+                        DSToggleRow("显示「漫画」标签", isOn: Binding(get: { gate.showMangaTab }, set: { gate.setShowMangaTab($0) }), icon: "book")
+                        DSToggleRow("底部导航显示「小说」", isOn: Binding(get: { gate.showNovelTab }, set: { gate.setShowNovelTab($0) }), icon: "text.book.closed", subtitle: "在底部导航栏（平板侧栏）显示独立小说入口，与音乐平级")
+                        DSToggleRow("底部导航显示「音乐」", isOn: Binding(get: { gate.showMusicTab }, set: { gate.setShowMusicTab($0) }), icon: "music.note", subtitle: "在底部导航栏（平板侧栏）显示独立音乐入口")
                     }
-                    playback
-                    danmakuPreferences
-                    if locked {
-                        DSSection("片源（已锁定）", separatorInset: 58) {
-                            DSRow("用 Face ID 解锁", icon: "lock.fill", subtitle: "验证后才显示隐藏的片源；其余设置不受影响", chevron: true) {
-                                Task { await gate.unlock() }
-                            }
-                            .accessibilityIdentifier("sources.unlock")
-                        }
-                    } else {
+                    DSSection("插件", separatorInset: 58) {
+                        DSLinkRow("插件管理", route: Route.plugins, icon: "puzzlepiece.extension", subtitle: "导入 .idjplugin 插件、订阅与账号登录")
+                            .accessibilityIdentifier("sources.plugins")
+                    }
                     let adultPlugins = pluginStore.plugins.filter { $0.manifest.adult && [.video, .shortdrama, .live].contains($0.manifest.type) }
                     let adultTotal = adultPlugins.count
                     let adultEnabledCount = adultPlugins.filter(\.enabled).count
-                    DSSection("片源",
-                              footer: "开启后，已安装的成人插件或频道才会出现在首页、发现和搜索里；关闭后收藏、观看历史仍保留在本机，只是不再显示。",
-                              separatorInset: 58) {
-                        if adultTotal > 0 {
+                    if adultTotal > 0 {
+                        DSSection("18+ 片源（默认隐藏）", separatorInset: 58) {
                             DSRow(
                                 "管理 18+ 片源",
                                 icon: "lock.shield",
@@ -83,28 +87,35 @@ struct SourcesView: View {
                                 }
                             }
                         }
+                    }
+                    DSSection("频道与漫画（默认隐藏）",
+                              footer: "开启后，已安装的成人插件、频道或漫画源才会出现在「发现」和「搜索」里；关闭后收藏、观看记录仍保留在本机，只是不再显示。",
+                              separatorInset: 58) {
                         DSToggleRow("成人 Telegram 频道", isOn: Binding(get: { gate.adultChannels }, set: { gate.setAdultChannels($0) }), icon: "paperplane",
                                     subtitle: "你标记为成人的 Telegram 频道；开启后才出现在「频道」")
                             .accessibilityIdentifier("sources.adultChannels")
-                        DSToggleRow("成人漫画插件", isOn: Binding(get: { gate.adultManga }, set: { gate.setAdultManga($0) }), icon: "book.closed",
-                                    subtitle: "控制你自行安装的成人漫画插件；结果按「内容过滤词表」过滤")
+                        DSToggleRow("成人漫画源", isOn: Binding(get: { gate.adultManga }, set: { gate.setAdultManga($0) }), icon: "book.closed",
+                                    subtitle: "控制你自行安装的成人漫画插件；插件结果一律过滤未成年人相关标签")
                     }
-                    }
+                    playback
+                    danmakuPreferences
                     privacy
+                }
             }
-            .padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
+            .padding(.top, 4).padding(.bottom, 32)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
-        .dsNavigation("设置")
+        .dsNavigation("片源管理")
         .dsToast($message, icon: "checkmark.circle.fill")
+        .sheet(isPresented: $showHomeOrder) { HomeSourceOrderSheet() }
         .sheet(isPresented: $showBottomTabOrder) { BottomTabOrderSheet() }
         .sheet(isPresented: $showAdultManage) { AdultSourcesManageSheet() }
-        // 进页不自动弹 Face ID：锁定时页面已给出「用 Face ID 解锁」行，
-        // 用户点按才验证（此前 .task 进页即弹，逛设置也被打断）。
+        .task { if gate.lockEnabled { await gate.unlock() } }
+        .task { cacheBytes = await Task.detached { PrefetchStore.shared.totalBytes() }.value }
     }
 
     private var playback: some View {
-        DSSection("播放", separatorInset: 58) {
+        DSSection("播放设置", separatorInset: 58) {
             VStack(alignment: .leading, spacing: 12) {
                 DSRowLabel(title: "默认播放倍速", icon: "speedometer", subtitle: "打开任意剧集时默认生效，支持播放器内随时微调")
                 SegmentedTabs(
@@ -144,18 +155,25 @@ struct SourcesView: View {
                         subtitle: "去掉 HLS 片源里插播的广告片段（adjump、异域名短片段、AES 片源中的明文短片段、重复片段）；不会整段丢弃正片的分段标记")
                 .accessibilityIdentifier("settings.adstrip")
             VStack(alignment: .leading, spacing: 12) {
-                DSRowLabel(title: "播放器", icon: "cpu", subtitle: "自动模式按片源格式智能选择并自动回退；选择系统播放器（原生画中画、低功耗）或 MPVKit（杜比视界/HDR10/DTS/TrueHD/ASS）后将严格锁定该播放器，不会自动切换")
+                DSRowLabel(title: "播放内核", icon: "cpu", subtitle: "自动模式按片源格式智能选核并自动回退；选择系统播放器（原生画中画、低功耗）或 MPVKit（杜比视界/HDR10/DTS/TrueHD/ASS）后将严格锁定该内核，不会自动切核")
                 SegmentedTabs(items: Array(PlayerEngineKind.allCases), selection: Binding(get: { engineKind }, set: { engineKind = $0; PlayerEngineSettings.preferred = $0 }),
                               label: { $0.label }, idPrefix: "settings.engine")
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("settings.engine")
             }
             .dsRow(vertical: 14)
+            DSRow("清空预缓冲缓存", icon: "externaldrive.badge.xmark", subtitle: "上限 2GB", value: ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file)) {
+                Task {
+                    PrefetchStore.shared.clearAll()
+                    cacheBytes = await Task.detached { PrefetchStore.shared.totalBytes() }.value
+                    message = "已清空预缓冲缓存"
+                }
+            }
         }
     }
 
     private var danmakuPreferences: some View {
-        DSSection("弹幕", separatorInset: 58) {
+        DSSection("全局弹幕偏好", separatorInset: 58) {
             DSToggleRow("默认开启弹幕", isOn: $danmaku.enabled, icon: "text.bubble", subtitle: "进入播放器时默认展示顶部弹幕流")
             VStack(alignment: .leading, spacing: 12) {
                 DSRowLabel(title: "弹幕显示区域", icon: "rectangle.topthird.inset.filled", subtitle: "限制弹幕仅在画面顶部指定占比内滚动，避免遮挡主角")
@@ -184,7 +202,7 @@ struct SourcesView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 34)
                                 .background(
-                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated(opacity: cardOpacity),
+                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated,
                                     in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                 )
                                 .overlay(
@@ -200,17 +218,17 @@ struct SourcesView: View {
             .dsRow(vertical: 14)
             VStack(alignment: .leading, spacing: 8) {
                 DSRowLabel(title: "弹幕不透明度", icon: "circle.lefthalf.filled", value: "\(Int((danmaku.opacity * 100).rounded()))%")
-                ThrottledSlider(value: $danmaku.opacity, range: 0.20...1.0, step: 0.05, commitInterval: 0)
+                Slider(value: $danmaku.opacity, in: 0.20...1.0, step: 0.05)
                     .tint(STVTheme.accent)
             }
             .dsRow(vertical: 12)
-            VStack(alignment: .leading, spacing: DS.Space.s10) {
+            VStack(alignment: .leading, spacing: 10) {
                 DSRowLabel(
                     title: "弹幕字号缩放",
                     icon: "textformat.size",
                     value: "\(Int((danmaku.fontScale * 100).rounded()))% · \(Int(danmaku.fontPoints.rounded())) pt"
                 )
-                ThrottledSlider(value: $danmaku.fontScale, range: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, step: 0.05, commitInterval: 0.05)
+                Slider(value: $danmaku.fontScale, in: DanmakuSettings.minFontScale...DanmakuSettings.maxFontScale, step: 0.05)
                     .tint(STVTheme.accent)
                 HStack(spacing: 6) {
                     ForEach(DanmakuSettings.fontScalePresets, id: \.label) { preset in
@@ -225,7 +243,7 @@ struct SourcesView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 30)
                                 .background(
-                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated(opacity: cardOpacity),
+                                    on ? STVTheme.accent.opacity(0.16) : STVTheme.elevated,
                                     in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 )
                                 .overlay(
@@ -239,64 +257,20 @@ struct SourcesView: View {
             }
             .dsRow(vertical: 12)
             DSToggleRow("智能防挡字幕", isOn: $danmaku.avoidSubtitle, icon: "captions.bubble", subtitle: "自动避开底部字幕显示区")
-            DSToggleRow("合并重复弹幕", isOn: $danmaku.merge, icon: "square.stack.3d.up", subtitle: "相同内容只显示一条")
-            DSToggleRow("高赞优先", isOn: $danmaku.likesPriority, icon: "hand.thumbsup", subtitle: "点赞多的弹幕优先占轨道")
-            DSToggleRow("屏蔽彩色弹幕", isOn: $danmaku.blockColor, icon: "paintbrush", subtitle: "只显示白色弹幕")
-            VStack(alignment: .leading, spacing: 8) {
-                DSRowLabel(title: "弹幕屏蔽词", icon: "eye.slash",
-                           subtitle: danmaku.blockWords.isEmpty ? "添加后自动过滤包含该词的弹幕（不区分大小写）" : "已添加 \(danmaku.blockWords.count) 个，点词条移除")
-                HStack(spacing: 8) {
-                    DSTextField("输入屏蔽关键词…", text: $danmakuWordDraft)
-                    Button("添加") {
-                        if danmaku.addBlockWord(danmakuWordDraft) {
-                            danmakuWordDraft = ""
-                            message = "已添加屏蔽词"
-                        }
-                    }
-                    .font(.stv(14, weight: .semibold))
-                    .foregroundStyle(STVTheme.accent)
-                    .disabled(danmakuWordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if !danmaku.blockWords.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(danmaku.blockWords, id: \.self) { word in
-                                Button {
-                                    danmaku.removeBlockWord(word)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Text(word).font(.stv(12)).foregroundStyle(STVTheme.text)
-                                        Image(systemName: "xmark").font(.stv(10, weight: .bold)).foregroundStyle(STVTheme.tertiary)
-                                    }
-                                    .padding(.horizontal, 11).padding(.vertical, 6)
-                                    .background(STVTheme.glass, in: Capsule())
-                                }
-                                .buttonStyle(PressScale())
-                                .accessibilityLabel("移除屏蔽词 \(word)")
-                            }
-                        }
-                    }
-                }
-            }
-            .dsRow(vertical: 12)
-            DSRow("恢复弹幕默认设置", icon: "arrow.counterclockwise") {
-                danmaku.resetDefaults()
-                danmakuWordDraft = ""
-                message = "弹幕设置已恢复默认"
-            }
         }
     }
 
     private var privacy: some View {
         DSSection("隐私", separatorInset: 58) {
             DSToggleRow("隐藏片源锁（Face ID）", isOn: Binding(get: { gate.lockEnabled }, set: { on in Task { await gate.setLock(on) } }), icon: "faceid", subtitle: "每次启动后需验证才显示 18+ 片源")
-            DSRow("清除验证 Cookie", icon: "trash") {
-                Task { await CFCookies.clearAll(); message = "已清除验证 Cookie" }
+            DSRow("清除站点验证 Cookie", icon: "trash") {
+                Task { await CFCookies.clearAll(); message = "已清除站点 Cookie" }
             }
             NavigationLink { SiteLogView() } label: {
-                DSRowLabel(title: "片源诊断日志", icon: "stethoscope", subtitle: "Cloudflare 验证 / Cookie / UA 记录，可复制给开发者", chevron: true).dsRow()
+                DSRowLabel(title: "站点诊断日志", icon: "stethoscope", subtitle: "Cloudflare 验证 / Cookie / UA 记录，可复制给开发者", chevron: true).dsRow()
             }
             .buttonStyle(DSRowPress())
+            DSLinkRow("开源许可", route: Route.licenses, icon: "doc.text")
         }
     }
 
@@ -305,8 +279,50 @@ struct SourcesView: View {
         return parts.count >= 2 ? parts.suffix(2).joined(separator: ".") : s.siteHost
     }
 
+    fileprivate struct HomeSourceOrderSheet: View {
+        @Environment(\.dismiss) private var dismiss
+        @ObservedObject private var gate = SourceGate.shared
+        @ObservedObject private var pluginStore = PluginStore.shared
+        @State private var list: [HomeSource] = HomeSource.all
+        @State private var draggingRow = false
+
+        var body: some View {
+            DSSheet("首页来源排序", subtitle: "按住右侧 ≡ 直接上下拖动排序", onClose: { dismiss() }) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HomeSourceOrderRows(
+                            sources: list,
+                            onChange: { updated in
+                                list = updated
+                                gate.setHomeOrder(updated.map(\.key))
+                            },
+                            onDraggingChange: { draggingRow = $0 }
+                        )
+                        if !gate.homeOrder.isEmpty {
+                            Button {
+                                DS.tick()
+                                withAnimation(DS.select) {
+                                    gate.resetHomeOrder()
+                                    list = HomeSource.all
+                                }
+                            } label: {
+                                PillButtonPlain(title: "恢复默认顺序", expand: true)
+                            }
+                            .buttonStyle(PressScale(scale: 0.98))
+                        }
+                        Text("新启用或新安装的插件会自动排在末尾，也可以随时在首页右上角展开面板里点击「排序」快速调整。")
+                            .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, DS.Space.xs)
+                    }
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 28)
+                }
+                .scrollDisabled(draggingRow)
+            }
+            .compatOnChange(of: "\(gate.revision)-\(pluginStore.revision)") { _ in list = HomeSource.all }
+            .dsSheetChrome([.medium, .large])
+        }
+    }
+
     fileprivate struct BottomTabOrderSheet: View {
-        @Environment(\.stvCardOpacity) private var cardOpacity
         @Environment(\.dismiss) private var dismiss
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @ObservedObject private var gate = SourceGate.shared
@@ -321,33 +337,34 @@ struct SourcesView: View {
 
         private var hasCustomState: Bool {
             !gate.bottomTabOrder.isEmpty || !gate.bottomTabLabels.isEmpty
-                || !gate.bottomTabHidden.isEmpty
+                || !gate.bottomTabHidden.isEmpty || !gate.showMusicTab || !gate.showNovelTab
         }
 
         private func reloadItems() {
-            // 列表展示现存主导航项（隐藏项也留在列表里，可重新打开）；存量配置里的旧「搜索」项不在列表中、被平滑忽略且不清除。侧栏与底栏共用这份顺序/命名/开关。
-            items = RootTabView.visibleItems(order: gate.bottomTabOrder,
+            // 列表始终展示六个主导航项（隐藏项也留在列表里，可重新打开）。
+            items = RootTabView.visibleItems(showMusic: true, showNovel: true,
+                                             order: gate.bottomTabOrder,
                                              labels: gate.bottomTabLabels,
                                              hidden: [])
         }
 
         var body: some View {
-            AppModalContainer("底栏排序与命名", subtitle: "按住右侧 ≡ 拖动排序，铅笔改名，开关显隐（侧栏同步）", onClose: { dismiss() }) {
+            DSSheet("底栏排序与命名", subtitle: "按住右侧 ≡ 拖动调整顺序，点击铅笔修改名称", onClose: { dismiss() }) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.s14) {
+                    VStack(alignment: .leading, spacing: 14) {
                         VStack(spacing: 0) {
                             ForEach(items) { item in
                                 let idx = items.firstIndex(where: { $0.id == item.id }) ?? 0
                                 let isDragging = draggingKey == item.key
                                 let defaultName = RootTabView.defaultTitle(for: item.key)
                                 let hasCustomLabel = gate.bottomTabLabels[item.key] != nil
-                                HStack(spacing: DS.Space.s10) {
+                                HStack(spacing: 10) {
                                     Text("\(idx + 1)")
                                         .dsFont(12, .bold, relativeTo: .caption)
                                         .foregroundStyle(isDragging || idx == 0 ? STVTheme.accent : STVTheme.tertiary)
                                         .frame(width: 22, alignment: .center)
                                     Image(systemName: item.symbol)
-                                        .font(.stv(15, weight: .semibold))
+                                        .font(.stv(16, weight: .semibold))
                                         .foregroundStyle(isDragging ? STVTheme.accent : STVTheme.secondary)
                                         .frame(width: 24, alignment: .center)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -408,7 +425,7 @@ struct SourcesView: View {
                                 .frame(height: rowHeight)
                                 .background(
                                     RoundedRectangle(cornerRadius: isDragging ? 14 : 0, style: .continuous)
-                                        .fill(isDragging ? STVTheme.card(opacity: cardOpacity) : Color.clear)
+                                        .fill(isDragging ? STVTheme.card : Color.clear)
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
@@ -428,7 +445,7 @@ struct SourcesView: View {
                             }
                         }
                         .coordinateSpace(name: "bottomTabOrderList")
-                        .dsCard(DS.Radius.lg)
+                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                         if hasCustomState {
                             Button {
@@ -450,7 +467,7 @@ struct SourcesView: View {
                             .lineSpacing(3)
                             .padding(.horizontal, DS.Space.xs)
                     }
-                    .padding(.horizontal, DS.Space.page).padding(.top, 8).padding(.bottom, 28)
+                    .padding(.horizontal, DS.Space.xl).padding(.top, 8).padding(.bottom, 28)
                 }
                 .scrollDisabled(draggingKey != nil)
             }
@@ -482,7 +499,7 @@ struct SourcesView: View {
             .onAppear { reloadItems() }
             .onDisappear { finishDrag() }
             .compatOnChange(of: gate.revision) { _ in reloadItems() }
-            .dsSheetChrome([.fraction(0.64), .large])
+            .dsSheetChrome([.medium, .large])
         }
 
         private func handleDragChanged(item: RootTabView.TabItem, locationY: CGFloat) {
@@ -559,7 +576,6 @@ struct SourcesView: View {
     }
 
     fileprivate struct AdultSourcesManageSheet: View {
-        @Environment(\.stvCardOpacity) private var cardOpacity
         @Environment(\.dismiss) private var dismiss
         @ObservedObject private var pluginStore = PluginStore.shared
         @State private var query = ""
@@ -572,7 +588,7 @@ struct SourcesView: View {
         }
 
         var body: some View {
-            AppModalContainer("18+ 片源管理", subtitle: "共 \(adultPlugins.count) 个匹配片源", onClose: { dismiss() }) {
+            DSSheet("18+ 片源管理", subtitle: "共 \(adultPlugins.count) 个匹配片源", onClose: { dismiss() }) {
                 List {
                     Group {
                         DSTextField("搜索 18+ 插件…", text: $query, icon: "magnifyingglass")
@@ -603,13 +619,13 @@ struct SourcesView: View {
                             subtitle: "JS 插件 · " + (p.manifest.httpDomains.first ?? p.manifest.id)
                         )
                         .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-                        .listRowBackground(STVTheme.card(opacity: cardOpacity))
+                        .listRowBackground(STVTheme.card)
                     }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
             }
-            .dsSheetChrome([.fraction(0.64), .large])
+            .dsSheetChrome([.medium, .large])
         }
     }
 
@@ -645,7 +661,7 @@ struct PlayerCoreLicenses: View {
              files: ["HGCurrentPlayer-Apache-2.0"]),
         Item(id: "mpvkit", title: "MPVKit 1.0.0（mpv v0.41.0）", license: "LGPL-2.1-or-later",
              links: [("MPVKit 1.0.0", "https://github.com/mpvkit/MPVKit/tree/1.0.0"), ("mpv.io", "https://mpv.io")],
-             note: "iOS 16+ 主力播放器，内置 libmpv + MoltenVK + libplacebo + libass + libdovi，支持杜比视界、HDR10 与 DTS/TrueHD 软解。",
+             note: "iOS 16+ 主力播放内核，内置 libmpv + MoltenVK + libplacebo + libass + libdovi，支持杜比视界、HDR10 与 DTS/TrueHD 软解。",
              files: ["FFmpeg-LGPL-2.1"]),
         Item(id: "ffmpeg", title: "FFmpeg（via MPVKit 1.0.0）", license: "LGPL-2.1-or-later（未启用 GPL）",
              links: [("MPVKit 源码与构建脚本", "https://github.com/mpvkit/MPVKit"), ("ffmpeg.org", "https://ffmpeg.org")],
@@ -679,7 +695,7 @@ struct PlayerCoreLicenses: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .dsCard(DS.Radius.lg)
+            .dsCard(DS.Radius.xl)
         }
     }
 }
@@ -694,14 +710,14 @@ struct LicensesView: View {
     }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.s14) {
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("UAV-Downloader").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("Copyright © ALOS (github.com/Alos21750)\nLicensed under the Apache License, Version 2.0")
                         .font(.stv(15)).foregroundStyle(STVTheme.secondary)
                     Link("github.com/Alos21750/UAV-Downloader", destination: URL(string: "https://github.com/Alos21750/UAV-Downloader")!)
                         .font(.stv(15)).tint(STVTheme.accent)
-                    Text("AidenK 的 MissAV / Jable / SupJav / Hanime1 解析逻辑移植并改写自该项目（基于 commit de92300（2026-11-10 复查仍为最新），Python → Swift，HTML 解析改为正则）。修改内容：片源列表、详情与播放地址解析的 Swift 重写，以及与 AidenK 播放器的对接。")
+                    Text("i短剧 的 MissAV / Jable / SupJav / Hanime1 解析逻辑移植并改写自该项目（基于 commit de92300（2026-11-10 复查仍为最新），Python → Swift，HTML 解析改为正则）。修改内容：站点列表、详情与播放地址解析的 Swift 重写，以及与 i短剧 播放器的对接。")
                         .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     Button { withAnimation(DS.panel) { expanded.toggle() } } label: { MiniButtonLabel(title: expanded ? "收起许可证全文" : "查看 Apache-2.0 全文") }.buttonStyle(PressScale())
                     if expanded {
@@ -711,7 +727,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(DS.Radius.lg)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("yt-dlp").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("The Unlicense（公共领域）").font(.stv(15)).foregroundStyle(STVTheme.secondary)
@@ -722,7 +738,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(DS.Radius.lg)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("TDLibKit / TDLib").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("TDLibKit：MIT · TDLib：Boost Software License 1.0").font(.stv(15)).foregroundStyle(STVTheme.secondary)
@@ -732,7 +748,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(DS.Radius.lg)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("QuickJS-ng").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("MIT License · Copyright © 2017-2024 Fabrice Bellard, Charlie Gordon; © 2023-2025 Ben Noordhuis, Saúl Ibarra Corretgé").font(.stv(15)).foregroundStyle(STVTheme.secondary)
@@ -746,7 +762,7 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(DS.Radius.lg)
+                .dsCard(DS.Radius.xl)
                 PlayerCoreLicenses()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("JMComic-Crawler-Python").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
@@ -756,22 +772,22 @@ struct LicensesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(DS.Radius.lg)
+                .dsCard(DS.Radius.xl)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("MangaDex API · 包子漫画 · Telegram 网页预览").font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.text)
                     Text("漫画与频道解析均为本应用独立实现；MangaDex 只请求全年龄/轻度分级内容。").font(.stv(12)).foregroundStyle(STVTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .dsCard(DS.Radius.lg)
-            }.padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
+                .dsCard(DS.Radius.xl)
+            }.padding(.horizontal, DS.Space.page).padding(.top, 4).padding(.bottom, 32)
         }
         .compatDefaultScrollAnchor(DebugScroll.anchor)
         .dsNavigation("开源许可")
     }
 }
 
-/// 片源诊断日志 — what the app knows per site (UA, cookie names, cf_clearance expiry) + the CF event log.
+/// 站点诊断日志 — what the app knows per site (UA, cookie names, cf_clearance expiry) + the CF event log.
 struct SiteLogView: View {
     @State private var lines: [String] = []
     @State private var summary: [String] = []
@@ -798,14 +814,14 @@ struct SiteLogView: View {
                         .dsCard(DS.Radius.lg)
                 }
                 Text("事件（最新在下）").dsFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).padding(.top, 6)
-                if lines.isEmpty { Text("还没有记录").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
+                if lines.isEmpty { Text("暂无记录").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                     Text(l).font(.caption2.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                 }
             }
-            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.pageTop).padding(.bottom, DS.Space.pageBottom)
+            .padding(.horizontal, DS.Space.page).padding(.bottom, 32)
         }
-        .dsNavigation("片源诊断日志") {
+        .dsNavigation("站点诊断日志") {
             DSBarButton(systemName: "doc.on.doc") {
                 UIPasteboard.general.string = (summary + [""] + lines).joined(separator: "\n"); message = "已复制"
             }

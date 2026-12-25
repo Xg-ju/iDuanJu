@@ -171,7 +171,7 @@ enum SerendipityPool {
             for await r in group {
                 switch r {
                 case .success(let items): result.items += items
-                case .failure(let e): result.errors.append(userMessage(e))
+                case .failure(let e): result.errors.append(e.localizedDescription)
                 }
             }
         }

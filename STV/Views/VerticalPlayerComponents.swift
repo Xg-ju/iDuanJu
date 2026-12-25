@@ -8,13 +8,11 @@ struct EpisodePickerSheet: View {
     let ranges: [EpisodeRange]
     let current: Int
     let onPick: (Int) -> Void
+    @Environment(\.layoutMetrics) private var layout
     @State private var group = 0
 
     var body: some View {
-        // Columns follow the drawer's own width, not the window's (see
-        // LayoutMetrics.episodeGridItems(containerWidth:)).
-        GeometryReader { geo in
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("选集 · 共\(episodes.count)集").font(.stv(17, weight: .semibold)).padding(.top, 18).padding(.horizontal, DS.Space.xl)
             if ranges.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -24,7 +22,7 @@ struct EpisodePickerSheet: View {
                             Button { withAnimation(.compatSnappy) { group = i } } label: {
                                 Text(EpisodeGroups.label(ranges[i], episodes: episodes))
                                     .font(.stv(15, weight: on ? .semibold : .regular))
-                                    .padding(.horizontal, DS.Space.page).padding(.vertical, 7)
+                                    .padding(.horizontal, 14).padding(.vertical, 7)
                                     .background(on ? Color.white.opacity(0.18) : Color.white.opacity(0.06), in: Capsule())
                                     .foregroundStyle(.white)
                             }.buttonStyle(.plain)
@@ -34,7 +32,7 @@ struct EpisodePickerSheet: View {
             }
             let r = ranges.indices.contains(group) ? ranges[group] : EpisodeRange(0, max(0, episodes.count - 1))
             ScrollView {
-                LazyVGrid(columns: LayoutMetrics.episodeGridItems(containerWidth: geo.size.width - DS.Space.xl * 2, spacing: 8), spacing: 8) {
+                LazyVGrid(columns: layout.episodeGridItems(spacing: 8), spacing: 8) {
                     ForEach(r.start...r.end, id: \.self) { i in
                         Button { onPick(i) } label: {
                             Text("\(episodes[i].ep)").font(.stv(15, weight: .semibold))
@@ -48,10 +46,6 @@ struct EpisodePickerSheet: View {
         }
         .onAppear {
             if let i = ranges.firstIndex(where: { current >= $0.start && current <= $0.end }) { group = i }
-        }
-        .compatOnChange(of: current) { cur in
-            if let i = ranges.firstIndex(where: { cur >= $0.start && cur <= $0.end }) { group = i }
-        }
         }
     }
 }

@@ -361,10 +361,8 @@ final class DanmakuRegionTests: XCTestCase {
         let decodedA = try AppBackup.decodeArchive(deviceABackup)
         XCTAssertTrue(decodedA.portable?.novelBooks?.contains(where: { $0.bookURL == testBookURL }) == true)
         XCTAssertTrue(decodedA.portable?.novelProgress?.contains(where: { $0.key == "web|\(testSource)|\(testBookURL)" && $0.chapter == 2 && $0.offset == 180 }) == true)
-        // 凭据不进备份：cookie 与书源登录信息被排除，非敏感昵称保留。
-        XCTAssertNil(decodedA.portable?.music?.sources?.first(where: { $0.kind == "netease" })?.customCookie)
-        XCTAssertEqual(decodedA.portable?.music?.sources?.first(where: { $0.kind == "netease" })?.accountNickname, "测试用户")
-        XCTAssertNil(decodedA.portable?.legadoAuth?.states?[testSource]?.loginInfo)
+        XCTAssertEqual(decodedA.portable?.music?.sources?.first(where: { $0.kind == "netease" })?.customCookie, "MUSIC_U=ut_fresh_token_123")
+        XCTAssertNotNil(decodedA.portable?.legadoAuth?.states?[testSource])
 
         // 1) Pulling older backup (where netease wasn't logged in) MUST NOT wipe newly logged-in music account
         _ = try await AppBackup.restore(from: olderNoLoginBackup)

@@ -4,7 +4,6 @@ import UIKit
 /// 右下角「返回顶部」悬浮按钮（默认行为，无设置开关）：
 /// 列表下滑超过一屏的 60%（至少 360pt）时出现；回到顶部附近自动隐藏。
 struct ScrollTopButtonModifier: ViewModifier {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutMetrics) private var layout
 
@@ -37,7 +36,7 @@ struct ScrollTopButtonModifier: ViewModifier {
                     .buttonStyle(PressScale(scale: 0.94))
                     .padding(.trailing, 18)
                     // 避让底部主导航胶囊。
-                    .padding(.bottom, layout.tier == .compact ? 24 : 88)
+                    .padding(.bottom, layout.tier == .compact ? 96 : 88)
                     .transition(.opacity.combined(with: .scale(scale: 0.86)))
                     .accessibilityLabel("返回顶部")
                     .accessibilityIdentifier("scrollToTop")
@@ -48,11 +47,10 @@ struct ScrollTopButtonModifier: ViewModifier {
     }
 
     private struct GlassGround: View {
-        @Environment(\.stvCardOpacity) private var cardOpacity
         var body: some View {
             ZStack {
                 Circle().fill(.ultraThinMaterial)
-                Circle().fill(STVTheme.surface(opacity: cardOpacity).opacity(0.72))
+                Circle().fill(STVTheme.surface.opacity(0.72))
             }
         }
     }

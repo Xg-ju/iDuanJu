@@ -81,19 +81,25 @@ enum Route: Hashable {
     case board(BoardSpec)
     case play(HGSeries, Int?)
     case actor(HGCelebrity)
+    case search
+    case searchFromSource(DramaSource)
+    case searchInFolder(String)
+    case searchFor(String, source: DramaSource? = nil)
+    case actorRank
     case favorites
     case history
-    /// 全局搜索（唯一搜索页；可带初始关键词与片源/文件夹范围）。
-    case globalSearch(String?, source: DramaSource? = nil, folderID: String? = nil)
     case watchReport
     case sources
     case licenses
+    case channels
     case tgManage
     case tgRules
     case tgSearch(String?)
     case tgChannel(String, Int?)
     case downloads
     case tdlib
+    case mangaHome
+    case musicHome
     case musicSettings
     case musicArtist(MusicArtistRef)
     case musicAlbum(MusicAlbumRef)
@@ -113,35 +119,7 @@ extension EnvironmentValues {
     var zoomNS: Namespace.ID? { get { self[ZoomNamespaceKey.self] } set { self[ZoomNamespaceKey.self] = newValue } }
 }
 
-/// Push 页不透明地面：页面底恒近透明（透根层背景图/光晕），但 NavigationStack 下层页
-/// 的容器底色被清底探针清掉后，push 页内容间隙会透出下层首页造成重叠。
-/// 地面层复刻根层（自定义背景图 / 实底+光晕）且不透明，观感不变、下层不再透出。
-struct PushedPageGround: View {
-    @ObservedObject private var background = AppBackgroundStore.shared
-    var body: some View {
-        ZStack {
-            // 与根层同口径：实底恒在最下兜底，背景图铺满其上；光晕只在背景关闭时。
-            STVTheme.bgBase.ignoresSafeArea()
-            if background.enabled && background.hasImage {
-                AppBackgroundLayer()
-            } else {
-                AmbientGlow()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 extension View {
-    func pushedPageGround() -> some View {
-        background { PushedPageGround() }
-    }
     /// iOS 18+ zoom transition source; no-op on 17.
     @ViewBuilder func zoomSource(_ id: String, _ ns: Namespace.ID?) -> some View {
         if #available(iOS 18.0, *), let ns { self.matchedTransitionSource(id: id, in: ns) } else { self }
@@ -165,19 +143,25 @@ extension View {
                 case .board(let b): BoardListView(board: b)
                 case .play(let s, let i): VerticalPlayerView(series: s, startIndex: i)
                 case .actor(let a): ActorView(actor: a)
+                case .search: SearchView(pushed: true)
+                case .searchFromSource(let source): SearchView(pushed: true, initialSource: source)
+                case .searchInFolder(let fid): SearchView(pushed: true, initialFolderID: fid)
+                case .searchFor(let q, let src): SearchView(pushed: true, initialQuery: q, initialSource: src)
+                case .actorRank: ActorRankView()
                 case .favorites: LibraryListView(kind: .favorites)
                 case .history: LibraryListView(kind: .history)
-                case .globalSearch(let q, let src, let fid):
-                    GlobalSearchView(initialQuery: q, initialSource: src, initialFolderID: fid)
                 case .watchReport: WatchReportView()
                 case .sources: SourcesView()
                 case .licenses: LicensesView()
+                case .channels: ChannelFeedView()
                 case .tgManage: TGManageView()
                 case .tgRules: TGRulesView()
                 case .tgSearch(let c): TGSearchView(channel: c)
                 case .tgChannel(let u, let mid): TGChannelPreviewView(username: u, focusMsgId: mid)
-                case .downloads: UnifiedDownloadsView()
+                case .downloads: DownloadsView()
                 case .tdlib: TDLibSettingsView()
+                case .mangaHome: MangaHomeView()
+                case .musicHome: MusicHomeView(isRootTab: false)
                 case .musicSettings: MusicSettingsView()
                 case .musicArtist(let ref): MusicArtistDetailView(ref: ref)
                 case .musicAlbum(let ref): MusicAlbumDetailView(ref: ref)
@@ -206,13 +190,8 @@ extension View {
                 case .webdav: WebDAVSyncView()
                 }
             }
-            // 二级页侧边栏隐藏、内容占满全宽：重置根 tab 注入的侧边栏环境，
-            // 免得 push 页（如音乐首页）按栏宽扣内容宽、或误藏与导航同名的大标题。
-            .environment(\.railLeadingInset, 0)
-            .environment(\.sideNavigationTabIDs, [])
-            .pushedPageGround()
-            // 不再每路由页挂清底探针：根 tab 的探针一次扫描整棵容器树（含已 push 页的
-            // hosting/nav 容器），push/pop 由根探针的生命周期触发重扫。
+            // push 页同样清 UIKit 容器底色，否则详情等二级页背景图透不上来。
+            .clearBackdropsWhenBackgroundActive()
             .toolbar(.hidden, for: .tabBar)
         }
     }
@@ -315,15 +294,15 @@ struct ErrorStateView: View {
     let retry: () -> Void
     @State private var verify: VerifyTarget?
     private var title: String {
-        guard let t = error.verifyTarget else { return errorStateTitle(error) }
+        guard let t = error.verifyTarget else { return "加载失败" }
         // 黄果 and plugins verify in the visible sheet (never hidden auto-solve).
-        return (t.source == .huangguo || t.source.pluginID != nil) ? "需要验证" : "需要网页验证（自动验证未通过）"
+        return (t.source == .huangguo || t.source.pluginID != nil) ? "需要验证" : "需要站点验证（自动验证未通过）"
     }
     var body: some View {
         VStack(spacing: 0) {
-            DSEmptyState(title, systemImage: error.verifyTarget == nil ? "wifi.exclamationmark" : "shield.lefthalf.filled", message: userMessage(error))
+            DSEmptyState(title, systemImage: error.verifyTarget == nil ? "wifi.exclamationmark" : "shield.lefthalf.filled", message: error.localizedDescription)
                 .padding(.bottom, -22)
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 if let t = error.verifyTarget {
                     Button { verify = t } label: { PillButtonLabel(title: "去验证", small: true) }
                 }
@@ -356,7 +335,6 @@ struct ErrorStateView: View {
 
 enum Catalog {
     @MainActor private static var details: [String: HGSeriesDetail] = [:]
-    @MainActor private static var inFlight: [String: Task<HGSeriesDetail, Error>] = [:]
 
     /// Legacy watch-history / cloud-sync items may carry `.hongguo` even after the user installed and updated
     /// the external `com.iduanju.hongguo` plugin. Route them transparently to the active plugin so plugin updates
@@ -388,33 +366,19 @@ enum Catalog {
 
     @MainActor static func detail(_ s: HGSeries) async throws -> HGSeriesDetail {
         if let d = details[s.id] { return d }
-        // 同剧并发请求合并为一个：详情页/预取/播放页同时要详情时不重复打片源，
-        // 进入详情不再因重复请求排队卡顿。
-        if let task = inFlight[s.id] { return try await task.value }
-        let task = Task { @MainActor in
-            let eff = effectiveSource(for: s.source)
-            let d: HGSeriesDetail
-            switch eff {
-            case .hongguo: d = try await HongguoClient.shared.detail(seriesId: s.seriesId, web: false)
-            case .huangguo: d = try await HuangguoClient.shared.detail(s)
-            default:
-                guard let p = Sites.provider(eff) else { throw ProviderError.unsupported(eff.label) }
-                var routed = s
-                routed.source = eff
-                d = try await p.detail(routed)
-            }
-            details[s.id] = d
-            return d
+        let eff = effectiveSource(for: s.source)
+        let d: HGSeriesDetail
+        switch eff {
+        case .hongguo: d = try await HongguoClient.shared.detail(seriesId: s.seriesId, web: false)
+        case .huangguo: d = try await HuangguoClient.shared.detail(s)
+        default:
+            guard let p = Sites.provider(eff) else { throw ProviderError.unsupported(eff.label) }
+            var routed = s
+            routed.source = eff
+            d = try await p.detail(routed)
         }
-        inFlight[s.id] = task
-        defer { inFlight[s.id] = nil }
-        return try await task.value
-    }
-
-    /// 预取详情进缓存（失败静默）：卡片长按/聚焦等明确意图时调用，点击进入即命中缓存。
-    @MainActor static func prefetchDetail(_ s: HGSeries) {
-        guard details[s.id] == nil, inFlight[s.id] == nil else { return }
-        Task { _ = try? await detail(s) }
+        details[s.id] = d
+        return d
     }
 
     /// Loads the next page for plugin `detail({ mode: "list" })`, deduplicating and updating the detail cache.

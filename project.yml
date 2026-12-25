@@ -33,8 +33,8 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.local.STV
       GENERATE_INFOPLIST_FILE: YES
       # 融合：沿用 AidenK 当前发布版本（官方为 1.0.38/39）
-      MARKETING_VERSION: "1.0.84"
-      CURRENT_PROJECT_VERSION: "95"
+      MARKETING_VERSION: "1.0.85"
+      CURRENT_PROJECT_VERSION: "96"
       SWIFT_EMIT_LOC_STRINGS: YES
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -59,32 +59,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSFaceIDUsageDescription: 用于解锁「设置」里隐藏的长视频片源
+        NSFaceIDUsageDescription: 用于解锁「片源管理」里隐藏的长视频片源
         NSPhotoLibraryAddUsageDescription: 用于把你下载的图片和视频保存到相册
         NSLocalNetworkUsageDescription: 用于连接局域网内的媒体服务与片源
-        NSMicrophoneUsageDescription: 用于 AI 聊天的语音输入，把你说的话转成文字
-        NSSpeechRecognitionUsageDescription: 用于 AI 聊天的语音输入，把你说的话转成文字
         LSApplicationQueriesSchemes: [tg]
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: AidenK 备份
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Owner
-            LSItemContentTypes: [com.local.STV.idjbackup]
-          - CFBundleTypeName: AidenK 插件包
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Owner
-            LSItemContentTypes: [com.local.STV.idjplugin]
-        UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.local.STV.idjbackup
-            UTTypeDescription: AidenK 备份
-            UTTypeConformsTo: [public.data]
-            UTTypeTagSpecification:
-              public.filename-extension: [idjbackup]
-          - UTTypeIdentifier: com.local.STV.idjplugin
-            UTTypeDescription: AidenK 插件包
-            UTTypeConformsTo: [public.data]
-            UTTypeTagSpecification:
-              public.filename-extension: [idjplugin]
         NSAppTransportSecurity:
           # 「阅读」书源: many novel sites are http-only. (NSAllowsLocalNetworking must not be set alongside:
           # iOS then ignores NSAllowsArbitraryLoads. Arbitrary loads already include the local proxy.)

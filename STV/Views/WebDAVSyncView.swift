@@ -24,7 +24,7 @@ struct WebDAVSyncView: View {
                     }
                 }
 
-                DSSection("服务器配置", footer: "填写后离开本页会自动保存草稿。密码保存在系统钥匙串（Keychain）中，不会写入导出的备份文件。坚果云请前往网页版「安全选项」生成应用专用密码。", separatorInset: 16) {
+                DSSection("服务器配置", footer: "密码保存在系统钥匙串（Keychain）中，不会写入导出的备份文件。坚果云请前往网页版「安全选项」生成应用专用密码。", separatorInset: 16) {
                     VStack(spacing: 12) {
                         DSTextField("服务器地址，如 https://dav.jianguoyun.com/dav/", text: $sync.serverURL, icon: "link")
                             .textInputAutocapitalization(.never)
@@ -50,7 +50,7 @@ struct WebDAVSyncView: View {
                     .dsRow()
                 }
 
-                VStack(spacing: DS.Space.s10) {
+                VStack(spacing: 10) {
                     Button { runAction { try await sync.syncNow() } } label: {
                         PillButtonLabel(title: sync.busy ?? "立即双向同步（推荐）", icon: "arrow.triangle.2.circlepath", expand: true)
                     }
@@ -58,7 +58,7 @@ struct WebDAVSyncView: View {
                     .disabled(sync.busy != nil)
                     .opacity(sync.busy != nil ? 0.55 : 1)
 
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Button { runAction { try await sync.testConnection() } } label: {
                             PillButtonPlain(title: "测试并保存", icon: "checkmark.shield", height: 42, expand: true)
                         }
@@ -84,8 +84,8 @@ struct WebDAVSyncView: View {
                     }
                 }
             }
-            .padding(.top, DS.Space.pageTop)
-            .padding(.bottom, DS.Space.pageBottom)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
         .dsNavigation("WebDAV 多端同步")
         .dsConfirm("清除 WebDAV 配置？", isPresented: $confirmClear, message: "仅清除本机保存的服务器信息与钥匙串密码，不会删除云端已同步文件。", confirm: "清除配置") {
@@ -93,15 +93,6 @@ struct WebDAVSyncView: View {
             message = "已清除 WebDAV 配置"
         }
         .dsToast($message, icon: "checkmark.circle.fill")
-        .onDisappear {
-            // 离开自动保存草稿（收敛批7）：填了一半切走/重启不丢，
-            // 不必先点「测试并保存」。清除配置后字段为空，不会把空配置写回。
-            if !sync.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || !sync.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || !sync.password.isEmpty {
-                sync.saveConfig()
-            }
-        }
     }
 
     private var statusHeader: some View {
@@ -109,7 +100,7 @@ struct WebDAVSyncView: View {
             IconWell(systemName: sync.isConfigured ? "icloud.and.arrow.up" : "icloud.slash", size: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(sync.isConfigured ? "多端智能合并同步" : "尚未配置 WebDAV")
-                    .dsFont(15, .semibold, relativeTo: .headline)
+                    .dsFont(16, .semibold, relativeTo: .headline)
                     .foregroundStyle(STVTheme.text)
                 Text(statusDetail)
                     .dsFont(12, relativeTo: .caption)
@@ -119,7 +110,7 @@ struct WebDAVSyncView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .dsCard(DS.Radius.lg)
+        .dsCard(DS.Radius.xl)
         .padding(.horizontal, DS.Space.page)
     }
 
@@ -131,11 +122,11 @@ struct WebDAVSyncView: View {
             }
             return st
         }
-        return "与 iOS / Android 互通：同步播放进度与删除、收藏、小说书架与阅读进度、漫画、音乐、插件及书源。登录凭据不进同步，各设备各自登录，本机已有登录不会被覆盖。"
+        return "与 iOS / Android 互通：同步播放进度与删除、收藏、小说书架与阅读进度、漫画、音乐、登录态、插件及书源。"
     }
 
     private var passwordField: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Image(systemName: "key")
                 .font(.stv(14, weight: .medium))
                 .foregroundStyle(STVTheme.secondary)
@@ -161,7 +152,7 @@ struct WebDAVSyncView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(showPassword ? "隐藏密码" : "显示密码")
         }
-        .padding(.horizontal, DS.Space.page)
+        .padding(.horizontal, 14)
         .frame(height: 44)
         .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
     }
@@ -171,7 +162,7 @@ struct WebDAVSyncView: View {
             do {
                 message = try await work()
             } catch {
-                message = userMessage(error)
+                message = error.localizedDescription
             }
         }
     }

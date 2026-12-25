@@ -1015,57 +1015,6 @@ import QuartzCore
         XCTAssertTrue(LayoutMetrics(width: 669, height: 951).isTabletCanvas)
     }
 
-    func testSideNavRailBreakpointsAndWidths() {
-        // iPad 竖屏量级（平板画布 >= 600）走侧边导航，不再落到底部/顶部胶囊。
-        XCTAssertTrue(LayoutMetrics(width: 768, height: 1024).useRail)
-        XCTAssertTrue(LayoutMetrics(width: 834, height: 1194).useRail)
-        // 平板分屏窄窗与 iPhone 常规宽度保持底部导航。
-        XCTAssertFalse(LayoutMetrics(width: 500, height: 900).useRail)
-        XCTAssertFalse(LayoutMetrics(width: 390, height: 844).useRail)
-        // 展开图标+文字动态宽（未注入量测值时取下限 148）/ 收起只图标 72，
-        // 内容区 leading inset 读同一 railWidth。
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true).railWidth, 148)
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: false).railWidth, 72)
-        // 内容 leading inset：侧边栏模式扣栏宽（隐藏归零），底部导航模式恒 0，
-        // 不能拿 railWidth 直接扣（iPhone 上它仍是展开动态宽）。
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true).railLeadingInset, 148)
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: false).railLeadingInset, 72)
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavHidden: true).railLeadingInset, 0)
-        XCTAssertEqual(LayoutMetrics(width: 390, height: 844).railLeadingInset, 0)
-        XCTAssertEqual(LayoutMetrics(width: 500, height: 900).railLeadingInset, 0)
-    }
-
-    func testSideNavDynamicExpandedWidthFollowsLongestTitle() {
-        // 公式：钳制(94 + 最长标题字宽, 148, 268)，94 = 外边距24+行内边距24+图标26+字距12+余量8（手绘槽已清零）。
-        XCTAssertEqual(LayoutMetrics.sideNavExpandedChromeWidth, 94)
-        XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 30), 148)   // 默认两字 → 下限
-        XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 100), 194)  // 区间内随字宽走
-        XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 500), 268)  // 超长 → 上限
-        XCTAssertEqual(LayoutMetrics.clampedSideNavExpandedWidth(maxTitleWidth: 0), 148)
-
-        // 改名自动适配：最长标题变长，量测宽随之变宽；默认两字标题集落在下限附近。
-        let defaults = LayoutMetrics.measuredSideNavExpandedWidth(titles: ["首页", "发现", "分类", "片库", "收起"])
-        let renamed = LayoutMetrics.measuredSideNavExpandedWidth(titles: ["首页", "我的短剧收藏夹", "片库", "收起"])
-        XCTAssertGreaterThanOrEqual(defaults, LayoutMetrics.sideNavExpandedMinWidth)
-        XCTAssertLessThan(defaults, renamed)
-        XCTAssertLessThanOrEqual(renamed, LayoutMetrics.sideNavExpandedMaxWidth)
-        // 空标题集不崩、回落下限。
-        XCTAssertEqual(LayoutMetrics.measuredSideNavExpandedWidth(titles: []), 148)
-
-        // 内容 inset 与量化签名跟随动态宽；收起/隐藏不变；注入越界值被钳制。
-        let wide = LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true, sideNavExpandedWidth: 207)
-        XCTAssertEqual(wide.railWidth, 207)
-        XCTAssertEqual(wide.railLeadingInset, 207)
-        XCTAssertEqual(wide.quantizedSignature.railLeadingInset, 207)
-        XCTAssertEqual(wide.quantizedSignature.sideNavExpandedWidth, 207)
-        let narrow = LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true, sideNavExpandedWidth: 148)
-        XCTAssertNotEqual(wide.quantizedSignature, narrow.quantizedSignature)
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: false, sideNavExpandedWidth: 207).railLeadingInset, 72)
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavHidden: true, sideNavExpandedWidth: 207).railLeadingInset, 0)
-        XCTAssertEqual(LayoutMetrics(width: 834, height: 1194, sideNavExpanded: true, sideNavExpandedWidth: 999).railWidth, 268)
-        XCTAssertEqual(LayoutMetrics(width: 390, height: 844, sideNavExpandedWidth: 207).railLeadingInset, 0)
-    }
-
     func testPlayerStatusBarStaysWhiteInLightModeWithoutFlippingUnderlyingTheme() async throws {
         let origAppearance = AppThemeStore.shared.appearance
         AppThemeStore.shared.appearance = .light

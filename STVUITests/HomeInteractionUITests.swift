@@ -150,9 +150,9 @@ final class HomeInteractionUITests: XCTestCase {
 
     func testTabBarAndOtherRootTops() {
         fingerTap(el("tab.2"))
-        XCTAssertTrue(app.buttons["榜单"].firstMatch.waitForExistence(timeout: 8), "分类 tab")
-        XCTAssertFalse(el("home.page.红果").isHittable, "still on 首页红果 after switching to 分类")
-        // Top controls of 分类 respond (segment + genre pill).
+        XCTAssertTrue(app.buttons["榜单"].firstMatch.waitForExistence(timeout: 8), "找剧 tab")
+        XCTAssertFalse(el("home.page.红果").isHittable, "still on 首页红果 after switching to 找剧")
+        // Top controls of 找剧 respond (segment + genre pill).
         fingerTap(app.buttons["榜单"].firstMatch)
         let pill = app.buttons["真人剧"].firstMatch
         if pill.waitForExistence(timeout: 5) { fingerTap(pill) }

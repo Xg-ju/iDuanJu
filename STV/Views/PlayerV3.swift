@@ -27,7 +27,7 @@ struct PlayerTechStrip: View {
                 if !landscape && tech.network > 0 { Text(PlayerTech.speed(tech.network)).monospacedDigit() }
             }
             .font(.stv(11, weight: .medium)).tracking(0.3).foregroundStyle(.white.opacity(0.55))
-            .lineLimit(1).truncationMode(.tail).shadow(color: .black.opacity(0.4), radius: 2)
+            .lineLimit(1).fixedSize().shadow(color: .black.opacity(0.4), radius: 2)
             .accessibilityElement(children: .combine).accessibilityIdentifier("player.tech")
         }
     }
@@ -69,7 +69,7 @@ struct PlayerCenterControls: View {
             HStack(spacing: spacing) {
                 if !co.isLive { skip(-10, "gobackward.10", "快退10秒", "player.back10") }
                 Button { co.togglePause(); onInteract() } label: {
-                    Image(systemName: co.paused ? "play.fill" : "pause.fill").font(.stv(28, weight: .regular))
+                    Image(systemName: co.paused ? "play.fill" : "pause.fill").font(.stv(27, weight: .regular))
                         .offset(x: co.paused ? 2 : 0)
                         .compatSymbolReplace()
                         .frame(width: 72, height: 72)
@@ -120,7 +120,7 @@ struct PlayerLoading: View {
     var text = "正在载入"
     @State private var spin = false
     var body: some View {
-        VStack(spacing: DS.Space.s10) {
+        VStack(spacing: 10) {
             Circle().trim(from: 0, to: 0.28).stroke(.white, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                 .frame(width: 34, height: 34)
                 .rotationEffect(.degrees(spin ? 360 : 0))
@@ -142,10 +142,10 @@ struct PlayerErrorCard: View {
     var onLines: () -> Void = {}
     let onRetry: () -> Void
     var body: some View {
-        VStack(spacing: DS.Space.s14) {
-            Image(systemName: "exclamationmark.triangle").font(.stv(24, weight: .light)).foregroundStyle(.white.opacity(0.85))
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle").font(.stv(26, weight: .light)).foregroundStyle(.white.opacity(0.85))
             Text(message).font(.stv(14)).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center)
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 if canVerify { button("去验证", prominent: true, onVerify) }
                 if hasLines { button("换线路", prominent: false, onLines) }
                 button("重试", prominent: !canVerify, onRetry)
@@ -280,7 +280,7 @@ struct PlayerPortraitDock: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(PressScale())
-            .accessibilityLabel(isLive || episodeBadge == "频道" ? "频道" : "选集")
+            .accessibilityLabel(isLive ? "频道" : "选集")
             .accessibilityIdentifier("player.episodes")
 
             Spacer(minLength: 6)
@@ -308,7 +308,7 @@ struct PlayerPortraitDock: View {
             .accessibilityIdentifier(isLive ? "player.guide" : "player.rate")
 
             Button(action: onDanmakuOrQuality) {
-                Image(systemName: isLive ? "antenna.radiowaves.left.and.right" : (danmakuEnabled && danmakuAvailable ? "text.bubble.fill" : "text.bubble"))
+                Image(systemName: isLive ? "antenna.radiowaves.left.and.right" : (danmakuEnabled && danmakuAvailable ? "captions.bubble.fill" : "captions.bubble"))
                     .font(.stv(15, weight: .medium))
                     .foregroundStyle(isLive ? PlayerPalette.ivory : (danmakuAvailable && danmakuEnabled ? PlayerPalette.signal : .white.opacity(danmakuAvailable ? 0.82 : 0.36)))
                     .frame(width: 36, height: 36)
@@ -340,12 +340,10 @@ struct PlayerPortraitDock: View {
 /// Landscape: labelled glass capsules.
 struct PlayerActionChips: View {
     let actions: [PlayerAction]
-    /// Small landscape phones: icon (+ value) only, so the bottom bar never overflows.
-    var compact = false
     var body: some View {
-        LiquidGlassGroup(spacing: compact ? 6 : 8) {
-            HStack(spacing: compact ? 6 : 8) {
-                ForEach(actions) { PlayerChip(action: $0, compact: compact) }
+        LiquidGlassGroup(spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(actions) { PlayerChip(action: $0) }
             }
         }
     }
@@ -354,21 +352,17 @@ struct PlayerActionChips: View {
 /// 媒体变体：悬浮操作 chip h36（面板内 h32），与 ToneChip 同字号/内距，材质保留 Liquid Glass clear。
 struct PlayerChip: View {
     let action: PlayerAction
-    var compact = false
     var body: some View {
         let on = action.active || action.accent
-        // Compact keeps the title only for accent actions （返回直播） where the
-        // icon alone would be ambiguous; the rest keep icon + value.
-        let showTitle = !compact || action.accent
         Button(action: action.action) {
             HStack(spacing: 6) {
                 Image(systemName: action.symbol).font(.stv(14, weight: .regular))
                     .foregroundStyle(on ? PlayerPalette.signal : PlayerPalette.ivory)
-                (Text(showTitle ? action.title : "").foregroundColor(on ? PlayerPalette.signal : .white.opacity(0.86))
-                 + Text(action.value.map { (showTitle ? " " : "") + $0 } ?? "").fontWeight(.semibold).foregroundColor(on ? PlayerPalette.signal : .white))
+                (Text(action.title).foregroundColor(on ? PlayerPalette.signal : .white.opacity(0.86))
+                 + Text(action.value.map { " " + $0 } ?? "").fontWeight(.semibold).foregroundColor(on ? PlayerPalette.signal : .white))
                     .font(.stv(DS.FontSize.chip)).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, compact ? 10 : 14).frame(height: 36)
+            .padding(.horizontal, 14).frame(height: 36)
             .liquidGlassCapsule(tone: .clear, interactive: true, onMedia: true)
             .opacity(action.dimmed ? 0.45 : 1)
             .contentShape(Capsule())
@@ -389,12 +383,11 @@ struct PlayerPopoverRow: View {
     let selected: Bool
     var id: String? = nil
     var rowHeight: CGFloat = 46
-    var disabled = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.stv(15, weight: selected ? .semibold : .regular)).lineLimit(1)
                     if let subtitle { Text(subtitle).font(.stv(12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
@@ -412,8 +405,6 @@ struct PlayerPopoverRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScale(scale: 0.98))
-        .disabled(disabled)
-        .opacity(disabled && !selected ? 0.55 : 1)
         .accessibilityIdentifier(id ?? "player.option")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -454,7 +445,7 @@ struct PlayerPanelChip: View {
                 Text(title).font(.stv(DS.FontSize.chip, weight: selected ? .bold : .medium)).lineLimit(1)
             }
             .foregroundStyle(selected ? PlayerPalette.signal : .white.opacity(0.88))
-            .padding(.horizontal, DS.Space.page).frame(height: height)
+            .padding(.horizontal, 14).frame(height: height)
             .background(selected ? PlayerPalette.signalSoft : Color.white.opacity(0.08), in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? PlayerPalette.signal.opacity(0.45) : .clear, lineWidth: 0.5))
             .contentShape(Capsule())
@@ -503,13 +494,13 @@ struct SpeedPopover: View {
 
     var body: some View {
         let isNormal = abs(current - 1.0) < 0.01
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
-            HStack(alignment: .center, spacing: DS.Space.s10) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
                 Text("倍速播放")
-                    .font(.stv(15, weight: .bold))
+                    .font(.stv(16, weight: .bold))
                     .foregroundStyle(PlayerPalette.ivory)
                 Text(Self.shortLabel(current))
-                    .font(.stv(17, weight: .bold, design: .monospaced).monospacedDigit())
+                    .font(.stv(18, weight: .bold, design: .monospaced).monospacedDigit())
                     .foregroundStyle(isNormal ? PlayerPalette.ivory : PlayerPalette.signal)
                 Spacer(minLength: 4)
                 if !isNormal {
@@ -539,7 +530,7 @@ struct SpeedPopover: View {
             }
 
             // Precision − / calibrated tick track / + stepper
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 stepButton("minus", enabled: currentIndex > 0) {
                     let next = allSteps[max(0, currentIndex - 1)]
                     UISelectionFeedbackGenerator().selectionChanged()
@@ -658,24 +649,16 @@ struct SpeedPopover: View {
 struct QualityPopover: View {
     let streams: [HGStream]
     let chosen: HGStream?
-    let sources: [(title: String, detail: String, current: Bool, enabled: Bool, action: () -> Void)]
+    let sources: [(title: String, detail: String, current: Bool, action: () -> Void)]
     var streamsTitle = "画质"
     var lines: [HGPlayLine] = []
     var lineIndex = 0
-    /// False while the current episode is still resolving: empty streams then
-    /// mean "not parsed yet", not "only one quality".
-    var ready = true
     var onLine: (Int) -> Void = { _ in }
     let onPick: (HGStream) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             PlayerSectionTitle(text: streams.isEmpty && !lines.isEmpty ? "线路" : streamsTitle, heading: true)
-            if streams.isEmpty && lines.count <= 1 {
-                Text(ready ? "当前片源只有一种\(streamsTitle)，无需切换" : "正在解析播放地址，\(streamsTitle)解析完成后可选")
-                    .font(.stv(14)).foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, DS.Space.md).frame(minHeight: 44)
-            }
             ForEach(streams) { s in
                 PlayerPopoverRow(title: s.quality ?? "自动", detail: Self.detail(s), selected: s == chosen, id: "player.stream") { onPick(s) }
             }
@@ -689,7 +672,7 @@ struct QualityPopover: View {
                 PlayerSectionTitle(text: "播放源")
                 ForEach(sources.indices, id: \.self) { i in
                     let s = sources[i]
-                    PlayerPopoverRow(title: s.title, detail: s.detail, selected: s.current, id: "player.source", disabled: !s.enabled) { s.action() }
+                    PlayerPopoverRow(title: s.title, detail: s.detail, selected: s.current, id: "player.source") { s.action() }
                 }
             }
         }
@@ -741,8 +724,6 @@ struct EpisodesPopover: View {
     var lines: [HGPlayLine] = []
     var lineIndex = 0
     var dateLine: String? = nil
-    /// Popover width from the host; columns are derived from it, not the window.
-    var containerWidth: CGFloat = 0
     let onPick: (Int) -> Void
     var onSeason: (String) -> Void = { _ in }
     var onLine: (Int) -> Void = { _ in }
@@ -769,9 +750,7 @@ struct EpisodesPopover: View {
                     }
                 }
                 switch style {
-                case .numbers: grid(ranges, columns: containerWidth > 0
-                    ? LayoutMetrics.episodeGridItems(containerWidth: containerWidth - 32, spacing: 8)
-                    : layout.episodeGridItems(spacing: 8)) { "\(episodes[$0].ep)" }
+                case .numbers: grid(ranges, columns: layout.episodeGridItems(spacing: 8)) { "\(episodes[$0].ep)" }
                 case .titles: grid(ranges, columns: [GridItem(.adaptive(minimum: 92), spacing: 8)]) { episodes[$0].title.isEmpty ? "第\(episodes[$0].ep)集" : episodes[$0].title }
                 case .rows: rows
                 }
@@ -780,9 +759,6 @@ struct EpisodesPopover: View {
         .foregroundStyle(.white)
         .padding(style == .rows ? 10 : 16)
         .onAppear { if let i = ranges.firstIndex(where: { current >= $0.start && current <= $0.end }) { group = i } }
-        .compatOnChange(of: current) { cur in
-            if let i = ranges.firstIndex(where: { cur >= $0.start && cur <= $0.end }) { group = i }
-        }
     }
 
     private var header: some View {
@@ -889,7 +865,7 @@ struct MoreSettingsPopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("更多设置").font(.stv(17, weight: .bold)).foregroundStyle(.white)
@@ -929,7 +905,7 @@ struct MoreSettingsPopover: View {
                     if let onOpenAudio {
                         Button(action: onOpenAudio) {
                             HStack(spacing: 6) {
-                                Image(systemName: "text.bubble").font(.stv(14, weight: .medium))
+                                Image(systemName: "captions.bubble").font(.stv(14, weight: .medium))
                                 Text("音轨与字幕").font(.stv(13, weight: .semibold)).lineLimit(1)
                             }
                             .foregroundStyle(PlayerPalette.ivory)
@@ -945,9 +921,9 @@ struct MoreSettingsPopover: View {
 
             if showDanmaku {
                 Button(action: onOpenDanmaku) {
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Image(systemName: "slider.horizontal.3").font(.stv(15, weight: .medium)).foregroundStyle(.white.opacity(0.9))
-                        Text("弹幕").font(.stv(14, weight: .medium)).foregroundStyle(.white)
+                        Text("弹幕设置").font(.stv(14, weight: .medium)).foregroundStyle(.white)
                         Spacer()
                         Text(danmakuSummary).font(.stv(12)).foregroundStyle(.white.opacity(0.6))
                         Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(.white.opacity(0.5))

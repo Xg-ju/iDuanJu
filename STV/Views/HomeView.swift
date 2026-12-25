@@ -1,11 +1,10 @@
 import Combine
 import SwiftUI
 
-/// 首页：玻璃搜索栏/筛选 + 来源分类条浮在内容上，下方按片源横滑翻页（红果 / 黄果 / AI剧 / 已开启的长视频站），
+/// 发现页：玻璃搜索栏/筛选 + 来源分类条浮在内容上，下方按来源横滑翻页（红果 / 黄果 / AI剧 / 已开启的长视频站 / 频道 / 漫画 / 小说），
 /// 分类条联动（选中项自动滚到居中、指示条跟随）。每页：二级榜单选择 → 竖海报 hero → 真实榜单分段。
 /// 横滑冲突：hero 轮播区域内的横滑归轮播；其它区域横滑翻来源页；首页是根页面，没有系统侧滑返回。
 struct HomeView: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var pluginStore = PluginStore.shared
@@ -22,7 +21,6 @@ struct HomeView: View {
     @State private var renamingSource: HomeSource? = nil
     @State private var aliasDraft = ""
     @State private var homeToast: String? = nil
-    @State private var pendingUninstall: (id: String, label: String)?
     /// Lazy page mounting: only build the active page, its immediate ±1 swipe neighbors, and previously visited pages
     /// so jumping across tabs or installing a new plugin never instantiates all intermediate pages on the main thread.
     @State private var visited: Set<HomeSource>
@@ -32,7 +30,8 @@ struct HomeView: View {
     @State private var headerSpan: VSpan?
     @State private var safeSpan: VSpan?
     @State private var showChannels = false
-    /// 随便看看：顶栏骰子（点按加权 / 长按纯随机）+ 首页摇一摇=加权触发。
+    @State private var novelSearching = false
+    /// 随便看看（任务 B）：骰子点按=加权 / 长按=纯随机 / 首页摇一摇=加权。
     @State private var serendipityMode: SerendipityMode?
     @State private var reorderingSources = false
     @State private var draggingSourceRow = false
@@ -40,6 +39,7 @@ struct HomeView: View {
     @State private var channelFilter = "全部"
     @State private var expandedChannelBuckets: Set<String> = []
     @State private var didInitChannelBuckets = false
+    @State private var featuresBucketExpanded = false
     @AppStorage("stv.onboarding.done") private var onboardingDone = false
     @State private var showOnboarding = false
     @Environment(\.layoutMetrics) private var layout
@@ -67,6 +67,9 @@ struct HomeView: View {
         if let s = DramaSource(rawValue: e), s.isLongVideo { src = .site(s) }
         if e == "huangguo" { src = .huangguo }
         if e == "ai" { src = .ai }
+        if e == "channels" { src = .channels }
+        if e == "manga" { src = .manga }
+        if e == "novel" { src = .novel }
         #endif
         _source = State(initialValue: src)
         _scrollSourceKey = State(initialValue: src.key)
@@ -257,21 +260,8 @@ struct HomeView: View {
                 Text("原名：\(s.rawLabel)。仅修改首页与搜索栏显示名称，不影响插件底层配置。")
             }
         }
-        .alert("彻底卸载插件？", isPresented: Binding(get: { pendingUninstall != nil },
-                                                     set: { if !$0 { pendingUninstall = nil } })) {
-            Button("取消", role: .cancel) { pendingUninstall = nil }
-            Button("彻底卸载", role: .destructive) {
-                if let pending = pendingUninstall {
-                    pluginStore.uninstall(pending.id)
-                    refreshSources()
-                    homeToast = "已彻底卸载「\(pending.label)」"
-                }
-                pendingUninstall = nil
-            }
-        } message: {
-            Text("将删除「\(pendingUninstall?.label ?? "")」插件及其本机数据，此操作不可恢复。")
-        }
         .dsToast($homeToast, icon: "checkmark.circle.fill")
+        .fullScreenCover(isPresented: $novelSearching) { NovelSearchView() }
         .fullScreenCover(item: $serendipityMode) { mode in SerendipityFeedView(mode: mode) }
         .serendipityShake(active: rootTabActive && serendipityMode == nil) {
             DS.tick()
@@ -346,6 +336,14 @@ struct HomeView: View {
         return nil
     }
 
+    /// Use the currently visible home source as the initial search provider (when searchable).
+    private var activeSearchSource: DramaSource {
+        switch source {
+        case .site(let site) where SourceGate.shared.searchSources.contains(site): return site
+        default: return SourceGate.shared.searchSources.first ?? .hongguo
+        }
+    }
+
     // MARK: Header (search + filter, source bar)
 
     private var channelButtonLabel: String {
@@ -359,89 +357,100 @@ struct HomeView: View {
         manageableSources.count > sources.count || manageableSources.count > 7
     }
 
-    /// 首页顶栏一行（DSTopBar）：分类横滑与「频道」图标同在一个胶囊里，
-    /// 胶囊右侧是随便看看骰子 + 全局搜索图标（与分类页搜索图标同语义）。
     private var header: some View {
         VStack(spacing: 0) {
-            DSTopBar(verticalPadding: 0) {
-                HStack(spacing: 2) {
-                    topChannelBar(horizontalPadding: 14)
-                        .frame(maxWidth: .infinity)
-                    Rectangle()
-                        .fill(STVTheme.hairline)
-                        .frame(width: 1, height: 20)
-                    channelIconButton
+            if layout.useRail {
+                HStack(spacing: 12) {
+                    topChannelBar()
+                    SerendipityDiceButton(
+                        onTap: { serendipityMode = .weighted },
+                        onLongPress: { serendipityMode = .pure }
+                    )
+                    Button { showChannels = true } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "line.3.horizontal.decrease").font(.stv(DS.FontSize.chipSmall, weight: .semibold))
+                                .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
+                            Text(channelButtonLabel).font(.stv(DS.FontSize.chip, weight: .semibold))
+                        }
+                        .foregroundStyle(STVTheme.text)
+                        .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
+                        .ymControlSurface(Capsule(style: .continuous), floating: true)
+                    }
+                    .buttonStyle(GlassPress()).accessibilityLabel("筛选与全部频道").accessibilityIdentifier("home.filter")
+                    .padding(.trailing, layout.pagePadding)
                 }
-                .padding(.trailing, 4)
-                .frame(height: DS.Metric.menuHeight)
-                .ymControlSurface(Capsule(style: .continuous), floating: true)
-                .clipShape(Capsule(style: .continuous))
-            } trailing: {
-                HStack(spacing: 8) {
+                .padding(.top, 6)
+                if let activeFolderEntry {
+                    folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
+                        .padding(.top, 6)
+                }
+            } else {
+                // 顶部层级压缩：原「整行搜索框 + 频道 tab」两行并为一行——频道 tab 占满剩余宽，
+                // 片源内搜索收为图标入口（全局搜索在底栏已有独立按钮，避免双搜索同屏），频道按钮同高 40。
+                HStack(alignment: .center, spacing: 10) {
+                    topChannelBar(horizontalPadding: 0)
+                        .frame(maxWidth: .infinity)
                     SerendipityDiceButton(
                         onTap: { serendipityMode = .weighted },
                         onLongPress: { serendipityMode = .pure }
                     )
                     searchIconButton
+                    Button { showChannels = true } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "line.3.horizontal.decrease").font(.stv(13, weight: .semibold))
+                                .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
+                            Text(channelButtonLabel).font(.stv(DS.FontSize.chip, weight: .semibold))
+                        }
+                        .foregroundStyle(STVTheme.text)
+                        .padding(.horizontal, 14).frame(height: DS.Metric.menuHeight).contentShape(Capsule())
+                        .ymControlSurface(Capsule(style: .continuous), floating: true)
+                    }
+                    .buttonStyle(GlassPress()).accessibilityLabel("筛选与全部频道").accessibilityIdentifier("home.filter")
+                    .contextMenu {
+                        Button {
+                            creatingFolderSeedKey = nil
+                            showNewFolderSheet = true
+                        } label: { Label("新建文件夹", systemImage: "folder.badge.plus") }
+                        Button {
+                            autoCreateTypeFolders()
+                        } label: { Label("按类型一键归组", systemImage: "sparkles.rectangle.stack") }
+                        Button {
+                            reorderingSources = true
+                            showChannels = true
+                        } label: { Label("调整顶栏顺序", systemImage: "arrow.up.arrow.down") }
+                    }
+                }
+                .padding(.horizontal, layout.pagePadding)
+                if let activeFolderEntry {
+                    folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
+                        .padding(.top, 6)
                 }
             }
-            if let activeFolderEntry {
-                folderMemberBar(folder: activeFolderEntry.folder, members: activeFolderEntry.members)
-                    .padding(.top, 6)
-            }
         }
-        .padding(.top, DS.Space.pageTop)
-        .padding(.bottom, DS.Space.sm)
-        .background {
-            // 抖音式渐变遮罩常驻（透明→渐变，无实底条）；内容滚入栏下
-            // 再叠霜面保频道文字可读。折叠滑走行为不变。
-            ZStack {
-                FloatingTopBarScrim(height: DS.Space.pageTop + DS.Metric.menuHeight + DS.Space.sm + (activeFolderEntry == nil ? 0 : 44))
-                LiquidEdgeFade(visible: pinned)
-            }
-        }
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background { LiquidEdgeFade(visible: pinned) }
     }
 
-    /// 「频道」只显示图标（与分类同胶囊）：筛选/全部频道管理入口，
-    /// 有自定义收起/文件夹时图标转强调色；长按菜单与旧频道按钮一致。
-    private var channelIconButton: some View {
-        Button { showChannels = true } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .font(.stv(15, weight: .semibold))
-                .foregroundStyle(hasCustomChannels || !gate.homeFolders.isEmpty ? STVTheme.accent : STVTheme.secondary)
-                .frame(width: 38, height: 38)
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassPress())
-        .accessibilityLabel("筛选与全部频道，\(channelButtonLabel)")
-        .accessibilityIdentifier("home.filter")
-        .contextMenu {
-            Button {
-                creatingFolderSeedKey = nil
-                showNewFolderSheet = true
-            } label: { Label("新建文件夹", systemImage: "folder.badge.plus") }
-            Button {
-                autoCreateTypeFolders()
-            } label: { Label("按类型一键归组", systemImage: "sparkles.rectangle.stack") }
-            Button {
-                reorderingSources = true
-                showChannels = true
-            } label: { Label("调整顶栏顺序", systemImage: "arrow.up.arrow.down") }
-        }
-    }
-
-    /// 全局搜索图标入口：与分类页搜索图标同语义（唯一搜索页，默认全部范围；
-    /// 文件夹长按菜单仍可「仅搜此文件夹」进同一页的范围筛选）。
+    /// 片源内搜索图标入口：小说搜书 / 文件夹内搜 / 当前片源搜，路由与原整行搜索框一致。
+    @ViewBuilder
     private var searchIconButton: some View {
-        NavigationLink(value: Route.globalSearch(nil)) {
-            Image(systemName: "magnifyingglass")
-                .font(.stv(15, weight: .semibold))
-                .foregroundStyle(STVTheme.text)
-                .frame(width: 40, height: 40)
-                .contentShape(Circle())
-                .ymControlSurface(Circle(), floating: true)
+        let icon = Image(systemName: "magnifyingglass")
+            .font(.stv(15, weight: .semibold))
+            .foregroundStyle(STVTheme.text)
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+            .ymControlSurface(Circle(), floating: true)
+        if source == .novel {
+            Button { novelSearching = true } label: { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("搜索书名或作者").accessibilityIdentifier("home.search")
+        } else if let activeFolderEntry {
+            NavigationLink(value: Route.searchInFolder(activeFolderEntry.folder.id)) { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("在「\(activeFolderEntry.folder.name)」\(activeFolderEntry.members.count) 个片源中搜索").accessibilityIdentifier("home.search")
+        } else {
+            NavigationLink(value: Route.searchFromSource(activeSearchSource)) { icon }
+                .buttonStyle(GlassPress()).accessibilityLabel("搜索").accessibilityIdentifier("home.search")
         }
-        .buttonStyle(GlassPress()).accessibilityLabel("搜索").accessibilityIdentifier("home.search")
     }
 
     private func topChannelBar(horizontalPadding: CGFloat? = nil) -> some View {
@@ -524,7 +533,7 @@ struct HomeView: View {
                         editingFolder = folder
                     } label: {
                         HStack(spacing: 3) {
-                            Image(systemName: "plus").font(.stv(11, weight: .bold))
+                            Image(systemName: "plus").font(.stv(10.5, weight: .bold))
                             Text("管理").font(.stv(12, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.secondary)
@@ -556,7 +565,7 @@ struct HomeView: View {
         } label: { Label("添加 / 移出片源", systemImage: "plus.circle") }
 
         Button {
-            Router.push(.globalSearch(nil, folderID: folder.id))
+            Router.push(.searchInFolder(folder.id))
         } label: { Label("仅搜此文件夹", systemImage: "magnifyingglass") }
 
         let siteMembers = members.compactMap { item -> DramaSource? in
@@ -648,10 +657,9 @@ struct HomeView: View {
         }
 
         Button {
-            // clearAll 清的是全部榜单缓存，文案如实说全部，不冒充只刷该源。
             BoardCache.shared.clearAll()
-            homeToast = "已刷新全部片源缓存"
-        } label: { Label("刷新全部片源缓存", systemImage: "arrow.clockwise") }
+            homeToast = "已刷新「\(item.label)」缓存"
+        } label: { Label("刷新片源缓存", systemImage: "arrow.clockwise") }
 
         if inFolder == nil, item.canHideFromHome, topEntries.count > 1 {
             Button {
@@ -664,6 +672,24 @@ struct HomeView: View {
         Divider()
 
         switch item {
+        case .channels:
+            Button(role: .destructive) {
+                gate.setShowChannelsTab(false)
+                refreshSources()
+                homeToast = "已关闭「频道」入口（可在频道管理重开）"
+            } label: { Label("关闭「频道」模块入口", systemImage: "pause.circle") }
+        case .manga:
+            Button(role: .destructive) {
+                gate.setShowMangaTab(false)
+                refreshSources()
+                homeToast = "已关闭「漫画」入口（收藏与插件保留）"
+            } label: { Label("关闭「漫画」模块入口", systemImage: "pause.circle") }
+        case .novel:
+            Button(role: .destructive) {
+                gate.setShowNovelTab(false)
+                refreshSources()
+                homeToast = "已关闭「小说」入口（书架与书源保留）"
+            } label: { Label("关闭「小说」模块入口", systemImage: "pause.circle") }
         case .site(let ds):
             Button(role: .destructive) {
                 gate.set(ds, on: false)
@@ -673,7 +699,9 @@ struct HomeView: View {
 
             if let pid = ds.pluginID {
                 Button(role: .destructive) {
-                    pendingUninstall = (pid, item.rawLabel)
+                    pluginStore.uninstall(pid)
+                    refreshSources()
+                    homeToast = "已彻底卸载「\(item.rawLabel)」"
                 } label: { Label("彻底卸载插件", systemImage: "trash") }
             }
         default:
@@ -740,7 +768,7 @@ struct HomeView: View {
 
     private func channelBucket(for item: HomeSource) -> HomeChannelBucket {
         switch item {
-        case .hongguo, .huangguo, .ai, .discoverEmpty:
+        case .hongguo, .huangguo, .ai, .discoverEmpty, .channels, .manga, .novel:
             return .builtin
         case .site(let s):
             if let pid = s.pluginID, let p = pluginStore.plugin(pid) {
@@ -774,7 +802,7 @@ struct HomeView: View {
                     Text(title).font(.stv(11, weight: .medium)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(value).font(.stv(17, weight: .bold, design: .monospaced)).foregroundStyle(valueColor)
+                    Text(value).font(.stv(18, weight: .bold, design: .monospaced)).foregroundStyle(valueColor)
                     if !suffix.isEmpty {
                         Text(suffix).font(.stv(DS.FontSize.footnote, weight: .semibold, design: .monospaced)).foregroundStyle(STVTheme.secondary)
                     }
@@ -782,7 +810,7 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, DS.Space.md).padding(.vertical, 9)
-            .background(active ? STVTheme.accentSoft : STVTheme.card(opacity: cardOpacity), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .background(active ? STVTheme.accentSoft : STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .strokeBorder(active ? STVTheme.accent.opacity(0.55) : STVTheme.cardBorder, lineWidth: 0.8)
@@ -820,11 +848,15 @@ struct HomeView: View {
         let activeBuckets = HomeChannelBucket.allCases.filter { !(grouped[$0] ?? []).isEmpty }
         let autoExpand = !q.isEmpty || channelFilter != "全部"
         let anyCollapsed = activeBuckets.contains { !expandedChannelBuckets.contains($0.rawValue) }
+        let enabledFeatureCount = [
+            gate.showChannelsTab, gate.showMangaTab, gate.showNovelTab,
+            gate.showMusicTab,
+        ].filter { $0 }.count
         let multiSubBuiltins = visibleItems.filter { $0.subs.count > 1 && matches($0) }
 
-        return AppModalContainer("频道管理", subtitle: "首页显示 \(visibleItems.count) 个 · 已收起 \(hiddenItems.count) 个（搜索均可用）") {
+        return DSSheet("频道管理", subtitle: "首页显示 \(visibleItems.count) 个 · 已收起 \(hiddenItems.count) 个（搜索均可用）") {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: DS.Space.s14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     // 1. 3-Card Health Overview Strip
                     HStack(spacing: 8) {
                         channelOverviewCard(
@@ -909,7 +941,7 @@ struct HomeView: View {
                         }
 
                         // Folder Quick Actions & Active Folders Bar inside Workbench
-                        VStack(alignment: .leading, spacing: DS.Space.s10) {
+                        VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 8) {
                                 Label("顶栏文件夹分组", systemImage: "folder.fill")
                                     .font(.stv(14, weight: .bold))
@@ -935,7 +967,7 @@ struct HomeView: View {
                                     }
                                 } label: {
                                     HStack(spacing: 3) {
-                                        Image(systemName: "plus").font(.stv(11, weight: .bold))
+                                        Image(systemName: "plus").font(.stv(10.5, weight: .bold))
                                         Text("新建文件夹").font(.stv(DS.FontSize.footnote, weight: .bold))
                                     }
                                     .foregroundStyle(STVTheme.onAccent)
@@ -987,13 +1019,24 @@ struct HomeView: View {
 
                         // Collapsible channel buckets
                         if activeBuckets.isEmpty {
-                            DSEmptyState("没有找到匹配的频道或片源",
-                                         systemImage: "line.3.horizontal.decrease.circle",
-                                         actionTitle: "重置筛选", compact: true) {
-                                DS.tick()
-                                channelQuery = ""
-                                channelFilter = "全部"
+                            VStack(spacing: 8) {
+                                Image(systemName: "line.3.horizontal.decrease.circle")
+                                    .font(.stv(26))
+                                    .foregroundStyle(STVTheme.tertiary)
+                                Text("没有找到匹配的频道或片源")
+                                    .font(.stv(14.5, weight: .semibold))
+                                    .foregroundStyle(STVTheme.secondary)
+                                Button {
+                                    DS.tick()
+                                    channelQuery = ""
+                                    channelFilter = "全部"
+                                } label: {
+                                    MiniButtonLabel(title: "重置筛选")
+                                }
+                                .buttonStyle(PressScale())
                             }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 28)
                             .dsCard(DS.Radius.lg)
                         } else {
                             ForEach(activeBuckets, id: \.rawValue) { bucket in
@@ -1004,7 +1047,7 @@ struct HomeView: View {
 
                                 VStack(spacing: 0) {
                                     // Bucket Header
-                                    HStack(spacing: DS.Space.s10) {
+                                    HStack(spacing: 10) {
                                         Button {
                                             guard !autoExpand else { return }
                                             DS.tick()
@@ -1013,7 +1056,7 @@ struct HomeView: View {
                                                 else { expandedChannelBuckets.insert(bucket.rawValue) }
                                             }
                                         } label: {
-                                            HStack(spacing: DS.Space.s10) {
+                                            HStack(spacing: 10) {
                                                 Image(systemName: bucket.icon)
                                                     .font(.stv(DS.FontSize.chip, weight: .semibold))
                                                     .foregroundStyle(bucket.tint)
@@ -1078,7 +1121,7 @@ struct HomeView: View {
                                                     source = item
                                                     showChannels = false
                                                 } label: {
-                                                    HStack(spacing: DS.Space.s10) {
+                                                    HStack(spacing: 10) {
                                                         Circle().fill(dotColor).frame(width: 7, height: 7)
                                                         Text(item.label)
                                                             .font(.stv(15, weight: isCurrent ? .semibold : .regular))
@@ -1142,7 +1185,7 @@ struct HomeView: View {
                         // Built-in multi-sub quick jumps
                         if q.isEmpty && (channelFilter == "全部" || channelFilter == "首页显示") {
                             ForEach(multiSubBuiltins) { s in
-                                VStack(alignment: .leading, spacing: DS.Space.s10) {
+                                VStack(alignment: .leading, spacing: 10) {
                                     Text(s.label + " · 板块").dsFont(13, .semibold, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
                                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
                                         ForEach(s.subs, id: \.self) { t in
@@ -1163,6 +1206,50 @@ struct HomeView: View {
                             }
                         }
 
+                        // Collapsible Feature & Navigation Toggles card
+                        VStack(spacing: 0) {
+                            Button {
+                                DS.tick()
+                                withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { featuresBucketExpanded.toggle() }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "switch.2")
+                                        .font(.stv(DS.FontSize.chip, weight: .semibold))
+                                        .foregroundStyle(STVTheme.secondary)
+                                        .frame(width: 28, height: 28)
+                                        .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+                                    Text("功能频道与导航开关")
+                                        .font(.stv(15, weight: .bold))
+                                        .foregroundStyle(STVTheme.text)
+                                    Text("\(enabledFeatureCount)/4")
+                                        .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(STVTheme.secondary)
+                                        .padding(.horizontal, DS.Space.sm).padding(.vertical, 2)
+                                        .background(STVTheme.glass, in: Capsule())
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right")
+                                        .font(.stv(12, weight: .semibold))
+                                        .foregroundStyle(STVTheme.tertiary)
+                                        .rotationEffect(.degrees(featuresBucketExpanded ? 90 : 0))
+                                        .animation(DS.motion(DS.select, reduce: reduceMotion), value: featuresBucketExpanded)
+                                }
+                                .padding(.horizontal, DS.Space.md).padding(.vertical, 11)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if featuresBucketExpanded {
+                                Hairline().padding(.leading, 13)
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
+                                    homeFeatureChip("频道", on: gate.showChannelsTab) { gate.setShowChannelsTab(!gate.showChannelsTab) }
+                                    homeFeatureChip("漫画", on: gate.showMangaTab) { gate.setShowMangaTab(!gate.showMangaTab) }
+                                    homeFeatureChip("底部小说", on: gate.showNovelTab) { gate.setShowNovelTab(!gate.showNovelTab) }
+                                    homeFeatureChip("底部音乐", on: gate.showMusicTab) { gate.setShowMusicTab(!gate.showMusicTab) }
+                                }
+                                .padding(12)
+                            }
+                        }
+                        .dsCard(DS.Radius.lg)
                     } else {
                         // Mode 2: 顶栏排序（仅聚焦首页已显示标签的顺序整理）
                         if !importedItems.isEmpty || !gate.homeOrder.isEmpty || !hiddenItems.isEmpty {
@@ -1268,8 +1355,9 @@ struct HomeView: View {
                                 )
                             }
                         } else {
-                            DSEmptyState("当前筛选下还没有首页频道", systemImage: "rectangle.stack", compact: true)
-                                .dsCard(DS.Radius.lg)
+                            Text("当前筛选下没有首页显示的频道")
+                                .dsFont(DS.FontSize.chip, relativeTo: .subheadline).foregroundStyle(STVTheme.tertiary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 24).dsCard(DS.Radius.lg)
                         }
 
                         if !hiddenItems.isEmpty {
@@ -1287,7 +1375,7 @@ struct HomeView: View {
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                                 }
-                                .padding(.horizontal, DS.Space.page).padding(.vertical, 11)
+                                .padding(.horizontal, 14).padding(.vertical, 11)
                                 .dsCard(DS.Radius.lg)
                             }
                             .buttonStyle(PressScale(scale: 0.99))
@@ -1314,12 +1402,12 @@ struct HomeView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.channelPanel")
-        .dsSheetChrome([.fraction(0.64), .large])
+        .dsSheetChrome([.medium, .large])
     }
 
     private var onboardingSheet: some View {
         let features: [(icon: String, title: String, detail: String)] = [
-            ("puzzlepiece.extension", "零内置纯净空壳", "不内置任何第三方源，支持导入 .idjplugin 沙箱插件与插件订阅链接。"),
+            ("puzzlepiece.extension", "零内置纯净空壳", "不内置任何第三方源，支持导入 .idjplugin 沙箱插件与订阅链接。"),
             ("arrow.triangle.2.circlepath", "与 PC / 手机 100% 备份互通", "支持导出或导入 .idjbackup 备份与 WebDAV 双向同步，一键迁移片源、观看进度与音乐库。"),
             ("line.3.horizontal", "顶部频道拖动排序与收起", "点击首页右上角「频道」，按住右侧 ≡ 即可直接拖动顺序或隐藏不常用片源。"),
             ("slider.horizontal.3", "全局播放偏好与影音体验", "可在设置中固定默认倍速与弹幕外观，同时畅享漫画、小说与译梦聚合音乐。"),
@@ -1335,30 +1423,30 @@ struct HomeView: View {
                 }
                 .dsFont(15, .medium).foregroundStyle(STVTheme.secondary)
             }
-            .padding(.horizontal, DS.Space.page).padding(.top, 18).padding(.bottom, 12)
+            .padding(.horizontal, DS.Space.xl).padding(.top, 18).padding(.bottom, 12)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("欢迎使用 AidenK")
-                            .dsFont(24, .bold)
+                        Text("欢迎使用 i短剧")
+                            .dsFont(26, .bold)
                             .foregroundStyle(STVTheme.text)
                         Text("几步接入你的插件订阅，或直接导入 PC / 手机备份即可开始追剧听歌。")
                             .dsFont(14, relativeTo: .subheadline)
                             .foregroundStyle(STVTheme.secondary)
                     }
 
-                    VStack(spacing: DS.Space.s10) {
+                    VStack(spacing: 10) {
                         ForEach(features, id: \.title) { f in
                             HStack(alignment: .top, spacing: 12) {
                                 Image(systemName: f.icon)
-                                    .font(.stv(15, weight: .semibold))
+                                    .font(.stv(16, weight: .semibold))
                                     .foregroundStyle(STVTheme.accent)
                                     .frame(width: 34, height: 34)
                                     .background(STVTheme.accentSoft, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(f.title)
-                                        .dsFont(15, .semibold)
+                                        .dsFont(14.5, .semibold)
                                         .foregroundStyle(STVTheme.text)
                                     Text(f.detail)
                                         .dsFont(DS.FontSize.chipSmall, relativeTo: .footnote)
@@ -1368,11 +1456,11 @@ struct HomeView: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(12)
-                            .dsCard(DS.Radius.lg)
+                            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                         }
                     }
 
-                    VStack(spacing: DS.Space.s10) {
+                    VStack(spacing: 10) {
                         Button {
                             DS.tick()
                             onboardingDone = true
@@ -1381,7 +1469,7 @@ struct HomeView: View {
                                 Router.push(.plugins)
                             }
                         } label: {
-                            PillButtonLabel(title: "去导入插件 / 插件订阅")
+                            PillButtonLabel(title: "去导入插件 / 订阅")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(PressScale())
@@ -1390,17 +1478,15 @@ struct HomeView: View {
                             DS.tick()
                             onboardingDone = true
                             showOnboarding = false
-                            Task {
-                                if let message = await BackupFileRestore.restoreFromFile() {
-                                    homeToast = message
-                                }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                                Router.push(.webdav)
                             }
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.down.doc")
                                     .font(.stv(14, weight: .semibold))
                                 Text("从 PC / 手机备份还原 (.idjbackup)")
-                                    .dsFont(15, .semibold)
+                                    .dsFont(14.5, .semibold)
                             }
                             .foregroundStyle(STVTheme.text)
                             .frame(maxWidth: .infinity)
@@ -1422,12 +1508,31 @@ struct HomeView: View {
                     }
                     .padding(.top, 4)
                 }
-                .padding(.horizontal, DS.Space.page).padding(.bottom, 28)
+                .padding(.horizontal, DS.Space.xl).padding(.bottom, 28)
             }
         }
-        .dsSheetChrome([.fraction(0.8), .large])
+        .dsSheetChrome([.large])
     }
 
+    private func homeFeatureChip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
+                action()
+                refreshSources()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.stv(13, weight: .semibold))
+                Text(label).dsFont(DS.FontSize.chip, on ? .semibold : .regular, relativeTo: .subheadline)
+            }
+            .foregroundStyle(on ? STVTheme.accent : STVTheme.secondary)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(on ? STVTheme.accentSoft : STVTheme.glass, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+        }
+        .buttonStyle(PressScale())
+    }
 }
 
 /// Dedicated wrapper that observes `TopBarCollapseState` so scroll-driven collapse updates ONLY transform
