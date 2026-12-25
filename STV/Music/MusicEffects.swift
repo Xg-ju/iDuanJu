@@ -289,7 +289,8 @@ struct MusicFXSettings: Codable, Equatable {
     static let storageKey = "stv.music.fx.v1"
 
     static func load() -> MusicFXSettings {
-        guard var decoded = SafeStoreCodec.decode(MusicFXSettings.self, defaultsKey: storageKey) else {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              var decoded = try? JSONDecoder().decode(MusicFXSettings.self, from: data) else {
             return MusicFXSettings()
         }
         if decoded.bands.count != 10 {
@@ -309,18 +310,10 @@ struct MusicFXSettings: Codable, Equatable {
 final class MusicFXStore: ObservableObject {
     static let shared = MusicFXStore()
 
-    private var saveWork: DispatchWorkItem?
-
     @Published var settings: MusicFXSettings {
         didSet {
             guard settings != oldValue else { return }
-            // 落盘防抖 0.3s：拖动/EQ 逐档提交时 DSP 参数立即生效，
-            // 不再每档 JSON 编码写盘。
-            saveWork?.cancel()
-            let snapshot = settings
-            let work = DispatchWorkItem { snapshot.save() }
-            saveWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+            settings.save()
             MusicFXParams.shared.set(settings)
             if settings.on != oldValue.on {
                 MusicPlayerEngine.shared.applyEffectsState()
@@ -336,12 +329,6 @@ final class MusicFXStore: ObservableObject {
         let initial = MusicFXSettings.load()
         self.settings = initial
         MusicFXParams.shared.set(initial)
-    }
-
-    /// 备份恢复 / 同步后重读音效设置，didSet 会把 DSP 参数与播放器状态一并刷新。
-    func reloadFromDefaults() {
-        let loaded = MusicFXSettings.load()
-        if loaded != settings { settings = loaded }
     }
 
     func pick(_ preset: MusicFXSettings.Preset) {
@@ -592,7 +579,7 @@ struct MusicEffectsSheet: View {
     @ObservedObject private var route = MusicAudioRoute.shared
 
     var body: some View {
-        AppModalContainer(
+        DSSheet(
             "译梦音效与均衡器",
             subtitle: fx.settings.on ? "已开启 · \(fx.settings.preset) · 12 段实时 DSP" : "关闭 · 原始无损直通"
         ) {
@@ -602,7 +589,7 @@ struct MusicEffectsSheet: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("实时图形均衡器")
-                                .font(.stv(15, weight: .bold))
+                                .font(.stv(16, weight: .bold))
                                 .foregroundStyle(YMTheme.fg(scheme))
                             Text(fx.settings.on ? "当前预设：\(fx.settings.preset)（实时生效无需重启）" : "关闭时完全直通，不改动音频 PCM 数据")
                                 .font(.stv(12))
@@ -617,7 +604,7 @@ struct MusicEffectsSheet: View {
                         .tint(YMTheme.accent(scheme))
                     }
                     .padding(14)
-                    .dsCard(DS.Radius.lg)
+                    .ymCard(radius: 18)
 
                     if fx.settings.on {
                         HStack(alignment: .top, spacing: 8) {
@@ -704,10 +691,10 @@ struct MusicEffectsSheet: View {
                         .opacity(fx.settings.on ? 1.0 : 0.52)
                     }
                     .padding(14)
-                    .dsCard(DS.Radius.lg)
+                    .ymCard(radius: 18)
 
                     // Tone & Dynamics Sliders (Bass, Vocal, Auto Headroom, Preamp, Peak Limiter)
-                    VStack(alignment: .leading, spacing: DS.Space.s14) {
+                    VStack(alignment: .leading, spacing: 14) {
                         fxSlider(
                             "低音增强 (80 Hz)",
                             value: Binding(get: { fx.settings.bass }, set: { fx.settings.bass = $0 }),
@@ -724,7 +711,7 @@ struct MusicEffectsSheet: View {
                         Toggle(isOn: Binding(get: { fx.settings.autoHeadroom }, set: { fx.settings.autoHeadroom = $0 })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("自动预留余量（防削波）")
-                                    .font(.stv(15, weight: .medium))
+                                    .font(.stv(14.5, weight: .medium))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("自动按最大增益回退前级电平，避免爆音失真")
                                     .font(.stv(11))
@@ -744,7 +731,7 @@ struct MusicEffectsSheet: View {
                         Toggle(isOn: Binding(get: { fx.settings.limiter }, set: { fx.settings.limiter = $0 })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("峰值限制器 (-0.3 dBFS)")
-                                    .font(.stv(15, weight: .medium))
+                                    .font(.stv(14.5, weight: .medium))
                                     .foregroundStyle(YMTheme.fg(scheme))
                                 Text("平滑压制瞬态峰值，防止数字削波")
                                     .font(.stv(11))
@@ -754,12 +741,12 @@ struct MusicEffectsSheet: View {
                         .tint(YMTheme.accent(scheme))
                     }
                     .padding(14)
-                    .dsCard(DS.Radius.lg)
+                    .ymCard(radius: 18)
 
                     // Live Output Device Footer
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Image(systemName: route.symbolName)
-                            .font(.stv(15, weight: .semibold))
+                            .font(.stv(16, weight: .semibold))
                             .foregroundStyle(route.isWiredOrDAC ? YMTheme.accent(scheme) : YMTheme.secondary(scheme))
                             .frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
@@ -775,7 +762,7 @@ struct MusicEffectsSheet: View {
                             .frame(width: 28, height: 28)
                     }
                     .padding(12)
-                    .dsCard(DS.Radius.lg)
+                    .ymCard(radius: 16)
                 }
                 .padding(18)
             }
@@ -787,7 +774,7 @@ struct MusicEffectsSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
-                    .font(.stv(15, weight: .medium))
+                    .font(.stv(14.5, weight: .medium))
                     .foregroundStyle(YMTheme.fg(scheme))
                 Spacer()
                 if let note {
@@ -799,7 +786,7 @@ struct MusicEffectsSheet: View {
                     .font(.stv(13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(YMTheme.secondary(scheme))
             }
-            ThrottledSlider(value: value, range: range, step: 0.5, commitInterval: 0.05)
+            Slider(value: value, in: range, step: 0.5)
                 .tint(YMTheme.accent(scheme))
         }
     }

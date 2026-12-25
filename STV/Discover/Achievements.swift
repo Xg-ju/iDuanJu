@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import Foundation
 
 // MARK: - 稀有度
@@ -30,18 +29,6 @@ enum BadgeRarity: String, CaseIterable, Comparable {
     }
 
     static func < (lhs: BadgeRarity, rhs: BadgeRarity) -> Bool { lhs.rank < rhs.rank }
-
-    /// 金属质感三段色：高光 → 主色 → 深色，奖章渐变与光泽共用。
-    var metal: (highlight: Color, base: Color, deep: Color) {
-        switch self {
-        case .bronze:   return (Color(red: 0.98, green: 0.80, blue: 0.58), Color(red: 0.80, green: 0.48, blue: 0.26), Color(red: 0.45, green: 0.24, blue: 0.11))
-        case .silver:   return (Color(red: 0.97, green: 0.98, blue: 1.00), Color(red: 0.72, green: 0.76, blue: 0.84), Color(red: 0.38, green: 0.42, blue: 0.52))
-        case .gold:     return (Color(red: 1.00, green: 0.94, blue: 0.66), Color(red: 0.98, green: 0.76, blue: 0.25), Color(red: 0.62, green: 0.42, blue: 0.05))
-        case .platinum: return (Color(red: 0.94, green: 0.97, blue: 1.00), Color(red: 0.66, green: 0.74, blue: 0.86), Color(red: 0.32, green: 0.40, blue: 0.55))
-        case .diamond:  return (Color(red: 0.88, green: 0.99, blue: 1.00), Color(red: 0.42, green: 0.85, blue: 0.95), Color(red: 0.10, green: 0.45, blue: 0.62))
-        case .legend:   return (Color(red: 1.00, green: 0.90, blue: 0.60), Color(red: 0.72, green: 0.45, blue: 0.98), Color(red: 0.34, green: 0.14, blue: 0.62))
-        }
-    }
 
     var tint: Color {
         switch self {
@@ -84,14 +71,14 @@ struct BadgeSpec: Identifiable, Hashable {
 extension BadgeSpec {
     static let all: [BadgeSpec] = [
         // 时间里程碑
-        .init(id: "d1", name: "初来乍到", detail: "第一次打开 AidenK，故事从这里开始。", icon: "sparkles", rarity: .bronze, category: .time, hidden: false, days: 1),
+        .init(id: "d1", name: "初来乍到", detail: "第一次打开 i短剧，故事从这里开始。", icon: "sparkles", rarity: .bronze, category: .time, hidden: false, days: 1),
         .init(id: "d3", name: "小试牛刀", detail: "连续三天回来，已经有点上头了。", icon: "flame", rarity: .bronze, category: .time, hidden: false, days: 3),
-        .init(id: "d7", name: "一周相伴", detail: "整整一周，AidenK 成了日常。", icon: "calendar", rarity: .bronze, category: .time, hidden: false, days: 7),
+        .init(id: "d7", name: "一周相伴", detail: "整整一周，i短剧成了日常。", icon: "calendar", rarity: .bronze, category: .time, hidden: false, days: 7),
         .init(id: "d15", name: "半月同行", detail: "半个月的陪伴，习惯正在长出来。", icon: "moon.stars", rarity: .silver, category: .time, hidden: false, days: 15),
         .init(id: "d30", name: "满月纪念", detail: "满一个月，你已经是常驻观众。", icon: "moon.circle", rarity: .silver, category: .time, hidden: false, days: 30),
         .init(id: "d60", name: "双月常客", detail: "两个月不短，谢谢你把时间给了这里。", icon: "calendar.badge.clock", rarity: .silver, category: .time, hidden: false, days: 60),
         .init(id: "d100", name: "百日老友", detail: "一百天，够把一部剧从开头追到结尾。", icon: "rosette", rarity: .gold, category: .time, hidden: false, days: 100),
-        .init(id: "d180", name: "半年忠实", detail: "半年了，AidenK 已经在你手机里扎根。", icon: "shield.lefthalf.filled", rarity: .gold, category: .time, hidden: false, days: 180),
+        .init(id: "d180", name: "半年忠实", detail: "半年了，i短剧已经在你手机里扎根。", icon: "shield.lefthalf.filled", rarity: .gold, category: .time, hidden: false, days: 180),
         .init(id: "d365", name: "一周年纪念", detail: "整整一年，感谢一路同行。", icon: "party.popper", rarity: .gold, category: .time, hidden: false, days: 365),
         .init(id: "d500", name: "五百之约", detail: "五百天，这不是巧合，是选择。", icon: "infinity", rarity: .platinum, category: .time, hidden: false, days: 500),
         .init(id: "d730", name: "两载时光", detail: "两年，足够让一个习惯变成默契。", icon: "hourglass", rarity: .platinum, category: .time, hidden: false, days: 730),
@@ -102,17 +89,17 @@ extension BadgeSpec {
         .init(id: "d5000", name: "岁月留声", detail: "有些陪伴不需要被看见，但一直被记得。", icon: "moonphase.last.quarter", rarity: .legend, category: .time, hidden: true, days: 5000),
 
         // 趣味 / 行为
-        .init(id: "streak7", name: "全勤一周", detail: "连续 7 天打开 AidenK，一天都没落下。", icon: "flame.fill", rarity: .silver, category: .fun, hidden: false),
+        .init(id: "streak7", name: "全勤一周", detail: "连续 7 天打开 i短剧，一天都没落下。", icon: "flame.fill", rarity: .silver, category: .fun, hidden: false),
         .init(id: "streak30", name: "月度全勤", detail: "连续 30 天，把追剧变成了打卡。", icon: "calendar.badge.checkmark", rarity: .gold, category: .fun, hidden: false),
         .init(id: "fav10", name: "片单收藏家", detail: "收藏 / 追剧满 10 部，片单开始有规模。", icon: "bookmark.fill", rarity: .silver, category: .fun, hidden: false),
         .init(id: "bg", name: "个性派", detail: "开启过自定义背景，让界面像自己的房间。", icon: "photo.on.rectangle.angled", rarity: .bronze, category: .fun, hidden: false),
         .init(id: "identity", name: "我的名片", detail: "设置过头像或个性标签。", icon: "person.crop.circle.badge.checkmark", rarity: .bronze, category: .fun, hidden: false),
-        .init(id: "nightowl", name: "夜猫子观影", detail: "在 23:00–04:59 打开过 AidenK。", icon: "moon.zzz.fill", rarity: .silver, category: .fun, hidden: false),
+        .init(id: "nightowl", name: "夜猫子观影", detail: "在 23:00–04:59 打开过 i短剧。", icon: "moon.zzz.fill", rarity: .silver, category: .fun, hidden: false),
 
         // 隐藏成就
         .init(id: "h_midnight", name: "午夜放映员", detail: "在 00:00–04:59 打开 App。", icon: "film", rarity: .gold, category: .hidden, hidden: true),
         .init(id: "h_dawn", name: "破晓追剧人", detail: "在 05:00–06:59 打开 App。", icon: "sunrise", rarity: .silver, category: .hidden, hidden: true),
-        .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 分类 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, hidden: true),
+        .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 找剧 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, hidden: true),
         .init(id: "h_platform", name: "平台巡游", detail: "切换使用过人人视频、懂片帝、红果短剧、抖音。", icon: "airplane.departure", rarity: .gold, category: .hidden, hidden: true),
         .init(id: "h_decor", name: "装修大师", detail: "开过自定义背景、换过头像形状、加过标签、切过浅/深色。", icon: "paintbrush.pointed.fill", rarity: .platinum, category: .hidden, hidden: true),
         .init(id: "h_egg", name: "彩蛋猎人", detail: "连续点击关于 / 版本号 7 次。", icon: "wand.and.stars", rarity: .silver, category: .hidden, hidden: true),
@@ -232,36 +219,6 @@ final class AchievementCenter: ObservableObject {
 
     func unlockedDate(_ id: String) -> Date? { unlocked[id] }
 
-    /// 未点亮徽章的解锁进度 0...1，供进度环使用。
-    /// 可量化条件（天数/连签/收藏/模块/平台/装修信号/连点/佩戴）按现有计数算；
-    /// 单次布尔行为（夜间打开、导入插件等）无中间进度，返回 nil 不画环，避免假进度。
-    func progress(for spec: BadgeSpec) -> Double? {
-        guard unlocked[spec.id] == nil else { return nil }
-        func ratio(_ done: Int, _ target: Int) -> Double {
-            min(max(Double(done) / Double(max(target, 1)), 0), 1)
-        }
-        switch spec.id {
-        case "streak7": return ratio(streakDays, 7)
-        case "streak30": return ratio(streakDays, 30)
-        case "fav10": return ratio(favoriteCount(), 10)
-        case "h_hex":
-            return ratio(visitedTabs.intersection(["discover", "home", "category", "music", "novel", "profile"]).count, 6)
-        case "h_platform":
-            return ratio(usedPlatforms.intersection(["renren", "dongpian", "hongguo", "douyin"]).count, 4)
-        case "h_decor":
-            // 四个装修信号各占 1/4（估算口径：信号本身是布尔量）。
-            let done = ["decor.background", "decor.shape", "identity.tags", "decor.appearance"]
-                .filter { signals.contains($0) }.count
-            return ratio(done, 4)
-        case "h_egg": return ratio(counters["version.tap", default: 0], 7)
-        case "h_pins": return ratio(pinned.count, max(wornLimit, 3))
-        case "h_silent": return favoriteCount() == 0 ? ratio(streakDays, 7) : nil
-        default:
-            if let days = spec.days { return ratio(daysUsed, days) }
-            return nil
-        }
-    }
-
     // MARK: 记录
 
     func appDidOpen(now: Date = Date()) {
@@ -309,6 +266,7 @@ final class AchievementCenter: ObservableObject {
         case 4: key = "profile"
         case 6: key = "novel"
         case RootTabView.platformsTabId: key = "discover"
+        case RootTabView.searchTabId: key = "search"
         default: return
         }
         if visitedTabs.insert(key).inserted {
@@ -431,9 +389,7 @@ final class AchievementCenter: ObservableObject {
         }
         guard !newly.isEmpty else { return }
         persist()
-        // 只弹一次：已解锁集合持久化后不会再进 newly；队列里已有的不重复加。
-        let queued = Set(celebrating.map(\.id))
-        celebrating.append(contentsOf: newly.filter { !queued.contains($0.id) })
+        celebrating.append(contentsOf: newly)
     }
 
     func dismissCelebration() { celebrating = [] }
@@ -442,7 +398,7 @@ final class AchievementCenter: ObservableObject {
 
     private func load() {
         guard let data = UserDefaults.standard.data(forKey: Self.archiveKey),
-              let archive = SafeStoreCodec.decode(AchievementArchive.self, from: data, label: "achievements.archive") else { return }
+              let archive = try? JSONDecoder().decode(AchievementArchive.self, from: data) else { return }
         apply(archive)
     }
 
@@ -486,240 +442,51 @@ final class AchievementCenter: ObservableObject {
     func importArchive(_ archive: AchievementArchive) {
         apply(archive)
         persist()
-        // 还原备份不弹庆祝：先静默判定补齐，再清掉本次产生的庆祝队列。
-        let pending = celebrating
         evaluate()
-        celebrating = pending
-    }
-}
-
-// MARK: - 徽章外轮廓（按类别）
-
-/// 类别靠外轮廓区分，不再只靠内环虚实：
-/// 时间 = 圆章（时钟 / 满月，经典奖章）；
-/// 趣味 = 盾章（挑战达成的荣誉盾徽）；
-/// 隐藏 = 六边章（神秘探索，与「六边形战士」呼应）。
-/// 不用五角星：同外接框下星形面积只有圆的约五成、图标塞不进星腰，
-/// 小尺寸下与其它类别视觉重量差太多；圆 / 盾 / 六边形面积接近（见 BadgeOutlineShape）。
-enum BadgeOutline {
-    case circle, shield, hexagon
-
-    var title: String {
-        switch self {
-        case .circle: return "圆章"
-        case .shield: return "盾章"
-        case .hexagon: return "六边章"
-        }
-    }
-}
-
-extension BadgeCategory {
-    var outline: BadgeOutline {
-        switch self {
-        case .time: return .circle
-        case .fun: return .shield
-        case .hidden: return .hexagon
-        }
-    }
-}
-
-/// 徽章外轮廓形状：三种轮廓共用同一外接框（frame 的宽高），
-/// 盾与六边形按填满外接框调形，视觉面积尽量均衡
-/// （占外接框比例：圆 ≈0.785 / 盾 ≈0.758 / 六边形 ≈0.750，圆角再略减）。
-/// 路径一律自正上方起、顺时针走，进度 trim 从顶部开始累积。
-/// inset 为描边内收量：描边居中于轮廓，内收半个线宽后 footprint 恰为 frame 尺寸。
-struct BadgeOutlineShape: Shape {
-    let outline: BadgeOutline
-    var inset: CGFloat = 0
-
-    func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: inset, dy: inset)
-        switch outline {
-        case .circle:
-            var p = Path()
-            p.addArc(center: CGPoint(x: r.midX, y: r.midY),
-                     radius: min(r.width, r.height) / 2,
-                     startAngle: .degrees(-90), endAngle: .degrees(270),
-                     clockwise: false)
-            p.closeSubpath()
-            return p
-        case .shield:
-            // 顶边微弧、两侧先直后收、底部成尖；侧壁尽量贴外接框以补面积。
-            var p = Path()
-            p.move(to: pt(r, 0.50, 0.00))
-            p.addQuadCurve(to: pt(r, 0.97, 0.05), control: pt(r, 0.735, 0.00))
-            p.addCurve(to: pt(r, 0.50, 1.00),
-                       control1: pt(r, 0.97, 0.58), control2: pt(r, 0.90, 0.88))
-            p.addCurve(to: pt(r, 0.03, 0.05),
-                       control1: pt(r, 0.10, 0.88), control2: pt(r, 0.03, 0.58))
-            p.addQuadCurve(to: pt(r, 0.50, 0.00), control: pt(r, 0.265, 0.00))
-            p.closeSubpath()
-            return p
-        case .hexagon:
-            // 尖顶六边形横向拉满外接框（非正六边形），面积与圆 / 盾接近；顶点倒圆角。
-            let points = [(0.50, 0.00), (1.00, 0.25), (1.00, 0.75),
-                          (0.50, 1.00), (0.00, 0.75), (0.00, 0.25)]
-                .map { pt(r, CGFloat($0.0), CGFloat($0.1)) }
-            let radius = min(r.width, r.height) * 0.055
-            var p = Path()
-            for i in points.indices {
-                let cur = points[i]
-                let prev = points[(i + points.count - 1) % points.count]
-                let next = points[(i + 1) % points.count]
-                let a = toward(cur, prev, radius)
-                let b = toward(cur, next, radius)
-                if i == 0 { p.move(to: a) } else { p.addLine(to: a) }
-                p.addQuadCurve(to: b, control: cur)
-            }
-            p.closeSubpath()
-            return p
-        }
-    }
-
-    private func pt(_ r: CGRect, _ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        CGPoint(x: r.minX + r.width * x, y: r.minY + r.height * y)
-    }
-
-    private func toward(_ a: CGPoint, _ b: CGPoint, _ distance: CGFloat) -> CGPoint {
-        let dx = b.x - a.x
-        let dy = b.y - a.y
-        let length = max(hypot(dx, dy), 0.001)
-        return CGPoint(x: a.x + dx / length * distance, y: a.y + dy / length * distance)
     }
 }
 
 // MARK: - 奖章视图
 
-/// 徽章奖章统一规格（所有渲染处共用本组件，禁止各处自绘）：
-/// - 外轮廓按类别分形状：时间 = 圆 / 趣味 = 盾 / 隐藏 = 六边形（BadgeOutline），
-///   同档同外接尺寸、视觉面积均衡；类别一眼靠轮廓认，内里只留一道同形浮雕内框呼应。
-/// - 金属渐变按稀有度（铜/银/金/铂金/钻石/传说），传说再加一道更细的内框。
-/// - 无发光、无投影：佩戴中只靠更亮的描边区分，不加 glow / shadow。
-/// - 尺寸：只用下面五档，禁止各处写魔法数字；同档严格一致。
-///   mini 30 = 「我的」资料卡佩戴行（头像 72pt 的从属元素，不喧宾夺主）；
-///   compact 36 = 展示设置选择格（带名称、要点选，略大一档保识别与点按）；
-///   regular 52 = 成就页徽章格 + 观影报告；celebration 64 = 解锁庆祝；hero 88 = 徽章详情。
-/// - 图标：固定边长盒子内等比缩放居中，长边恒为外框的 48%，宽窄图标占比一致；
-///   盾章视觉重心略高，图标上移 2.5% 对齐重心。
-/// - 进度环：未点亮的可量化进度沿外轮廓走（trim 自顶部顺时针），
-///   画在外框边缘内侧，不外溢、不改变 footprint。
-/// 未点亮 = 中性灰渐变 + 锁 / 问号，轮廓照常按类别（隐藏类未点亮也露六边形，不剧透条件）。
+/// 徽章统一规格（审计第一批定稿）：所有徽章同为圆角方块、同尺寸比例、描边，
+/// 只换图标与稀有度颜色，不再有圆 / 六边形 / 盾 / 星四种造型。
+/// 点亮 = 稀有度色淡底 + 同色描边 + 同色图标；未点亮 = 中性底 + 中性描边 + 锁 / 问号。
 struct BadgeMedal: View {
-    enum Tier {
-        case mini, compact, regular, celebration, hero
-        var size: CGFloat {
-            switch self {
-            case .mini: return 30
-            case .compact: return 36
-            case .regular: return 52
-            case .celebration: return 64
-            case .hero: return 88
-            }
-        }
-    }
-
     let spec: BadgeSpec
-    var tier: Tier = .regular
+    var size: CGFloat = 64
     var lit: Bool = true
     var showsLock: Bool = true
-    /// 佩戴中：账号卡 / 展示设置里已佩戴的徽章描边更亮，与普通点亮区分（不发光）。
-    var worn: Bool = false
-    /// 未点亮进度 0...1（nil 不画环）。
-    var progress: Double? = nil
 
-    private var size: CGFloat { tier.size }
-    private var outline: BadgeOutline { spec.category.outline }
-
-    /// 描边线宽各档同比例；佩戴与否只改透明度，不改线宽，保证外框尺寸恒定。
-    private var rimLine: CGFloat { max(size * 0.035, 1) }
-    /// 图标盒边长：图标长边恒占外框 48%。
-    private var iconBox: CGFloat { size * 0.48 }
-    /// 进度环线宽：内收半个线宽后外缘恰与外框齐平，不外溢。
-    private var ringLine: CGFloat { max(size * 0.055, 2) }
-    /// 图标纵向微调：盾章底部收尖、重心偏上。
-    private var iconOffsetY: CGFloat { outline == .shield ? -size * 0.025 : 0 }
-
-    private var fill: LinearGradient {
-        if lit {
-            let m = spec.rarity.metal
-            return LinearGradient(
-                colors: [m.highlight, m.base, m.deep],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-        return LinearGradient(
-            colors: [STVTheme.textTertiary.opacity(0.35), STVTheme.textTertiary.opacity(0.15)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
-    /// 外轮廓本体（内收半个描边线宽，footprint 恰为 size）。
-    private var shell: BadgeOutlineShape { BadgeOutlineShape(outline: outline, inset: rimLine / 2) }
-    /// 进度环轮廓（内收半个环线宽，外缘与外框齐平）。
-    private var ringShape: BadgeOutlineShape { BadgeOutlineShape(outline: outline, inset: ringLine / 2) }
+    private var tint: Color { spec.rarity.tint }
+    /// 圆角随尺寸等比（约 30%），小徽章和大徽章看起来是同一套规格。
+    private var corner: CGFloat { size * 0.30 }
 
     var body: some View {
         ZStack {
-            shell.fill(fill)
-            if lit {
-                // 金属光泽：左上高光椭圆，先模糊再按外轮廓裁切（mask 与外框同尺寸同心）。
-                ZStack {
-                    Ellipse()
-                        .fill(Color.white.opacity(0.28))
-                        .frame(width: size * 0.55, height: size * 0.32)
-                        .offset(x: -size * 0.14, y: -size * 0.24)
-                }
-                .frame(width: size, height: size)
-                .blur(radius: size * 0.06)
-                .mask(shell.frame(width: size, height: size))
-            }
-            // 同形浮雕内框（点亮/未点亮都在，位置比例恒定）。
-            BadgeOutlineShape(outline: outline, inset: size * 0.11)
-                .stroke(lit ? Color.white.opacity(0.30) : STVTheme.textTertiary.opacity(0.35),
-                        lineWidth: max(size * 0.022, 0.7))
-            if spec.rarity == .legend {
-                // 传说标记：一道更细的内框，不改外轮廓。
-                BadgeOutlineShape(outline: outline, inset: size * 0.17)
-                    .stroke(lit ? Color.white.opacity(0.22) : STVTheme.textTertiary.opacity(0.25),
-                            lineWidth: max(size * 0.016, 0.6))
-            }
-            shell.stroke(lit ? Color.white.opacity(worn ? 0.75 : 0.35) : STVTheme.borderSubtle,
-                         lineWidth: rimLine)
-            if !lit, let progress, progress > 0 {
-                // 进度沿外轮廓走：轨道 + 稀有度色弧，footprint 与点亮徽章一致。
-                ringShape.stroke(STVTheme.borderSubtle, lineWidth: ringLine)
-                ringShape.trim(from: 0, to: progress)
-                    .stroke(spec.rarity.metal.base,
-                            style: StrokeStyle(lineWidth: ringLine, lineCap: .round))
-            }
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(lit ? tint.opacity(0.14) : STVTheme.glassBackground)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .strokeBorder(lit ? tint.opacity(0.55) : STVTheme.borderSubtle,
+                              lineWidth: lit ? max(size * 0.03, 1) : 1)
 
             if lit {
-                // 不走 .stv：全局字号倍率会让图标占比随字号设置漂移；
-                // 系统字重只定笔画粗细，resizable + 固定盒子定占比。
                 Image(systemName: spec.icon)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: iconBox, height: iconBox)
-                    .font(.system(size: iconBox, weight: .bold))
-                    .foregroundStyle(.white)
-                    .offset(y: iconOffsetY)
+                    .font(.stv(size * 0.42, weight: .semibold))
+                    .foregroundStyle(tint)
             } else if showsLock {
                 Image(systemName: spec.hidden ? "questionmark" : "lock.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size * 0.40, height: size * 0.40)
-                    .font(.system(size: size * 0.40, weight: .bold))
+                    .font(.stv(size * 0.34, weight: .bold))
                     .foregroundStyle(STVTheme.textTertiary)
-                    .offset(y: iconOffsetY)
             }
         }
         .frame(width: size, height: size)
-        .accessibilityLabel(lit ? "\(spec.name)（\(spec.category.title)\(outline.title) · \(spec.rarity.title)）" : "未解锁徽章")
+        .accessibilityLabel(lit ? "\(spec.name)（\(spec.rarity.title)）" : "未解锁徽章")
     }
 }
 
 // MARK: - 徽章页
 
 struct AchievementsView: View {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     @ObservedObject private var center = AchievementCenter.shared
     @ObservedObject private var theme = AppThemeStore.shared
     @Environment(\.colorScheme) private var systemScheme
@@ -727,17 +494,13 @@ struct AchievementsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filter: BadgeCategory? = nil
     @State private var detail: BadgeSpec?
-    /// 佩戴上限滑杆草稿：数字实时跟随；提交仍松手（调低会裁剪已佩戴徽章）。
-    @State private var draftLimit: Double?
 
     @Environment(\.layoutMetrics) private var layout
 
-    /// 徽章格列数按目标宽 110 反推（弹窗限宽 560 内 3–4 列）。
+    /// 手机 3 列，宽屏 4 列，避免文字被挤。
     private var columns: [GridItem] {
-        let count = LayoutMetrics.columns(containerWidth: min(layout.contentWidth, 528),
-                                          target: 110, spacing: DS.Space.s10,
-                                          minCols: 3, maxCols: 4)
-        return Array(repeating: GridItem(.flexible(), spacing: DS.Space.s10), count: count)
+        let count = layout.tier == .compact ? 3 : 4
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
     }
 
     private var items: [BadgeSpec] {
@@ -761,7 +524,7 @@ struct AchievementsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 filterRow
-                LazyVGrid(columns: columns, spacing: DS.Space.s14) {
+                LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(items) { spec in
                         badgeCell(spec)
                     }
@@ -769,7 +532,6 @@ struct AchievementsView: View {
             }
             .padding(16)
         }
-        .presentationDetents([.fraction(0.64), .large])
         .sheet(item: $detail) { spec in
             BadgeDetailSheet(spec: spec)
         }
@@ -778,7 +540,7 @@ struct AchievementsView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("已陪伴")
                     .font(.stv(12))
@@ -826,7 +588,8 @@ struct AchievementsView: View {
             limitRow
         }
         .padding(14)
-        .dsCard(DS.Radius.lg)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
     /// 佩戴上限调节：1～全部徽章数量，滑杆 + 步进，显示「当前上限 X / 共 Y 枚」。
@@ -837,19 +600,18 @@ struct AchievementsView: View {
                     .font(.stv(12, weight: .semibold))
                     .foregroundStyle(STVTheme.textSecondary)
                 Spacer(minLength: 0)
-                Text(draftLimit.map { "当前上限 \(Int($0.rounded())) / 共 \(AchievementCenter.totalBadges) 枚" } ?? center.wornLimitText)
+                Text(center.wornLimitText)
                     .font(.stv(DS.FontSize.footnote, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.textPrimary)
                 stepButton("minus") { center.setWornLimit(center.wornLimit - 1) }
                 stepButton("plus") { center.setWornLimit(center.wornLimit + 1) }
             }
-            ThrottledSlider(
+            Slider(
                 value: Binding(get: { Double(center.wornLimit) },
                                set: { center.setWornLimit(Int($0.rounded())) }),
-                range: 1...Double(AchievementCenter.totalBadges),
-                step: 1, releaseOnly: true,
-                onDraft: { draftLimit = $0 }
+                in: 1...Double(AchievementCenter.totalBadges),
+                step: 1
             )
             .tint(STVTheme.accentPrimary)
             Text("已达上限再佩戴会提示；调低上限只保留前 N 枚。")
@@ -879,31 +641,24 @@ struct AchievementsView: View {
             HStack(spacing: 8) {
                 chip("全部", active: filter == nil) { filter = nil }
                 ForEach(BadgeCategory.allCases) { c in
-                    chip(c.title, outline: c.outline, active: filter == c) { filter = c }
+                    chip(c.title, active: filter == c) { filter = c }
                 }
             }
         }
     }
 
-    private func chip(_ title: String, outline: BadgeOutline? = nil, active: Bool, action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { action() }
         } label: {
-            HStack(spacing: 5) {
-                if let outline {
-                    BadgeOutlineShape(outline: outline)
-                        .fill(active ? STVTheme.accentOnPrimary : STVTheme.textSecondary)
-                        .frame(width: 11, height: 11)
-                }
-                Text(title)
-                    .font(.stv(12, weight: active ? .semibold : .medium))
-                    .foregroundStyle(active ? STVTheme.accentOnPrimary : STVTheme.textSecondary)
-            }
-            .padding(.horizontal, DS.Space.md)
-            .frame(height: 30)
-            .background(active ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
-            .overlay(Capsule().stroke(active ? .clear : STVTheme.borderSubtle, lineWidth: 0.6))
+            Text(title)
+                .font(.stv(12, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? STVTheme.accentOnPrimary : STVTheme.textSecondary)
+                .padding(.horizontal, DS.Space.md)
+                .frame(height: 30)
+                .background(active ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
+                .overlay(Capsule().stroke(active ? .clear : STVTheme.borderSubtle, lineWidth: 0.6))
         }
         .buttonStyle(.plain)
     }
@@ -924,7 +679,7 @@ struct AchievementsView: View {
                 .font(.stv(9))
                 .foregroundStyle(STVTheme.textTertiary)
         } else if !lit {
-            Text("\(spec.category.title)\(spec.category.outline.title) · \(spec.rarity.title)")
+            Text(spec.rarity.title)
                 .font(.stv(9))
                 .foregroundStyle(STVTheme.textTertiary)
         }
@@ -938,7 +693,7 @@ struct AchievementsView: View {
             detail = spec
         } label: {
             VStack(spacing: 6) {
-                BadgeMedal(spec: spec, tier: .regular, lit: lit, progress: lit ? nil : center.progress(for: spec))
+                BadgeMedal(spec: spec, size: 58, lit: lit)
                 Text(lit || !spec.hidden ? spec.name : "???")
                     .font(.stv(11, weight: lit ? .semibold : .regular))
                     .foregroundStyle(lit ? STVTheme.textPrimary : STVTheme.textTertiary)
@@ -949,7 +704,7 @@ struct AchievementsView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .padding(.horizontal, DS.Space.xs)
-            .background(STVTheme.card(opacity: cardOpacity).opacity(lit ? 1 : 0.6),
+            .background(STVTheme.bgCard.opacity(lit ? 1 : 0.6),
                         in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                 .stroke(lit ? spec.rarity.tint.opacity(0.38) : STVTheme.borderSubtle,
@@ -969,17 +724,16 @@ struct BadgeDetailSheet: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
     @State private var limitHint = false
-    @State private var draftLimit: Double?
 
     private var date: Date? { center.unlockedDate(spec.id) }
     private var isPinned: Bool { center.pinned.contains(spec.id) }
     private var blocked: Bool { !isPinned && center.isAtWornLimit }
 
     var body: some View {
-        VStack(spacing: DS.Space.s14) {
-            BadgeMedal(spec: spec, tier: .hero, lit: date != nil, progress: date == nil ? center.progress(for: spec) : nil)
+        VStack(spacing: 14) {
+            BadgeMedal(spec: spec, size: 96, lit: date != nil)
             Text(date != nil || !spec.hidden ? spec.name : "???")
-                .font(.stv(20, weight: .bold))
+                .font(.stv(19, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
             Text(spec.rarity.title)
                 .font(.stv(11, weight: .semibold))
@@ -1023,19 +777,18 @@ struct BadgeDetailSheet: View {
                         .font(.stv(11))
                         .foregroundStyle(STVTheme.textTertiary)
                         .multilineTextAlignment(.center)
-                    HStack(spacing: DS.Space.s10) {
+                    HStack(spacing: 10) {
                         Text("佩戴上限")
                             .font(.stv(11))
                             .foregroundStyle(STVTheme.textSecondary)
-                        ThrottledSlider(
+                        Slider(
                             value: Binding(get: { Double(center.wornLimit) },
                                            set: { center.setWornLimit(Int($0.rounded())) }),
-                            range: 1...Double(AchievementCenter.totalBadges),
-                            step: 1, releaseOnly: true,
-                            onDraft: { draftLimit = $0 }
+                            in: 1...Double(AchievementCenter.totalBadges),
+                            step: 1
                         )
                         .tint(STVTheme.accentPrimary)
-                        Text("\(draftLimit.map { Int($0.rounded()) } ?? center.wornLimit)/\(AchievementCenter.totalBadges)")
+                        Text("\(center.wornLimit)/\(AchievementCenter.totalBadges)")
                             .font(.stv(11, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(STVTheme.textSecondary)
@@ -1046,9 +799,47 @@ struct BadgeDetailSheet: View {
         }
         .padding(20)
         .background(STVTheme.sheet.ignoresSafeArea())
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents([.medium])
         .presentationDragIndicator(.hidden)
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
+    }
+}
+
+// MARK: - 佩戴徽章（账号卡内，数量由 wornLimit 决定）
+
+/// 账号卡底部的佩戴徽章区：只读展示（禁止点按编辑），说明行 + 单行横向滚动；
+/// 没佩戴徽章时整区不渲染、不留空白。佩戴调整在「个人资料与展示设置」的徽章组里。
+struct PinnedBadgesRow: View {
+    @ObservedObject private var center = AchievementCenter.shared
+
+    var body: some View {
+        if !center.wornBadges.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("佩戴徽章 · 共 \(center.wornBadges.count) 枚")
+                    .font(.stv(DS.FontSize.footnote, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.textTertiary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(center.wornBadges) { spec in
+                            BadgeMedal(spec: spec, size: 34, lit: true, showsLock: false)
+                                .accessibilityLabel(spec.name)
+                        }
+                    }
+                    .padding(.horizontal, 1)
+                    .padding(.vertical, 1)
+                }
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.92),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("profile.pinnedBadges")
+        }
     }
 }
 
@@ -1068,16 +859,10 @@ struct BadgeCelebrationOverlay: View {
                 Text(badges.count > 1 ? "解锁 \(badges.count) 枚成就" : "解锁新成就")
                     .font(.stv(12, weight: .semibold))
                     .foregroundStyle(STVTheme.textTertiary)
-                HStack(spacing: DS.Space.s14) {
-                    ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, spec in
+                HStack(spacing: 14) {
+                    ForEach(badges.prefix(3)) { spec in
                         VStack(spacing: 6) {
-                            BadgeMedal(spec: spec, tier: .celebration, lit: true, showsLock: false, worn: true)
-                                .scaleEffect(shown || reduceMotion ? 1 : 0.3)
-                                .rotationEffect(.degrees(shown || reduceMotion ? 0 : -14))
-                                .animation(reduceMotion ? nil
-                                           : .spring(response: 0.45, dampingFraction: 0.55)
-                                               .delay(Double(index) * 0.12),
-                                           value: shown)
+                            BadgeMedal(spec: spec, size: 66, lit: true, showsLock: false)
                             Text(spec.name)
                                 .font(.stv(11, weight: .semibold))
                                 .foregroundStyle(STVTheme.textPrimary)
@@ -1097,13 +882,12 @@ struct BadgeCelebrationOverlay: View {
                 .buttonStyle(.plain)
             }
             .padding(22)
-            .dsCard(DS.Radius.lg)
+            .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.8))
             .scaleEffect(shown ? 1 : (reduceMotion ? 1 : 0.9))
             .opacity(shown ? 1 : 0)
         }
         .onAppear {
-            // 新解锁只弹一次：弹窗出现即触发一次成功触觉，关闭后队列清空不再重弹。
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
             withAnimation(DS.motion(DS.continuityExpand, reduce: reduceMotion)) { shown = true }
         }
     }

@@ -74,7 +74,7 @@ final class AppFontStore: ObservableObject {
             if FileManager.default.fileExists(atPath: dest.path) { try? FileManager.default.removeItem(at: dest) }
             try FileManager.default.copyItem(at: url, to: dest)
         } catch {
-            lastError = "字体导入失败：\(userMessage(error))"
+            lastError = "字体导入失败：\(error.localizedDescription)"
             return nil
         }
 
@@ -139,7 +139,9 @@ final class AppFontStore: ObservableObject {
     }
 
     private static func loadFamilies() -> [Family] {
-        SafeStoreCodec.decodeArray(Family.self, defaultsKey: familiesKey) ?? []
+        guard let data = UserDefaults.standard.data(forKey: familiesKey),
+              let list = try? JSONDecoder().decode([Family].self, from: data) else { return [] }
+        return list
     }
 
     private static func saveFamilies(_ list: [Family]) {
@@ -159,42 +161,39 @@ final class AppFontStore: ObservableObject {
 }
 
 extension Font {
-    /// 全局字体唯一入口：设了自定义字体就用它，否则回落系统字体。
+    /// 全局字体入口：设了自定义字体就用它，否则回落系统字体。
     /// `design` 不是 `.default`（等宽代码块）时保持系统字体，避免等宽排版被打乱。
-    /// `.dsFont`（DesignKit）是它的 Dynamic Type 变体：先经 ScaledMetric
-    /// 缩放再进同一解析核心，不再双轨各写一份字体族/字重逻辑（收敛批3）。
     static func stv(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default, role: FontRole? = nil) -> Font {
-        // 全局字号倍率在这里收口（角色局部覆盖已删除），所有调用点自动跟随。
-        stvResolved(size: AppTextStore.scaled(size, role: role),
-                    weight: AppTextStore.weight(weight, role: role),
-                    design: design, role: role)
-    }
-
-    /// 解析核心：入参已是最终字号/字重，只负责字体族选择。
-    /// `dsFont` 的 ScaledMetric 路径直接调它，避免倍率被乘两次。
-    static func stvResolved(size: CGFloat, weight: Font.Weight,
-                            design: Font.Design = .default, role: FontRole? = nil) -> Font {
+        // 全局字号倍率 + 角色覆盖都在这里收口，所有调用点自动跟随。
+        let resolvedSize = AppTextStore.scaled(size, role: role)
+        let resolvedWeight = AppTextStore.weight(weight, role: role)
         if design == .default {
+            switch AppTextStore.familyResolution(role: role) {
+            case .custom(let roleFamily):
+                return .custom(roleFamily, size: resolvedSize).weight(resolvedWeight)
+            case .system:
+                return .system(size: resolvedSize, weight: resolvedWeight, design: design)
+            case .inherit:
+                break
+            }
             if let family = AppFontStore.activeFamily {
-                return .custom(family, size: size).weight(weight)
+                return .custom(family, size: resolvedSize).weight(resolvedWeight)
             }
         }
-        return .system(size: size, weight: weight, design: design)
+        return .system(size: resolvedSize, weight: resolvedWeight, design: design)
     }
 }
 
-/// 外观页「字体」面板。
+/// 设置 - 外观与主题 里的「自定义字体」面板。
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
     @ObservedObject private var text = AppTextStore.shared
+    @ObservedObject private var roles = AppFontRoleStore.shared
     @Environment(\.colorScheme) private var scheme
     @State private var message: String?
     @State private var showImporter = false
     /// 对比度过低、尚未应用的待确认字体颜色（拦截不落盘，确认后才写入当前模式那一份）。
     @State private var pendingLowContrast: PendingFontColor?
-    /// 字号滑杆草稿：百分比标签逐帧跟随；全局字号提交走 0.08s 节流
-    /// （整树重排是重计算），尾随补提交保证停住也落定。
-    @State private var draftScale: Double?
 
     private struct PendingFontColor {
         let color: Color
@@ -213,7 +212,7 @@ struct AppFontSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
                 fontRow(title: "系统字体", subtitle: "跟随 iOS 默认字体", id: nil)
                 ForEach(store.families) { family in
@@ -221,7 +220,8 @@ struct AppFontSettingsView: View {
                     fontRow(title: family.title, subtitle: family.fileName, id: family.id)
                 }
             }
-            .dsCard(DS.Radius.lg)
+            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
 
             Button {
                 DS.tick()
@@ -251,6 +251,30 @@ struct AppFontSettingsView: View {
             sizeCard
             fontColorCard
 
+            // 局部字体设置入口已移除，但旧存量/备份恢复的角色覆盖仍生效；
+            // 给一个清除入口，否则用户无处可清。
+            if roles.customisedCount > 0 {
+                Button(role: .destructive) {
+                    DS.tick()
+                    roles.resetAll()
+                    message = "已清除局部字体覆盖"
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "eraser")
+                        Text("清除局部字体覆盖（\(roles.customisedCount) 个角色）")
+                            .dsFont(14, .medium, relativeTo: .subheadline)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(STVTheme.accentWarm)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
             if let error = store.lastError {
                 Text(error)
                     .dsFont(12, relativeTo: .caption)
@@ -270,7 +294,7 @@ struct AppFontSettingsView: View {
                     message = store.lastError ?? "字体导入失败"
                 }
             case .failure(let error):
-                message = "打开文件失败：\(userMessage(error))"
+                message = "打开文件失败：\(error.localizedDescription)"
             }
         }
         .dsToast($message, icon: "checkmark.circle.fill", bottom: DS.Metric.toastSheetBottom)
@@ -286,7 +310,7 @@ struct AppFontSettingsView: View {
             store.select(id)
             message = "已切换到 \(title)"
         } label: {
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .dsFont(15, .medium, relativeTo: .subheadline)
@@ -300,11 +324,11 @@ struct AppFontSettingsView: View {
                 Spacer(minLength: 8)
                 if active {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.stv(17, weight: .semibold))
+                        .font(.stv(18, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                 }
             }
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, 14)
             .frame(height: 52)
             .contentShape(Rectangle())
         }
@@ -325,13 +349,13 @@ struct AppFontSettingsView: View {
 
     /// 快捷档位 + 滑块 + −/+ 步进 + 恢复默认；调整后全局即时生效。
     private var sizeCard: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("字体大小")
                     .dsFont(15, .medium, role: .body)
                     .foregroundStyle(STVTheme.text)
                 Spacer(minLength: 0)
-                Text(draftScale.map { "\(Int(($0 * 100).rounded()))%" } ?? text.percentTitle)
+                Text(text.percentTitle)
                     .dsFont(13, .semibold, relativeTo: .subheadline, role: .body)
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.accentPrimary)
@@ -363,9 +387,7 @@ struct AppFontSettingsView: View {
                                         set: { text.scaleValue = CGFloat($0) }),
                          range: Double(AppTextStore.minScale)...Double(AppTextStore.maxScale),
                          step: 0.01,
-                         tint: STVTheme.accentPrimary,
-                         commitInterval: 0.08,
-                         onDraft: { draftScale = $0 })
+                         tint: STVTheme.accentPrimary)
                 stepButton("plus") { text.nudge(1) }
             }
 
@@ -389,7 +411,8 @@ struct AppFontSettingsView: View {
             }
         }
         .padding(14)
-        .dsCard(DS.Radius.lg)
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
     }
 
     private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
@@ -411,10 +434,10 @@ struct AppFontSettingsView: View {
 
     /// 字体颜色：系统取色器选色即生效，次级/三级文字按不透明度自动分层；可一键恢复主题默认。
     /// 与当前模式页面背景对比度 < 2.5:1 的颜色先拦截不落盘，强警告确认后才应用，避免一键让全站文字消失。
-    /// 局部（角色）字体覆盖已删除（收敛批5），字体只有全局一份。
+    /// 「局部字体设置」入口已移除（后续新版本再做）；AppFontRoleStore 数据结构与已存偏好保留不动。
     private var fontColorCard: some View {
         let isAuto = text.fontColorHex(for: scheme) == nil
-        return VStack(alignment: .leading, spacing: DS.Space.s10) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("字体颜色")
                     .dsFont(15, .medium, role: .body)
@@ -425,7 +448,7 @@ struct AppFontSettingsView: View {
                     .monospacedDigit()
                     .foregroundStyle(STVTheme.tertiary)
             }
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 Text("自定义取色")
                     .dsFont(14, .medium, role: .body)
                     .foregroundStyle(STVTheme.text)
@@ -510,12 +533,13 @@ struct AppFontSettingsView: View {
                     .accessibilityIdentifier("font.color.resetLowContrast")
                 }
             }
-            Text("只设置当前\(scheme == .dark ? "深色" : "浅色")模式的字体颜色，另一模式在对应外观下设置。主文字用所选颜色，说明文字自动按透明度分层。\(STVTheme.backgroundActive ? "已开启背景时，实际效果还取决于背景图。" : "")")
+            Text("只设置当前\(scheme == .dark ? "深色" : "浅色")模式的字体颜色，另一模式在对应外观下设置。主文字用所选颜色，说明文字自动按透明度分层。\(STVTheme.backgroundActive ? "已开启自定义背景时，实际效果还取决于背景图。" : "")")
                 .dsFont(11, relativeTo: .caption2, role: .body)
                 .foregroundStyle(STVTheme.tertiary)
         }
         .padding(14)
-        .dsCard(DS.Radius.lg)
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.xl, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
     }
 
     /// 低于此对比度（与当前模式页面背景）拦截确认；2.5:1 以下主文字已接近不可读。
@@ -642,4 +666,18 @@ struct AppFontSettingsView: View {
         return 0.2126 * linear(components[0]) + 0.7152 * linear(components[1]) + 0.0722 * linear(components[2])
     }
 
+    private func pickFile() async {
+        var types: [UTType] = []
+        for ext in ["ttf", "otf", "ttc"] {
+            if let t = UTType(filenameExtension: ext) { types.append(t) }
+        }
+        types.append(.data)
+        let urls = await SystemFilePicker.pick(types: types)
+        guard let url = urls.first else { return }
+        if let family = store.importFont(from: url) {
+            message = "已导入并应用 \(family.title)"
+        } else if let error = store.lastError {
+            message = error
+        }
+    }
 }

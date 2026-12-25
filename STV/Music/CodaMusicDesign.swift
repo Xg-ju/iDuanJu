@@ -52,20 +52,20 @@ enum CodaTheme {
         STVTheme.bgClearButHittable
     }
 
-    static func groupedCanvas(_ s: ColorScheme, opacity: Double) -> Color {
+    static func groupedCanvas(_ s: ColorScheme) -> Color {
         // 自定义背景开启时走全站次级面 token（由卡片透明度派生），不再不透明盖死背景图。
-        if STVTheme.backgroundActive { return STVTheme.elevated(opacity: opacity) }
+        if STVTheme.backgroundActive { return STVTheme.elevated }
         return s == .dark ? Color(red: 0.055, green: 0.055, blue: 0.068) : Color(red: 0.942, green: 0.938, blue: 0.920)
     }
 
-    static func surface(_ s: ColorScheme, opacity: Double) -> Color {
+    static func surface(_ s: ColorScheme) -> Color {
         // 同上：开启背景时与全站 surface 同档（卡片透明度 -0.08），此前恒不透明。
-        if STVTheme.backgroundActive { return STVTheme.surface(opacity: opacity) }
+        if STVTheme.backgroundActive { return STVTheme.surface }
         return s == .dark ? Color(red: 0.078, green: 0.078, blue: 0.094) : .white
     }
 
-    static func sidebarSurface(_ s: ColorScheme, opacity: Double) -> Color {
-        if STVTheme.backgroundActive { return STVTheme.surface(opacity: opacity) }
+    static func sidebarSurface(_ s: ColorScheme) -> Color {
+        if STVTheme.backgroundActive { return STVTheme.surface }
         return s == .dark ? Color(red: 0.078, green: 0.078, blue: 0.094) : Color(red: 0.948, green: 0.944, blue: 0.926)
     }
 
@@ -83,10 +83,10 @@ enum CodaTheme {
         s == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.055)
     }
 
-    static func subtleFill(_ s: ColorScheme, opacity: Double) -> Color {
+    static func subtleFill(_ s: ColorScheme) -> Color {
         // 音乐页大块面板/货架卡底走这里：开启背景时改全站次级面 token，
         // 此前恒 ~0.05 alpha，与首页卡片 0.72 完全不在一档、滑杆也调不动它。
-        if STVTheme.backgroundActive { return STVTheme.elevated(opacity: opacity) }
+        if STVTheme.backgroundActive { return STVTheme.elevated }
         return s == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.032)
     }
 
@@ -102,7 +102,16 @@ enum CodaTheme {
         s == .dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : .white
     }
 
-    // Radius 已并入 DS.Radius（收敛批3）：海报 12 / 卡 16 / sheet 24。
+    enum Radius {
+        static let rowArt: CGFloat = 10
+        static let smallCard: CGFloat = 14
+        static let shelfCover: CGFloat = 18
+        static let tile: CGFloat = 16
+        static let panel: CGFloat = CodaConcentric.outer(inner: tile, inset: 12) // 28pt = 16 + 12
+        static let featured: CGFloat = CodaConcentric.outerForCircle(diameter: 32, inset: 10) // 26pt = 16 + 10
+        static let sidebar: CGFloat = 24
+        static let iPadBar: CGFloat = CodaConcentric.outer(inner: 12, inset: 10) // 22pt = 12 + 10
+    }
 
     static func rgb(_ hex: UInt32) -> Color {
         Color(
@@ -238,7 +247,6 @@ extension View {
 // MARK: - Native Liquid Glass / Clean Frosted Chrome for Coda Surfaces
 
 private struct CodaGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
-    @Environment(\.stvCardOpacity) private var cardOpacity
     let shape: S
     let interactive: Bool
     let onMedia: Bool
@@ -251,7 +259,7 @@ private struct CodaGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
             content
                 .background(
                     shape
-                        .fill(onMedia ? Color.black.opacity(0.82) : CodaTheme.surface(scheme, opacity: cardOpacity))
+                        .fill(onMedia ? Color.black.opacity(0.82) : CodaTheme.surface(scheme))
                         .overlay(shape.strokeBorder(CodaTheme.divider(scheme), lineWidth: 0.7))
                         .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.12), radius: 14, y: 6)
                 )
@@ -260,14 +268,6 @@ private struct CodaGlassSurfaceModifier<S: InsettableShape>: ViewModifier {
                 .liquidGlass(shape, tone: onMedia ? .clear : .regular, interactive: interactive, onMedia: onMedia)
                 .shadow(color: .black.opacity(onMedia ? 0.24 : (scheme == .dark ? 0.36 : 0.10)), radius: 16, y: 6)
         }
-    }
-}
-
-/// 横向贴合视图边界、纵向无限放行的裁剪形状（Rectangle().inset(by:)
-/// 只接受 CGFloat，无法表达单轴 inset，故用自定义 Shape）。
-private struct CodaHorizontalClipShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.minX, y: rect.minY - 10000, width: rect.width, height: rect.height + 20000))
     }
 }
 
@@ -283,14 +283,6 @@ extension View {
         } else {
             self
         }
-    }
-
-    /// 只裁横向溢出、纵向放行：音乐页根层用它把横滑货架（scrollClipDisabled
-    /// 放出的卡片/阴影）与 Cover Flow 侧卡挡在内容区左右缘内，侧边栏模式下
-    /// 不钻到左侧导航底下；同时不裁 canvas/backdrop 向状态栏/底部安全区的
-    /// 纵向出血（.clipped() 会把那部分一起切掉留缝）。
-    func codaClipHorizontalOverflow() -> some View {
-        clipShape(CodaHorizontalClipShape())
     }
 }
 
@@ -335,15 +327,14 @@ struct CodaSectionHeader<Trailing: View>: View {
 
     private var titleContent: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // 分区标题纯文字（手绘预算）：星星/涂鸦下划线不进分区标题。
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Text(title)
-                    .font(.stv(20, weight: .bold))
+                    .font(.stv(21, weight: .bold))
                     .foregroundStyle(CodaTheme.fg(scheme))
                 if showChevron {
                     Image(systemName: "chevron.right")
                         .font(.stv(14, weight: .bold))
-                        .foregroundStyle(CodaTheme.secondary(scheme))
+                        .foregroundStyle(CodaTheme.accent)
                 }
             }
             if let subtitle, !subtitle.isEmpty {
@@ -436,7 +427,7 @@ struct CodaQualityCapsule: View {
                     .frame(width: 14, height: 10)
             }
             Text(label)
-                .font(.stv(11, weight: .medium))
+                .font(.stv(10.5, weight: .medium))
                 .foregroundStyle(onDark ? Color.white.opacity(0.76) : CodaTheme.accent)
                 .lineLimit(1)
         }
@@ -582,7 +573,7 @@ struct CodaFeaturedCard: View {
                         .lineLimit(1)
                     if !isMix {
                         Text(headline)
-                            .font(.stv(17, weight: .bold))
+                            .font(.stv(16.5, weight: .bold))
                             .lineLimit(1)
                     }
                     Text(detail)
@@ -626,12 +617,12 @@ struct CodaFeaturedCard: View {
             }
             .foregroundStyle(.white)
             .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: CodaTheme.Radius.featured, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                RoundedRectangle(cornerRadius: CodaTheme.Radius.featured, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
             )
-            .codaConcentricContainer(radius: DS.Radius.lg)
+            .codaConcentricContainer(radius: CodaTheme.Radius.featured)
             .shadow(color: primaryTint.opacity(0.24), radius: 14, y: 7)
         }
         .buttonStyle(PressScale(scale: 0.975))
@@ -733,7 +724,7 @@ struct CodaListeningModeCard: View {
 
     var body: some View {
         let p = spec.palette
-        let shape = RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CodaTheme.Radius.tile, style: .continuous)
         Button(action: onTap) {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [p[0], p[3]], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -770,11 +761,11 @@ struct CodaListeningModeCard: View {
             }
             .frame(maxWidth: flexibleWidth ? .infinity : nil)
             .frame(width: flexibleWidth ? nil : side, height: side)
-            .codaConcentricClip(fallback: DS.Radius.lg)
-            .codaConcentricBorder(Color.white.opacity(0.18), lineWidth: 0.5, fallback: DS.Radius.lg)
+            .codaConcentricClip(fallback: CodaTheme.Radius.tile)
+            .codaConcentricBorder(Color.white.opacity(0.18), lineWidth: 0.5, fallback: CodaTheme.Radius.tile)
             .overlay {
                 if isCurrent {
-                    RoundedRectangle(cornerRadius: CodaConcentric.inner(outer: DS.Radius.lg, inset: 3), style: .continuous)
+                    RoundedRectangle(cornerRadius: CodaConcentric.inner(outer: CodaTheme.Radius.tile, inset: 3), style: .continuous)
                         .strokeBorder(Color.white.opacity(0.92), lineWidth: 1.5)
                         .padding(3)
                 }
@@ -936,9 +927,9 @@ struct CodaCoverFlowStage: View {
                                     if isCenter {
                                         HStack(spacing: 4) {
                                             Image(systemName: CodaTheme.sourceSymbol(for: track.source))
-                                                .font(.stv(11, weight: .bold))
+                                                .font(.stv(10.5, weight: .bold))
                                             Text(track.sourceDisplayLabel)
-                                                .font(.stv(11, weight: .bold))
+                                                .font(.stv(10.5, weight: .bold))
                                         }
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, DS.Space.sm)

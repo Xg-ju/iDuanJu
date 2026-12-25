@@ -6,8 +6,7 @@ import UIKit
 /// 全局强调色的唯一来源：所有「高亮」语义色（`accentPrimary` / `accentOnPrimary` / `accentSoftBackground`）
 /// 都从这里取值，不再有任何页面写死黄绿。
 ///
-/// 默认强调色为晴空青（收敛批3，只影响新装）；荧光绿降为普通预设
-/// （id 仍为 "default"，存量用户已选/未改的保持原样不被覆盖）。
+/// `selectedID == "default"` 表示沿用主题自带的荧光绿 / 橄榄绿（与改造前完全一致），
 /// 选中任一预设或自定义颜色后，全站高亮即时跟随。
 final class AppAccentStore: ObservableObject {
     static let shared = AppAccentStore()
@@ -25,19 +24,9 @@ final class AppAccentStore: ObservableObject {
         let dark: UIColor?
     }
 
-    /// 新装默认预设 id（晴空青）。
-    static let defaultPresetID = "cyan"
-
-    /// 预设色板（固定 9 个，顺序即展示顺序）：第一个是新装默认晴空青；
-    /// 荧光绿（id "default"，存量兼容）在末位，色值显式给出不再回落主题。
+    /// 预设色板（固定 8 个，顺序即展示顺序）：第一个是主题默认（nil 表示回落到 `STVTheme.accentBase`）。
     static let presets: [Preset] = [
-        Preset(id: "cyan", title: "晴空青",
-               light: UIColor(red: 0.024, green: 0.545, blue: 0.643, alpha: 1),
-               dark: UIColor(red: 0.353, green: 0.867, blue: 0.949, alpha: 1)),
-        // 鎏金：手绘金主题包的高亮，也可单独在「高亮」里选。
-        Preset(id: "gold", title: "鎏金",
-               light: UIColor(red: 0.620, green: 0.420, blue: 0.000, alpha: 1),
-               dark: UIColor(red: 0.961, green: 0.761, blue: 0.282, alpha: 1)),
+        Preset(id: "default", title: "荧光绿", light: nil, dark: nil),
         Preset(id: "red", title: "宝石红",
                light: UIColor(red: 0.812, green: 0.106, blue: 0.145, alpha: 1),
                dark: UIColor(red: 0.937, green: 0.239, blue: 0.271, alpha: 1)),
@@ -53,20 +42,19 @@ final class AppAccentStore: ObservableObject {
         Preset(id: "blue", title: "晴空蓝",
                light: UIColor(red: 0.145, green: 0.475, blue: 0.945, alpha: 1),
                dark: UIColor(red: 0.427, green: 0.686, blue: 1.000, alpha: 1)),
+        Preset(id: "cyan", title: "晴空青",
+               light: UIColor(red: 0.024, green: 0.545, blue: 0.643, alpha: 1),
+               dark: UIColor(red: 0.353, green: 0.867, blue: 0.949, alpha: 1)),
         Preset(id: "mint", title: "薄荷绿",
                light: UIColor(red: 0.086, green: 0.639, blue: 0.518, alpha: 1),
                dark: UIColor(red: 0.212, green: 0.831, blue: 0.678, alpha: 1)),
-        // 荧光绿 / 橄榄绿：原主题默认，降为预设（深色荧光、浅色橄榄，色值与旧 accentBase 一致）。
-        Preset(id: "default", title: "荧光绿",
-               light: UIColor(red: 0.310, green: 0.420, blue: 0.000, alpha: 1),
-               dark: UIColor(red: 0.784, green: 0.961, blue: 0.259, alpha: 1)),
     ]
 
     /// 自定义色块上限。
     static let maxCustomColors = 4
-    /// 色点合计上限（预设 9 + 智能 1 + 自定义 4）。
-    static let maxDots = 14
-    /// 智能色点的 id：跟着背景图取主色，没开背景时跟随系统蓝色。
+    /// 色点合计上限（预设 8 + 智能 1 + 自定义 4）。
+    static let maxDots = 13
+    /// 智能色点的 id：跟着自定义背景图取主色，没开背景时跟随系统蓝色。
     static let smartID = "smart"
 
     /// 供 `STVTheme` 这类非隔离上下文同步读取的生效值；nil = 跟随主题默认。
@@ -89,20 +77,7 @@ final class AppAccentStore: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        // 新默认只影响新装：从未选过色时，用存量标记区分——老用户（已有
-        // firstLaunch / onboarding 记录）保持荧光绿并落盘冻结，新装用晴空青。
-        // 已选过色的用户（key 存在）一律不动。
-        let saved: String
-        if let existing = d.string(forKey: Self.selectedKey) {
-            saved = existing
-        } else if d.object(forKey: "stv.profile.firstLaunch") != nil
-                    || d.object(forKey: "stv.onboarding.done") != nil {
-            saved = "default"
-            d.set(saved, forKey: Self.selectedKey)
-        } else {
-            saved = Self.defaultPresetID
-            d.set(saved, forKey: Self.selectedKey)
-        }
+        let saved = d.string(forKey: Self.selectedKey) ?? "default"
         let hex = d.string(forKey: Self.customKey)
         self.selectedID = saved
         self.customHex = hex
@@ -120,8 +95,8 @@ final class AppAccentStore: ObservableObject {
         Self.isBootstrapped = true
     }
 
-    /// 是否仍在使用默认强调色（晴空青）。
-    var isDefault: Bool { selectedID == Self.defaultPresetID }
+    /// 是否仍在使用主题自带颜色。
+    var isDefault: Bool { Self.resolve(id: selectedID, hex: customHex) == nil }
 
     /// 当前强调色的展示色（设置页色块用，跟随深浅色）。
     var displayColor: Color {
@@ -137,7 +112,7 @@ final class AppAccentStore: ObservableObject {
             // 自定义色显示它的名字（用户改过就用改过的名），不再统一写「自定义色」。
             return customHex.map { name(forHex: $0) } ?? "自定义色"
         }
-        return Self.presets.first { $0.id == selectedID }?.title ?? "晴空青"
+        return Self.presets.first { $0.id == selectedID }?.title ?? "荧光绿"
     }
 
     /// 色点列表清洗：只留合法 hex，忽略大小写去重，最多 `maxCustomColors` 个。
@@ -289,8 +264,7 @@ final class AppAccentStore: ObservableObject {
         Self.applyFromStores()
     }
 
-    /// 删除一个自定义色块；预设色不可删，正在用的这个被删时切到剩余的
-    /// 最后一个自定义色，没有剩余才回落默认强调色。
+    /// 删除一个自定义色块；预设色不可删，正在用的这个被删时回落到默认强调色。
     func deleteCustom(_ hex: String) {
         guard customColors.contains(where: { $0.uppercased() == hex.uppercased() }) else { return }
         customColors.removeAll { $0.uppercased() == hex.uppercased() }
@@ -314,17 +288,16 @@ final class AppAccentStore: ObservableObject {
         Self.applyFromStores()
     }
 
-    /// 恢复默认强调色（晴空青）。
+    /// 恢复默认强调色（回到主题自带黄绿）。
     func reset() {
-        selectedID = Self.defaultPresetID
-        UserDefaults.standard.set(Self.defaultPresetID, forKey: Self.selectedKey)
+        selectedID = "default"
+        UserDefaults.standard.set("default", forKey: Self.selectedKey)
         Self.applyFromStores()
     }
 
     func reloadFromDefaults() {
         let d = UserDefaults.standard
-        // 备份里没有强调色 key 时保持当前选择，不回落改色。
-        let saved = d.string(forKey: Self.selectedKey) ?? selectedID
+        let saved = d.string(forKey: Self.selectedKey) ?? "default"
         if selectedID != saved { selectedID = saved }
         let hex = d.string(forKey: Self.customKey)
         if customHex != hex { customHex = hex }
@@ -336,9 +309,6 @@ final class AppAccentStore: ObservableObject {
         }
         let clean = Self.sanitizedColors(colors)
         if customColors != clean { customColors = clean }
-        // 备份恢复后色名也要刷新，否则显示旧名/自动名。
-        let names = (d.dictionary(forKey: Self.namesKey) as? [String: String]) ?? [:]
-        if customNames != names { customNames = names }
         Self.applyFromStores()
     }
 
@@ -647,8 +617,6 @@ final class AppTextStore: ObservableObject {
     }
 
     private init() {
-        // 角色字体存量覆盖已删除（收敛批5）：旧键直接清掉，不再有局部字体覆盖。
-        UserDefaults.standard.removeObject(forKey: "stv.text.roles")
         let saved = UserDefaults.standard.object(forKey: Self.scaleKey) as? Double ?? 1
         let v = Self.clamp(CGFloat(saved))
         self.scaleValue = v
@@ -715,21 +683,41 @@ final class AppTextStore: ObservableObject {
         max((size * scale).rounded(), 8)
     }
 
-    /// 字号缩放（role 仅作调用点语义标记，局部覆盖已删除，恒吃全局倍率）。
+    /// 角色覆盖后的字号（role 为空则只吃全局倍率）。
     static func scaled(_ size: CGFloat, role: FontRole?) -> CGFloat {
-        scaled(size)
+        let local = role.flatMap { AppFontRoleStore.override(for: $0)?.scale }.map { CGFloat($0) } ?? scale
+        return max((size * local).rounded(), 8)
     }
 
-    /// 字重（局部覆盖已删除，原样返回）。
+    /// 角色覆盖后的字重。
     static func weight(_ weight: Font.Weight, role: FontRole?) -> Font.Weight {
-        weight
+        guard let raw = role.flatMap({ AppFontRoleStore.override(for: $0)?.weight }) else { return weight }
+        switch raw {
+        case 300: return .light
+        case 600: return .semibold
+        case 800: return .heavy
+        default: return .regular
+        }
+    }
+
+    /// 角色字体三态：跟随全局 / 固定系统字体 / 指定字体族。
+    /// 旧实现把 "system" 和「跟随全局」都交出 nil，调用方再 ?? 全局自定义，
+    /// 导致选了系统字体实际仍用全局自定义（哨兵失效）。
+    enum FamilyResolution {
+        case inherit
+        case system
+        case custom(String)
+    }
+
+    static func familyResolution(role: FontRole?) -> FamilyResolution {
+        guard let role, let family = AppFontRoleStore.override(for: role)?.family else { return .inherit }
+        return family == "system" ? .system : .custom(family)
     }
 }
 
-// MARK: - 字体角色标记（局部覆盖已删除，仅保留调用点语义）
+// MARK: - 局部（按角色）字体覆盖
 
-/// 界面角色标记：曾可单独覆盖字体 / 字号 / 字重，收敛批5已删除存量覆盖与解析，
-/// 枚举保留只为不 churn 全站 role: 调用点，取值不再影响渲染。
+/// 可以单独覆盖字体 / 字号 / 字重的界面角色。没设置的项一律「跟随全局」。
 enum FontRole: String, CaseIterable, Identifiable, Codable {
     case nav
     case title
@@ -766,5 +754,92 @@ enum FontRole: String, CaseIterable, Identifiable, Codable {
         case .badge: return "新剧角标、排行数字、成就徽章"
         case .sheet: return "弹窗标题与面板内容"
         }
+    }
+}
+
+/// 单个角色的覆盖值；全部为 nil 表示跟随全局。
+struct FontRoleOverride: Codable, Equatable {
+    var scale: Double? = nil
+    var weight: Int? = nil
+    /// nil = 跟随全局字体；"system" = 固定系统字体；其他 = 字体族名。
+    var family: String? = nil
+
+    var isInherited: Bool { scale == nil && weight == nil && family == nil }
+}
+
+final class AppFontRoleStore: ObservableObject {
+    static let shared = AppFontRoleStore()
+    static let key = "stv.text.roles"
+
+    /// 供 `Font.stv` 同步读取。
+    nonisolated(unsafe) static var snapshot: [String: FontRoleOverride] = [:]
+
+    @Published private(set) var overrides: [String: FontRoleOverride]
+
+    private init() {
+        let loaded = Self.load()
+        self.overrides = loaded
+        Self.snapshot = loaded
+    }
+
+    static func override(for role: FontRole) -> FontRoleOverride? {
+        snapshot[role.rawValue]
+    }
+
+    func override(for role: FontRole) -> FontRoleOverride? { overrides[role.rawValue] }
+
+    func set(_ value: FontRoleOverride?, for role: FontRole) {
+        if let value, !value.isInherited {
+            overrides[role.rawValue] = value
+        } else {
+            overrides.removeValue(forKey: role.rawValue)
+        }
+        Self.persist(overrides)
+    }
+
+    func reset(_ role: FontRole) {
+        overrides.removeValue(forKey: role.rawValue)
+        Self.persist(overrides)
+    }
+
+    func resetAll() {
+        overrides.removeAll()
+        Self.persist(overrides)
+    }
+
+    func reloadFromDefaults() {
+        let loaded = Self.load()
+        if overrides != loaded { overrides = loaded }
+        Self.snapshot = loaded
+    }
+
+    /// 已覆盖的角色数量，给入口行显示摘要。
+    var customisedCount: Int { overrides.count }
+
+    /// 导出成 JSON 字符串，供 `.idjbackup` 存放（不依赖内部类型版本）。
+    func exportJSONString() -> String? {
+        // 空覆盖导出空字符串：恢复时据此清空本机存量；旧备份 nil = 无此字段、保持现值。
+        guard !overrides.isEmpty else { return "" }
+        guard let data = try? JSONEncoder().encode(overrides) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func load() -> [String: FontRoleOverride] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) else { return [:] }
+        return map
+    }
+
+    private static func persist(_ map: [String: FontRoleOverride]) {
+        snapshot = map
+        guard let data = try? JSONEncoder().encode(map) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    static func persistFromBackup(_ map: [String: FontRoleOverride]) {
+        snapshot = map
+        shared.overrides = map
+        guard let data = try? JSONEncoder().encode(map) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }

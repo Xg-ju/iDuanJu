@@ -70,7 +70,7 @@ actor MusicProviderHub {
         let plugins = PluginStore.musicPlugins()
         let mfPlugins = MusicFreePluginStore.enabledPluginsSync()
         guard !plugins.isEmpty || !mfPlugins.isEmpty else {
-            return DailyRecResult(tracks: [], isPersonalized: false, subtitle: "还没有安装音乐插件")
+            return DailyRecResult(tracks: [], isPersonalized: false, subtitle: "暂未安装音乐插件")
         }
         let cal = Calendar.current
         let now = Date()
@@ -107,7 +107,7 @@ actor MusicProviderHub {
             return result
         }
         if !publicTracks.isEmpty {
-            let dedup = PluginOut.unique(publicTracks) { $0.identityKey }
+            let dedup = PluginOut.unique(publicTracks) { "\($0.title.lowercased())|\($0.primaryArtistName.lowercased())" }
             let result = DailyRecResult(
                 tracks: Array(dedup.prefix(30)),
                 isPersonalized: false,
@@ -130,7 +130,7 @@ actor MusicProviderHub {
                     let list = buckets[(bIdx + daySeed) % buckets.count]
                     let pos = (depth + (daySeed * 3 + bIdx * 5)) % list.count
                     let t = list[pos]
-                    if seenKey.insert(t.identityKey).inserted {
+                    if seenKey.insert("\(t.title.lowercased())|\(t.primaryArtistName.lowercased())").inserted {
                         picked.append(t)
                     }
                 }

@@ -1,9 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 自绘取色弹窗：光谱圆盘 + 亮度滑块 + 系统取色 + Hex 输入。
-/// 样式与「高亮」sheet（AccentPaletteSheet）对齐：同预览卡、同卡片面、
-/// 同行入口样式；不再重复一排预设色点（预设在高亮 sheet 的网格里选，这里只管自定义）。
+/// 自绘取色弹窗：网格色块 + 光谱圆盘 + 亮度滑块 + Hex 输入。
 /// 点「完成」一定落盘成色块并立即设为当前高亮（不再出现「选了色但没保存」）。
 struct AccentPickerSheet: View {
     /// 传 nil = 新增；传旧 hex = 长按编辑该色块。
@@ -24,7 +22,7 @@ struct AccentPickerSheet: View {
     }
 
     private var currentHex: String {
-        AppAccentStore.normalizedHex(hexText) ?? AppAccentStore.hex(UIColor(currentColor)) ?? "#068BA4"
+        AppAccentStore.normalizedHex(hexText) ?? AppAccentStore.hex(UIColor(currentColor)) ?? "#C8F542"
     }
 
     var body: some View {
@@ -33,103 +31,55 @@ struct AccentPickerSheet: View {
             onCancel: { dismiss() },
             onConfirm: { commit() }
         ) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 preview
-                wheelCard
+                wheel
                 systemPickerRow
+                brightnessSlider
+                hexField
+                swatchGrid
                 if let errorText {
                     Text(errorText)
-                        .font(.stv(12))
+                        .dsFont(12, relativeTo: .caption, role: .body)
                         .foregroundStyle(STVTheme.danger)
                         .padding(.horizontal, DS.Space.xxs)
                 }
                 Text("最多 \(AppAccentStore.maxCustomColors) 个自定义色，合计 \(AppAccentStore.maxDots) 个色点。长按色点可以编辑或删除。")
-                    .font(.stv(11))
+                    .dsFont(11, relativeTo: .caption2, role: .body)
                     .foregroundStyle(STVTheme.textTertiary)
-                    .padding(.horizontal, DS.Space.xxs)
             }
-            .padding(.horizontal, DS.Space.page)
-            .padding(.top, 14)
+            .padding(16)
         }
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .onAppear(perform: load)
     }
 
     // MARK: 预览
 
-    /// 与高亮 sheet 顶部预览卡同构：小标题 + 名称/hex + 主按钮/chip 样本，
-    /// 样本色用正在编辑的草稿色（还没落盘），完成才应用到全站。
     private var preview: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(editingHex == nil ? "新颜色" : "编辑颜色")
-                        .font(.stv(11))
-                        .foregroundStyle(STVTheme.textTertiary)
-                    Text(currentHex.uppercased())
-                        .font(.stv(15, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(STVTheme.textPrimary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text("完成时应用到全站高亮")
-                    .font(.stv(11))
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().fill(currentColor)
+                Circle().strokeBorder(AppAccentStore.onColor(forHexValue: currentHex, dark: false).opacity(0.35), lineWidth: 1)
+                Image(systemName: "checkmark")
+                    .font(.stv(16, weight: .heavy))
+                    .foregroundStyle(AppAccentStore.onColor(forHexValue: currentHex, dark: false))
+            }
+            .frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(currentHex)
+                    .font(.stv(16, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(STVTheme.textPrimary)
+                Text("这一颜色会立即应用到全站高亮")
+                    .dsFont(11, relativeTo: .caption2, role: .body)
                     .foregroundStyle(STVTheme.textTertiary)
-                    .lineLimit(1)
             }
-            HStack(spacing: DS.Space.s10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "play.fill")
-                        .font(.stv(11, weight: .bold))
-                    Text("立即播放")
-                        .font(.stv(14, weight: .semibold))
-                }
-                .foregroundStyle(AppAccentStore.onColor(forHexValue: currentHex, dark: false))
-                .padding(.horizontal, DS.Space.page)
-                .frame(height: 40)
-                .background(currentColor, in: Capsule())
-                .accessibilityHidden(true)
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark")
-                        .font(.stv(10, weight: .bold))
-                    Text("已关注")
-                        .font(.stv(13, weight: .medium))
-                }
-                .foregroundStyle(currentColor)
-                .padding(.horizontal, DS.Space.md)
-                .frame(height: 34)
-                .background(currentColor.opacity(0.16), in: Capsule())
-                .overlay(Capsule().strokeBorder(currentColor.opacity(0.45), lineWidth: 1))
-                .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                ZStack {
-                    Circle().fill(currentColor)
-                    Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8)
-                    Image(systemName: "checkmark")
-                        .font(.stv(13, weight: .heavy))
-                        .foregroundStyle(AppAccentStore.onColor(forHexValue: currentHex, dark: false))
-                }
-                .frame(width: 40, height: 40)
-                .accessibilityHidden(true)
-            }
+            Spacer(minLength: 0)
         }
-        .padding(16)
-        .dsCard(DS.Radius.lg)
     }
 
     // MARK: 光谱圆盘
-
-    /// 圆盘 + 亮度 + Hex 收进一张与色点网格同款的卡（bgCard / xl 圆角 / borderSubtle）。
-    private var wheelCard: some View {
-        VStack(spacing: DS.Space.s14) {
-            wheel
-            brightnessSlider
-            hexField
-        }
-        .padding(16)
-        .dsCard(DS.Radius.lg)
-    }
 
     private var wheel: some View {
         GeometryReader { geo in
@@ -193,7 +143,7 @@ struct AccentPickerSheet: View {
 
     /// 圆盘下方增加系统取色入口：色轮/滑杆/取色器都可精细选，选完同步回圆盘与 Hex。
     private var systemPickerRow: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             ColorPicker(selection: Binding(
                 get: { currentColor },
                 set: { color in
@@ -202,34 +152,34 @@ struct AccentPickerSheet: View {
                     }
                 }
             ), supportsOpacity: false) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("系统取色器")
-                        .font(.stv(15, weight: .medium))
-                        .foregroundStyle(STVTheme.textPrimary)
-                    Text("系统色轮 · 滑杆 · 取色器精细选色")
-                        .font(.stv(11))
-                        .foregroundStyle(STVTheme.textTertiary)
-                }
+                Text("自定义取色")
+                    .dsFont(14, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
             }
             .accessibilityIdentifier("accent.picker.system")
+            Spacer(minLength: 0)
+            Text("系统色轮精细选色")
+                .dsFont(11, relativeTo: .caption2, role: .body)
+                .foregroundStyle(STVTheme.textTertiary)
         }
-        .padding(.horizontal, DS.Space.page)
-        .frame(height: 58)
-        .dsCard(DS.Radius.lg)
+        .padding(.horizontal, DS.Space.md)
+        .frame(height: 46)
+        .background(STVTheme.glassBackground, in: Capsule())
+        .overlay(Capsule().stroke(STVTheme.cardBorder, lineWidth: 0.7))
     }
 
     // MARK: 亮度
 
     private var brightnessSlider: some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Image(systemName: "sun.min")
                 .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textTertiary)
-            ThrottledSlider(value: Binding(get: { brightness },
+            Slider(value: Binding(get: { brightness },
                                   set: { value in
                                       brightness = value
                                       syncHexFromHSB()
-                                  }), range: 0.05...1, commitInterval: 0)
+                                  }), in: 0.05...1)
                 .tint(currentColor)
                 .accessibilityLabel("亮度")
             Image(systemName: "sun.max")
@@ -242,7 +192,7 @@ struct AccentPickerSheet: View {
 
     private var hexField: some View {
         HStack(spacing: 8) {
-            TextField("#068BA4", text: $hexText)
+            TextField("#C8F542", text: $hexText)
                 .font(.stv(15, weight: .medium, design: .monospaced))
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
@@ -264,11 +214,40 @@ struct AccentPickerSheet: View {
                 Text("应用")
                     .dsFont(13, .semibold, role: .button)
                     .foregroundStyle(STVTheme.accentOnPrimary)
-                    .padding(.horizontal, DS.Space.page)
+                    .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(STVTheme.accentPrimary, in: Capsule())
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: 网格
+
+    private static let grid: [String] = [
+        "#C8F542", "#7ED957", "#2ED573", "#1EB980", "#0FBFCF", "#2D9CFF", "#5B6BFF", "#8E5BFF",
+        "#C04BFF", "#FF4FA3", "#FF5C5C", "#FF7A1A", "#FFB020", "#FFD84D", "#F2F2F2", "#B9BEC7",
+    ]
+
+    private var swatchGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 8), spacing: 10) {
+            ForEach(Self.grid, id: \.self) { hex in
+                Button {
+                    applyHex(hex, updateField: true)
+                } label: {
+                    Circle()
+                        .fill(AppAccentStore.fill(forHex: hex))
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            if currentHex.uppercased() == hex.uppercased() {
+                                Circle().strokeBorder(STVTheme.textPrimary, lineWidth: 1.6).padding(-2)
+                            }
+                        }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(hex)
+            }
         }
     }
 
@@ -277,7 +256,7 @@ struct AccentPickerSheet: View {
     private func load() {
         guard !didLoad else { return }
         didLoad = true
-        let start = editingHex ?? accent.customHex ?? "#068BA4"
+        let start = editingHex ?? accent.customHex ?? "#C8F542"
         applyHex(start, updateField: true)
     }
 
@@ -299,12 +278,6 @@ struct AccentPickerSheet: View {
     }
 
     private func commit() {
-        // Hex 框里是非法值时明确报错，不静默提交圆盘的另一个颜色。
-        let typed = hexText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !typed.isEmpty, AppAccentStore.normalizedHex(typed) == nil {
-            errorText = "Hex 不合法，用 #RRGGBB 或 3 位缩写"
-            return
-        }
         let hex = currentHex
         guard AppAccentStore.color(fromHex: hex) != nil else {
             errorText = "Hex 不合法，用 #RRGGBB 或 3 位缩写"

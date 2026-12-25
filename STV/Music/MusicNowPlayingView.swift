@@ -65,13 +65,13 @@ struct MusicMiniPlayerBar: View {
     }
 
     private func phoneFloatingCapsule(track: MusicTrack) -> some View {
-        HStack(spacing: DS.Space.s10) {
+        HStack(spacing: 10) {
             Button {
                 withAnimation(DS.motion(DS.continuityExpand, reduce: reduceMotion)) {
                     player.showFullPlayer = true
                 }
             } label: {
-                HStack(spacing: DS.Space.s10) {
+                HStack(spacing: 10) {
                     // Exact geometric concentricity inside 56pt Capsule (R=28):
                     // 40pt circular cover (R=20) + 8pt leading/top/bottom inset == 28pt capsule arc.
                     YMCoverImage(url: track.coverURL, isCircle: true)
@@ -102,27 +102,13 @@ struct MusicMiniPlayerBar: View {
             .buttonStyle(.plain)
 
             HStack(spacing: 2) {
-                Button { store.toggleFavorite(track) } label: {
-                    let fav = store.isFavorite(track)
-                    Image(systemName: fav ? "heart.fill" : "heart")
-                        .font(.stv(15, weight: .medium))
-                        .foregroundStyle(fav ? CodaTheme.heart : CodaTheme.secondary(scheme))
-                        .frame(width: 30, height: 34)
+                Button { player.previousTrack() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.stv(14, weight: .medium))
+                        .foregroundStyle(CodaTheme.fg(scheme).opacity(0.78))
+                        .frame(width: 32, height: 34)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(store.isFavorite(track) ? "取消收藏" : "收藏")
-
-                // Narrowest phones drop 上一首 so title + fav/play/next/close fit.
-                if layout.width >= 350 {
-                    Button { player.previousTrack() } label: {
-                        Image(systemName: "backward.fill")
-                            .font(.stv(14, weight: .medium))
-                            .foregroundStyle(CodaTheme.fg(scheme).opacity(0.78))
-                            .frame(width: 32, height: 34)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("上一首")
-                }
 
                 if player.isLoading {
                     DSSpinner(size: 18, tint: CodaTheme.accent).frame(width: 34, height: 34)
@@ -144,24 +130,7 @@ struct MusicMiniPlayerBar: View {
                         .frame(width: 32, height: 34)
                 }
                 .buttonStyle(.plain)
-
-                Button {
-                    withAnimation(DS.motion(.easeOut(duration: 0.2), reduce: reduceMotion)) { player.dismissMiniBar() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.stv(12, weight: .bold))
-                        .foregroundStyle(CodaTheme.secondary(scheme))
-                        .frame(width: 28, height: 34)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("关闭迷你播放器")
             }
-        }
-        .overlay(alignment: .bottom) {
-            MiniBarProgressLine(clock: player.clock)
-                .padding(.horizontal, 22)
-                .padding(.bottom, 3)
-                .allowsHitTesting(false)
         }
         .padding(.leading, embeddedInTabAccessory ? 10 : 8)
         .padding(.trailing, embeddedInTabAccessory ? 10 : 8)
@@ -191,9 +160,9 @@ struct MusicMiniPlayerBar: View {
     private func iPadDockedBar(track: MusicTrack) -> some View {
         // Exact concentricity: 62pt bar (R=22) -> 10pt vertical/leading inset -> 42pt cover (R=12).
         let barInset: CGFloat = 10
-        let coverRadius = CodaConcentric.inner(outer: DS.Radius.xxl, inset: barInset) // 14pt
-        let shape = RoundedRectangle(cornerRadius: DS.Radius.xxl, style: .continuous)
-        return HStack(spacing: DS.Space.s14) {
+        let coverRadius = CodaConcentric.inner(outer: CodaTheme.Radius.iPadBar, inset: barInset) // 12pt
+        let shape = RoundedRectangle(cornerRadius: CodaTheme.Radius.iPadBar, style: .continuous)
+        return HStack(spacing: 14) {
             Button {
                 withAnimation(DS.motion(DS.continuityExpand, reduce: reduceMotion)) {
                     player.showFullPlayer = true
@@ -252,7 +221,7 @@ struct MusicMiniPlayerBar: View {
                 } else {
                     Button { player.togglePlayPause() } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.stv(20, weight: .semibold))
+                            .font(.stv(21, weight: .semibold))
                             .foregroundStyle(CodaTheme.fg(scheme))
                             .frame(width: 38, height: 38)
                     }
@@ -274,49 +243,19 @@ struct MusicMiniPlayerBar: View {
                     }
                 } label: {
                     Image(systemName: "quote.bubble")
-                        .font(.stv(15, weight: .medium))
+                        .font(.stv(16, weight: .medium))
                         .foregroundStyle(CodaTheme.secondary(scheme))
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("歌词")
-
-                Button {
-                    withAnimation(DS.motion(.easeOut(duration: 0.2), reduce: reduceMotion)) { player.dismissMiniBar() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.stv(13, weight: .bold))
-                        .foregroundStyle(CodaTheme.secondary(scheme))
-                        .frame(width: 32, height: 36)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("关闭迷你播放器")
             }
         }
         .padding(.leading, barInset)
         .padding(.trailing, 12)
         .frame(height: 62)
         .codaGlassSurface(shape)
-        .codaConcentricContainer(radius: DS.Radius.xxl)
+        .codaConcentricContainer(radius: CodaTheme.Radius.iPadBar)
         .musicContinuityMatch("music.container", in: playerNS)
-    }
-}
-
-/// Thin non-interactive progress line for the phone capsule (the iPad bar
-/// has the seekable rail); observes the clock alone so ticks stay cheap.
-private struct MiniBarProgressLine: View {
-    @ObservedObject var clock: MusicPlaybackClock
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let frac = clock.duration > 0 ? min(max(clock.currentTime / clock.duration, 0), 1) : 0
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(CodaTheme.fg(scheme).opacity(0.14))
-                Capsule().fill(CodaTheme.accent).frame(width: geo.size.width * frac)
-            }
-        }
-        .frame(height: 3)
-        .accessibilityHidden(true)
     }
 }
 
@@ -371,7 +310,7 @@ struct ReaderMusicMiniBar: View {
 
     var body: some View {
         if let track = player.currentTrack, !player.miniBarDismissed {
-            HStack(spacing: DS.Space.s10) {
+            HStack(spacing: 10) {
                 Button { player.showFullPlayer = true } label: {
                     HStack(spacing: 8) {
                         YMCoverImage(url: track.coverURL, corner: DS.Radius.xs)
@@ -383,7 +322,7 @@ struct ReaderMusicMiniBar: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Text(track.artist)
-                                .font(.stv(11))
+                                .font(.stv(10.5))
                                 .foregroundStyle(.white.opacity(0.68))
                                 .lineLimit(1)
                         }
@@ -460,10 +399,6 @@ struct MusicNowPlayingView: View {
     @State private var showQueueSheet = false
     @State private var showSleepSheet = false
     @State private var alternatives: [MusicAlternative] = []
-    /// Which track `alternatives` belongs to; a previous song's lines must
-    /// never be shown (or tapped) for the current one.
-    @State private var alternativesTrackId: String?
-    @State private var alternativesGeneration = 0
     @State private var loadingAlts = false
     @State private var dismissDragY: CGFloat = 0
     @State private var isDraggingDismiss = false
@@ -508,8 +443,17 @@ struct MusicNowPlayingView: View {
                         codaPhonePortraitStage(track: track, size: geo.size)
                     }
                 } else {
-                    DSEmptyState("还没有正在播放的歌曲", systemImage: "music.note",
-                                 actionTitle: "关闭", onDark: true) { closePlayer() }
+                    VStack(spacing: 14) {
+                        Text("暂无正在播放的歌曲")
+                            .font(.stv(16, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.72))
+                        Button("关闭") { closePlayer() }
+                            .font(.stv(14, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, DS.Space.xl)
+                            .frame(height: 42)
+                            .background(Capsule().fill(.white))
+                    }
                 }
             }
             .clipShape(MusicOverlayClipShape(radius: dragCorner, insets: geo.safeAreaInsets))
@@ -553,18 +497,6 @@ struct MusicNowPlayingView: View {
                 interactiveDragProgress?.wrappedValue = 0
             }
             .environment(\.colorScheme, .dark)
-        }
-        .compatOnChange(of: player.currentTrack?.id) { _ in
-            // Song changed under an open tools panel / sheet: drop the old
-            // song's lines immediately, re-probe if the panel is showing.
-            guard alternativesTrackId != player.currentTrack?.id else { return }
-            alternativesGeneration += 1
-            alternatives = []
-            alternativesTrackId = nil
-            loadingAlts = false
-            if rightPanel == .tools, let track = player.currentTrack {
-                loadAlternatives(for: track)
-            }
         }
         .sheet(isPresented: $showSignalSheet) {
             signalPathSheet.preferredColorScheme(.dark)
@@ -657,7 +589,7 @@ struct MusicNowPlayingView: View {
 
                         codaPanelToggle(icon: "slider.vertical.3", active: rightPanel == .tools) {
                             withAnimation(.easeInOut(duration: 0.22)) { rightPanel = .tools }
-                            if alternativesTrackId != track.id { loadAlternatives(for: track) }
+                            if alternatives.isEmpty { loadAlternatives(for: track) }
                         }
                         codaPanelToggle(icon: "list.bullet", active: rightPanel == .queue) {
                             withAnimation(.easeInOut(duration: 0.22)) { rightPanel = .queue }
@@ -797,7 +729,7 @@ struct MusicNowPlayingView: View {
                         }
                     } label: {
                         YMCoverImage(url: track.coverURL, corner: DS.Radius.md)
-                            .dsPosterFrame(DS.Poster.Square.row)
+                            .frame(width: 60, height: 60)
                             .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
                             .musicContinuityMatch("music.cover", in: playerNS)
                     }
@@ -819,7 +751,7 @@ struct MusicNowPlayingView: View {
                     Button { store.toggleFavorite(track) } label: {
                         let fav = store.isFavorite(track)
                         Image(systemName: fav ? "heart.fill" : "heart")
-                            .font(.stv(20, weight: .medium))
+                            .font(.stv(19, weight: .medium))
                             .foregroundStyle(fav ? CodaTheme.heart : .white.opacity(0.82))
                             .frame(width: 36, height: 36)
                     }
@@ -916,7 +848,7 @@ struct MusicNowPlayingView: View {
                 HStack(spacing: 0) {
                     ZStack {
                         Image(systemName: audioRoute.symbolName)
-                            .font(.stv(17, weight: .medium))
+                            .font(.stv(18, weight: .medium))
                             .foregroundStyle(.white.opacity(0.76))
                         MusicRoutePickerButton(tint: .clear)
                             .frame(width: 40, height: 40)
@@ -953,7 +885,7 @@ struct MusicNowPlayingView: View {
     // MARK: - Shared Coda Player Controls
 
     private func codaTrackInfoRow(track: MusicTrack, titleSize: CGFloat, artistSize: CGFloat) -> some View {
-        HStack(alignment: .center, spacing: DS.Space.s10) {
+        HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
                     .font(.stv(titleSize, weight: .bold))
@@ -1028,7 +960,7 @@ struct MusicNowPlayingView: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.stv(15, weight: .semibold))
+                .font(.stv(16, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.84))
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(Color.white.opacity(0.14)))
@@ -1134,7 +1066,7 @@ struct MusicNowPlayingView: View {
     private func codaPanelToggle(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.stv(17, weight: .medium))
+                .font(.stv(18, weight: .medium))
                 .foregroundStyle(.white.opacity(active ? 1.0 : 0.65))
                 .frame(width: 38, height: 36)
                 .background(
@@ -1148,7 +1080,7 @@ struct MusicNowPlayingView: View {
     private func codaPortraitUtilityBtn(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.stv(17, weight: .medium))
+                .font(.stv(18, weight: .medium))
                 .foregroundStyle(.white.opacity(active ? 1.0 : 0.68))
                 .frame(width: 40, height: 36)
                 .background(
@@ -1178,15 +1110,16 @@ struct MusicNowPlayingView: View {
 
             if player.queue.isEmpty {
                 Spacer()
-                DSEmptyState("还没有播放队列", systemImage: "list.bullet", compact: true, onDark: true)
+                Text("当前播放队列为空")
+                    .font(.stv(15))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(maxWidth: .infinity)
                 Spacer()
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 4) {
-                        // 同一首歌可多次入队：用下标作标识，移除也按下标，
-                        // 不按 trackId（会删错/标识冲突）。
-                        ForEach(Array(player.queue.enumerated()), id: \.offset) { idx, t in
-                            let on = player.currentIndex == idx
+                        ForEach(player.queue) { t in
+                            let on = player.currentTrack?.id == t.id
                             HStack(spacing: 12) {
                                 Button {
                                     player.play(track: t, in: player.queue)
@@ -1215,7 +1148,7 @@ struct MusicNowPlayingView: View {
 
                                 Button {
                                     withAnimation(.easeOut(duration: 0.2)) {
-                                        player.removeFromQueue(at: idx)
+                                        player.removeFromQueue(trackId: t.id)
                                     }
                                 } label: {
                                     Image(systemName: "xmark")
@@ -1260,7 +1193,7 @@ struct MusicNowPlayingView: View {
                     .foregroundStyle(.white)
                     .padding(.top, 10)
 
-                HStack(spacing: DS.Space.s10) {
+                HStack(spacing: 10) {
                     Button { showSignalSheet = true } label: {
                         Label("音质与链路", systemImage: "waveform")
                             .font(.stv(DS.FontSize.chip, weight: .semibold))
@@ -1295,7 +1228,7 @@ struct MusicNowPlayingView: View {
                     .buttonStyle(.plain)
                 }
 
-                VStack(alignment: .leading, spacing: DS.Space.s10) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("可用音源线路")
                             .font(.stv(14, weight: .semibold))
@@ -1398,19 +1331,13 @@ struct MusicNowPlayingView: View {
     }
 
     private func loadAlternatives(for track: MusicTrack) {
-        alternativesGeneration += 1
-        let gen = alternativesGeneration
-        alternatives = []
-        alternativesTrackId = track.id
         loadingAlts = true
         let enabled = store.enabledOnlineSources
         let nas = store.nasConfigs
         var cookies: [MusicSourceKind: String] = [:]
         for p in store.sourcePrefs { if let c = p.customCookie { cookies[p.kind] = c } }
         Task {
-            let found = await MusicProviderHub.shared.findAlternatives(for: track, cookies: cookies, enabledSources: enabled, nasConfigs: nas)
-            guard gen == alternativesGeneration, player.currentTrack?.id == track.id else { return }
-            alternatives = found
+            alternatives = await MusicProviderHub.shared.findAlternatives(for: track, cookies: cookies, enabledSources: enabled, nasConfigs: nas)
             loadingAlts = false
         }
     }
@@ -1418,10 +1345,10 @@ struct MusicNowPlayingView: View {
     private var signalPathSheet: some View {
         let activeSource = player.currentTrack?.source ?? .netease
         let tiers = MusicAudioQuality.supportedQualities(for: activeSource)
-        return AppModalContainer("音质切换与信号链路", subtitle: "\(activeSource.fullName) · \(audioRoute.shortDeviceBadge)") {
+        return DSSheet("音质切换与信号链路", subtitle: "\(activeSource.fullName) · \(audioRoute.shortDeviceBadge)") {
             ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.s14) {
-                    HStack(spacing: DS.Space.s10) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 10) {
                         Image(systemName: audioRoute.symbolName)
                             .font(.stv(17, weight: .semibold))
                             .foregroundStyle(audioRoute.isWiredOrDAC ? CodaTheme.accent : .white.opacity(0.82))
@@ -1466,7 +1393,7 @@ struct MusicNowPlayingView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
                                             Text(q.platformLabel(for: activeSource))
-                                                .font(.stv(15, weight: .bold))
+                                                .font(.stv(14.5, weight: .bold))
                                                 .foregroundStyle(selected ? CodaTheme.accent : .primary)
                                             if q == .hires || q == .lossless {
                                                 Text(q == .hires ? "HR" : "SQ")
@@ -1492,7 +1419,7 @@ struct MusicNowPlayingView: View {
                                     Spacer()
                                     if selected {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .font(.stv(17))
+                                            .font(.stv(18))
                                             .foregroundStyle(CodaTheme.accent)
                                     }
                                 }
@@ -1538,7 +1465,7 @@ struct MusicNowPlayingView: View {
             Circle().fill(accent ? CodaTheme.accent : Color.white.opacity(0.35)).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.stv(12, weight: .semibold)).foregroundStyle(.secondary)
-                Text(detail).font(.stv(15, weight: .medium))
+                Text(detail).font(.stv(14.5, weight: .medium))
             }
             Spacer()
         }
@@ -1547,7 +1474,7 @@ struct MusicNowPlayingView: View {
     }
 
     private var alternativesSheet: some View {
-        AppModalContainer("音源优选与换源", subtitle: "并行检索全部已启用音源，点按立即切源") {
+        DSSheet("音源优选与换源", subtitle: "并行检索全部已启用音源，点按立即切源") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -1609,7 +1536,7 @@ struct MusicNowPlayingView: View {
                         .foregroundStyle(.secondary)
 
                     if loadingAlts {
-                        HStack(spacing: DS.Space.s10) {
+                        HStack(spacing: 10) {
                             DSSpinner(tint: CodaTheme.accent)
                             Text("正在并行检索全部已启用音源…")
                                 .font(.stv(13))
@@ -1632,7 +1559,7 @@ struct MusicNowPlayingView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text("\(alt.displaySourceName) · \(alt.qualityLabel)")
-                                            .font(.stv(15, weight: .semibold))
+                                            .font(.stv(14.5, weight: .semibold))
                                         Text("\(alt.track.title) — \(alt.track.artist) · \(alt.latencyMs)ms")
                                             .font(.stv(12))
                                             .foregroundStyle(.secondary)
@@ -1664,10 +1591,10 @@ struct MusicNowPlayingView: View {
     }
 
     private var queueSheet: some View {
-        AppModalContainer("播放队列", subtitle: "共 \(player.queue.count) 首 · \(player.playMode.label)") {
+        DSSheet("播放队列", subtitle: "共 \(player.queue.count) 首 · \(player.playMode.label)") {
             List {
-                ForEach(Array(player.queue.enumerated()), id: \.offset) { idx, t in
-                    MusicTrackRow(track: t, isCurrent: player.currentIndex == idx) {
+                ForEach(player.queue) { t in
+                    MusicTrackRow(track: t, isCurrent: player.currentTrack?.id == t.id) {
                         player.play(track: t, in: player.queue)
                         showQueueSheet = false
                     }
@@ -1678,7 +1605,7 @@ struct MusicNowPlayingView: View {
                         Button(role: .destructive) {
                             DS.tick()
                             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
-                                player.removeFromQueue(at: idx)
+                                player.removeFromQueue(trackId: t.id)
                             }
                             if player.queue.isEmpty { showQueueSheet = false }
                         } label: {
@@ -1693,8 +1620,8 @@ struct MusicNowPlayingView: View {
     }
 
     private var sleepTimerSheet: some View {
-        AppModalContainer("睡眠定时", subtitle: "到期前 30 秒平滑淡出，后台安全停止并释放音频会话") {
-            VStack(spacing: DS.Space.s10) {
+        DSSheet("睡眠定时", subtitle: "到期前 30 秒平滑淡出，后台安全停止并释放音频会话") {
+            VStack(spacing: 10) {
                 ForEach([0, 15, 30, 45, 60], id: \.self) { mins in
                     Button {
                         player.setSleepTimer(minutes: mins == 0 ? nil : mins)
@@ -1893,10 +1820,10 @@ private struct NowPlayingLyricsStage: View, Equatable {
 
         VStack(spacing: 0) {
             if lyrics.isEmpty {
-                VStack(spacing: DS.Space.s10) {
+                VStack(spacing: 10) {
                     Spacer()
-                    Text("还没有同步歌词")
-                        .font(.stv(17, weight: .semibold))
+                    Text("暂无同步歌词")
+                        .font(.stv(18, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.68))
                     Text("\(trackTitle) — \(trackArtist)")
                         .font(.stv(DS.FontSize.chip))

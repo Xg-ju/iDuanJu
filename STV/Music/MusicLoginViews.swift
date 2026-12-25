@@ -236,7 +236,7 @@ struct MusicSourceLoginSheet: View {
     }
 
     var body: some View {
-        AppModalContainer("登录 \(sourcePref.kind.fullName)", subtitle: "凭证仅保存于本机，直连上游零中转", onClose: { dismiss() }) {
+        DSSheet("登录 \(sourcePref.kind.fullName)", subtitle: "凭证仅保存于本机，直连上游零中转", onClose: { dismiss() }) {
             VStack(spacing: 12) {
                 SegmentedTabs(items: availableModes, selection: $mode, label: \.rawValue, idPrefix: "music.login.mode")
                     .padding(.horizontal, DS.Space.page)
@@ -271,7 +271,7 @@ struct MusicSourceLoginSheet: View {
         }
         .sheet(isPresented: Binding(get: { qqSecurityURL != nil }, set: { if !$0 { qqSecurityURL = nil } })) {
             if let secURL = qqSecurityURL {
-                AppModalContainer("腾讯安全验证", subtitle: "完成滑块验证后关闭此页，再重新点击获取验证码", onClose: { qqSecurityURL = nil }) {
+                DSSheet("腾讯安全验证", subtitle: "完成滑块验证后关闭此页，再重新点击获取验证码", onClose: { qqSecurityURL = nil }) {
                     MusicSecurityVerifyWebView(url: secURL)
                         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                         .padding(12)
@@ -288,7 +288,7 @@ struct MusicSourceLoginSheet: View {
         let isNetEase = sourcePref.kind == .netease
         let isEmailMode = isNetEase && phoneAuthKind == .email
         return ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.s14) {
+            VStack(alignment: .leading, spacing: 14) {
                 if isNetEase {
                     HStack(spacing: 8) {
                         ForEach(PhoneAuthKind.allCases, id: \.self) { kind in
@@ -317,17 +317,17 @@ struct MusicSourceLoginSheet: View {
                         .textContentType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .font(.stv(15, weight: .medium))
-                        .padding(.horizontal, DS.Space.page)
+                        .font(.stv(15.5, weight: .medium))
+                        .padding(.horizontal, 14)
                         .frame(height: 46)
-                        .dsCard(DS.Radius.lg)
+                        .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                     SecureField("请输入网易云邮箱密码", text: $phonePassword)
                         .textContentType(.password)
-                        .font(.stv(15))
-                        .padding(.horizontal, DS.Space.page)
+                        .font(.stv(15.5))
+                        .padding(.horizontal, 14)
                         .frame(height: 46)
-                        .dsCard(DS.Radius.lg)
+                        .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                 } else {
                     // Country Code + Phone
                     HStack(spacing: 8) {
@@ -342,15 +342,15 @@ struct MusicSourceLoginSheet: View {
                         }
                         .padding(.horizontal, DS.Space.md)
                         .frame(height: 46)
-                        .dsCard(DS.Radius.lg)
+                        .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                         TextField("请输入手机号", text: $phoneNumber)
                             .keyboardType(.phonePad)
                             .textContentType(.telephoneNumber)
-                            .font(.stv(15, weight: .medium))
-                            .padding(.horizontal, DS.Space.page)
+                            .font(.stv(15.5, weight: .medium))
+                            .padding(.horizontal, 14)
                             .frame(height: 46)
-                            .dsCard(DS.Radius.lg)
+                            .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     }
 
                     if isQQ || isKugou || phoneAuthKind == .sms {
@@ -358,10 +358,10 @@ struct MusicSourceLoginSheet: View {
                             TextField("短信验证码", text: $smsCode)
                                 .keyboardType(.numberPad)
                                 .textContentType(.oneTimeCode)
-                                .font(.stv(15, weight: .medium))
-                                .padding(.horizontal, DS.Space.page)
+                                .font(.stv(15.5, weight: .medium))
+                                .padding(.horizontal, 14)
                                 .frame(height: 46)
-                                .dsCard(DS.Radius.lg)
+                                .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
 
                             Button {
                                 Task { await sendSMSCode() }
@@ -377,7 +377,7 @@ struct MusicSourceLoginSheet: View {
                                 }
                                 .frame(minWidth: 108, minHeight: 46)
                                 .padding(.horizontal, DS.Space.md)
-                                .dsCard(DS.Radius.lg)
+                                .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                             }
                             .buttonStyle(.plain)
                             .disabled(smsSending || smsCooldown > 0 || phoneNumber.filter(\.isNumber).count < 6)
@@ -385,10 +385,10 @@ struct MusicSourceLoginSheet: View {
                     } else {
                         SecureField("请输入网易云账号密码", text: $phonePassword)
                             .textContentType(.password)
-                            .font(.stv(15))
-                            .padding(.horizontal, DS.Space.page)
+                            .font(.stv(15.5))
+                            .padding(.horizontal, 14)
                             .frame(height: 46)
-                            .dsCard(DS.Radius.lg)
+                            .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
                     }
                 }
 
@@ -427,7 +427,7 @@ struct MusicSourceLoginSheet: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .dsCard(DS.Radius.md)
+                    .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                 }
 
                 Button {
@@ -793,7 +793,7 @@ struct MusicSourceLoginSheet: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, DS.Space.page)
+            .padding(.horizontal, 14)
 
             Text(webGuideText)
                 .font(.stv(DS.FontSize.footnote))
@@ -824,7 +824,7 @@ struct MusicSourceLoginSheet: View {
     }
 
     private var manualCookieBody: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s14) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("粘贴 \(sourcePref.kind.fullName) 的 Cookie（例如网易云 `MUSIC_U=...`、QQ 音乐 `uin=...; qm_keyst=...`、酷狗 `t=...; KugooID=...`、汽水音乐 `sessionid=...`）")
                 .font(.stv(DS.FontSize.chipSmall))
                 .foregroundStyle(YMTheme.secondary(scheme))
@@ -832,7 +832,7 @@ struct MusicSourceLoginSheet: View {
                 .font(.stv(13, design: .monospaced))
                 .frame(height: 140)
                 .padding(8)
-                .dsCard(DS.Radius.lg)
+                .background(YMTheme.fill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             Button {
                 Task { await finishLogin(cookie: manualCookie) }
             } label: {

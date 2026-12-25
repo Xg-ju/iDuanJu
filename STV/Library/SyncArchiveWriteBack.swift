@@ -58,9 +58,7 @@ extension SyncArchiveDoc {
     private static func mergedDefaultsPlist(_ sides: Sides) -> String? {
         let remotePlist = defaultsPlist(sides.remote) ?? [:]
         let localPlist = defaultsPlist(sides.local) ?? [:]
-        var out = remotePlist.filter {
-            SyncDefaultsKeys.selfMergingKeys.contains($0.key) && !SyncDefaultsKeys.isSensitive($0.key)
-        }
+        var out = remotePlist.filter { SyncDefaultsKeys.selfMergingKeys.contains($0.key) }
         for (key, value) in sides.merged.groups[GroupName.defaults]?.values ?? [:] {
             out[key] = [remotePlist[key], localPlist[key]].compactMap { $0 }
                 .first { SyncValue.same(SyncValue(foundation: $0), value) }
@@ -94,9 +92,9 @@ extension SyncArchiveDoc {
         guard var bundles: [AppBackup.PortableData.PluginBundleItem] = typedList(CollectionName.pluginBundles, sides, orders: orders) else {
             return nil
         }
+        let remoteCookies = Dictionary((remoteBundles ?? []).map { ($0.id, $0.cookies) }, uniquingKeysWith: { first, _ in first })
         for index in bundles.indices {
-            bundles[index].cookies = nil
-            bundles[index].storageJson = nil
+            bundles[index].cookies = remoteCookies[bundles[index].id] ?? nil
         }
         return bundles
     }
@@ -160,8 +158,7 @@ extension SyncArchiveDoc {
             list?.compactMap { SyncValue(foundation: $0).objectValue.flatMap { itemID($0, idFields: legadoIDFields) } }
         }
         let rows = orderedIDs(items, orders: orders).compactMap { items[$0].map { SyncValue.object($0).foundationValue } }
-        guard let data = try? JSONSerialization.data(withJSONObject: rows) else { return nil }
-        return AppBackup.sanitizedLegadoSourcesData(data).base64EncodedString()
+        return (try? JSONSerialization.data(withJSONObject: rows))?.base64EncodedString()
     }
 
     // MARK: 插件目录

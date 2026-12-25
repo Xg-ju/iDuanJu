@@ -9,14 +9,6 @@ struct MangaProgress: Codable, Hashable {
     var page: Int
     var pageCount: Int
     var updatedAt: Date
-    /// 总章数（判已看完用）；旧数据/旧备份无此字段，解码为 nil，老数据原样保留。
-    var chapterCount: Int? = nil
-
-    /// 已看完：已知总章数、停在最后一章且读到最后一页。老数据无总章数时不判看完（保守保留在继续阅读）。
-    var isFinished: Bool {
-        guard let chapterCount, chapterCount > 0, pageCount > 0 else { return false }
-        return chapterIndex >= chapterCount - 1 && page >= pageCount - 1
-    }
 }
 
 /// Downloaded chapter: pages saved as files under Documents/Manga/<source>/<manga>/<chapter>/.
@@ -55,12 +47,11 @@ final class MangaStore: ObservableObject {
 
     private init() {
         if MangaFixtures.provider != nil { return }   // DEBUG fixture runs: in-memory only
-        favorites = SafeStoreCodec.decodeArray(MangaItem.self, defaultsKey: "stv.manga.favorites") ?? []
+        favorites = load("stv.manga.favorites") ?? []
         favMeta = load("stv.manga.favMeta") ?? MangaFavMeta()
-        progress = SafeStoreCodec.decodeDictionary(MangaProgress.self, defaultsKey: "stv.manga.progress") ?? [:]
+        progress = load("stv.manga.progress") ?? [:]
         progressMeta = load("stv.manga.progressMeta") ?? MangaProgressMeta()
-        offline = (SafeStoreCodec.decodeDictionary(MangaOffline.self, defaultsKey: "stv.manga.offline") ?? [:])
-            .mapValues { var o = $0; if o.state == .running { o.state = .failed; o.error = "已中断" }; return o }
+        offline = (load("stv.manga.offline") as [String: MangaOffline]?)?.mapValues { var o = $0; if o.state == .running { o.state = .failed; o.error = "已中断" }; return o } ?? [:]
     }
 
     static func key(_ m: MangaItem, _ c: MangaChapter) -> String { m.id + "#" + c.chapterId }
@@ -89,11 +80,11 @@ final class MangaStore: ObservableObject {
         save(favMeta, "stv.manga.favMeta")
     }
 
-    func record(_ m: MangaItem, _ c: MangaChapter, page: Int, of n: Int, chapterCount: Int? = nil) {
+    func record(_ m: MangaItem, _ c: MangaChapter, page: Int, of n: Int) {
         let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
         let prevDel = progressMeta.deleted[m.id] ?? 0
         let tsMs = max(nowMs, prevDel + 1)
-        progress[m.id] = MangaProgress(item: m, chapterId: c.chapterId, chapterTitle: c.title, chapterIndex: c.index, page: page, pageCount: n, updatedAt: Date(timeIntervalSince1970: Double(tsMs) / 1000.0), chapterCount: chapterCount ?? progress[m.id]?.chapterCount)
+        progress[m.id] = MangaProgress(item: m, chapterId: c.chapterId, chapterTitle: c.title, chapterIndex: c.index, page: page, pageCount: n, updatedAt: Date(timeIntervalSince1970: Double(tsMs) / 1000.0))
         if prevDel > 0 {
             progressMeta.deleted.removeValue(forKey: m.id)
             save(progressMeta, "stv.manga.progressMeta")
@@ -136,14 +127,11 @@ final class MangaStore: ObservableObject {
 
     var recent: [MangaProgress] { progress.values.sorted { $0.updatedAt > $1.updatedAt } }
 
-    /// 继续阅读口径：未看完的最近阅读（历史页仍用 recent 全量）。
-    var continueRecent: [MangaProgress] { recent.filter { !$0.isFinished } }
-
     func reloadFromDefaults() {
-        if let v = SafeStoreCodec.reloadArray(MangaItem.self, defaultsKey: "stv.manga.favorites", current: favorites) { favorites = v }
-        favMeta = load("stv.manga.favMeta") ?? favMeta
-        if let v = SafeStoreCodec.reloadDictionary(MangaProgress.self, defaultsKey: "stv.manga.progress", current: progress) { progress = v }
-        progressMeta = load("stv.manga.progressMeta") ?? progressMeta
+        favorites = load("stv.manga.favorites") ?? []
+        favMeta = load("stv.manga.favMeta") ?? MangaFavMeta()
+        progress = load("stv.manga.progress") ?? [:]
+        progressMeta = load("stv.manga.progressMeta") ?? MangaProgressMeta()
     }
 
     nonisolated static func mergeProgress(
@@ -259,7 +247,7 @@ final class MangaStore: ObservableObject {
             } catch is CancellationError {
                 offline[k] = nil
             } catch {
-                offline[k]?.state = .failed; offline[k]?.error = userMessage(error)
+                offline[k]?.state = .failed; offline[k]?.error = error.localizedDescription
             }
             tasks[k] = nil
             persistOffline()
@@ -277,6 +265,6 @@ final class MangaStore: ObservableObject {
     var offlineList: [MangaOffline] { offline.values.sorted { ($0.item.title, $0.chapter.index) < ($1.item.title, $1.chapter.index) } }
 
     private func persistOffline() { save(offline, "stv.manga.offline") }
-    private func load<T: Decodable>(_ k: String) -> T? { SafeStoreCodec.decode(T.self, defaultsKey: k, defaults: d) }
+    private func load<T: Decodable>(_ k: String) -> T? { d.data(forKey: k).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     private func save<T: Encodable>(_ v: T, _ k: String) { if MangaFixtures.provider != nil { return }; if let data = try? JSONEncoder().encode(v) { d.set(data, forKey: k) } }
 }

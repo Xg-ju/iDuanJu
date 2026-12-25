@@ -27,7 +27,6 @@ final class PlatformSearchModel: ObservableObject {
 /// 换平台只换 `current`，页面本身不跳转，导航状态始终是干净的。
 struct PlatformDiscoverView: View {
     @ObservedObject private var status = DiscoverStatusStore.shared
-    @Environment(\.appVisualTheme) private var visualTheme
     /// 每平台一份搜索模型（收敛批6 切平台保留状态：搜索词/频道/滚动都不销毁）。
     @State private var searchModels: [String: PlatformSearchModel] = {
         let current = DouyinPrefs.lastPlatformId
@@ -187,11 +186,12 @@ struct PlatformDiscoverView: View {
                 Text(item.name)
                     .dsFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(STVTheme.text)
-                // 手绘金发现页标题点睛：平台名后一颗金星星（一屏一处）；
-                // 默认主题靠频道波浪下划线点睛，不重复。
-                if visualTheme == .doodleGold {
-                    DSHandDrawnSparkle(size: 11)
-                }
+                // 选平台标题手绘星星：用户要求保留，样式与官方标题星星一致。
+                YMDoodleSparkle()
+                    .fill(STVTheme.accent)
+                    .frame(width: 11, height: 11)
+                    .rotationEffect(.degrees(12))
+                    .accessibilityHidden(true)
                 Image(systemName: "chevron.down")
                     .font(.stv(11, weight: .bold))
                     .foregroundStyle(STVTheme.tertiary)

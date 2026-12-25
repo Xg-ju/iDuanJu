@@ -514,7 +514,7 @@ extension MusicProviderHub {
                         id: "alt-plg-\(rec.id)-\(cand.id)",
                         track: cand,
                         latencyMs: max(15, ms),
-                        qualityLabel: res?.qualityLabel ?? "需登录或还没有可用直链",
+                        qualityLabel: res?.qualityLabel ?? "需登录或暂无可用直链",
                         entitlement: res?.entitlement ?? .unavailable,
                         resolvedURL: res?.url.absoluteString,
                         headers: res?.headers,

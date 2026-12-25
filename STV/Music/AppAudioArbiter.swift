@@ -120,13 +120,6 @@ final class AppAudioArbiter: ObservableObject {
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
     }
 
-    /// 备份恢复 / 同步后重读续播策略，立即按新策略决定是否自动续播。
-    func reloadFromDefaults() {
-        let saved = UserDefaults.standard.string(forKey: Self.policyKey)
-        let loaded = saved.flatMap(MusicResumePolicy.init(rawValue:)) ?? .smart
-        if loaded != resumePolicy { resumePolicy = loaded }
-    }
-
     /// Pure decision helper so unit tests can exhaustively verify resume behavior.
     nonisolated static func shouldAutoResumeMusic(
         policy: MusicResumePolicy,
